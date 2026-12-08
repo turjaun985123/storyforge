@@ -90,12 +90,18 @@ cross-check duty as §3 applies.
 
 ## 5. Sampling + story_check gates (blocking, runs on every PR)
 
-- The fixture's `sampling` rows (t = 2, 4.5, 8.5, 9.5, 10) are checked
-  against both backends' samplers exactly: pose ids where the sampled
-  pose IS a library pose, exact lerped angle objects mid-transition
-  (the t=4.5 dance midpoint is perfectly symmetric by construction —
-  a sampler that steps poses fails it), the joyful face in effect at
-  exactly t=8.5 while the pose is mid-lerp.
+- The fixture's `sampling` rows (t = 2, 4.5, 8.5, 8.75, 9.5, 10) are
+  checked against both backends' samplers exactly: pose ids where
+  the sampled pose IS a library pose, exact lerped angle objects
+  mid-transition (the t=4.5 dance midpoint is perfectly symmetric by
+  construction — a sampler that steps poses fails it), the joyful
+  face in effect at exactly t=8.5 (a step) while the pose there is
+  the face key's resolved anchor pose (dance-a exactly — resolution
+  carries the pose onto the face key, so the dance-a → bow lerp
+  runs over [8.5, 9] and its midpoint is pinned at t=8.75). The
+  t=8.5 row was corrected at the batch's DERIVE cross-check (run
+  48013912210) after both backends agreed against the original
+  derivation; the reason is recorded in the fixture row itself.
 - `scripts/story_check.mjs` runs the shipped
   `examples/v12/the-talent-show.assert.json` (18 checks ≥ the spec's
   10) against both backends; all must pass.

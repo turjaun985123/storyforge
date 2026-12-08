@@ -1471,6 +1471,17 @@
    "members": {
     "kid": {
      "face": "joyful",
+     "poseId": "dance-a",
+     "x": 700
+    }
+   },
+   "why": "The face key fires exactly at its t (face is a step track — joyful is in effect AT 8.5). The pose at 8.5 is dance-a EXACTLY: the face key is a resolved keyframe whose carried pose (dance-a) anchors the pose track, so the dance-a -> bow lerp runs over [8.5, 9], not [8, 9]. CORRECTED at the Batch-28 DERIVE cross-check (run 48013912210): the original row pinned the [8, 9] midpoint angles here, but both backends — implementing the samplingLaw's lerp between surrounding RESOLVED keys — agree the sampled pose at 8.5 is dance-a; the derivation, not the code, was wrong (the Batch 20/22/27 precedent). The lerp midpoint is pinned by the t=8.75 row below."
+  },
+  {
+   "t": 8.75,
+   "members": {
+    "kid": {
+     "face": "joyful",
      "poseAngles": {
       "armLeft": {
        "shoulderAngle": -72.5,
@@ -1494,7 +1505,7 @@
      "x": 700
     }
    },
-   "why": "The face key fires exactly at its t (face is a step track — joyful is in effect AT 8.5) while the pose is mid-lerp [8, 9] dance-a -> bow at u = 0.5: a sampler that steps poses, or delays the face to the next pose key, fails here."
+   "why": "Mid-segment [8.5, 9] at u = 0.5 (linear — the face key wrote no ease): dance-a -> bow midpoint angles, with the joyful face still in effect (step track). A sampler that steps poses, or delays the face to the next pose key, fails here. Added at the Batch-28 DERIVE cross-check alongside the t=8.5 correction above."
   },
   {
    "t": 9.5,

@@ -1966,10 +1966,10 @@ jobs:
         working-directory: character-builder/rust
         run: cargo run --quiet --bin dump_poses2 > ../rust-poses2.json
 
-      - name: Dump TS poses-2 samples (the-talent-show at the 5 fixture times)
+      - name: Dump TS poses-2 samples (the-talent-show at the 6 fixture times)
         run: node scripts/dump_scenes.mjs poses2-inputs/canonical.story "$(cat poses2-inputs/times.txt)" > ts-poses2-samples.json
 
-      - name: Dump Rust poses-2 samples (the-talent-show at the 5 fixture times)
+      - name: Dump Rust poses-2 samples (the-talent-show at the 6 fixture times)
         working-directory: character-builder/rust
         run: cargo run --quiet --bin dump_scenes -- ../poses2-inputs/canonical.story ../poses2-inputs/times.txt > ../rust-poses2-samples.json
 
