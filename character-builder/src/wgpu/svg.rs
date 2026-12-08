@@ -40,20 +40,23 @@
 //!     order browLeft, browRight, eyeLeft, eyeRight, mouth —
 //!     one `<path>` per entry, through the same `path_element`
 //!     writer as every other part (byte format identical). The
-//!     entries come from `crate::face` (`face_entries` over the
-//!     member's head spec and the head origin in stage space),
-//!     mirroring the face entries the TS `buildRenderList`
-//!     appends after the head entry; a head whose brow style is
-//!     `none` yields no brow entries (the face module omits
-//!     them). The head origin is recovered exactly as the TS
+//!     entries come from `crate::face` (`face_entries_local`
+//!     over the member's head spec, composed with the head's
+//!     placement in stage space), mirroring the face entries
+//!     the TS `buildRenderList` appends after the head entry; a
+//!     head whose brow style is `none` yields no brow entries
+//!     (the face module omits them). The placement (origin,
+//!     facing mirror, scale) is recovered exactly as the TS
 //!     render list recovers it (renderList.ts
-//!     `headTranslationOf`): the placed head outline's first
-//!     point minus the head-local outline's first point, (0, 0)
-//!     when either outline is empty. Fill is each entry's own
-//!     fill (the face module's `FACE_FEATURE_FILL`): SPEC-FACES
-//!     pins the head spec's face colour with a `#1A1A1A`
-//!     default, and `HeadSpec` authors no face-colour field, so
-//!     the default always applies in v1.
+//!     `headPlacementOf`, see `head_placement` below): a
+//!     translation-only recovery lands the face outside a
+//!     left-facing member's head, because scene placement
+//!     mirrors the outline point-for-point. Fill is each
+//!     entry's own fill (the face module's
+//!     `FACE_FEATURE_FILL`): SPEC-FACES pins the head spec's
+//!     face colour with a `#1A1A1A` default, and `HeadSpec`
+//!     authors no face-colour field, so the default always
+//!     applies in v1.
 //!   * Element forms (attribute order is fixed as written):
 //!       rect:    `<rect x=".." y=".." width=".." height=".." fill=".."/>`
 //!       circle:  `<circle cx=".." cy=".." r=".." fill=".."/>`
@@ -287,32 +290,84 @@ fn member_elements(member: &PlacedMember, out: &mut Vec<String>) {
     // entry's own fill. Mirrors the TS buildRenderList appending
     // its `face.*` entries after the head entry.
     //
-    // ORIGIN RECOVERY (the coordinator's documented choice): the
-    // face module wants the head-local origin in stage space.
-    // It is recovered exactly as the TS render list recovers it
-    // (renderList.ts `headTranslationOf`): the placed head
-    // outline's first point minus the head-local outline's first
-    // point — the local outline re-sampled with
-    // `head::sample_outline_default`, the same pure function
-    // assembly used. (0, 0) when either outline is empty, as in
-    // TS. The face module's outlines are `head::Point`s; they
-    // are converted to the assembly `Point` for the shared path
-    // writer.
+    // PLACEMENT RECOVERY (mirrors renderList.ts
+    // `headPlacementOf`, operation for operation — see
+    // `head_placement` below): the face module's head-local
+    // entries are composed with the head's stage-space
+    // placement (origin, facing mirror, scale) recovered from
+    // the placed head outline against the re-sampled local
+    // outline. The face module's outlines are `head::Point`s;
+    // the composed points are converted to the assembly
+    // `Point` for the shared path writer.
     let local_head = crate::head::sample_outline_default(&member.character.head);
-    let head_origin = match (o.head.first(), local_head.first()) {
-        (Some(placed), Some(local)) => {
-            crate::head::Point::new(placed.x - local[0], placed.y - local[1])
-        }
-        _ => crate::head::Point::new(0.0, 0.0),
-    };
-    for entry in crate::face::face_entries(&member.character.head, head_origin) {
+    let (origin_x, origin_y, mirror, scale) = head_placement(&o.head, &local_head);
+    for entry in crate::face::face_entries_local(&member.character.head) {
         let outline: Vec<Point> = entry
             .outline
             .iter()
-            .map(|p| Point::new(p.x, p.y))
+            .map(|p| {
+                Point::new(
+                    origin_x + mirror * scale * p.x,
+                    origin_y + scale * p.y,
+                )
+            })
             .collect();
         out.push(path_element(&outline, &entry.fill));
     }
+}
+
+/// The head's placement in stage space as `(origin_x, origin_y,
+/// mirror, scale)`: a head-local point `p` lands at
+/// `(origin_x + mirror * scale * p.x, origin_y + scale * p.y)`.
+/// Recovered from the placed head outline against the head-local
+/// outline exactly as the TS render list recovers it
+/// (renderList.ts `headPlacementOf`): scale is the placed/local
+/// outline width ratio; mirror is -1 when `placed[0]` sits left
+/// of the placed bbox centre (every head sampler starts at
+/// angle 0, right of its local centre, so a left-side first
+/// point means the placement mirrored x); the origin then
+/// solves from point 0. `(0, 0, 1, 1)` when either outline is
+/// empty, as in TS.
+fn head_placement(placed: &[Point], local: &[[f64; 2]]) -> (f64, f64, f64, f64) {
+    if placed.is_empty() || local.is_empty() {
+        return (0.0, 0.0, 1.0, 1.0);
+    }
+    let mut local_min_x = f64::INFINITY;
+    let mut local_max_x = f64::NEG_INFINITY;
+    for p in local {
+        if p[0] < local_min_x {
+            local_min_x = p[0];
+        }
+        if p[0] > local_max_x {
+            local_max_x = p[0];
+        }
+    }
+    let mut placed_min_x = f64::INFINITY;
+    let mut placed_max_x = f64::NEG_INFINITY;
+    for p in placed {
+        if p.x < placed_min_x {
+            placed_min_x = p.x;
+        }
+        if p.x > placed_max_x {
+            placed_max_x = p.x;
+        }
+    }
+    let local_width = local_max_x - local_min_x;
+    let placed_width = placed_max_x - placed_min_x;
+    let scale = if local_width > 0.0 {
+        placed_width / local_width
+    } else {
+        1.0
+    };
+    let placed_centre_x = (placed_min_x + placed_max_x) / 2.0;
+    let mirror = if placed[0].x >= placed_centre_x {
+        1.0
+    } else {
+        -1.0
+    };
+    let origin_x = placed[0].x - mirror * scale * local[0][0];
+    let origin_y = placed[0].y - scale * local[0][1];
+    (origin_x, origin_y, mirror, scale)
 }
 
 // ---------------------------------------------------------------------------

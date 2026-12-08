@@ -45,10 +45,14 @@
  * last in the draw order, so the face entries simply append). Face
  * entries are the ONE place this file composes geometry: the head
  * face samplers' head-local primitives are converted to outlines
- * under the conversion law below and translated by the head's own
- * placement in the rig (recovered from the placed head outline —
- * assembly's translation, never re-derived). No other geometry is
- * derived here.
+ * under the conversion law below and composed with the head's own
+ * placement in the rig — the placement (translation, facing
+ * mirror, scale) recovered from the placed head outline against
+ * the head-local outline (see headPlacementOf). A pure-translation
+ * recovery is NOT enough: scene placement mirrors a left-facing
+ * member's outline point-for-point and scales it, and a face
+ * composed by translation alone lands outside a mirrored head.
+ * No other geometry is derived here.
  */
 
 import type {
@@ -310,15 +314,56 @@ function drawPrimitivePoints(primitive: DrawPrimitive): RigPoint[] {
   }
 }
 
+/** Axis-aligned bounds over a raw point array. */
+function pointsBounds(points: RigPoint[]): { minX: number; minY: number; maxX: number; maxY: number } {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of points) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY };
+}
+
 /**
- * The translation assembly applied to this character's head: the
- * placed head outline is the head-local outline plus exactly this
- * offset (assembly maps the local outline through it point for
- * point), so it is recovered from the first outline point. The
- * local outline is re-sampled with the head module's own sampler —
- * the same pure function assembly used, on the same unposed spec.
+ * The placement the rig applied to this character's head, as
+ * (origin, mirror, scale): a head-local point p lands at
+ * `origin + (mirror * scale * p.x, scale * p.y)`, where origin is
+ * where the head-local origin (0, 0) sits in the rig's space.
+ *
+ * Recovery: placement maps the head-local outline point-for-point
+ * (scene placement transforms every outline point by the same
+ * member transform, order preserved), so the transform is read
+ * back off the placed outline against the re-sampled local one —
+ * the local outline is re-sampled with the head module's own
+ * sampler, the same pure function assembly used, on the same
+ * unposed spec:
+ *
+ * - scale is the placed/local outline WIDTH ratio (member scale;
+ *   1 for a body-space rig);
+ * - mirror is -1 when the member faces left: every head sampler
+ *   starts at angle 0, so local[0] sits right of the local bbox
+ *   centre; when placed[0] sits LEFT of the placed bbox centre,
+ *   the placement mirrored x. (Body-space rigs are never
+ *   mirrored: mirror is +1 there and scale is 1, so this reduces
+ *   to assembly's pure head translation — the face dump gate's
+ *   case.)
+ * - origin then solves from point 0:
+ *   origin = placed[0] - (mirror * scale * local[0].x,
+ *   scale * local[0].y).
+ *
+ * The Rust SVG painter recovers the placement with this same
+ * formula (svg.rs), operation for operation, so the pinned
+ * frames agree byte-for-byte.
  */
-function headTranslationOf(character: AssembledCharacter, spec: CharacterSpec): RigPoint {
+function headPlacementOf(
+  character: AssembledCharacter,
+  spec: CharacterSpec,
+): { origin: RigPoint; mirror: 1 | -1; scale: number } {
   const placed = character.outlines.head;
   const sampler = HEAD_OUTLINE_SAMPLERS[spec.head.type];
   if (!sampler) {
@@ -328,8 +373,21 @@ function headTranslationOf(character: AssembledCharacter, spec: CharacterSpec): 
     );
   }
   const local = sampler(spec.head);
-  if (placed.length === 0 || local.length === 0) return { x: 0, y: 0 };
-  return { x: placed[0].x - local[0].x, y: placed[0].y - local[0].y };
+  if (placed.length === 0 || local.length === 0) {
+    return { origin: { x: 0, y: 0 }, mirror: 1, scale: 1 };
+  }
+  const localBounds = pointsBounds(local);
+  const placedBounds = pointsBounds(placed);
+  const localWidth = localBounds.maxX - localBounds.minX;
+  const placedWidth = placedBounds.maxX - placedBounds.minX;
+  const scale = localWidth > 0 ? placedWidth / localWidth : 1;
+  const placedCentreX = (placedBounds.minX + placedBounds.maxX) / 2;
+  const mirror: 1 | -1 = placed[0].x >= placedCentreX ? 1 : -1;
+  const origin = {
+    x: placed[0].x - mirror * scale * local[0].x,
+    y: placed[0].y - scale * local[0].y,
+  };
+  return { origin, mirror, scale };
 }
 
 /** One face feature's render data, before it becomes a RenderPart. */
@@ -344,18 +402,22 @@ interface FaceEntryData {
  * order (browLeft, browRight, eyeLeft, eyeRight, mouth; brows
  * omitted under brow style 'none'). Geometry is the head face
  * samplers' head-local primitives, converted under the law above
- * and translated by the head's placement in the rig. The samplers
- * position features from the face anchors in head-local space
- * (face centre at the local origin, eyes at the authored spacing,
- * brows above, mouth below) — placement in body space is that
- * composition and nothing else.
+ * and composed with the head's placement in the rig (see
+ * headPlacementOf: translation + facing mirror + scale). The
+ * samplers position features from the face anchors in head-local
+ * space (face centre at the local origin, eyes at the authored
+ * spacing, brows above, mouth below) — placement in the rig is
+ * that composition and nothing else.
  */
 function faceEntryData(character: AssembledCharacter, spec: CharacterSpec): FaceEntryData[] {
   const head = spec.head;
   const fill = faceFillOf(head);
-  const t = headTranslationOf(character, spec);
+  const { origin, mirror, scale } = headPlacementOf(character, spec);
   const place = (points: RigPoint[]): RigPoint[] =>
-    points.map((p) => ({ x: p.x + t.x, y: p.y + t.y }));
+    points.map((p) => ({
+      x: origin.x + mirror * scale * p.x,
+      y: origin.y + scale * p.y,
+    }));
   const feature = (pointLists: RigPoint[][]): RigPoint[] =>
     place(pointLists.flatMap((points) => points));
 

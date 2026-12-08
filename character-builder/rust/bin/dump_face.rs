@@ -49,18 +49,17 @@
 //!
 //! DEPENDENCY / WIRING (coordinator, Batch 17 — wired):
 //!   * The face sampler is the model-layer sibling
-//!     src/wgpu/face.rs, called here through ONE call site:
-//!         storyforge_head::face::face_entries(
-//!             spec: &HeadSpec, head_origin_body: head::Point)
-//!             -> Vec<FaceEntry>
-//!     where FaceEntry carries { name, fill, outline } —
-//!     `name`: the render-list entry name (e.g. "face.eyeLeft"),
-//!     `fill`: the entry's fill colour string, `outline`: the
-//!     body-space outline points (head::Point). The head origin
-//!     is recovered from the assembled rig by `head_origin`
-//!     below — the TS render list's law (renderList.ts
-//!     `headTranslationOf`): the placed head outline's first
-//!     point minus the head-local outline's first point.
+//!     src/wgpu/face.rs: `face_entries_local(&HeadSpec)` yields
+//!     the head-local entries ({ name, fill, outline }), and
+//!     this dumper composes them with the assembled rig's head
+//!     placement via `face_entries_body` below — the TS render
+//!     list's law (renderList.ts `headPlacementOf`): origin,
+//!     facing mirror and scale recovered from the placed head
+//!     outline against the head-local outline. (A body-space
+//!     rig is never mirrored and never scaled, so there the
+//!     recovery reduces to assembly's head translation — but it
+//!     is computed by the same formula on both sides, so the
+//!     dumped points agree bit-for-bit before pinning.)
 //!   * rust/lib.rs registers the face module:
 //!         #[path = "../src/wgpu/face.rs"]
 //!         pub mod face;
@@ -70,7 +69,7 @@
 //!         path = "bin/dump_face.rs"
 
 use storyforge_head::character::{assemble_character_rest, CharacterRig, CharacterSpec};
-use storyforge_head::face::face_entries;
+use storyforge_head::face::{face_entries_local, FaceEntry};
 use storyforge_head::head::{self, Point as HeadPoint};
 use storyforge_head::scene::resolve_preset;
 
@@ -134,35 +133,99 @@ fn esc(s: &str) -> String {
 // Per-preset dump
 // ---------------------------------------------------------------------------
 
-/// The head origin in BODY space for an assembled rig, recovered
-/// exactly as the TS render list recovers it (renderList.ts
-/// `headTranslationOf`): the placed head outline's first point
-/// minus the head-local outline's first point — the local
-/// outline re-sampled with `head::sample_outline_default`, the
-/// same pure function assembly used. (0, 0) when either outline
-/// is empty, as in TS. (The coordinator's documented choice for
-/// adapting this caller to the face module's real API.)
-fn head_origin(spec: &CharacterSpec, rig: &CharacterRig) -> HeadPoint {
+/// The head's placement in BODY space for an assembled rig as
+/// `(origin, mirror, scale)`, recovered exactly as the TS
+/// render list recovers it (renderList.ts `headPlacementOf`,
+/// operation for operation): scale is the placed/local outline
+/// width ratio; mirror is -1 when the placed outline's first
+/// point sits left of its bbox centre; the origin then solves
+/// from point 0. The local outline is re-sampled with
+/// `head::sample_outline_default`, the same pure function
+/// assembly used. `(origin (0, 0), 1, 1)` when either outline
+/// is empty, as in TS. On a body-space rig mirror is always 1
+/// and scale always 1, so the composition reduces to assembly's
+/// head translation — computed, not assumed.
+fn head_placement(spec: &CharacterSpec, rig: &CharacterRig) -> (HeadPoint, f64, f64) {
     let local = head::sample_outline_default(&spec.head);
-    match (rig.outlines.head.first(), local.first()) {
-        (Some(placed), Some(local0)) => {
-            HeadPoint::new(placed.x - local0[0], placed.y - local0[1])
-        }
-        _ => HeadPoint::new(0.0, 0.0),
+    let placed = &rig.outlines.head;
+    if placed.is_empty() || local.is_empty() {
+        return (HeadPoint::new(0.0, 0.0), 1.0, 1.0);
     }
+    let mut local_min_x = f64::INFINITY;
+    let mut local_max_x = f64::NEG_INFINITY;
+    for p in &local {
+        if p[0] < local_min_x {
+            local_min_x = p[0];
+        }
+        if p[0] > local_max_x {
+            local_max_x = p[0];
+        }
+    }
+    let mut placed_min_x = f64::INFINITY;
+    let mut placed_max_x = f64::NEG_INFINITY;
+    for p in placed {
+        if p.x < placed_min_x {
+            placed_min_x = p.x;
+        }
+        if p.x > placed_max_x {
+            placed_max_x = p.x;
+        }
+    }
+    let local_width = local_max_x - local_min_x;
+    let placed_width = placed_max_x - placed_min_x;
+    let scale = if local_width > 0.0 {
+        placed_width / local_width
+    } else {
+        1.0
+    };
+    let placed_centre_x = (placed_min_x + placed_max_x) / 2.0;
+    let mirror = if placed[0].x >= placed_centre_x {
+        1.0
+    } else {
+        -1.0
+    };
+    let origin = HeadPoint::new(
+        placed[0].x - mirror * scale * local[0][0],
+        placed[0].y - scale * local[0][1],
+    );
+    (origin, mirror, scale)
+}
+
+/// The preset's face entries in BODY space: the face module's
+/// head-local entries composed with the rig's head placement
+/// (see `head_placement`) — the same composition the TS render
+/// list performs for its dump.
+fn face_entries_body(spec: &CharacterSpec, rig: &CharacterRig) -> Vec<FaceEntry> {
+    let (origin, mirror, scale) = head_placement(spec, rig);
+    face_entries_local(&spec.head)
+        .into_iter()
+        .map(|mut entry| {
+            entry.outline = entry
+                .outline
+                .iter()
+                .map(|p| {
+                    HeadPoint::new(
+                        origin.x + mirror * scale * p.x,
+                        origin.y + scale * p.y,
+                    )
+                })
+                .collect();
+            entry
+        })
+        .collect()
 }
 
 fn dump_preset(id: &str, spec: &CharacterSpec) -> String {
     // Mutation + stability checks (dump_assembly precedent).
     let before = spec.clone();
     let rig = assemble_character_rest(spec);
-    let entries = face_entries(&spec.head, head_origin(spec, &rig));
+    let entries = face_entries_body(spec, &rig);
     assert_eq!(
         *spec, before,
         "dump_face: assembly/face sampling mutated the {id} input spec"
     );
     let rig2 = assemble_character_rest(spec);
-    let entries2 = face_entries(&spec.head, head_origin(spec, &rig2));
+    let entries2 = face_entries_body(spec, &rig2);
     assert_eq!(
         entries.len(),
         entries2.len(),
