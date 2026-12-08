@@ -2972,45 +2972,45 @@ fn build_custom_scene(
         }
         match stmt {
             Stmt::BlockGround { y, .. } => {
-                if let Some((first, _)) = ground {
+                if let Some((_first, _)) = ground {
                     errors.push(format!(
-                        "line {line}: duplicate 'ground' statement (already set on line {first})"
+                        "line {line}: duplicate 'ground' line in the scene block (at most one is allowed)"
                     ));
                 } else {
                     ground = Some((line, *y));
                 }
             }
             Stmt::BlockSky { colour, .. } => {
-                if let Some((first, _)) = sky {
+                if let Some((_first, _)) = sky {
                     errors.push(format!(
-                        "line {line}: duplicate 'sky' statement (already set on line {first})"
+                        "line {line}: duplicate 'sky' line in the scene block (at most one is allowed)"
                     ));
                 } else {
                     sky = Some((line, colour.clone()));
                 }
             }
             Stmt::BlockGroundColour { colour, .. } => {
-                if let Some((first, _)) = ground_colour {
+                if let Some((_first, _)) = ground_colour {
                     errors.push(format!(
-                        "line {line}: duplicate 'groundcolor' statement (already set on line {first})"
+                        "line {line}: duplicate 'groundcolor' line in the scene block (at most one is allowed)"
                     ));
                 } else {
                     ground_colour = Some((line, colour.clone()));
                 }
             }
             Stmt::BlockHorizon { y, .. } => {
-                if let Some((first, _)) = horizon {
+                if let Some((_first, _)) = horizon {
                     errors.push(format!(
-                        "line {line}: duplicate 'horizon' statement (already set on line {first})"
+                        "line {line}: duplicate 'horizon' line in the scene block (at most one is allowed)"
                     ));
                 } else {
                     horizon = Some((line, *y));
                 }
             }
             Stmt::BlockSun { x, y, r, colour, .. } => {
-                if let Some((first, _)) = sun {
+                if let Some((_first, _)) = sun {
                     errors.push(format!(
-                        "line {line}: duplicate 'sun' statement (a custom scene has at most one sun; already set on line {first})"
+                        "line {line}: duplicate 'sun' line in the scene block (at most one is allowed)"
                     ));
                 } else {
                     sun = Some((
@@ -3025,9 +3025,9 @@ fn build_custom_scene(
                 }
             }
             Stmt::BlockWeather { kind, .. } => {
-                if let Some((first, _)) = weather {
+                if let Some((_first, _)) = weather {
                     errors.push(format!(
-                        "line {line}: duplicate 'weather' statement (already set on line {first})"
+                        "line {line}: duplicate 'weather' line in the scene block (at most one is allowed)"
                     ));
                 } else {
                     match parse_weather_kind(kind) {
@@ -3046,9 +3046,9 @@ fn build_custom_scene(
                 }
             }
             Stmt::BlockWall { colour, .. } => {
-                if let Some((first, _)) = wall {
+                if let Some((_first, _)) = wall {
                     errors.push(format!(
-                        "line {line}: duplicate 'wall' statement (already set on line {first})"
+                        "line {line}: duplicate 'wall' line in the scene block (at most one is allowed)"
                     ));
                 } else {
                     wall = Some((line, colour.clone()));
