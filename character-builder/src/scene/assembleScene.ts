@@ -210,6 +210,11 @@ export function assembleScene(spec: SceneSpec): SceneRig {
     // rig carries the spec's kind (absent stays absent); the
     // elements themselves are derived per-frame from (kind, t).
     ...(spec.weather !== undefined ? { weather: spec.weather } : {}),
+    // Weather intensity (SPEC-REFINEMENTS §1) rides beside the
+    // kind the same way: absent stays absent (= normal).
+    ...(spec.weatherIntensity !== undefined
+      ? { weatherIntensity: spec.weatherIntensity }
+      : {}),
   };
 }
 

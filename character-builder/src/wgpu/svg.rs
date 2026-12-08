@@ -86,6 +86,24 @@
 //!     as its face does. A hold value that names no registry
 //!     kind paints nothing (validation rejects such stories;
 //!     the renderer stays total).
+//!   * Hold flip (SPEC-REFINEMENTS §2, Batch 31): when the
+//!     member's resolved `holdFlip` at `t` is true, the held
+//!     prop's local x is mirrored (lx → −lx) BEFORE the facing
+//!     mirror is applied — the flip composes with facing, so
+//!     flip + facing-left returns the prop to its unflipped
+//!     orientation (its position law is unchanged apart from
+//!     the prop's own geometry). The renderer resolves the
+//!     flip with the story layer's combined scan
+//!     (`active_hold_flip`: a hold-carrying key sets the flip
+//!     with the hold, a flip-only key updates it alone); a
+//!     never-set flip resolves to false, so stories without
+//!     hold keys render byte-identically to before this
+//!     batch. In
+//!     `held_entry_primitives` the flip folds into the mirror
+//!     sign before any primitive is transformed — operation
+//!     for operation the composition flip-then-facing,
+//!     including the rect left-edge choice, which depends only
+//!     on the combined sign.
 //!   * Element forms (attribute order is fixed as written):
 //!       rect:    `<rect x=".." y=".." width=".." height=".." fill=".."/>`
 //!       circle:  `<circle cx=".." cy=".." r=".." fill=".."/>`
@@ -93,8 +111,10 @@
 //!       path:    `<path d="M x y L x y .. Z" fill=".."/>`
 //!   * Weather (SPEC-WEATHER §1, Batch 25): when the ACTIVE
 //!     scene carries a `weather` kind, its elements
-//!     (`scene::weather_elements`, a pure function of (kind, t)
-//!     shared with the TS helper) paint in SCREEN space — after
+//!     (`scene::weather_elements`, a pure function of (kind,
+//!     intensity, t) shared with the TS helper — the scene's
+//!     `weather_intensity` scales the count and fall speed,
+//!     Batch 31, SPEC-REFINEMENTS §1) paint in SCREEN space — after
 //!     the world group closes, before the fade overlay and the
 //!     caption — one element per line, in list order:
 //!       line:   `<line x1=".." y1=".." x2=".." y2=".."
@@ -214,7 +234,9 @@ fn polygon_element(points: &[(f64, f64)], fill: &str) -> String {
 /// `weather_elements` list order — rain streaks as `<line>`s
 /// (stroke #FFFFFF, width 3, opacity 0.35), snow flakes as
 /// `<circle>`s (fill #FFFFFF, opacity 0.85), the paint attributes
-/// the spec pins per kind. A weather-free active scene yields no
+/// the spec pins per kind. The scene's `weather_intensity`
+/// (Batch 31) rides along into the element function — count and
+/// fall speed only. A weather-free active scene yields no
 /// elements at all, so its frames stay byte-identical to their
 /// pre-Batch-25 form.
 fn weather_svg_elements(story: &StorySpec, t: f64, out: &mut Vec<String>) {
@@ -230,8 +252,8 @@ fn weather_svg_elements(story: &StorySpec, t: f64, out: &mut Vec<String>) {
     } else {
         t.clamp(0.0, story.duration.max(0.0))
     };
-    let weather = active_scene(story, t).weather;
-    for element in weather_elements(weather, t) {
+    let scene = active_scene(story, t);
+    for element in weather_elements(scene.weather, scene.weather_intensity, t) {
         match element {
             WeatherElement::Line { x1, y1, x2, y2 } => out.push(format!(
                 "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" \
@@ -391,6 +413,48 @@ fn active_hold(story: &StorySpec, member_id: &str, t: f64) -> Option<String> {
     active.and_then(|hold| hold.clone())
 }
 
+/// The member's resolved hold flip at time `t`
+/// (SPEC-REFINEMENTS §2): the flip state of the member's
+/// track at the clamped `t`, resolved with the story layer's
+/// law key for key (the TS renderer's `activeHoldStateAt`
+/// scan, mirroring `resolveTrack`): a key carrying `hold`
+/// sets the flip WITH the hold — its own `holdFlip` when it
+/// carries one, `false` when it does not, and `false`
+/// unconditionally when the hold is `null` (`hold none` clears
+/// both); a key carrying `holdFlip` without `hold` updates
+/// the flip state alone. `false` when nothing ever set it.
+/// Resolved here for the same reason as the hold itself — the
+/// placed rig has no slot for it. The model's sampled member
+/// state carries the same state via
+/// `story::active_hold_flip_at`; the two scans agree by
+/// construction. The returned flip is meaningful only beside
+/// a held kind (see [`active_hold`]); beside an empty or
+/// never-authored hand no entry is built from it.
+fn active_hold_flip(story: &StorySpec, member_id: &str, t: f64) -> bool {
+    let t = if t.is_nan() {
+        0.0
+    } else {
+        t.clamp(0.0, story.duration.max(0.0))
+    };
+    let Some(track) = story.tracks.iter().find(|tr| tr.member_id == member_id) else {
+        return false;
+    };
+    let mut flip = false;
+    for key in &track.keys {
+        if key.t <= t {
+            if let Some(hold) = &key.hold {
+                flip = match hold {
+                    None => false,
+                    Some(_) => key.hold_flip.unwrap_or(false),
+                };
+            } else if let Some(f) = key.hold_flip {
+                flip = f;
+            }
+        }
+    }
+    flip
+}
+
 /// Resolve a held prop kind id to the scene registry's
 /// [`PropKind`], or `None` when the id names no kind (the
 /// renderer then paints nothing — see the header). Delegates
@@ -413,13 +477,25 @@ fn prop_kind_from_id(id: &str) -> Option<PropKind> {
 /// stage left edge is the transformed local left edge when
 /// facing right, the transformed local RIGHT edge when
 /// mirrored.
+///
+/// Hold flip (SPEC-REFINEMENTS §2): when `flip` is true the
+/// prop's local x is mirrored (lx → −lx) BEFORE the facing
+/// mirror applies. The fold below — negating the mirror sign
+/// up front — is that composition operation for operation:
+/// every primitive's `sx` then computes
+/// `anchor.x + mirror * (−lx) * s`, and the rect left-edge
+/// branch, which depends only on the combined sign, picks the
+/// transformed edge of the flipped-then-faced span. With
+/// `flip` false the transform is exactly the pre-Batch-31 law.
 pub fn held_entry_primitives(
     member: &PlacedMember,
     kind_id: &str,
     mirror: f64,
     scale: f64,
+    flip: bool,
 ) -> Option<Vec<StagePropPrimitive>> {
     let kind = prop_kind_from_id(kind_id)?;
+    let mirror = if flip { -mirror } else { mirror };
     let s = 0.55 * scale;
     let anchor = member.joints.hand_anchor_r;
     let sx = |lx: f64| anchor.x + mirror * lx * s;
@@ -462,7 +538,8 @@ pub fn held_entry_primitives(
 /// resolved kind (via [`active_hold`]) and its stage
 /// primitives (via [`held_entry_primitives`], with the
 /// placement recovered by [`head_placement`] exactly as
-/// `member_elements` recovers it), or `None` when the member
+/// `member_elements` recovers it and the flip resolved via
+/// [`active_hold_flip`]), or `None` when the member
 /// holds nothing at `t`. Pub for the dump_held CI harness —
 /// the PARITY-HELD section 5 render-list gate reads the entry
 /// through this function, so the gate exercises the frame
@@ -477,9 +554,10 @@ pub fn member_held_entry(
     member: &PlacedMember,
 ) -> Option<(String, Vec<StagePropPrimitive>)> {
     let kind_id = active_hold(story, &member.id, t)?;
+    let flip = active_hold_flip(story, &member.id, t);
     let local_head = crate::head::sample_outline_default(&member.character.head);
     let (_, _, mirror, scale) = head_placement(&member.outlines.head, &local_head);
-    let prims = held_entry_primitives(member, &kind_id, mirror, scale)?;
+    let prims = held_entry_primitives(member, &kind_id, mirror, scale, flip)?;
     Some((kind_id, prims))
 }
 
@@ -488,9 +566,10 @@ fn held_prop_elements(
     kind_id: &str,
     mirror: f64,
     scale: f64,
+    flip: bool,
     out: &mut Vec<String>,
 ) {
-    let Some(prims) = held_entry_primitives(member, kind_id, mirror, scale) else {
+    let Some(prims) = held_entry_primitives(member, kind_id, mirror, scale, flip) else {
         return;
     };
     for prim in &prims {
@@ -508,8 +587,10 @@ fn member_elements(story: &StorySpec, t: f64, member: &PlacedMember, out: &mut V
     let (origin_x, origin_y, mirror, scale) = head_placement(&o.head, &local_head);
     // The member's held prop at this instant (SPEC-HELD),
     // resolved from its track: the `held:<kind>` entry paints
-    // immediately after the handRight part, below.
+    // immediately after the handRight part, below. Its flip
+    // companion (SPEC-REFINEMENTS §2) resolves beside it.
     let hold = active_hold(story, &member.id, t);
+    let hold_flip = active_hold_flip(story, &member.id, t);
     // Canonical character draw order (SPEC-ASSEMBLY): legs, feet
     // (only when present), torso, arms, hands, head — the order
     // `character::assemble_character` emits in its draw_order and
@@ -537,7 +618,7 @@ fn member_elements(story: &StorySpec, t: f64, member: &PlacedMember, out: &mut V
         // order, so it paints here, between the two parts.
         if part == "handRight" {
             if let Some(kind_id) = &hold {
-                held_prop_elements(member, kind_id, mirror, scale, out);
+                held_prop_elements(member, kind_id, mirror, scale, hold_flip, out);
             }
         }
     }

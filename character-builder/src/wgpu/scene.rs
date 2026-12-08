@@ -84,6 +84,15 @@
 //! renderers emit it after the world group, before the fade
 //! overlay and the caption group (see `svg.rs`).
 //!
+//! INTENSITY (Batch 31, SPEC-REFINEMENTS §1): a scene may also
+//! carry a [`WeatherIntensity`] (`light` / `heavy`) in
+//! `SceneSpec.weather_intensity` — absent = normal (the
+//! Batch-25 counts and fall speeds exactly), absent stays
+//! absent through serde. Only the element COUNT and the fall
+//! speed change; the per-element formulas are the Batch-25
+//! ones, so the function is a pure function of (kind,
+//! intensity, t) in every backend.
+//!
 //! ------------------------------------------------------------------
 //! PRESET RESOLUTION — LIMITS (read before relying on this file):
 //!
@@ -417,6 +426,30 @@ impl WeatherKind {
     }
 }
 
+/// The weather's intensity (SPEC-REFINEMENTS §1): `light` or
+/// `heavy`. Absence on `SceneSpec.weather_intensity` = normal —
+/// the Batch-25 field exactly. Serde names are the authored
+/// ids; an unknown id fails deserialisation, which is the Rust
+/// form of the "intensity value known" validation rule, like
+/// the kind. What an intensity changes (element count, fall
+/// speed) lives in [`weather_elements`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WeatherIntensity {
+    Light,
+    Heavy,
+}
+
+impl WeatherIntensity {
+    /// The authored id string, e.g. `"light"`.
+    pub fn id(self) -> &'static str {
+        match self {
+            WeatherIntensity::Light => "light",
+            WeatherIntensity::Heavy => "heavy",
+        }
+    }
+}
+
 /// SceneSpec: ONE complete scene — stage, background, cast.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -439,6 +472,14 @@ pub struct SceneSpec {
     /// scenes author it in v1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherKind>,
+    /// Weather intensity (Batch 31, SPEC-REFINEMENTS §1):
+    /// `light` / `heavy`; absent = normal weight, and absent
+    /// stays absent through serde (scenes compiled from a
+    /// `weather` line with no intensity token serialize
+    /// byte-identically to Batch 25). Meaningful only beside
+    /// `weather`; the DSL compiler writes it only there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather_intensity: Option<WeatherIntensity>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1433,28 +1474,39 @@ fn mod_i64(n: i64, m: i64) -> i64 {
 }
 
 /// The weather elements for `weather` at time `t` (seconds) —
-/// the Rust mirror of the TS `weatherElements(weather, t)`
-/// helper (SPEC-WEATHER.md §1). A PURE function of (kind, t):
-/// no RNG state, so every backend and player produces the same
-/// list at the same instant, and the parity gate can dump it at
-/// pinned times and compare exactly. `None` (and only `None`)
+/// the Rust mirror of the TS `weatherElements(weather,
+/// intensity, t)` helper (SPEC-WEATHER.md §1, SPEC-REFINEMENTS
+/// §1). A PURE function of (kind, intensity, t): no RNG state,
+/// so every backend and player produces the same list at the
+/// same instant, and the parity gate can dump it at pinned
+/// times and compare exactly. `None` weather (and only `None`)
 /// yields an empty list.
+///
+/// INTENSITY (Batch 31): `intensity` scales ONLY the element
+/// count and the fall speed; every per-element formula is the
+/// Batch-25 one. `None` intensity = normal — the Batch-25
+/// counts/speeds, so a scene with no intensity field produces
+/// the identical field to before this batch.
+///
+///   kind   light        normal        heavy
+///   rain   N=45, 600    N=90, 900     N=140, 1200   (fall speed)
+///   snow   N=40, 90     N=70, 140     N=110, 200    (fall speed)
 ///
 /// The stage constants 1080 / 1920 in the formulas are the
 /// SPEC's pinned frame size (weather is defined over the
 /// 1080 x 1920 screen, independent of any scene's authored
 /// stage size — the renderers draw it in screen space).
 ///
-/// RAIN — 90 streaks, integer math throughout. For i in 0..90:
+/// RAIN — N streaks, integer math throughout. For i in 0..N:
 ///   x    = (i*173 + 41) mod 1080
 ///   baseY = (i*389 + 97) mod 1920
-///   y    = (baseY + floor(t*900)) mod 1920
+///   y    = (baseY + floor(t*speed)) mod 1920
 ///   segment from (x, y) to (x - 12, y + 54)
 /// (`mod` is the mathematical modulo — see [`mod_i64`].)
 ///
-/// SNOW — 70 flakes. For i in 0..70:
+/// SNOW — N flakes. For i in 0..N:
 ///   x = (i*149 + 23) mod 1080 + js_round(30 * sin(t*0.9 + i))
-///   y = (i*271 + 53 + floor(t*140)) mod 1920
+///   y = (i*271 + 53 + floor(t*fall)) mod 1920
 ///   r = 3 + (i mod 4)
 /// The drift term is the one float in the system: `sin` is
 /// f64 libm on both sides, and the round is `js_round` above
@@ -1464,12 +1516,21 @@ fn mod_i64(n: i64, m: i64) -> i64 {
 /// the SPEC's recorded boundary-flake caveat, aligned at the
 /// formula level by the coordinator if the gate ever hits it,
 /// never tolerated silently.
-pub fn weather_elements(weather: Option<WeatherKind>, t: f64) -> Vec<WeatherElement> {
+pub fn weather_elements(
+    weather: Option<WeatherKind>,
+    intensity: Option<WeatherIntensity>,
+    t: f64,
+) -> Vec<WeatherElement> {
     match weather {
         None => Vec::new(),
         Some(WeatherKind::Rain) => {
-            let fall = (t * 900.0).floor() as i64;
-            (0..90i64)
+            let (count, speed) = match intensity {
+                Some(WeatherIntensity::Light) => (45i64, 600.0f64),
+                None => (90, 900.0),
+                Some(WeatherIntensity::Heavy) => (140, 1200.0),
+            };
+            let fall = (t * speed).floor() as i64;
+            (0..count)
                 .map(|i| {
                     let x = mod_i64(i * 173 + 41, 1080);
                     let base_y = mod_i64(i * 389 + 97, 1920);
@@ -1484,8 +1545,13 @@ pub fn weather_elements(weather: Option<WeatherKind>, t: f64) -> Vec<WeatherElem
                 .collect()
         }
         Some(WeatherKind::Snow) => {
-            let fall = (t * 140.0).floor() as i64;
-            (0..70i64)
+            let (count, fall_speed) = match intensity {
+                Some(WeatherIntensity::Light) => (40i64, 90.0f64),
+                None => (70, 140.0),
+                Some(WeatherIntensity::Heavy) => (110, 200.0),
+            };
+            let fall = (t * fall_speed).floor() as i64;
+            (0..count)
                 .map(|i| {
                     let drift = js_round(30.0 * (t * 0.9 + i as f64).sin());
                     let x = mod_i64(i * 149 + 23, 1080) + drift;

@@ -34,6 +34,18 @@
  *           that key on every ResolvedKey carries the latest value.
  *           Presence is the law: "no hold key yet" and "authored
  *           empty hands" are different states (absent vs null).
+ *   holdFlip missing -> previous key's flip state (SPEC-
+ *           REFINEMENTS), resolved BESIDE hold under the same
+ *           presence law: the ResolvedKey carries holdFlip exactly
+ *           when it carries hold. A key that authors hold sets the
+ *           flip state with it — its own holdFlip when it carries
+ *           one, false when it does not (a plain hold is an
+ *           unflipped hold), and false unconditionally when the
+ *           hold is null (`hold none` clears both). A key that
+ *           authors holdFlip WITHOUT hold updates the flip state
+ *           alone; it surfaces on the ResolvedKey only once hold
+ *           itself is present (a later hold statement overwrites
+ *           it by the rule above).
  *   yOff    NOT carried (SPEC-POSES-PLUS): a key without yOff
  *           contributes 0 — "Absent = 0". yOff is a transient offset,
  *           not a state: an airborne member returns to the ground at
@@ -50,7 +62,9 @@
  * is a STEP function — the starting key's facing holds for the whole
  * segment. Hold (SPEC-HELD) steps the same way: the starting key's
  * resolved hold — field included or excluded by the presence law —
- * is the sampled hold for the whole segment. Pose angles lerp plainly, in degrees, with NO
+ * is the sampled hold for the whole segment, and holdFlip
+ * (SPEC-REFINEMENTS) steps with it, present exactly when the
+ * sampled hold is. Pose angles lerp plainly, in degrees, with NO
  * shortest-path wrapping (poses are authored within sane ranges).
  *
  * Purity law: nothing here mutates its inputs. Resolved keys hold
@@ -180,6 +194,13 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
   // starts UNSET — not null: the field stays off the ResolvedKey
   // until the first key that authors one (see the header law).
   let hold: string | null | undefined;
+  // HoldFlip (SPEC-REFINEMENTS) is hold's companion state: it is
+  // (re)set by every key that authors hold, and may also be
+  // updated by a key authoring holdFlip alone. It is only ever
+  // EMITTED beside a present hold (the shared presence law), by
+  // which point a hold key has always set it — so the undefined
+  // case never reaches a ResolvedKey.
+  let holdFlip: boolean | undefined;
 
   if (track.keys.length === 0) {
     return [{ t: 0, pose: clonePose(pose), x, yOff: 0, scale, facing, ease: 'linear' }];
@@ -201,6 +222,16 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
     }
     if (key.hold !== undefined) {
       hold = key.hold;
+      // A hold statement sets the flip with the hold (SPEC-
+      // REFINEMENTS): its own holdFlip when authored, false when
+      // not — and `hold none` (hold: null) clears the flip
+      // unconditionally, whatever the key claims beside it.
+      holdFlip = key.hold === null ? false : (key.holdFlip ?? false);
+    } else if (key.holdFlip !== undefined) {
+      // A flip-only key updates the flip state alone; it takes
+      // effect on the currently held prop (and is overwritten by
+      // the next hold statement, per the rule above).
+      holdFlip = key.holdFlip;
     }
     resolved.push({
       t: key.t,
@@ -214,7 +245,11 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
       // Hold is present only once some key up to here authored it
       // (SPEC-HELD presence law); an authored null is a real value
       // (explicitly empty-handed) and is carried like any other.
-      ...(hold !== undefined ? { hold } : {}),
+      // HoldFlip rides beside it under the same law (SPEC-
+      // REFINEMENTS) — present exactly when hold is, and always
+      // definite then (a hold key set it above; `?? false` is the
+      // belt-and-braces for that invariant, never a live path).
+      ...(hold !== undefined ? { hold, holdFlip: holdFlip ?? false } : {}),
       ease: key.ease ?? 'linear',
     });
   }
@@ -259,7 +294,9 @@ export function sampleTrack(
       yOff: first.yOff,
       scale: first.scale,
       facing: first.facing,
-      ...(first.hold !== undefined ? { hold: first.hold } : {}),
+      ...(first.hold !== undefined
+        ? { hold: first.hold, holdFlip: first.holdFlip ?? false }
+        : {}),
     };
   }
   if (t >= last.t) {
@@ -270,7 +307,9 @@ export function sampleTrack(
       yOff: last.yOff,
       scale: last.scale,
       facing: last.facing,
-      ...(last.hold !== undefined ? { hold: last.hold } : {}),
+      ...(last.hold !== undefined
+        ? { hold: last.hold, holdFlip: last.holdFlip ?? false }
+        : {}),
     };
   }
 
@@ -299,6 +338,8 @@ export function sampleTrack(
     // Hold steps from the STARTING key, exactly like facing, and
     // keeps the starting key's presence (SPEC-HELD): a hold key
     // sitting at b changes the sampled hold only from b.t on.
-    ...(a.hold !== undefined ? { hold: a.hold } : {}),
+    // HoldFlip steps with it (SPEC-REFINEMENTS), present exactly
+    // when the sampled hold is.
+    ...(a.hold !== undefined ? { hold: a.hold, holdFlip: a.holdFlip ?? false } : {}),
   };
 }

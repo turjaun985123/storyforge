@@ -11,9 +11,11 @@ suffix on `cut`), held props (Batch 26: the
 `hold <kind>` / `hold none` statements) and interiors
 (Batch 27: the `wall` scene-block line, room backgrounds,
 and the `window` / `door` / `rug` prop kinds), poses + 2
-(Batch 28: six more poses, §7.2) and transitions
+(Batch 28: six more poses, §7.2), transitions
 (Batch 30: face blends, the `dance` verb and the
-`camera cut` form).
+`camera cut` form) and refinements (Batch 31:
+weather intensity, the hold `flip` suffix and the
+`facing` assert kind).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -35,7 +37,10 @@ backgrounds, §6.3, and the `window` / `door` / `rug` prop
 kinds, Batch 27) and
 `SPEC-POSES2.md` (six more poses, §7.2, Batch 28) and
 `SPEC-TRANSITIONS.md` (face blends, §3.11, the `dance`
-verb, §3.2, and the `camera cut` form, §3.10, Batch 30).
+verb, §3.2, and the `camera cut` form, §3.10, Batch 30)
+and `SPEC-REFINEMENTS.md` (weather intensity, §6.3,
+the hold `flip` suffix, §3.14, and the `facing` assert
+kind, §10, Batch 31).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -209,6 +214,27 @@ time. The worked example is
 `examples/v13/the-recital.story`: a dance, a sad face
 blending into a happy one, and a camera cut. Every script
 that compiled before compiles identically now.
+
+**Version note (Batch 31):** **additive** — three
+refinements, each closing a recorded gap. Weather gains
+intensity: a scene block's `weather` line takes an
+optional third token, `weather rain light` or
+`weather snow heavy` (§6.3) — light falls thinner and
+slower, heavy thicker and faster; without the token the
+scene is exactly the Batch-25 field and compiles to
+exactly the Batch-25 bytes. Held props can flip:
+`hold <kind> flip` (§3.14) mirrors the prop in its own
+local x before the facing mirror, so the watering-can's
+spout — which sits at local −x in the registry — can
+pour forward for a right-facing holder. And
+`story_check` gains the `facing` assert kind (§10), the
+last tracked state that had none, plus optional
+`intensity` expectations on `weather` checks and
+optional `flip` expectations on `hold` checks. The
+worked example is `examples/v14/the-garden-shift.story`:
+light rain, a flipped can, then a fade cut into heavy
+rain. Every script that compiled before compiles
+identically now.
 
 ## 1. What this language is
 
@@ -1150,6 +1176,7 @@ list of `{t, scene}` cuts in time order (the first entry is
 
 ```
 at <t>: <member> hold <prop-kind>
+at <t>: <member> hold <prop-kind> flip
 at <t>: <member> hold none
 ```
 
@@ -1202,6 +1229,30 @@ The rules:
   conflict. A `t` gap between them is also legal — the prop
   is simply nowhere (put down, in a pocket, off-stage)
   during the gap; write the gap only if you mean it.
+- **Flipping a held prop (Batch 31).** `hold <kind> flip`
+  draws the prop mirrored in its **own local x** — applied
+  BEFORE the facing mirror, so the two compose (flip +
+  facing left returns the prop to its unflipped
+  orientation; its position still follows the facing law).
+  This exists for asymmetric kinds: the watering-can's
+  spout and rose sit at local −x, so an unflipped can in a
+  right-facing hand pours BACKWARD (that is the can in
+  `the-visit`); `hold watering-can flip` turns the spout
+  to +x and it pours forward. The statement writes a
+  companion field on the same key: plain `hold <kind>`
+  writes `holdFlip: false` alongside the kind,
+  `hold <kind> flip` writes `holdFlip: true`, and
+  `hold none` clears both (the hand is empty and the flip
+  is false). Flip is a step like hold itself — it changes
+  only at a `hold` statement, and it is part of the hold
+  VALUE for the same-`t` law: `hold book` and
+  `hold book flip` at one `t` for one member are two
+  different values and conflict, exactly like two
+  different kinds. A `flip` on `hold none` is meaningless
+  (an empty hand has nothing to flip) and is an error.
+  Symmetric kinds (book, ball) look the same flipped —
+  flip matters only where the registry shape is
+  asymmetric.
 - **How it is drawn.** The held prop is the registry prop's
   own shapes, drawn as part of the member, immediately after
   the member's hand entries: its local bottom-centre sits at
@@ -1232,7 +1283,10 @@ The rules:
 - **Asserting it.** `story_check` has a `hold` check kind
   (§10): `{"t", "member", "field": "hold", "kind": "<kind>"}`
   asserts the resolved hold at `t`, and `"kind": "none"`
-  asserts the hand is empty.
+  asserts the hand is empty. A hold check may also name
+  `"flip": true` or `"flip": false` (Batch 31) to assert
+  the flip state; without it the check does not care
+  about flip.
 
 ## 4. The ease rule (`smooth`) — two patterns
 
@@ -1529,7 +1583,7 @@ statement.
 | `wall <#hex>` | Makes the block a ROOM (Batch 27, see below): the background becomes a wall band of this colour above the horizon and a floor band below it, and the scene can have no sun. | None; at most one. Without it the block is an outdoor horizon scene. |
 | `horizon <y>` | Where sky meets ground in the backdrop (in a room: where wall meets floor). Independent of `ground` — the horizon is where the colour changes, the ground line is where feet rest. | The ground line. |
 | `sun <x> <y> <r> <#hex>` | A sun disc in the sky. | None; at most one. |
-| `weather rain\|snow` | Weather over the scene (Batch 25, see below). | None; at most one. |
+| `weather rain\|snow [light\|heavy]` | Weather over the scene (Batch 25, see below; the optional intensity word is Batch 31). | None; at most one. No intensity word = the normal field. |
 | `prop <kind> as <id> at <x> <y> [scale <s>] [front]` | Places one prop (see below). | Scale 1; layer back. |
 | `cast <preset> as <member> at <x> [pose <id>] [facing left\|right]` | Adds one cast member from a preset (§7.1). | Pose `rest`; facing right. |
 
@@ -1547,8 +1601,20 @@ field**, not an effect you choreograph: rain is 90 white
 streaks slanting down the screen, snow is 70 flakes drifting
 down, and the field at any instant is computed from the time
 alone — the same in every player and every frame export, with
-nothing to seed or tune (there are no intensity, wind or rate
-settings). It draws **in screen space, over the world** (and
+nothing to seed or tune (there are no wind or gust settings).
+An optional **intensity** word (Batch 31) — `weather rain
+light`, `weather snow heavy` — changes only how much falls
+and how fast: rain is 45 streaks falling slower when `light`,
+90 at the normal rate with no word, and 140 falling faster
+when `heavy`; snow is 40 / 70 / 110 flakes the same way. The
+compiled scene carries the word as a `weatherIntensity`
+field; **no word, no field** — a scene whose weather line
+has no intensity compiles to exactly the Batch-25 bytes, so
+intensity is something you opt into per scene (a story can
+open in light rain and cut to the same garden in heavy rain,
+as `the-garden-shift` does). An intensity word that is
+neither `light` nor `heavy` is an error, like an unknown
+kind. It draws **in screen space, over the world** (and
 under the caption bar and any fade overlay): it covers the
 camera's view, so it does not move or scale with the camera,
 and it belongs to the scene — the **active** scene's weather
@@ -2202,13 +2268,15 @@ the remaining keys depend on the kind:
 | face | `{"t", "member", "field": "face", "eyes": "<style>", "mouth": "<style>", "brows": "<style>"}` | the member's sampled face at `t` carries the given style id on every aspect the check names. Any non-empty subset of `eyes`/`mouth`/`brows` may be asserted; unnamed aspects are not checked. Style ids, not expression names: a `happy` face is asserted as `eyes: "happy-arc", mouth: "grin", brows: "raised"`. Face is a step track — the active face is the latest face key at or before `t`, or the character's own head face before any face key (§3.11). A face check may also name optional numeric aspects — `mouthOpenness`, `browRaise`, `eyesOpenness`, `gazeX`, `gazeY` (each a number, with optional `tol`) — asserted against the sampled face's scalars. Warning: style-only face checks CANNOT distinguish `happy` from `joyful` (identical style ids; they differ in mouth openness 0.5 vs 1 and brow raise 0.5 vs 0.8) or `bored`'s lowered brows from plain neutral styles — assert the numeric aspects when the distinction matters. The same machinery pins a blend (§3.11): sample inside the window — at its midpoint (u = 0.5) the style ids are already the target's while each numeric aspect sits exactly halfway between the source and target faces, so one face check at that `t` (styles plus numeric aspects) pins the blend's midpoint exactly. |
 | vertical offset | `{"t", "member", "field": "yoff", "value": <n>, "tol": <n>}` | the member's sampled `yOff` at `t` is within `tol` of `value` (`tol` defaults to 1). Negative is up; a grounded member reads 0; at a jump's peak the value is exactly `-height` (§3.12). |
 | active scene | `{"t", "field": "scene", "value": "<scene-name>"}` | the active scene at `t` (§6.4) has the given name. Scene checks name **no member**. |
-| held prop | `{"t", "member", "field": "hold", "kind": "<kind-id>"}` or `"kind": "none"` | the member's resolved hold at `t` (Batch 26, §3.14) is the given registry kind — hold is a step track, so the value is the latest `hold` statement's at or before `t`. `"none"` asserts the hand is empty: it passes whether the sampled hold is an explicit `null` (a `hold none` is in effect) or absent entirely (no `hold` statement yet) — both are the same empty hand, and the checker does not distinguish them. |
-| weather | `{"t", "field": "weather", "value": "rain"\|"snow"\|"none"}` | the active scene's weather at `t` (§6.3) is the given value. Weather checks name **no member**. |
+| held prop | `{"t", "member", "field": "hold", "kind": "<kind-id>", "flip": true\|false}` or `"kind": "none"` | the member's resolved hold at `t` (Batch 26, §3.14) is the given registry kind — hold is a step track, so the value is the latest `hold` statement's at or before `t`. `"none"` asserts the hand is empty: it passes whether the sampled hold is an explicit `null` (a `hold none` is in effect) or absent entirely (no `hold` statement yet) — both are the same empty hand, and the checker does not distinguish them. The optional `"flip"` (Batch 31) additionally asserts the held prop's flip state at `t`; omit it and the check does not care about flip. |
+| facing | `{"t", "member", "field": "facing", "kind": "left"\|"right"}` | the member's sampled facing at `t` is the given direction (Batch 31). Facing is a step track: the latest facing written at or before `t` wins — by a cast line, a `face left\|right` statement, a `place`, a pose suffix or a walk's auto-facing — and before any of them the ACTIVE scene's cast entry for the member governs, so the same member can read `left` in one scene and `right` after a cut with no facing statement anywhere (§6.4). |
+| weather | `{"t", "field": "weather", "value": "rain"\|"snow"\|"none", "intensity": "light"\|"heavy"}` | the active scene's weather at `t` (§6.3) is the given value. The optional `"intensity"` (Batch 31) additionally asserts the scene's intensity: naming one fails a scene that authored the other — and fails a scene that authored NO intensity (the normal field), which is a different state from both. Weather checks name **no member**. |
 | fade | `{"t", "field": "fade", "value": <alpha>, "tol": <n>}` | the fade overlay alpha at `t` (§3.13) is within `tol` of `value` — 1 exactly at a faded cut, 0 outside the window. Fade checks name **no member**. |
 | present | `{"t", "member", "field": "present", "value": true\|false}` | whether the member is cast in the active scene at `t` (§6.4) matches `value`. |
 | background | `{"t", "field": "background", "kind": "room"\|"horizon"\|"flat", "wall": "<colour>", "floor": "<colour>", "sky": "<colour>", "ground": "<colour>"}` | the active scene's background at `t` (§6.3) has the given kind and any named colours (`wall`/`floor` for a room, `sky`/`ground` for a horizon) match. Background checks name **no member**; unnamed colours are not checked. |
 
-There is NO facing check kind — facing cannot be asserted.
+Facing CAN be asserted (the `facing` kind above, Batch 31 —
+it was the last tracked state without a check kind).
 And a pose check at an exact key time returns that key's pose
 exactly (the lerp-endpoint rule).
 
@@ -2340,7 +2408,7 @@ groundcolor <#hex>                  (default #8ED081; in a wall block: the floor
 wall <#hex>                         (optional, at most one; Batch 27, §6.3: makes the block a room — no sun allowed)
 horizon <y>                         (default: the ground line)
 sun <x> <y> <r> <#hex>              (optional, at most one)
-weather rain|snow                   (optional, at most one; Batch 25, §6.3)
+weather rain|snow [light|heavy]     (optional, at most one; Batch 25, §6.3; intensity word Batch 31 — no word = the normal field)
 prop <kind> as <id> at <x> <y> [scale <s>] [front]
 cast <preset> as <member> at <x> [pose <pose-id>] [facing left|right]
 
@@ -2353,6 +2421,7 @@ at <t>: <member> scale <s>
 at <t>: <member> place <x> [facing left|right]
 at <t>: <member> hold <dur>                                             (v0.2 — a NUMBER: keep state for <dur>s, §3.8)
 at <t>: <member> hold <prop-kind>                                       (Batch 26 — a WORD: hold a registry prop in the right hand, §3.14)
+at <t>: <member> hold <prop-kind> flip                                  (Batch 31: the same, with the prop mirrored in its own local x, §3.14)
 at <t>: <member> hold none                                              (Batch 26: empty the hand, §3.14)
 at <t>: <member> jump for <dur> [height <n>]                            (Batch 19: sugar for three yOff keys — launch/peak/landing, §3.12)
 at <t>: <member> dance for <dur>                                        (Batch 30: sugar for alternating dance-a/dance-b pose keys every 1s, §3.2)

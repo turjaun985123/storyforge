@@ -42,13 +42,13 @@
 //! wall <#hex>                         at most one; makes the scene a room
 //! horizon <y>                         default: the ground line
 //! sun <x> <y> <r> <#hex>              at most one
-//! weather rain|snow                   at most one
+//! weather rain|snow [light|heavy]     at most one
 //! prop <kind> as <id> at <x> <y> [scale <s>] [front]
 //! cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
 //!
 //! at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
 //! at <t>: <member> hold <dur>
-//! at <t>: <member> hold <prop-kind>|none
+//! at <t>: <member> hold <prop-kind>|none [flip]
 //! at <t>: <member> place <x> [facing <dir>]
 //! at <t>: <member> move to <x> over <dur> [smooth]
 //! at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
@@ -156,6 +156,18 @@
 //! camera-cut statement compiles byte-identically to
 //! before — its face keys gain NO `faceBlend` field and its
 //! camera keys NO `cut` field.
+//!
+//! The REFINEMENTS batch (SPEC-REFINEMENTS, Batch 31) adds
+//! the optional intensity token on the `weather` block line
+//! and the `flip` suffix on the prop-`hold` form — rule 27
+//! below. It is likewise additive: a `weather` line with no
+//! intensity token builds a scene whose `weatherIntensity`
+//! field stays absent (byte-identical to Batch 25), and a
+//! script whose holds carry no NEW information compiles
+//! byte-identically to before — the one deliberate widening
+//! is that prop-hold keys now always carry `holdFlip`
+//! beside `hold` (the field the statements set, rule 27),
+//! where Batch 26 wrote `hold` alone.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -601,7 +613,9 @@
 //!     the absent-`camera` law is unchanged.
 //! 23. WEATHER + FADE CUTS (Batch 25, SPEC-WEATHER).
 //!     WEATHER. `weather rain` / `weather snow` is a
-//!     scene-block line (the eighth, beside rule 18's seven):
+//!     scene-block line (the eighth, beside rule 18's
+//!     seven; Batch 31 adds an optional intensity token to
+//!     it — rule 27):
 //!     it sets the built scene's `weather` field
 //!     (`scene::WeatherKind`). At most one per block — a
 //!     second is a duplicate diagnostic naming the first
@@ -672,6 +686,8 @@
 //!     "give" is two statements at the same t — the giver's
 //!     `hold none` and the receiver's `hold <kind>` — on two
 //!     different members' tracks, so they never conflict.
+//!     (Batch 31 adds the `flip` suffix and the companion
+//!     `holdFlip` field to this form — rule 27.)
 //! 25. ROOMS (INTERIORS batch, SPEC-INTERIORS). `wall
 //!     <#hex>` is a scene-block line (the ninth, beside rule
 //!     18's seven, rule 23's `weather`, and this one): at
@@ -778,6 +794,49 @@
 //!     t = 0 needs no seed, and a cut after any earlier
 //!     camera key holds that key's state per the segment
 //!     law.
+//! 27. REFINEMENTS (Batch 31, SPEC-REFINEMENTS). WEATHER
+//!     INTENSITY. The rule 23 `weather` block line gains an
+//!     optional third token: `weather rain heavy`, `weather
+//!     snow light`. The parser records the token verbatim
+//!     beside the kind; its existence is compilation law
+//!     here, exactly like the kind — an unknown token earns
+//!     the unknown-weather diagnostic's sibling, reported
+//!     at the BLOCK HEADER line with the scene named (the
+//!     rule 23 completion pin's placement): `unknown
+//!     weather intensity '<tok>' in scene '<name>' (known:
+//!     light, heavy)`. A valid token sets the built scene's
+//!     `weather_intensity` field (`scene::WeatherIntensity`)
+//!     beside `weather`; NO token leaves the field ABSENT —
+//!     normal weight is the absence, never a value, so a
+//!     Batch-25 `weather` line compiles byte-identically.
+//!     What an intensity draws (element count, fall speed)
+//!     is the scene model's pure function
+//!     (`scene::weather_elements`), never the compiler's
+//!     concern. HOLD FLIP. The rule 24 prop-hold form gains
+//!     an optional trailing word: `hold <kind> flip`. The
+//!     parser tells it from the bare form by token count
+//!     (two tokens whose second is not `flip` are malformed;
+//!     `hold none flip` is malformed — there is nothing to
+//!     flip). A prop hold now writes TWO step fields on its
+//!     key: `hold` exactly as rule 24, plus the companion
+//!     `hold_flip` (`Keyframe.hold_flip`): plain `hold
+//!     <kind>` writes `Some(false)`, `hold <kind> flip`
+//!     writes `Some(true)`, and `hold none` writes
+//!     `Some(false)` — empty hands clear BOTH fields. The
+//!     merge law is the ordinary rule 9 field law via
+//!     [`merge_key`], applied to `holdFlip` as its own
+//!     field: restating the same flip merges silently, and
+//!     a plain hold against a flipped hold at one t (same
+//!     kind, different flip) is a conflict diagnostic naming
+//!     the `holdFlip` field and both lines — the give idiom
+//!     is unaffected (its two statements sit on different
+//!     members' tracks). Sampling and rendering are the
+//!     story/scene models' law, not the compiler's: flip
+//!     resolves like hold (the latest key carrying it wins),
+//!     and the renderer mirrors the held prop's local x by
+//!     it BEFORE the facing mirror. An unknown kind still
+//!     drops the statement whole — no key, no authored
+//!     state — flipped or not.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -795,7 +854,8 @@ use crate::expressions::{expression_face, EXPRESSION_IDS};
 use crate::head::FaceSpec;
 use crate::scene::{
     resolve_pose, resolve_preset, BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned,
-    PropKind, PropLayer, PropPlacement, SceneSpec, StageSpec, SunSpec, WeatherKind,
+    PropKind, PropLayer, PropPlacement, SceneSpec, StageSpec, SunSpec, WeatherIntensity,
+    WeatherKind,
 };
 use crate::story::{
     generate_walk_keys, CameraKey, DialogueLine, Ease, Keyframe, MemberTrack, SceneCut, StorySpec,
@@ -857,6 +917,7 @@ pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
             ],
             props: None,
             weather: None,
+            weather_intensity: None,
         }),
         // worker-at-dawn — the broad worker mid-step in warm
         // morning light. Horizon: sky #FFE3B3 over ground
@@ -884,6 +945,7 @@ pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
             }],
             props: None,
             weather: None,
+            weather_intensity: None,
         }),
         _ => None,
     }
@@ -912,9 +974,14 @@ enum Action {
     /// for a kind id, `None` for `hold none` (empty hands).
     /// The id is recorded verbatim; its existence is
     /// compilation law (the semantic phase, via
-    /// [`parse_prop_kind`]).
+    /// [`parse_prop_kind`]). REFINEMENTS batch (rule 27):
+    /// `flip` is the trailing `flip` word's presence — the
+    /// key the statement writes carries it as `holdFlip`
+    /// beside `hold` (`false` for `hold none` too: empty
+    /// hands clear both fields).
     HoldProp {
         kind: Option<String>,
+        flip: bool,
     },
     Place {
         x: f64,
@@ -1057,7 +1124,16 @@ enum Stmt {
     /// Scene-block lines (rule 23): `weather rain|snow` —
     /// the value is recorded verbatim; its existence is
     /// compilation law (the semantic phase, like prop kinds).
-    BlockWeather { line: usize, kind: String },
+    /// REFINEMENTS batch (rule 27): `intensity` is the
+    /// optional third token (`light` / `heavy`), likewise
+    /// recorded verbatim and checked in the semantic phase;
+    /// `None` = no token authored (normal weight — the
+    /// built scene's field stays absent).
+    BlockWeather {
+        line: usize,
+        kind: String,
+        intensity: Option<String>,
+    },
     /// Scene-block lines (rule 25): `wall <#hex>` — its
     /// presence switches the built background to a room.
     BlockWall { line: usize, colour: String },
@@ -1167,6 +1243,18 @@ fn parse_weather_kind(id: &str) -> Option<WeatherKind> {
     match id {
         "rain" => Some(WeatherKind::Rain),
         "snow" => Some(WeatherKind::Snow),
+        _ => None,
+    }
+}
+
+/// Resolve a `weather` intensity token to the scene model's
+/// [`WeatherIntensity`] (rule 27), or `None` when unknown.
+/// (There is no `normal` token: normal weight is the third
+/// token's ABSENCE, never a value.)
+fn parse_weather_intensity(id: &str) -> Option<WeatherIntensity> {
+    match id {
+        "light" => Some(WeatherIntensity::Light),
+        "heavy" => Some(WeatherIntensity::Heavy),
         _ => None,
     }
 }
@@ -1494,15 +1582,19 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
                 }
             }
             "weather" => {
-                if toks.len() != 2 {
+                // Rule 27: an optional third token carries
+                // the intensity (`weather rain heavy`); the
+                // two-token form is unchanged.
+                if toks.len() != 2 && toks.len() != 3 {
                     errors.push(format!(
-                        "line {line}: malformed 'weather' statement (expected 'weather rain' or 'weather snow')"
+                        "line {line}: malformed 'weather' statement (expected 'weather rain' or 'weather snow', optionally followed by 'light' or 'heavy')"
                     ));
                     continue;
                 }
                 stmts.push(Stmt::BlockWeather {
                     line,
                     kind: toks[1].text().to_string(),
+                    intensity: toks.get(2).map(|t| t.text().to_string()),
                 });
             }
             "prop" => {
@@ -1822,30 +1914,46 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
 ///   hands, any other word is a prop kind id recorded
 ///   verbatim (its existence is compilation law, like a
 ///   face expression id).
-/// Anything but exactly one argument token is malformed.
+/// REFINEMENTS (rule 27): the prop form gains ONE optional
+/// trailing word, `flip` — `hold <kind> flip`. It belongs
+/// to the kind form only: `hold none flip` is malformed
+/// (empty hands hold nothing to flip), and the duration
+/// form takes no suffix at all (two tokens whose first
+/// parses as a number never reach the prop branch).
+/// Anything else is malformed.
 fn parse_hold(
     rest: &[Tok],
     line: usize,
     member: &str,
     errors: &mut Vec<String>,
 ) -> Option<Action> {
-    if rest.len() != 1 {
-        errors.push(format!(
-            "line {line}: malformed 'hold' for member '{member}' (expected 'hold <dur>', 'hold <prop-kind>', or 'hold none')"
-        ));
-        return None;
+    if rest.len() == 1 {
+        if let Some(dur) = parse_num(rest[0].text()) {
+            return Some(Action::Hold { dur });
+        }
+        let word = rest[0].text();
+        return Some(Action::HoldProp {
+            kind: if word == "none" {
+                None
+            } else {
+                Some(word.to_string())
+            },
+            flip: false,
+        });
     }
-    if let Some(dur) = parse_num(rest[0].text()) {
-        return Some(Action::Hold { dur });
+    if rest.len() == 2 && rest[1].text() == "flip" && parse_num(rest[0].text()).is_none() {
+        let word = rest[0].text();
+        if word != "none" {
+            return Some(Action::HoldProp {
+                kind: Some(word.to_string()),
+                flip: true,
+            });
+        }
     }
-    let word = rest[0].text();
-    Some(Action::HoldProp {
-        kind: if word == "none" {
-            None
-        } else {
-            Some(word.to_string())
-        },
-    })
+    errors.push(format!(
+        "line {line}: malformed 'hold' for member '{member}' (expected 'hold <dur>', 'hold <prop-kind>', 'hold none', or 'hold <prop-kind> flip')"
+    ));
+    None
 }
 
 /// The trailing `blend <dur>` suffix of a face statement
@@ -2732,6 +2840,11 @@ fn blank_key(t: f64) -> Keyframe {
         // agent's deliverable.
         face_blend: None,
         hold: None,
+        // Mechanical enabling fix (Batch 31): the story model
+        // gained `hold_flip`; a blank key carries none. The
+        // `hold <kind> flip` statement itself is the Rust DSL
+        // agent's deliverable.
+        hold_flip: None,
         ease: None,
     }
 }
@@ -2846,6 +2959,19 @@ fn merge_key(
             Some(eh) if eh != hold => conflict("hold", errors),
             Some(_) => {}
             None => ek.hold = new_key.hold.clone(),
+        }
+    }
+    // The `holdFlip` field (rule 27) merges under the same
+    // law as its own field: only prop-hold keys carry it, so
+    // this branch is inert for every other verb's keys.
+    // Restating the same flip merges silently; a plain hold
+    // against a flipped hold at one t (same kind, different
+    // flip) conflicts on `holdFlip`.
+    if let Some(flip) = new_key.hold_flip {
+        match ek.hold_flip {
+            Some(ef) if ef != flip => conflict("holdFlip", errors),
+            Some(_) => {}
+            None => ek.hold_flip = Some(flip),
         }
     }
     if let Some(ease) = new_key.ease {
@@ -3226,7 +3352,7 @@ fn build_custom_scene(
     let mut ground_colour: Option<(usize, String)> = None;
     let mut horizon: Option<(usize, f64)> = None;
     let mut sun: Option<(usize, SunSpec)> = None;
-    let mut weather: Option<(usize, WeatherKind)> = None;
+    let mut weather: Option<(usize, WeatherKind, Option<WeatherIntensity>)> = None;
     let mut wall: Option<(usize, String)> = None;
     let mut props: Vec<PropPlacement> = Vec::new();
     let mut cast: Vec<CastMember> = Vec::new();
@@ -3308,24 +3434,49 @@ fn build_custom_scene(
                     ));
                 }
             }
-            Stmt::BlockWeather { kind, .. } => {
+            Stmt::BlockWeather { kind, intensity, .. } => {
                 if let Some((_first, _)) = weather {
                     errors.push(format!(
                         "line {line}: duplicate 'weather' line in the scene block (at most one is allowed)"
                     ));
                 } else {
-                    match parse_weather_kind(kind) {
-                        Some(k) => weather = Some((line, k)),
-                        // Batch 25 completion pin (PARITY-WEATHER
-                        // section 3.1): the TS compiler checks the
-                        // kind in buildCustomScene and reports at
-                        // the BLOCK HEADER line with the scene
-                        // named — this mirror reports identically
-                        // (message + line), using this function's
-                        // `scene_line` / `name`.
-                        None => errors.push(format!(
-                            "line {scene_line}: unknown weather '{kind}' in scene '{name}' (known: rain, snow)"
-                        )),
+                    // Batch 25 completion pin (PARITY-WEATHER
+                    // section 3.1): the TS compiler checks the
+                    // kind in buildCustomScene and reports at
+                    // the BLOCK HEADER line with the scene
+                    // named — this mirror reports identically
+                    // (message + line), using this function's
+                    // `scene_line` / `name`. The intensity
+                    // (rule 27) is checked the same way,
+                    // INDEPENDENTLY of the kind (the TS
+                    // compiler's R24): both diagnostics can
+                    // fire for one line, and the best-effort
+                    // scene is built with whichever of the two
+                    // values was legal (an unknown intensity
+                    // builds the scene WITHOUT the field).
+                    let kind_ok = match parse_weather_kind(kind) {
+                        Some(k) => Some(k),
+                        None => {
+                            errors.push(format!(
+                                "line {scene_line}: unknown weather '{kind}' in scene '{name}' (known: rain, snow)"
+                            ));
+                            None
+                        }
+                    };
+                    let intensity_ok = match intensity {
+                        None => None,
+                        Some(tok) => match parse_weather_intensity(tok) {
+                            Some(i) => Some(i),
+                            None => {
+                                errors.push(format!(
+                                    "line {scene_line}: unknown weather intensity '{tok}' in scene '{name}' (known: light, heavy)"
+                                ));
+                                None
+                            }
+                        },
+                    };
+                    if let Some(k) = kind_ok {
+                        weather = Some((line, k, intensity_ok));
                     }
                 }
             }
@@ -3523,7 +3674,11 @@ fn build_custom_scene(
         } else {
             Some(props)
         },
-        weather: weather.map(|(_, k)| k),
+        weather: weather.map(|(_, k, _)| k),
+        // Rule 27: the intensity rides beside the kind; a
+        // weather line with no third token leaves the field
+        // absent (normal weight — byte-identical to Batch 25).
+        weather_intensity: weather.and_then(|(_, _, i)| i),
     }
 }
 
@@ -3756,6 +3911,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 cast: Vec::new(),
                 props: None,
                 weather: None,
+                weather_intensity: None,
             });
         } else if custom {
             // Orphan block lines before the first header join
@@ -3804,6 +3960,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                         cast: Vec::new(),
                         props: None,
                         weather: None,
+                        weather_intensity: None,
                     });
                 }
             }
@@ -4379,13 +4536,18 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 key.pose = w.tracked_pose.clone();
                 push_key(w, key, line, &member_id, false, false, &mut errors);
             }
-            Action::HoldProp { kind } => {
+            Action::HoldProp { kind, flip } => {
                 // Rule 24 (HELD batch): one key at t carrying
                 // the three-state `hold` field — Some(kind)
                 // for `hold <kind>`, Some(None) for
                 // `hold none`. An unknown kind drops the
                 // statement (no key, no authored state),
                 // exactly like an unknown expression (rule 19).
+                // Rule 27 (REFINEMENTS): the key also carries
+                // the companion `hold_flip` — `Some(flip)` as
+                // parsed (`true` only for `hold <kind> flip`;
+                // plain holds and `hold none` write `false`,
+                // clearing both fields).
                 if let Some(kind_id) = &kind {
                     if parse_prop_kind(kind_id).is_none() {
                         errors.push(format!(
@@ -4398,6 +4560,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 w.state_authored = true; // rule 14, like the face verbs
                 let mut key = blank_key(t);
                 key.hold = Some(kind.clone());
+                key.hold_flip = Some(*flip);
                 push_key(w, key, line, &member_id, false, false, &mut errors);
             }
             Action::Place { x, facing } => {

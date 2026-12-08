@@ -92,7 +92,8 @@
 //       member, so the "member" field is neither required
 //       nor validated for this kind (same treatment as the
 //       camera kind).
-//   { "t": <s>, "member": "<id>", "field": "hold", "kind": "<kind>" }
+//   { "t": <s>, "member": "<id>", "field": "hold", "kind": "<kind>",
+//     "flip": true | false }
 //       (Batch 26, SPEC-HELD) the member's SAMPLED held prop
 //       at t is exactly the given prop kind id — or, with
 //       "kind": "none", the member holds NOTHING at t (no hold
@@ -101,7 +102,25 @@
 //       (SPEC-HELD): the latest hold key (t_key <= t) wins and
 //       never blends, so a "give" reads the giver empty and
 //       the receiver holding the kind from the exchange's t on.
-//   { "t": <s>, "field": "weather", "value": "rain" | "snow" | "none" }
+//       (Batch 31, SPEC-REFINEMENTS §2) a hold check may
+//       ADDITIONALLY name "flip": the member's resolved
+//       holdFlip at t must equal the given boolean (the flip
+//       state the latest hold statement set — a plain hold
+//       sets it false, `hold <kind> flip` true, `hold none`
+//       false). Absent "flip" = don't care. A member with no
+//       hold key in effect reads flip false (nothing held,
+//       nothing flipped), the same reading "kind": "none"
+//       passes on. A non-boolean "flip" is malformed.
+//   { "t": <s>, "member": "<id>", "field": "facing", "kind": "left" | "right" }
+//       (Batch 31, SPEC-REFINEMENTS §3) the member's SAMPLED
+//       facing at t is exactly the given direction. Facing is
+//       a STEP track: the starting key's resolved facing holds
+//       for its whole segment, and an untracked member holds
+//       its scene facing. Any other "kind" value is a
+//       malformed check. (Before this batch, facing was the
+//       one tracked state with no check kind.)
+//   { "t": <s>, "field": "weather", "value": "rain" | "snow" | "none",
+//     "intensity": "light" | "heavy" | "normal" }
 //       (Batch 29, SPEC-WEATHER) the ACTIVE scene's weather
 //       at t is exactly the given kind; "none" asserts NO
 //       weather (the active scene authors none). Weather
@@ -110,6 +129,13 @@
 //       field is neither required nor validated for this kind
 //       (same treatment as the camera / scene kinds). Any
 //       other expected value is a malformed check.
+//       (Batch 31, SPEC-REFINEMENTS §1) a weather check may
+//       ADDITIONALLY name "intensity": the active scene's
+//       weatherIntensity must equal it — "light" or "heavy"
+//       for an authored intensity, "normal" asserting NO
+//       intensity field (the scene authors none). Absent
+//       "intensity" = don't care. Any other intensity value
+//       is a malformed check.
 //   { "t": <s>, "field": "fade", "value": <alpha 0..1>, "tol": <n> }
 //       (Batch 29, SPEC-WEATHER) the fade-through-black
 //       overlay alpha at t — fadeAlphaAt over the story's
@@ -215,12 +241,33 @@
 // collapse to one reading: a kind id, or null for nothing
 // held — which is what a "kind": "none" check asserts.
 //
+// The sampled holdFlip (Batch 31) is read the same way:
+// sampleTrack's sampled state when it carries a boolean
+// holdFlip (the sampler exposes it exactly when hold is
+// present — the shared presence law), otherwise derived from
+// the compiled story's track keys under story/interpolate's
+// resolution law (a hold-carrying key sets the flip state —
+// false for an empty hand or an unflipped hold, the key's own
+// holdFlip otherwise; a key carrying holdFlip alone updates
+// it). No hold key in effect at all reads false: nothing
+// held, nothing flipped.
+//
+// The sampled facing (Batch 31) needs no derivation of its
+// own: sampleTrack's resolved state always carries the
+// segment's facing, and an untracked member's state carries
+// its scene facing (memberStateAt above).
+//
 // The weather (Batch 29) is read with the same prefer-the-
 // sampler, derive-if-absent pattern: the sampled frame's
 // weather when it carries one as a string (frame.weather, or
 // frame.rig.weather when the frame nests a rig), otherwise the
 // compiled story's ACTIVE scene's weather field (the scene of
-// the last cut at or before t, or the opening scene). The fade
+// the last cut at or before t, or the opening scene). The
+// weather intensity (Batch 31) is read the same way
+// (frame.weatherIntensity / frame.rig.weatherIntensity, else
+// the active scene's weatherIntensity), collapsing to
+// undefined for the normal intensity a scene with no
+// intensity field carries. The fade
 // alpha (Batch 29) is a pure function of the story's cuts, so
 // it is read straight from story/sample's fadeAlphaAt — there
 // is no sampled-frame field to prefer. Presence (Batch 29) is
@@ -674,6 +721,23 @@ function sampledWeatherAt(t) {
   return typeof scene?.weather === 'string' ? scene.weather : undefined;
 }
 
+// The ACTIVE scene's weather intensity at t (SPEC-REFINEMENTS
+// §1, Batch 31): 'light' or 'heavy', or undefined when the
+// active scene authors no intensity (the normal intensity).
+// Read with the same prefer-the-sampler, derive-if-absent
+// pattern as the weather kind (sampledWeatherAt above).
+function sampledWeatherIntensityAt(t) {
+  const rig = rigAt(t);
+  if (typeof rig?.weatherIntensity === 'string') return rig.weatherIntensity;
+  if (typeof rig?.rig?.weatherIntensity === 'string') {
+    return rig.rig.weatherIntensity;
+  }
+  const scene = activeSceneAt(t);
+  return typeof scene?.weatherIntensity === 'string'
+    ? scene.weatherIntensity
+    : undefined;
+}
+
 // The ACTIVE scene's background object at t (Batch 29): the
 // background of the compiled story's active scene
 // (activeSceneAt — the same derivation the scene kind's
@@ -772,6 +836,40 @@ function sampledHoldAt(member, t) {
     }
   }
   return active;
+}
+
+// The member's sampled holdFlip at t (SPEC-REFINEMENTS §2): a
+// definite boolean — the flip state the latest hold statement
+// at or before t set, or false when no hold key is in effect
+// (nothing held, nothing flipped). Prefer the sampler's
+// member state when it carries a boolean holdFlip (the
+// sampler exposes it exactly when hold is present — the
+// shared presence law); otherwise derive from the compiled
+// story's track keys under story/interpolate's resolution
+// law (see the header note).
+function sampledHoldFlipAt(member, t) {
+  const fromState = memberStateAt(member, t).holdFlip;
+  if (typeof fromState === 'boolean') return fromState;
+
+  const track = story.tracks.find((tr) => tr.memberId === member.id);
+  if (!track || !Array.isArray(track.keys)) return false;
+  const time = clampTime(t);
+  const keys = [...track.keys].sort((a, b) => a.t - b.t);
+  let flip = false;
+  for (const key of keys) {
+    if (key.t > time) break;
+    if ('hold' in key) {
+      flip =
+        key.hold === null
+          ? false
+          : typeof key.holdFlip === 'boolean'
+            ? key.holdFlip
+            : false;
+    } else if (typeof key.holdFlip === 'boolean') {
+      flip = key.holdFlip;
+    }
+  }
+  return flip;
 }
 
 function describeActiveLines(active) {
@@ -1035,15 +1133,50 @@ checks.forEach((check, index) => {
         );
         return;
       }
+      // Batch 31: the optional "flip" expectation — a boolean
+      // when named, anything else is malformed; absent = don't
+      // care.
+      if (check.flip !== undefined && typeof check.flip !== 'boolean') {
+        report(
+          false,
+          'malformed hold check ("flip" must be a boolean when named)',
+        );
+        return;
+      }
       const expected = check.kind === 'none' ? null : check.kind;
       const actual = sampledHoldAt(member, check.t);
       const heldDesc = (v) => (v === null ? 'nothing' : `'${v}'`);
+      const kindOk = actual === expected;
+      let flipOk = true;
+      let flipDesc = '';
+      if (check.flip !== undefined) {
+        const actualFlip = sampledHoldFlipAt(member, check.t);
+        flipOk = actualFlip === check.flip;
+        flipDesc = `, flip ${actualFlip}${flipOk ? '' : ` (expected ${check.flip})`}`;
+      }
+      const ok = kindOk && flipOk;
       report(
-        actual === expected,
-        actual === expected
-          ? `member '${check.member}' holds ${heldDesc(actual)} at t=${check.t}`
+        ok,
+        ok
+          ? `member '${check.member}' holds ${heldDesc(actual)} at t=${check.t}${flipDesc}`
           : `member '${check.member}' holds ${heldDesc(actual)} at t=${check.t}, ` +
-              `expected ${heldDesc(expected)}`,
+              `expected ${heldDesc(expected)}${flipDesc}`,
+      );
+    } else if (check.field === 'facing') {
+      if (!['left', 'right'].includes(check.kind)) {
+        report(
+          false,
+          'malformed facing check (needs "kind": "left" or "right")',
+        );
+        return;
+      }
+      const actual = memberStateAt(member, check.t).facing;
+      report(
+        actual === check.kind,
+        actual === check.kind
+          ? `member '${check.member}' faces '${actual}' at t=${check.t}`
+          : `member '${check.member}' faces '${actual}' at t=${check.t}, ` +
+              `expected '${check.kind}'`,
       );
     } else if (check.field === 'weather') {
       if (!['rain', 'snow', 'none'].includes(check.value)) {
@@ -1053,18 +1186,42 @@ checks.forEach((check, index) => {
         );
         return;
       }
+      // Batch 31: the optional "intensity" expectation —
+      // "light" / "heavy" for an authored intensity, "normal"
+      // asserting no intensity field; absent = don't care.
+      if (
+        check.intensity !== undefined &&
+        !['light', 'heavy', 'normal'].includes(check.intensity)
+      ) {
+        report(
+          false,
+          'malformed weather check ("intensity" must be "light", "heavy" or "normal")',
+        );
+        return;
+      }
       const actual = sampledWeatherAt(check.t);
       const actualDesc = actual === undefined ? 'none' : `'${actual}'`;
-      const ok =
+      let ok =
         check.value === 'none'
           ? actual === undefined || actual === null
           : actual === check.value;
+      let intensityDesc = '';
+      if (check.intensity !== undefined) {
+        const actualIntensity = sampledWeatherIntensityAt(check.t);
+        const actualIntensityDesc =
+          actualIntensity === undefined ? 'normal' : actualIntensity;
+        const intensityOk = actualIntensityDesc === check.intensity;
+        ok = ok && intensityOk;
+        intensityDesc =
+          `, intensity '${actualIntensityDesc}'` +
+          (intensityOk ? '' : ` (expected '${check.intensity}')`);
+      }
       report(
         ok,
         ok
-          ? `active scene weather at t=${check.t} is ${actualDesc}`
+          ? `active scene weather at t=${check.t} is ${actualDesc}${intensityDesc}`
           : `active scene weather at t=${check.t} is ${actualDesc}, ` +
-              `expected '${check.value}'`,
+              `expected '${check.value}'${intensityDesc}`,
       );
     } else if (check.field === 'fade') {
       if (
@@ -1172,7 +1329,7 @@ checks.forEach((check, index) => {
     } else {
       report(
         false,
-        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff, scene, hold, weather, fade, present, background)`,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff, scene, hold, facing, weather, fade, present, background)`,
       );
     }
   } catch (err) {

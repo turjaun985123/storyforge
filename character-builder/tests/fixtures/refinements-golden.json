@@ -1,0 +1,2091 @@
+{
+ "canonicalJsonLaw": "By reference from dsl-golden.json: canonical JSON comparison (sorted keys, no whitespace, numbers pinned to 6 decimals first, then exact byte equality).",
+ "errorCases": [
+  {
+   "expect": "compile error, no story: the third token of a weather line must be 'light' or 'heavy' (SPEC-REFINEMENTS section 1; the landed TS parser records the token and the compiler validates it — rule R24 in src/dsl/parser.ts's batch note). Diagnostic code/wording DERIVE — pinned by the coordinator against the landed compilers; verdict + no-story are pinned here.",
+   "name": "weather-unknown-intensity",
+   "script": "story bad-intensity duration 6\nscene new yard\nground 1500\nweather rain sideways\ncast kid as kid at 540\n"
+  },
+  {
+   "expect": "compile error, no story: a weather line carries at most three tokens (kind + optional intensity). Code/wording DERIVE as above.",
+   "name": "weather-extra-token",
+   "script": "story bad-weather-line duration 6\nscene new yard\nground 1500\nweather snow heavy extra\ncast kid as kid at 540\n"
+  },
+  {
+   "expect": "compile error, no story: the flip keyword appears at most once, trailing the kind (SPEC-REFINEMENTS section 2). Code/wording DERIVE as above.",
+   "name": "hold-doubled-flip",
+   "script": "story bad-flip duration 6\nscene first-meeting\n\nat 1: adult hold book flip flip\n"
+  }
+ ],
+ "errorMatchLaw": "Verdict parity (error + no story) in both canonical compilers; exact diagnostic text pinned only where a case says so — all three cases here pin verdict only, per the backend-family precedent (the Batch 30 transitions cases).",
+ "expectedStory": {
+  "dialogue": [
+   {
+    "duration": 2.5,
+    "memberId": "gran",
+    "start": 2,
+    "text": "A little rain won't stop me."
+   },
+   {
+    "duration": 1.8,
+    "memberId": "kid",
+    "start": 12,
+    "text": "I brought an umbrella!"
+   }
+  ],
+  "duration": 14,
+  "name": "the-garden-shift",
+  "scene": {
+   "background": {
+    "ground": "#5E8C4F",
+    "horizonY": 1500,
+    "kind": "horizon",
+    "sky": "#A8BFC9"
+   },
+   "cast": [
+    {
+     "character": "elder",
+     "id": "gran",
+     "pose": "rest",
+     "x": 420
+    },
+    {
+     "character": "kid",
+     "facing": "left",
+     "id": "kid",
+     "pose": "rest",
+     "x": 760
+    }
+   ],
+   "groundLineY": 1500,
+   "name": "garden",
+   "props": [
+    {
+     "id": "roses",
+     "kind": "flower",
+     "layer": "back",
+     "x": 520,
+     "y": 1500
+    },
+    {
+     "id": "tulips",
+     "kind": "flower",
+     "layer": "back",
+     "x": 585,
+     "y": 1500
+    }
+   ],
+   "stage": {
+    "height": 1920,
+    "width": 1080
+   },
+   "weather": "rain",
+   "weatherIntensity": "light"
+  },
+  "scenes": [
+   {
+    "scene": {
+     "background": {
+      "ground": "#5E8C4F",
+      "horizonY": 1500,
+      "kind": "horizon",
+      "sky": "#A8BFC9"
+     },
+     "cast": [
+      {
+       "character": "elder",
+       "id": "gran",
+       "pose": "rest",
+       "x": 420
+      },
+      {
+       "character": "kid",
+       "facing": "left",
+       "id": "kid",
+       "pose": "rest",
+       "x": 760
+      }
+     ],
+     "groundLineY": 1500,
+     "name": "garden",
+     "props": [
+      {
+       "id": "roses",
+       "kind": "flower",
+       "layer": "back",
+       "x": 520,
+       "y": 1500
+      },
+      {
+       "id": "tulips",
+       "kind": "flower",
+       "layer": "back",
+       "x": 585,
+       "y": 1500
+      }
+     ],
+     "stage": {
+      "height": 1920,
+      "width": 1080
+     },
+     "weather": "rain",
+     "weatherIntensity": "light"
+    },
+    "t": 0
+   },
+   {
+    "fade": 1.2,
+    "scene": {
+     "background": {
+      "ground": "#4E7A41",
+      "horizonY": 1500,
+      "kind": "horizon",
+      "sky": "#7E93A8"
+     },
+     "cast": [
+      {
+       "character": "elder",
+       "id": "gran",
+       "pose": "rest",
+       "x": 420
+      },
+      {
+       "character": "kid",
+       "id": "kid",
+       "pose": "rest",
+       "x": 300
+      }
+     ],
+     "groundLineY": 1500,
+     "name": "garden-storm",
+     "props": [
+      {
+       "id": "roses",
+       "kind": "flower",
+       "layer": "back",
+       "x": 520,
+       "y": 1500
+      },
+      {
+       "id": "tulips",
+       "kind": "flower",
+       "layer": "back",
+       "x": 585,
+       "y": 1500
+      }
+     ],
+     "stage": {
+      "height": 1920,
+      "width": 1080
+     },
+     "weather": "rain",
+     "weatherIntensity": "heavy"
+    },
+    "t": 8
+   }
+  ],
+  "tracks": [
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "hold": "watering-can",
+      "holdFlip": true,
+      "t": 1,
+      "x": 420
+     },
+     {
+      "pose": "crouch",
+      "t": 4
+     },
+     {
+      "pose": "rest",
+      "t": 6
+     },
+     {
+      "pose": "wave-right",
+      "t": 11.5
+     }
+    ],
+    "memberId": "gran"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "pose": "rest",
+      "t": 8,
+      "x": 300
+     },
+     {
+      "hold": "umbrella",
+      "holdFlip": false,
+      "t": 8.5
+     },
+     {
+      "ease": "smooth",
+      "pose": "run",
+      "t": 9,
+      "x": 300
+     },
+     {
+      "pose": "rest",
+      "t": 11,
+      "x": 640
+     }
+    ],
+    "memberId": "kid"
+   }
+  ]
+ },
+ "expectedStoryDerivation": [
+  "Headers: story name 'the-garden-shift', duration 14. TWO built scene blocks (R13/R16): 'garden' opens, 'garden-storm' is reached by the fade cut at t=8. Both blocks are the built form, so the both-forms error is not triggered.",
+  "Garden SceneSpec (R13 + weather R18/R24): name 'garden'; stage 1080x1920; groundLineY 1500; background horizon — sky '#A8BFC9', groundcolor '#5E8C4F', horizonY = ground line (no horizon line), no sun. Weather line 'weather rain light' -> weather 'rain' AND weatherIntensity 'light' (SPEC-REFINEMENTS section 1: the intensity field is emitted only because authored; a plain 'weather rain' block compiles with NO intensity field, byte-identical to Batch 25). Props in authored order, layer 'back' (no front flag), scale absent (not authored): roses {flower, (520, 1500)}, tulips {flower, (585, 1500)}. Cast in authored order, pose always emitted ('rest' default), facing only when authored: gran {elder, rest, 420}, kid {kid, rest, 760, facing 'left'}.",
+  "Garden-storm SceneSpec: identical layout, sky '#7E93A8', groundcolor '#4E7A41', weather 'rain' + weatherIntensity 'heavy'; the kid's cast entry is {kid, rest, 300} with NO facing (not authored in this block — the kid's scene-2 facing is the default 'right', seeded by the sampler from the active scene's entry; the compiler's tracked facing stays first-appearance 'left' but no statement writes it to a key, so no key carries facing).",
+  "StorySpec.scene = the garden SceneSpec; scenes = [{t: 0, scene: garden}, {t: 8, fade: 1.2, scene: garden-storm}] (R16 + the Batch-25 fade suffix on the cut entry). NO camera field (no camera statements).",
+  "Tracks are emitted in first-appearance order (gran, then kid); every track opens with the bare {t: 0} seed key (Batch-10 law).",
+  "Gran t=1 {hold: 'watering-can', holdFlip: true, x: 420}: the hold statement is gran's FIRST created key, so R2 first-key x-completion writes the tracked x (scene x 420). The flip suffix writes holdFlip true ALONGSIDE the kind — the landed model law (src/story/types.ts, Batch 31): every hold statement writes both fields (plain hold -> holdFlip false, hold none -> hold null + holdFlip false). No pose is written (first keys never complete pose).",
+  "Gran t=4 {pose: 'crouch'}, t=6 {pose: 'rest'}, t=11.5 {pose: 'wave-right'}: plain pose keys carrying only their own field (R6/R8). The wave at 11.5 lands in scene 2 — tracks are global absolute-time (R16), so nothing about the key changes at the cut.",
+  "Kid t=8 {pose: 'rest', x: 300}: the place statement (R3) writes the member's scene pose id ('rest', a plain id) with the placed x. This key is the kid's FIRST created key and the story's re-seat beat: the compiler's tracked x for the kid is still the first-appearance 760 (R16 — a cut changes no tracked state), so without the place the kid's later keys would carry 760 into scene 2; the place pins 300 at the cut instant, which is also scene 2's cast x, so compiler state and sampler seed agree from t=8 on.",
+  "Kid t=8.5 {hold: 'umbrella', holdFlip: false}: a PLAIN hold writes holdFlip false explicitly (same model law as gran's t=1 key). Not the first key, so no x-completion — carry-forward owns x (300 from the place key).",
+  "Kid t=9 {ease: 'smooth', pose: 'run', x: 300} and t=11 {pose: 'rest', x: 640}: the move statement (R6) writes its start key {x: 300 (the tracked from-x), ease: 'smooth'} and its end key {x: 640}; the pose statements at the same two instants merge field-disjointly onto the same keys (R6 merge law — 'run' onto the start key, 'rest' onto the end key). No conflict: pose and x/ease are different fields.",
+  "Dialogue sorted by (start, memberId): gran 'A little rain won't stop me.' (start 2, duration 2.5), kid 'I brought an umbrella!' (start 12, duration 1.8). No same-member overlap."
+ ],
+ "fadeSamples": [
+  {
+   "alpha": 0,
+   "t": 2,
+   "why": "Garden scene, light rain falling; the cut at t=8 is far outside the fade window [7.4, 8.6]."
+  },
+  {
+   "alpha": 0,
+   "t": 7.4,
+   "why": "Window edge: |7.4 - 8| = 0.6 = fade/2 exactly; the law is strict (< fade/2), so alpha is exactly 0."
+  },
+  {
+   "alpha": 0.5,
+   "t": 7.7,
+   "why": "Fade-in midpoint: 1 - |7.7 - 8| / 0.6 = 0.5. The garden scene is still active (t < 8) under a half-black overlay."
+  },
+  {
+   "alpha": 1,
+   "t": 8,
+   "why": "The cut instant: fully black. The active scene switches to garden-storm exactly here; the kid's place key also fires here, hidden under the peak."
+  },
+  {
+   "alpha": 0.5,
+   "t": 8.3,
+   "why": "Fade-out midpoint over garden-storm."
+  },
+  {
+   "alpha": 0,
+   "t": 8.6,
+   "why": "Far window edge: |8.6 - 8| = 0.6 = fade/2, alpha exactly 0. The fade is over."
+  },
+  {
+   "alpha": 0,
+   "t": 10,
+   "why": "The adoption instant (render-golden the-garden-shift-t10): heavy rain, NO overlay."
+  }
+ ],
+ "fixtureVersion": 1,
+ "flippedHeldEntry": {
+  "anchor": {
+   "x": 477.344453,
+   "y": 1348.860647
+  },
+  "anchorSource": "Gran's sampled handAnchorR at t=2, derived from the canonical FK laws (the same derivation the poses2 fixture used, calibrated digit-for-digit against scene-golden.json's pinned kid joints). Elder rig: torso slim (length 135, widthTop 0.38, top profile hint 0.85) -> shoulder half-width = 135 * 0.38 * 0.85 / 2 = 21.8025 (the hint DOES scale the anchor: the pinned kid shoulder is 85 * 0.4 * 0.95 / 2 = 16.15, not 17); arm elder-thin (upper 75.66, fore 66.5); REST pose arms (10, 8): elbowR = shoulder + 75.66 * (sin10, cos10) = (34.940721, 74.510555), wristR = elbow + 66.5 * (sin18, cos18) = (55.490351, 137.755813), handAnchorR = wrist + 6 * dirFore = (57.344453, 143.462152) in rig space. Rig groundY (REST legs (8, 0), leg elder-thin thigh 82.45 + shin 78.72): 135 + 161.17 * cos(8 deg) = 294.601505 — cross-check: groundY + head-top offset 151.2 (oval-tall head) = 445.801505, matching the CI-measured elder height 445.802 in examples/v02/guide-data.md to its 3 published decimals. Placement (cast x 420, groundLineY 1500, scale 1, facing right): neck at (420, 1205.398495), so the stage anchor is (477.344453, 1348.860647). Full-precision anchor (477.344453214..., 1348.860647385...) pinned to 6dp.",
+  "derivation": [
+   "Transform law (SPEC-HELD Render + SPEC-REFINEMENTS section 2): s = 0.55 * member scale (1) = 0.55; the flip mirrors the prop's local x FIRST (lx -> -lx), then the facing mirror applies: stage point = (anchorX + facingSign * (-lx) * s, anchorY - ly * s) with facingSign = +1 (gran faces right), i.e. stage = (anchorX - lx * 0.55, anchorY - ly * 0.55).",
+   "Handle poly (registry draw order FIRST): its 12 points map one-to-one; e.g. local (-16, 40) -> (486.144453, 1326.860647) and local (12, 40) -> (470.744453, 1326.860647) — the handle's local +x end lands at the SMALLER stage x, the signature of the mirror.",
+   "Body rect, local (lx in [-22, 18], ly in [0, 40]): flipped lx range [-18, 22] -> stage x range [467.444453, 489.544453] -> x 467.444453, w 22; stage y range [1326.860647, 1348.860647] -> y 1326.860647 (top), h 22.",
+   "Spout poly: local tip points (-42, 16) / (-42, 6) map to stage x 500.444453 — the spout now points +x (FORWARD, toward the flowers at 520/585), where the unflipped can (the-visit frame, Batch 27) trails it at -x. This is the entire reason flip exists.",
+   "Rose rect, local (lx in [-47, -33], ly in [1, 7]): flipped lx range [33, 47] -> stage x range [495.494453, 503.194453] -> x 495.494453, w 7.7; y top = anchorY - 7 * 0.55 = 1345.010647, h 3.3.",
+   "Rect primitives stay rects under this transform (axis-aligned scale + mirrors, no rotation), in the placed-primitive shape of props-golden.json, in registry draw order (handle, body, spout, rose)."
+  ],
+  "entryId": "held:watering-can",
+  "facingSign": 1,
+  "flip": true,
+  "kind": "watering-can",
+  "memberId": "gran",
+  "memberState": {
+   "facing": "right",
+   "pose": "rest",
+   "scale": 1,
+   "x": 420,
+   "yOff": 0
+  },
+  "primitives": [
+   {
+    "color": "#5B8DB8",
+    "points": [
+     [
+      486.144453,
+      1326.860647
+     ],
+     [
+      486.144453,
+      1321.360647
+     ],
+     [
+      482.294453,
+      1316.960647
+     ],
+     [
+      474.594453,
+      1316.960647
+     ],
+     [
+      470.744453,
+      1321.360647
+     ],
+     [
+      470.744453,
+      1326.860647
+     ],
+     [
+      474.044453,
+      1326.860647
+     ],
+     [
+      474.044453,
+      1323.010647
+     ],
+     [
+      476.244453,
+      1320.260647
+     ],
+     [
+      479.544453,
+      1320.260647
+     ],
+     [
+      482.844453,
+      1323.010647
+     ],
+     [
+      482.844453,
+      1326.860647
+     ]
+    ],
+    "type": "poly"
+   },
+   {
+    "color": "#5B8DB8",
+    "h": 22,
+    "type": "rect",
+    "w": 22,
+    "x": 467.444453,
+    "y": 1326.860647
+   },
+   {
+    "color": "#5B8DB8",
+    "points": [
+     [
+      489.444453,
+      1330.160647
+     ],
+     [
+      500.444453,
+      1340.060647
+     ],
+     [
+      500.444453,
+      1345.560647
+     ],
+     [
+      496.044453,
+      1345.560647
+     ],
+     [
+      496.044453,
+      1342.260647
+     ],
+     [
+      485.044453,
+      1335.660647
+     ]
+    ],
+    "type": "poly"
+   },
+   {
+    "color": "#3D6A8F",
+    "h": 3.3,
+    "type": "rect",
+    "w": 7.7,
+    "x": 495.494453,
+    "y": 1345.010647
+   }
+  ],
+  "registrySource": "Watering-can primitives verbatim from src/props/registry.ts (Batch 23), as pinned in props-golden.json's registry: handle poly (12 points, #5B8DB8), body rect {x: -22, y: 0, w: 40, h: 40, #5B8DB8}, spout poly (6 points, #5B8DB8), rose rect {x: -47, y: 1, w: 14, h: 6, #3D6A8F}. The kind is deliberately ASYMMETRIC (spout/rose at local -x) — the mirror is visible in every number, unlike the symmetric book of held-golden.json.",
+  "scaleFactor": 0.55,
+  "status": "Hand-derived and pinned (the fixture author's derivation, above). The coordinator cross-checks the landed render-list entry ({name, kind, primitives} per PARITY-HELD section 5.1) against these numbers in CI; a disagreement is arbitrated by the transform law, never by silent re-goldening.",
+  "t": 2
+ },
+ "holdFlipLaw": "SPEC-REFINEMENTS section 2: Keyframe.holdFlip is hold's companion STEP field. A hold statement writes it on the same key as its hold: 'hold <kind> flip' -> {hold: kind, holdFlip: true}; plain 'hold <kind>' -> {hold: kind, holdFlip: false}; 'hold none' -> {hold: null, holdFlip: false} (it clears both). Resolution and sampling mirror hold exactly, under the SAME presence law: the sampled member carries holdFlip iff it carries hold, with the latest hold statement's value. Rendering: the flip mirrors the held prop's local x BEFORE the facing mirror (stage = anchor + facingSign * (-lx) * s, anchorY - ly * s), so flip composes with facing — flip + facing-left returns the prop to its unflipped orientation while its position follows the facing law. The flip is part of the hold VALUE for the same-t merge law: 'hold book' and 'hold book flip' at one t for one member are two different values and conflict, exactly like two different kinds. A story whose holds are all unflipped renders byte-identically to Batch 26 (the field rides the keys but the geometry is the old geometry); a story with no hold keys carries no holdFlip anywhere.",
+ "intensityLaw": "SPEC-REFINEMENTS section 1: SceneSpec.weatherIntensity is OPTIONAL ('light' | 'heavy'); absent = normal and absent stays absent — a scene block whose weather line carries no third token compiles to a SceneSpec with NO weatherIntensity field, byte-identical to Batch 25. The element fields are a pure function of (kind, intensity, t) in both renderers (Batch-25 formulas; ONLY the count N and the fall speed change): rain light N=45 speed 600, normal N=90 speed 900, heavy N=140 speed 1200 (y = ((i*389+97) mod 1920 + floor(t*speed)) mod 1920, x = (i*173+41) mod 1080, segment (x, y) -> (x-12, y+54), endpoint unwrapped); snow light N=40 fall 90, normal N=70 fall 140, heavy N=110 fall 200 (drift term unchanged). Paint, draw order (screen space, after the world group, before the fade overlay and captions) and the active-scene-governs law are Batch 25's, unchanged. The normal field is byte-identical to the Batch-25 field — weather-golden.json is the regression oracle and is not edited by this batch.",
+ "openDerivationRisks": [
+  "DISCHARGED by the fixture author before handoff (landed-law readings): (1) holdFlip rides EVERY hold key — the landed model doc (src/story/types.ts, Batch 31) states a plain hold writes holdFlip false alongside its kind and hold none writes hold null + holdFlip false, so expectedStory carries holdFlip on all three hold keys, not only the flipped one. (2) The kid's place key carries pose 'rest' — R3 writes the member's scene pose id when it is a plain id, and the kid's is 'rest' in both blocks. (3) The compiler does NOT re-seed tracked state at a cut (R16), which is why the story authors the place at t=8 at all; the compiled kid keys therefore run 300 -> 640 in scene 2 exactly as pinned.",
+  "ERROR-CASE WORDING: all three error cases pin verdict + no-story only; their diagnostic codes are DERIVE until the coordinator pins them from the landed compilers.",
+  "CHECKER SURFACE: the assert file uses the SPEC-REFINEMENTS checker shapes — weather checks with an optional 'intensity' expectation, hold checks with an optional 'flip' expectation, and the new facing kind {t, member, field: 'facing', kind: 'left'|'right'}. These are spec-pinned (SPEC-REFINEMENTS sections 1-3); the story_check implementation is a sibling surface of this batch and the coordinator wires the gate against the landed checker — if the landed checker spells any expectation differently, the SPEC is the arbiter and the checker aligns to it, not the assert file.",
+  "SNOW INTENSITY: only rain element rows are pinned in this fixture (both of the story's scenes rain). The snow intensity formulas are pinned in intensityLaw but no snow element list is fixtured this batch — recorded in PARITY-REFINEMENTS.md section 12 as honest non-coverage, the Batch-25 snow precedent (its snow rows were pinned exactly) being the reason the gap is accepted for rain's batch-mate rather than silently assumed."
+ ],
+ "pendingCoordinator": [
+  "Wire the REFINEMENTS CI job (30th job) per tests/PARITY-REFINEMENTS.md: five-compiler compile of the-garden-shift vs expectedStory, weather-element rows (light t=2, heavy t=10) exact in both backends, sampling + samplingHold rows, story_check 26 checks, 3 error cases (verdict parity).",
+  "Add the-garden-shift to the INLINE corpus (both page compilers) — the pages' Batch-31 surfaces (intensity parse, hold flip, facing in samplers) are sibling deliverables of this batch.",
+  "Adopt tests/fixtures/render/the-garden-shift-t10.svg under the PARITY-RENDER section 2 protocol from the batch's RENDER job (TS == Rust agreement first, then full read-verify against the render-golden pins: 140 heavy streaks point-for-point, the flipped can's spout forward on gran, the kid mid-run with the unflipped umbrella, no caption, no fade overlay), pin sha256/byteLength in render-golden.json, and byte-gate it in full mode from the confirming run on.",
+  "Write INTEGRATION-REFINEMENTS.md; flip this fixture's status and PARITY-REFINEMENTS.md to CI-GREEN; update tests/PLAYER-COVERAGE.md for the Batch-31 surfaces."
+ ],
+ "rainHeavyElements": {
+  "count": 140,
+  "derivation": "SPEC-REFINEMENTS section 1 rain formula at HEAVY (N=140, speed 1200) at t=10: fall = floor(10*1200) = 12000; for i in 0..139: x = (i*173 + 41) mod 1080, baseY = (i*389 + 97) mod 1920, y = (baseY + 12000) mod 1920; segment (x, y) -> (x - 12, y + 54), the endpoint NOT wrapped. Element objects are the weatherElements dump shape ({kind:'line', x1, y1, x2, y2}) in field order (i ascending), compared under the canonical JSON law. Paint (not part of the element list): stroke #FFFFFF, opacity 0.35, width 3.",
+  "elements": [
+   {
+    "kind": "line",
+    "x1": 41,
+    "x2": 29,
+    "y1": 577,
+    "y2": 631
+   },
+   {
+    "kind": "line",
+    "x1": 214,
+    "x2": 202,
+    "y1": 966,
+    "y2": 1020
+   },
+   {
+    "kind": "line",
+    "x1": 387,
+    "x2": 375,
+    "y1": 1355,
+    "y2": 1409
+   },
+   {
+    "kind": "line",
+    "x1": 560,
+    "x2": 548,
+    "y1": 1744,
+    "y2": 1798
+   },
+   {
+    "kind": "line",
+    "x1": 733,
+    "x2": 721,
+    "y1": 213,
+    "y2": 267
+   },
+   {
+    "kind": "line",
+    "x1": 906,
+    "x2": 894,
+    "y1": 602,
+    "y2": 656
+   },
+   {
+    "kind": "line",
+    "x1": 1079,
+    "x2": 1067,
+    "y1": 991,
+    "y2": 1045
+   },
+   {
+    "kind": "line",
+    "x1": 172,
+    "x2": 160,
+    "y1": 1380,
+    "y2": 1434
+   },
+   {
+    "kind": "line",
+    "x1": 345,
+    "x2": 333,
+    "y1": 1769,
+    "y2": 1823
+   },
+   {
+    "kind": "line",
+    "x1": 518,
+    "x2": 506,
+    "y1": 238,
+    "y2": 292
+   },
+   {
+    "kind": "line",
+    "x1": 691,
+    "x2": 679,
+    "y1": 627,
+    "y2": 681
+   },
+   {
+    "kind": "line",
+    "x1": 864,
+    "x2": 852,
+    "y1": 1016,
+    "y2": 1070
+   },
+   {
+    "kind": "line",
+    "x1": 1037,
+    "x2": 1025,
+    "y1": 1405,
+    "y2": 1459
+   },
+   {
+    "kind": "line",
+    "x1": 130,
+    "x2": 118,
+    "y1": 1794,
+    "y2": 1848
+   },
+   {
+    "kind": "line",
+    "x1": 303,
+    "x2": 291,
+    "y1": 263,
+    "y2": 317
+   },
+   {
+    "kind": "line",
+    "x1": 476,
+    "x2": 464,
+    "y1": 652,
+    "y2": 706
+   },
+   {
+    "kind": "line",
+    "x1": 649,
+    "x2": 637,
+    "y1": 1041,
+    "y2": 1095
+   },
+   {
+    "kind": "line",
+    "x1": 822,
+    "x2": 810,
+    "y1": 1430,
+    "y2": 1484
+   },
+   {
+    "kind": "line",
+    "x1": 995,
+    "x2": 983,
+    "y1": 1819,
+    "y2": 1873
+   },
+   {
+    "kind": "line",
+    "x1": 88,
+    "x2": 76,
+    "y1": 288,
+    "y2": 342
+   },
+   {
+    "kind": "line",
+    "x1": 261,
+    "x2": 249,
+    "y1": 677,
+    "y2": 731
+   },
+   {
+    "kind": "line",
+    "x1": 434,
+    "x2": 422,
+    "y1": 1066,
+    "y2": 1120
+   },
+   {
+    "kind": "line",
+    "x1": 607,
+    "x2": 595,
+    "y1": 1455,
+    "y2": 1509
+   },
+   {
+    "kind": "line",
+    "x1": 780,
+    "x2": 768,
+    "y1": 1844,
+    "y2": 1898
+   },
+   {
+    "kind": "line",
+    "x1": 953,
+    "x2": 941,
+    "y1": 313,
+    "y2": 367
+   },
+   {
+    "kind": "line",
+    "x1": 46,
+    "x2": 34,
+    "y1": 702,
+    "y2": 756
+   },
+   {
+    "kind": "line",
+    "x1": 219,
+    "x2": 207,
+    "y1": 1091,
+    "y2": 1145
+   },
+   {
+    "kind": "line",
+    "x1": 392,
+    "x2": 380,
+    "y1": 1480,
+    "y2": 1534
+   },
+   {
+    "kind": "line",
+    "x1": 565,
+    "x2": 553,
+    "y1": 1869,
+    "y2": 1923
+   },
+   {
+    "kind": "line",
+    "x1": 738,
+    "x2": 726,
+    "y1": 338,
+    "y2": 392
+   },
+   {
+    "kind": "line",
+    "x1": 911,
+    "x2": 899,
+    "y1": 727,
+    "y2": 781
+   },
+   {
+    "kind": "line",
+    "x1": 4,
+    "x2": -8,
+    "y1": 1116,
+    "y2": 1170
+   },
+   {
+    "kind": "line",
+    "x1": 177,
+    "x2": 165,
+    "y1": 1505,
+    "y2": 1559
+   },
+   {
+    "kind": "line",
+    "x1": 350,
+    "x2": 338,
+    "y1": 1894,
+    "y2": 1948
+   },
+   {
+    "kind": "line",
+    "x1": 523,
+    "x2": 511,
+    "y1": 363,
+    "y2": 417
+   },
+   {
+    "kind": "line",
+    "x1": 696,
+    "x2": 684,
+    "y1": 752,
+    "y2": 806
+   },
+   {
+    "kind": "line",
+    "x1": 869,
+    "x2": 857,
+    "y1": 1141,
+    "y2": 1195
+   },
+   {
+    "kind": "line",
+    "x1": 1042,
+    "x2": 1030,
+    "y1": 1530,
+    "y2": 1584
+   },
+   {
+    "kind": "line",
+    "x1": 135,
+    "x2": 123,
+    "y1": 1919,
+    "y2": 1973
+   },
+   {
+    "kind": "line",
+    "x1": 308,
+    "x2": 296,
+    "y1": 388,
+    "y2": 442
+   },
+   {
+    "kind": "line",
+    "x1": 481,
+    "x2": 469,
+    "y1": 777,
+    "y2": 831
+   },
+   {
+    "kind": "line",
+    "x1": 654,
+    "x2": 642,
+    "y1": 1166,
+    "y2": 1220
+   },
+   {
+    "kind": "line",
+    "x1": 827,
+    "x2": 815,
+    "y1": 1555,
+    "y2": 1609
+   },
+   {
+    "kind": "line",
+    "x1": 1000,
+    "x2": 988,
+    "y1": 24,
+    "y2": 78
+   },
+   {
+    "kind": "line",
+    "x1": 93,
+    "x2": 81,
+    "y1": 413,
+    "y2": 467
+   },
+   {
+    "kind": "line",
+    "x1": 266,
+    "x2": 254,
+    "y1": 802,
+    "y2": 856
+   },
+   {
+    "kind": "line",
+    "x1": 439,
+    "x2": 427,
+    "y1": 1191,
+    "y2": 1245
+   },
+   {
+    "kind": "line",
+    "x1": 612,
+    "x2": 600,
+    "y1": 1580,
+    "y2": 1634
+   },
+   {
+    "kind": "line",
+    "x1": 785,
+    "x2": 773,
+    "y1": 49,
+    "y2": 103
+   },
+   {
+    "kind": "line",
+    "x1": 958,
+    "x2": 946,
+    "y1": 438,
+    "y2": 492
+   },
+   {
+    "kind": "line",
+    "x1": 51,
+    "x2": 39,
+    "y1": 827,
+    "y2": 881
+   },
+   {
+    "kind": "line",
+    "x1": 224,
+    "x2": 212,
+    "y1": 1216,
+    "y2": 1270
+   },
+   {
+    "kind": "line",
+    "x1": 397,
+    "x2": 385,
+    "y1": 1605,
+    "y2": 1659
+   },
+   {
+    "kind": "line",
+    "x1": 570,
+    "x2": 558,
+    "y1": 74,
+    "y2": 128
+   },
+   {
+    "kind": "line",
+    "x1": 743,
+    "x2": 731,
+    "y1": 463,
+    "y2": 517
+   },
+   {
+    "kind": "line",
+    "x1": 916,
+    "x2": 904,
+    "y1": 852,
+    "y2": 906
+   },
+   {
+    "kind": "line",
+    "x1": 9,
+    "x2": -3,
+    "y1": 1241,
+    "y2": 1295
+   },
+   {
+    "kind": "line",
+    "x1": 182,
+    "x2": 170,
+    "y1": 1630,
+    "y2": 1684
+   },
+   {
+    "kind": "line",
+    "x1": 355,
+    "x2": 343,
+    "y1": 99,
+    "y2": 153
+   },
+   {
+    "kind": "line",
+    "x1": 528,
+    "x2": 516,
+    "y1": 488,
+    "y2": 542
+   },
+   {
+    "kind": "line",
+    "x1": 701,
+    "x2": 689,
+    "y1": 877,
+    "y2": 931
+   },
+   {
+    "kind": "line",
+    "x1": 874,
+    "x2": 862,
+    "y1": 1266,
+    "y2": 1320
+   },
+   {
+    "kind": "line",
+    "x1": 1047,
+    "x2": 1035,
+    "y1": 1655,
+    "y2": 1709
+   },
+   {
+    "kind": "line",
+    "x1": 140,
+    "x2": 128,
+    "y1": 124,
+    "y2": 178
+   },
+   {
+    "kind": "line",
+    "x1": 313,
+    "x2": 301,
+    "y1": 513,
+    "y2": 567
+   },
+   {
+    "kind": "line",
+    "x1": 486,
+    "x2": 474,
+    "y1": 902,
+    "y2": 956
+   },
+   {
+    "kind": "line",
+    "x1": 659,
+    "x2": 647,
+    "y1": 1291,
+    "y2": 1345
+   },
+   {
+    "kind": "line",
+    "x1": 832,
+    "x2": 820,
+    "y1": 1680,
+    "y2": 1734
+   },
+   {
+    "kind": "line",
+    "x1": 1005,
+    "x2": 993,
+    "y1": 149,
+    "y2": 203
+   },
+   {
+    "kind": "line",
+    "x1": 98,
+    "x2": 86,
+    "y1": 538,
+    "y2": 592
+   },
+   {
+    "kind": "line",
+    "x1": 271,
+    "x2": 259,
+    "y1": 927,
+    "y2": 981
+   },
+   {
+    "kind": "line",
+    "x1": 444,
+    "x2": 432,
+    "y1": 1316,
+    "y2": 1370
+   },
+   {
+    "kind": "line",
+    "x1": 617,
+    "x2": 605,
+    "y1": 1705,
+    "y2": 1759
+   },
+   {
+    "kind": "line",
+    "x1": 790,
+    "x2": 778,
+    "y1": 174,
+    "y2": 228
+   },
+   {
+    "kind": "line",
+    "x1": 963,
+    "x2": 951,
+    "y1": 563,
+    "y2": 617
+   },
+   {
+    "kind": "line",
+    "x1": 56,
+    "x2": 44,
+    "y1": 952,
+    "y2": 1006
+   },
+   {
+    "kind": "line",
+    "x1": 229,
+    "x2": 217,
+    "y1": 1341,
+    "y2": 1395
+   },
+   {
+    "kind": "line",
+    "x1": 402,
+    "x2": 390,
+    "y1": 1730,
+    "y2": 1784
+   },
+   {
+    "kind": "line",
+    "x1": 575,
+    "x2": 563,
+    "y1": 199,
+    "y2": 253
+   },
+   {
+    "kind": "line",
+    "x1": 748,
+    "x2": 736,
+    "y1": 588,
+    "y2": 642
+   },
+   {
+    "kind": "line",
+    "x1": 921,
+    "x2": 909,
+    "y1": 977,
+    "y2": 1031
+   },
+   {
+    "kind": "line",
+    "x1": 14,
+    "x2": 2,
+    "y1": 1366,
+    "y2": 1420
+   },
+   {
+    "kind": "line",
+    "x1": 187,
+    "x2": 175,
+    "y1": 1755,
+    "y2": 1809
+   },
+   {
+    "kind": "line",
+    "x1": 360,
+    "x2": 348,
+    "y1": 224,
+    "y2": 278
+   },
+   {
+    "kind": "line",
+    "x1": 533,
+    "x2": 521,
+    "y1": 613,
+    "y2": 667
+   },
+   {
+    "kind": "line",
+    "x1": 706,
+    "x2": 694,
+    "y1": 1002,
+    "y2": 1056
+   },
+   {
+    "kind": "line",
+    "x1": 879,
+    "x2": 867,
+    "y1": 1391,
+    "y2": 1445
+   },
+   {
+    "kind": "line",
+    "x1": 1052,
+    "x2": 1040,
+    "y1": 1780,
+    "y2": 1834
+   },
+   {
+    "kind": "line",
+    "x1": 145,
+    "x2": 133,
+    "y1": 249,
+    "y2": 303
+   },
+   {
+    "kind": "line",
+    "x1": 318,
+    "x2": 306,
+    "y1": 638,
+    "y2": 692
+   },
+   {
+    "kind": "line",
+    "x1": 491,
+    "x2": 479,
+    "y1": 1027,
+    "y2": 1081
+   },
+   {
+    "kind": "line",
+    "x1": 664,
+    "x2": 652,
+    "y1": 1416,
+    "y2": 1470
+   },
+   {
+    "kind": "line",
+    "x1": 837,
+    "x2": 825,
+    "y1": 1805,
+    "y2": 1859
+   },
+   {
+    "kind": "line",
+    "x1": 1010,
+    "x2": 998,
+    "y1": 274,
+    "y2": 328
+   },
+   {
+    "kind": "line",
+    "x1": 103,
+    "x2": 91,
+    "y1": 663,
+    "y2": 717
+   },
+   {
+    "kind": "line",
+    "x1": 276,
+    "x2": 264,
+    "y1": 1052,
+    "y2": 1106
+   },
+   {
+    "kind": "line",
+    "x1": 449,
+    "x2": 437,
+    "y1": 1441,
+    "y2": 1495
+   },
+   {
+    "kind": "line",
+    "x1": 622,
+    "x2": 610,
+    "y1": 1830,
+    "y2": 1884
+   },
+   {
+    "kind": "line",
+    "x1": 795,
+    "x2": 783,
+    "y1": 299,
+    "y2": 353
+   },
+   {
+    "kind": "line",
+    "x1": 968,
+    "x2": 956,
+    "y1": 688,
+    "y2": 742
+   },
+   {
+    "kind": "line",
+    "x1": 61,
+    "x2": 49,
+    "y1": 1077,
+    "y2": 1131
+   },
+   {
+    "kind": "line",
+    "x1": 234,
+    "x2": 222,
+    "y1": 1466,
+    "y2": 1520
+   },
+   {
+    "kind": "line",
+    "x1": 407,
+    "x2": 395,
+    "y1": 1855,
+    "y2": 1909
+   },
+   {
+    "kind": "line",
+    "x1": 580,
+    "x2": 568,
+    "y1": 324,
+    "y2": 378
+   },
+   {
+    "kind": "line",
+    "x1": 753,
+    "x2": 741,
+    "y1": 713,
+    "y2": 767
+   },
+   {
+    "kind": "line",
+    "x1": 926,
+    "x2": 914,
+    "y1": 1102,
+    "y2": 1156
+   },
+   {
+    "kind": "line",
+    "x1": 19,
+    "x2": 7,
+    "y1": 1491,
+    "y2": 1545
+   },
+   {
+    "kind": "line",
+    "x1": 192,
+    "x2": 180,
+    "y1": 1880,
+    "y2": 1934
+   },
+   {
+    "kind": "line",
+    "x1": 365,
+    "x2": 353,
+    "y1": 349,
+    "y2": 403
+   },
+   {
+    "kind": "line",
+    "x1": 538,
+    "x2": 526,
+    "y1": 738,
+    "y2": 792
+   },
+   {
+    "kind": "line",
+    "x1": 711,
+    "x2": 699,
+    "y1": 1127,
+    "y2": 1181
+   },
+   {
+    "kind": "line",
+    "x1": 884,
+    "x2": 872,
+    "y1": 1516,
+    "y2": 1570
+   },
+   {
+    "kind": "line",
+    "x1": 1057,
+    "x2": 1045,
+    "y1": 1905,
+    "y2": 1959
+   },
+   {
+    "kind": "line",
+    "x1": 150,
+    "x2": 138,
+    "y1": 374,
+    "y2": 428
+   },
+   {
+    "kind": "line",
+    "x1": 323,
+    "x2": 311,
+    "y1": 763,
+    "y2": 817
+   },
+   {
+    "kind": "line",
+    "x1": 496,
+    "x2": 484,
+    "y1": 1152,
+    "y2": 1206
+   },
+   {
+    "kind": "line",
+    "x1": 669,
+    "x2": 657,
+    "y1": 1541,
+    "y2": 1595
+   },
+   {
+    "kind": "line",
+    "x1": 842,
+    "x2": 830,
+    "y1": 10,
+    "y2": 64
+   },
+   {
+    "kind": "line",
+    "x1": 1015,
+    "x2": 1003,
+    "y1": 399,
+    "y2": 453
+   },
+   {
+    "kind": "line",
+    "x1": 108,
+    "x2": 96,
+    "y1": 788,
+    "y2": 842
+   },
+   {
+    "kind": "line",
+    "x1": 281,
+    "x2": 269,
+    "y1": 1177,
+    "y2": 1231
+   },
+   {
+    "kind": "line",
+    "x1": 454,
+    "x2": 442,
+    "y1": 1566,
+    "y2": 1620
+   },
+   {
+    "kind": "line",
+    "x1": 627,
+    "x2": 615,
+    "y1": 35,
+    "y2": 89
+   },
+   {
+    "kind": "line",
+    "x1": 800,
+    "x2": 788,
+    "y1": 424,
+    "y2": 478
+   },
+   {
+    "kind": "line",
+    "x1": 973,
+    "x2": 961,
+    "y1": 813,
+    "y2": 867
+   },
+   {
+    "kind": "line",
+    "x1": 66,
+    "x2": 54,
+    "y1": 1202,
+    "y2": 1256
+   },
+   {
+    "kind": "line",
+    "x1": 239,
+    "x2": 227,
+    "y1": 1591,
+    "y2": 1645
+   },
+   {
+    "kind": "line",
+    "x1": 412,
+    "x2": 400,
+    "y1": 60,
+    "y2": 114
+   },
+   {
+    "kind": "line",
+    "x1": 585,
+    "x2": 573,
+    "y1": 449,
+    "y2": 503
+   },
+   {
+    "kind": "line",
+    "x1": 758,
+    "x2": 746,
+    "y1": 838,
+    "y2": 892
+   },
+   {
+    "kind": "line",
+    "x1": 931,
+    "x2": 919,
+    "y1": 1227,
+    "y2": 1281
+   },
+   {
+    "kind": "line",
+    "x1": 24,
+    "x2": 12,
+    "y1": 1616,
+    "y2": 1670
+   },
+   {
+    "kind": "line",
+    "x1": 197,
+    "x2": 185,
+    "y1": 85,
+    "y2": 139
+   },
+   {
+    "kind": "line",
+    "x1": 370,
+    "x2": 358,
+    "y1": 474,
+    "y2": 528
+   },
+   {
+    "kind": "line",
+    "x1": 543,
+    "x2": 531,
+    "y1": 863,
+    "y2": 917
+   },
+   {
+    "kind": "line",
+    "x1": 716,
+    "x2": 704,
+    "y1": 1252,
+    "y2": 1306
+   },
+   {
+    "kind": "line",
+    "x1": 889,
+    "x2": 877,
+    "y1": 1641,
+    "y2": 1695
+   },
+   {
+    "kind": "line",
+    "x1": 1062,
+    "x2": 1050,
+    "y1": 110,
+    "y2": 164
+   },
+   {
+    "kind": "line",
+    "x1": 155,
+    "x2": 143,
+    "y1": 499,
+    "y2": 553
+   },
+   {
+    "kind": "line",
+    "x1": 328,
+    "x2": 316,
+    "y1": 888,
+    "y2": 942
+   }
+  ],
+  "kind": "rain",
+  "scene": "garden-storm (the-garden-shift's second scene)",
+  "t": 10
+ },
+ "rainLightElements": {
+  "count": 45,
+  "derivation": "SPEC-REFINEMENTS section 1 rain formula at LIGHT (N=45, speed 600) at t=2: fall = floor(2*600) = 1200; for i in 0..44: x = (i*173 + 41) mod 1080, baseY = (i*389 + 97) mod 1920, y = (baseY + 1200) mod 1920; segment (x, y) -> (x - 12, y + 54), the endpoint NOT wrapped. Element objects are the weatherElements dump shape ({kind:'line', x1, y1, x2, y2}) in field order (i ascending), compared under the canonical JSON law. Paint (not part of the element list): stroke #FFFFFF, opacity 0.35, width 3.",
+  "elements": [
+   {
+    "kind": "line",
+    "x1": 41,
+    "x2": 29,
+    "y1": 1297,
+    "y2": 1351
+   },
+   {
+    "kind": "line",
+    "x1": 214,
+    "x2": 202,
+    "y1": 1686,
+    "y2": 1740
+   },
+   {
+    "kind": "line",
+    "x1": 387,
+    "x2": 375,
+    "y1": 155,
+    "y2": 209
+   },
+   {
+    "kind": "line",
+    "x1": 560,
+    "x2": 548,
+    "y1": 544,
+    "y2": 598
+   },
+   {
+    "kind": "line",
+    "x1": 733,
+    "x2": 721,
+    "y1": 933,
+    "y2": 987
+   },
+   {
+    "kind": "line",
+    "x1": 906,
+    "x2": 894,
+    "y1": 1322,
+    "y2": 1376
+   },
+   {
+    "kind": "line",
+    "x1": 1079,
+    "x2": 1067,
+    "y1": 1711,
+    "y2": 1765
+   },
+   {
+    "kind": "line",
+    "x1": 172,
+    "x2": 160,
+    "y1": 180,
+    "y2": 234
+   },
+   {
+    "kind": "line",
+    "x1": 345,
+    "x2": 333,
+    "y1": 569,
+    "y2": 623
+   },
+   {
+    "kind": "line",
+    "x1": 518,
+    "x2": 506,
+    "y1": 958,
+    "y2": 1012
+   },
+   {
+    "kind": "line",
+    "x1": 691,
+    "x2": 679,
+    "y1": 1347,
+    "y2": 1401
+   },
+   {
+    "kind": "line",
+    "x1": 864,
+    "x2": 852,
+    "y1": 1736,
+    "y2": 1790
+   },
+   {
+    "kind": "line",
+    "x1": 1037,
+    "x2": 1025,
+    "y1": 205,
+    "y2": 259
+   },
+   {
+    "kind": "line",
+    "x1": 130,
+    "x2": 118,
+    "y1": 594,
+    "y2": 648
+   },
+   {
+    "kind": "line",
+    "x1": 303,
+    "x2": 291,
+    "y1": 983,
+    "y2": 1037
+   },
+   {
+    "kind": "line",
+    "x1": 476,
+    "x2": 464,
+    "y1": 1372,
+    "y2": 1426
+   },
+   {
+    "kind": "line",
+    "x1": 649,
+    "x2": 637,
+    "y1": 1761,
+    "y2": 1815
+   },
+   {
+    "kind": "line",
+    "x1": 822,
+    "x2": 810,
+    "y1": 230,
+    "y2": 284
+   },
+   {
+    "kind": "line",
+    "x1": 995,
+    "x2": 983,
+    "y1": 619,
+    "y2": 673
+   },
+   {
+    "kind": "line",
+    "x1": 88,
+    "x2": 76,
+    "y1": 1008,
+    "y2": 1062
+   },
+   {
+    "kind": "line",
+    "x1": 261,
+    "x2": 249,
+    "y1": 1397,
+    "y2": 1451
+   },
+   {
+    "kind": "line",
+    "x1": 434,
+    "x2": 422,
+    "y1": 1786,
+    "y2": 1840
+   },
+   {
+    "kind": "line",
+    "x1": 607,
+    "x2": 595,
+    "y1": 255,
+    "y2": 309
+   },
+   {
+    "kind": "line",
+    "x1": 780,
+    "x2": 768,
+    "y1": 644,
+    "y2": 698
+   },
+   {
+    "kind": "line",
+    "x1": 953,
+    "x2": 941,
+    "y1": 1033,
+    "y2": 1087
+   },
+   {
+    "kind": "line",
+    "x1": 46,
+    "x2": 34,
+    "y1": 1422,
+    "y2": 1476
+   },
+   {
+    "kind": "line",
+    "x1": 219,
+    "x2": 207,
+    "y1": 1811,
+    "y2": 1865
+   },
+   {
+    "kind": "line",
+    "x1": 392,
+    "x2": 380,
+    "y1": 280,
+    "y2": 334
+   },
+   {
+    "kind": "line",
+    "x1": 565,
+    "x2": 553,
+    "y1": 669,
+    "y2": 723
+   },
+   {
+    "kind": "line",
+    "x1": 738,
+    "x2": 726,
+    "y1": 1058,
+    "y2": 1112
+   },
+   {
+    "kind": "line",
+    "x1": 911,
+    "x2": 899,
+    "y1": 1447,
+    "y2": 1501
+   },
+   {
+    "kind": "line",
+    "x1": 4,
+    "x2": -8,
+    "y1": 1836,
+    "y2": 1890
+   },
+   {
+    "kind": "line",
+    "x1": 177,
+    "x2": 165,
+    "y1": 305,
+    "y2": 359
+   },
+   {
+    "kind": "line",
+    "x1": 350,
+    "x2": 338,
+    "y1": 694,
+    "y2": 748
+   },
+   {
+    "kind": "line",
+    "x1": 523,
+    "x2": 511,
+    "y1": 1083,
+    "y2": 1137
+   },
+   {
+    "kind": "line",
+    "x1": 696,
+    "x2": 684,
+    "y1": 1472,
+    "y2": 1526
+   },
+   {
+    "kind": "line",
+    "x1": 869,
+    "x2": 857,
+    "y1": 1861,
+    "y2": 1915
+   },
+   {
+    "kind": "line",
+    "x1": 1042,
+    "x2": 1030,
+    "y1": 330,
+    "y2": 384
+   },
+   {
+    "kind": "line",
+    "x1": 135,
+    "x2": 123,
+    "y1": 719,
+    "y2": 773
+   },
+   {
+    "kind": "line",
+    "x1": 308,
+    "x2": 296,
+    "y1": 1108,
+    "y2": 1162
+   },
+   {
+    "kind": "line",
+    "x1": 481,
+    "x2": 469,
+    "y1": 1497,
+    "y2": 1551
+   },
+   {
+    "kind": "line",
+    "x1": 654,
+    "x2": 642,
+    "y1": 1886,
+    "y2": 1940
+   },
+   {
+    "kind": "line",
+    "x1": 827,
+    "x2": 815,
+    "y1": 355,
+    "y2": 409
+   },
+   {
+    "kind": "line",
+    "x1": 1000,
+    "x2": 988,
+    "y1": 744,
+    "y2": 798
+   },
+   {
+    "kind": "line",
+    "x1": 93,
+    "x2": 81,
+    "y1": 1133,
+    "y2": 1187
+   }
+  ],
+  "kind": "rain",
+  "scene": "garden (the-garden-shift's opening scene)",
+  "t": 2
+ },
+ "sampling": [
+  {
+   "dialogueActive": [
+    {
+     "memberId": "gran",
+     "text": "A little rain won't stop me."
+    }
+   ],
+   "fadeAlpha": 0,
+   "members": {
+    "gran": {
+     "facing": "right",
+     "hold": "watering-can",
+     "holdFlip": true,
+     "pose": "rest",
+     "present": true,
+     "x": 420
+    },
+    "kid": {
+     "facing": "left",
+     "pose": "rest",
+     "present": true,
+     "x": 760
+    }
+   },
+   "scene": "garden",
+   "t": 2,
+   "weather": {
+    "intensity": "light",
+    "kind": "rain"
+   },
+   "why": "Light rain over the garden (rainLightElements at this t). Gran holds the FLIPPED can (the flippedHeldEntry row pins its geometry at this exact instant); the kid watches facing left and has NO hold field (no hold key yet — the presence law). Gran's line is active ([2, 4.5))."
+  },
+  {
+   "dialogueActive": [
+    {
+     "memberId": "gran",
+     "text": "A little rain won't stop me."
+    }
+   ],
+   "fadeAlpha": 0,
+   "members": {
+    "gran": {
+     "facing": "right",
+     "hold": "watering-can",
+     "holdFlip": true,
+     "pose": "crouch",
+     "present": true,
+     "x": 420
+    },
+    "kid": {
+     "facing": "left",
+     "pose": "rest",
+     "present": true,
+     "x": 760
+    }
+   },
+   "scene": "garden",
+   "t": 4,
+   "weather": {
+    "intensity": "light",
+    "kind": "rain"
+   },
+   "why": "The crouch key fires exactly at its t: gran waters the flowers, can still flipped in her hand (hold and flip are steps — the pose change does not touch them)."
+  },
+  {
+   "fadeAlpha": 1,
+   "members": {
+    "gran": {
+     "facing": "right",
+     "hold": "watering-can",
+     "holdFlip": true,
+     "pose": "rest",
+     "present": true,
+     "x": 420
+    },
+    "kid": {
+     "facing": "right",
+     "pose": "rest",
+     "present": true,
+     "x": 300
+    }
+   },
+   "scene": "garden-storm",
+   "t": 8,
+   "weather": {
+    "intensity": "heavy",
+    "kind": "rain"
+   },
+   "why": "The cut instant, hidden under the fade peak (alpha 1): the active scene is already garden-storm (heavy rain). The kid's place key fires at the same t — sampled at 300, facing RIGHT (seeded from garden-storm's cast entry; the kid has no facing keys, so the active scene's entry governs). Gran's hold + flip carry across the cut untouched (global tracks). The kid still has no hold field — the umbrella key is at 8.5."
+  },
+  {
+   "fadeAlpha": 0,
+   "members": {
+    "gran": {
+     "facing": "right",
+     "hold": "watering-can",
+     "holdFlip": true,
+     "pose": "rest",
+     "present": true,
+     "x": 420
+    },
+    "kid": {
+     "facing": "right",
+     "hold": "umbrella",
+     "holdFlip": false,
+     "pose": {
+      "armLeft": {
+       "elbowBend": 24,
+       "shoulderAngle": -7.5
+      },
+      "armRight": {
+       "elbowBend": 21.5,
+       "shoulderAngle": 20
+      },
+      "legLeft": {
+       "hipAngle": 21.5,
+       "kneeBend": 5
+      },
+      "legRight": {
+       "hipAngle": -11,
+       "kneeBend": 30
+      },
+      "torsoBend": 0.06,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 470
+    }
+   },
+   "scene": "garden-storm",
+   "t": 10,
+   "weather": {
+    "intensity": "heavy",
+    "kind": "rain"
+   },
+   "why": "The adoption instant (render-golden the-garden-shift-t10): heavy rain (rainHeavyElements at this t), no fade overlay. The kid is at the smooth move's midpoint (x 470, u = 0.5, smoothstep 0.5) in the exact rest->run midpoint pose — the same angle object weather-golden.json pins for the-storm's t=2 row, reached here through a move segment whose starting key carries ease 'smooth' (u' = 0.5 either way). The kid's umbrella is UNFLIPPED (holdFlip false, present because hold is present). Gran still holds the flipped can."
+  },
+  {
+   "dialogueActive": [
+    {
+     "memberId": "kid",
+     "text": "I brought an umbrella!"
+    }
+   ],
+   "fadeAlpha": 0,
+   "members": {
+    "gran": {
+     "facing": "right",
+     "hold": "watering-can",
+     "holdFlip": true,
+     "pose": "wave-right",
+     "present": true,
+     "x": 420
+    },
+    "kid": {
+     "facing": "right",
+     "hold": "umbrella",
+     "holdFlip": false,
+     "pose": "rest",
+     "present": true,
+     "x": 640
+    }
+   },
+   "scene": "garden-storm",
+   "t": 12,
+   "weather": {
+    "intensity": "heavy",
+    "kind": "rain"
+   },
+   "why": "The closing beat: gran waves (the wave-right key at 11.5 governs; the flipped can rides the raised hand — the Batch-29 posed-hand law), the kid is at rest at 640 holding the umbrella, and the kid's line is active ([12, 13.8))."
+  }
+ ],
+ "samplingHold": [
+  {
+   "gran": {
+    "hold": null,
+    "holdFieldPresent": false,
+    "holdFlipFieldPresent": false
+   },
+   "kid": {
+    "hold": null,
+    "holdFieldPresent": false,
+    "holdFlipFieldPresent": false
+   },
+   "t": 0.5,
+   "why": "Before any hold key (gran's is at t=1): NEITHER member carries a hold field, and holdFlip is absent with it — the shared presence law. A sampler that seeds holdFlip false from t=0 fails here: absence is not false."
+  },
+  {
+   "gran": {
+    "hold": "watering-can",
+    "holdFieldPresent": true,
+    "holdFlip": true,
+    "holdFlipFieldPresent": true
+   },
+   "kid": {
+    "hold": null,
+    "holdFieldPresent": false,
+    "holdFlipFieldPresent": false
+   },
+   "t": 1,
+   "why": "Gran's flipped hold key fires exactly at its t: hold and holdFlip arrive together, flip true."
+  },
+  {
+   "gran": {
+    "hold": "watering-can",
+    "holdFieldPresent": true,
+    "holdFlip": true,
+    "holdFlipFieldPresent": true
+   },
+   "kid": {
+    "hold": null,
+    "holdFieldPresent": false,
+    "holdFlipFieldPresent": false
+   },
+   "t": 2,
+   "why": "The flippedHeldEntry instant: gran's flipped can at rest (geometry pinned in flippedHeldEntry)."
+  },
+  {
+   "gran": {
+    "hold": "watering-can",
+    "holdFieldPresent": true,
+    "holdFlip": true,
+    "holdFlipFieldPresent": true
+   },
+   "kid": {
+    "hold": "umbrella",
+    "holdFieldPresent": true,
+    "holdFlip": false,
+    "holdFlipFieldPresent": true
+   },
+   "t": 8.5,
+   "why": "The kid's plain hold fires: holdFlip present and FALSE (a plain hold writes it explicitly — present-false is not absent). Gran's flipped can has carried across the t=8 cut unchanged."
+  },
+  {
+   "gran": {
+    "hold": "watering-can",
+    "holdFieldPresent": true,
+    "holdFlip": true,
+    "holdFlipFieldPresent": true
+   },
+   "kid": {
+    "hold": "umbrella",
+    "holdFieldPresent": true,
+    "holdFlip": false,
+    "holdFlipFieldPresent": true
+   },
+   "t": 14,
+   "why": "Story end: both holds stand exactly as last written. There is no hold none anywhere in this story, so the cleared-state shape ({hold: null, holdFlip: false} on a sampled member) is exercised by the held fixture's regression, not here."
+  }
+ ],
+ "samplingLaw": "Rows are checked against BOTH backends' samplers exactly (canonical JSON). Member rows pin x / pose (poseId where the sampled pose IS a library pose, the exact lerped angle object mid-segment) / facing / hold + holdFlip with their presence flags. Scene rows pin the active scene's name and its weather {kind, intensity} (intensity absent for a normal scene — no row here needs that shape; weather-golden.json pins it). fadeAlpha rows follow the Batch-25 triangle law.",
+ "scope": "REFINEMENTS batch only (SPEC-REFINEMENTS.md, Batch 31): weather intensity (SceneSpec.weatherIntensity + the element fields), the hold flip (Keyframe.holdFlip + flipped render geometry), the story_check facing kind, and the example story the-garden-shift. Everything else is regression surface.",
+ "script": {
+  "file": "examples/v14/the-garden-shift.story (landed with this batch by the example agent; text below is byte-identical to the landed file, including the trailing newline)",
+  "note": "Authored per SPEC-REFINEMENTS.md section 4: two built scenes, duration 14; garden carries 'weather rain light', gran (elder) holds a watering-can FLIPPED from t=1 and crouches at t=4 to water the flowers (roses 520, tulips 585) while the kid watches facing left; the kid is placed at 300 at the cut instant (the R16 re-seat remedy — a cut does not move tracked state), a fade cut (1.2s) at t=8 leads to garden-storm with 'weather rain heavy'; the kid takes an umbrella (plain hold, flip false) at 8.5, runs (run pose + smooth move 300 -> 640) over [9, 11], gran waves at 11.5 and the kid speaks at 12. The two say durations (2.5 / 1.8) and the sky/ground colours are the fixture author's choices within the pinned shape.",
+  "text": "story the-garden-shift duration 14\nscene new garden\nground 1500\nsky #A8BFC9\ngroundcolor #5E8C4F\nweather rain light\nprop flower as roses at 520 1500\nprop flower as tulips at 585 1500\ncast elder as gran at 420\ncast kid as kid at 760 facing left\nscene new garden-storm\nground 1500\nsky #7E93A8\ngroundcolor #4E7A41\nweather rain heavy\nprop flower as roses at 520 1500\nprop flower as tulips at 585 1500\ncast elder as gran at 420\ncast kid as kid at 300\n\nat 1: gran hold watering-can flip\nat 2: gran say \"A little rain won't stop me.\" for 2.5\nat 4: gran pose crouch\nat 6: gran pose rest\nat 8: kid place 300\nat 8: cut to garden-storm fade 1.2\nat 8.5: kid hold umbrella\nat 9: kid pose run\nat 9: kid move to 640 over 2 smooth\nat 11: kid pose rest\nat 11.5: gran pose wave-right\nat 12: kid say \"I brought an umbrella!\" for 1.8\n"
+ },
+ "sourceSpec": "SPEC-REFINEMENTS.md",
+ "status": "UNVERIFIED — CI pending. Hand-derived per SPEC-REFINEMENTS.md; the REFINEMENTS CI job, the INLINE corpus addition and the the-garden-shift-t10 frame adoption are the coordinator's (see pendingCoordinator).",
+ "storyCheck": {
+  "checks": 26,
+  "facingChecks": [
+   {
+    "kind": "left",
+    "member": "kid",
+    "t": 2
+   },
+   {
+    "kind": "right",
+    "member": "kid",
+    "t": 10
+   },
+   {
+    "kind": "right",
+    "member": "gran",
+    "t": 2
+   },
+   {
+    "kind": "right",
+    "member": "gran",
+    "t": 12
+   }
+  ],
+  "file": "examples/v14/the-garden-shift.assert.json",
+  "holdChecks": [
+   {
+    "flip": true,
+    "kind": "watering-can",
+    "member": "gran",
+    "t": 2
+   },
+   {
+    "flip": true,
+    "kind": "watering-can",
+    "member": "gran",
+    "t": 5
+   },
+   {
+    "kind": "none",
+    "member": "gran",
+    "t": 0.5
+   },
+   {
+    "kind": "none",
+    "member": "kid",
+    "t": 2
+   },
+   {
+    "flip": false,
+    "kind": "umbrella",
+    "member": "kid",
+    "t": 10
+   },
+   {
+    "flip": true,
+    "kind": "watering-can",
+    "member": "gran",
+    "t": 12
+   }
+  ],
+  "note": "26 checks: 6 hold (4 with flip expectations — true for gran's can, false for the kid's umbrella; 2 'none' rows without flip, which must not care about flip), 4 facing (the NEW Batch-31 kind), 3 pose, 2 weather (both with the NEW optional intensity expectation), 2 fade, 2 scene, 2 x, 2 ground, 2 say, 1 nosay. SPEC-REFINEMENTS section 4 requires >= 14 checks incl. weather+intensity, hold flip true/false rows and facing checks — all three are present in force. The kid's facing pair (left at t=2 in garden, right at t=10 in garden-storm) is the round-trip the Batch-29 gap said was unassertable: the kid has NO facing keys, so both values come from the active scenes' cast entries — a checker that reads facing from the opening scene only, or from the track alone, fails one of them.",
+  "weatherChecks": [
+   {
+    "intensity": "light",
+    "t": 2,
+    "value": "rain"
+   },
+   {
+    "intensity": "heavy",
+    "t": 10,
+    "value": "rain"
+   }
+  ]
+ }
+}

@@ -578,6 +578,51 @@
  *     the cut would never be visible. A cut at t = 0 needs no
  *     seed (nothing precedes it), and a cut after any earlier
  *     camera key holds that key's state per the segment law.
+ *
+ * Refinements (Batch 31, SPEC-REFINEMENTS — additive; R1–R23
+ * unchanged, and scripts with no intensity word and no `flip`
+ * compile byte-identically):
+ *
+ * R24. WEATHER INTENSITY — the scene block's `weather` line gains
+ *     an optional intensity word: `weather rain heavy`,
+ *     `weather snow light`. The parser records the word verbatim
+ *     (SceneBlock.weatherIntensity); the compiler checks it in
+ *     buildCustomScene beside the kind (R18): 'light' and 'heavy'
+ *     are the legal intensities, anything else is
+ *     `dsl.unknownWeatherIntensity` (known intensities listed),
+ *     reported at the block's line like R18's weather, and the
+ *     scene is built best-effort WITHOUT an intensity field. A
+ *     legal intensity lands on the built SceneSpec as
+ *     `weatherIntensity` (the scene model's WeatherIntensity);
+ *     NO intensity token = NO field emitted — absence stays
+ *     absent (normal intensity), so Batch-25 scripts compile
+ *     byte-identically. The intensity changes only the weather
+ *     element count / fall speed (the model's law, SPEC-
+ *     REFINEMENTS §1), never compilation state.
+ *
+ * R25. HOLD FLIP — the held-prop form gains a `flip` keyword:
+ *     `hold <kind> flip`. A hold-prop statement now writes TWO
+ *     fields on its one key at t: `hold` exactly as R19 (the kind
+ *     id, or null for `hold none`) and `holdFlip` beside it —
+ *     true for `hold <kind> flip`, false for a plain
+ *     `hold <kind>`, and false for `hold none` (which clears
+ *     both: the hand empties and the flip state resets, so a
+ *     later resolution never inherits a stale flip). The parser
+ *     accepts `flip` only after a kind id (never after 'none').
+ *     `holdFlip` joins KEY_FIELDS directly after `hold`, so it
+ *     rides the HOLD FIELD GROUP under the plain R6 merge law: a
+ *     hold statement landing on an existing key at the same t
+ *     merges when the group is disjoint or equal, and two
+ *     different flips at one t (e.g. `hold book` beside
+ *     `hold book flip`) are a `dsl.keyConflict`, both lines
+ *     named — exactly as two different holds already are. The
+ *     unknown-kind check (R19) is unchanged and still precedes
+ *     the write: an errored statement writes NEITHER field.
+ *     Sampling treats holdFlip as hold's companion STEP track
+ *     (the model's law, not the compiler's): it resolves beside
+ *     hold under the same presence law, and the renderer mirrors
+ *     the prop's local x BEFORE the facing mirror when it is
+ *     true (SPEC-REFINEMENTS §2).
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -596,6 +641,7 @@ import type {
   Facing,
   PoseRef,
   SceneSpec,
+  WeatherIntensity,
   WeatherKind,
 } from '../scene/types';
 import { getExpression, hasExpression, listExpressionIds } from '../story/expressions';
@@ -694,8 +740,10 @@ export type DslStatement =
    * Batch 26: `hold <prop-kind>` / `hold none` — a held-prop key
    * (R19). `propKind` is the registry kind id, or null for
    * `hold none` (the parser maps the word 'none' to null).
+   * Batch 31: `flip` is the `hold <kind> flip` keyword (R25),
+   * present only when authored.
    */
-  | (DslStatementBase & { verb: 'hold-prop'; propKind: string | null })
+  | (DslStatementBase & { verb: 'hold-prop'; propKind: string | null; flip?: boolean })
   /** Batch 13: `say "<text>" for <dur>` — one dialogue line (R11). */
   | (DslStatementBase & { verb: 'say'; text: string; duration: number })
   /**
@@ -828,6 +876,14 @@ export interface DslSceneBlock {
    * checked in buildCustomScene (`dsl.unknownWeather`).
    */
   weather?: string;
+  /**
+   * The optional intensity word of `weather <kind> [light|heavy]`
+   * (Batch 31, R24): exactly as authored; absent = no intensity
+   * (the built scene carries no `weatherIntensity` field).
+   * Validity ('light' / 'heavy') is checked in buildCustomScene
+   * (`dsl.unknownWeatherIntensity`).
+   */
+  weatherIntensity?: string;
   /** The block's prop lines, in file order. */
   props: DslPropLine[];
   /** The block's cast lines, in file order (= draw order). */
@@ -886,6 +942,9 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
      * (HoldPropStatement.propKind: a kind id, or null for
      * `hold none`). */
     propKind?: string | null;
+    /** Batch 31: the parser's hold `flip` keyword spelling
+     * (HoldPropStatement.flip: present only when authored, R25). */
+    flip?: boolean;
     facing?: Facing;
     /** Batch 13: the parser's say text + `for <dur>` spellings. */
     text?: string;
@@ -1028,11 +1087,13 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
   }
   if (raw.kind === 'hold-prop') {
     // Batch 26 (R19): the parser's propKind rides through verbatim
-    // (a kind id string, or null for `hold none`).
+    // (a kind id string, or null for `hold none`). Batch 31 (R25):
+    // the `flip` keyword rides through beside it when authored.
     return {
       ...base,
       verb: 'hold-prop',
       propKind: raw.propKind !== undefined ? raw.propKind : null,
+      ...(raw.flip !== undefined ? { flip: raw.flip } : {}),
     };
   }
   if (raw.kind === 'jump') {
@@ -1153,7 +1214,13 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       // Unreachable in practice (the widened early return above
       // handles 'hold-prop' first); present so the switch stays
       // exhaustive over the parser's Batch-26 statement union.
-      return { ...base, verb: 'hold-prop', propKind: stmt.propKind };
+      // Batch 31 (R25): the `flip` keyword rides through too.
+      return {
+        ...base,
+        verb: 'hold-prop',
+        propKind: stmt.propKind,
+        ...(stmt.flip !== undefined ? { flip: stmt.flip } : {}),
+      };
     case 'say':
       // Unreachable in practice (the widened early return above
       // handles 'say' first); present so the switch stays
@@ -1250,6 +1317,8 @@ function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean }
     horizon?: number;
     /** Batch 25: the block's `weather <kind>` word, verbatim. */
     weather?: string;
+    /** Batch 31: the block's weather intensity word, verbatim. */
+    weatherIntensity?: string;
     sun?: RawSun;
     sunX?: number;
     sunY?: number;
@@ -1304,6 +1373,9 @@ function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean }
       ? { horizonY: raw.horizonY ?? raw.horizon }
       : {}),
     ...(raw.weather !== undefined ? { weather: raw.weather } : {}),
+    ...(raw.weatherIntensity !== undefined
+      ? { weatherIntensity: raw.weatherIntensity }
+      : {}),
     ...(sunRaw && sunRaw.x !== undefined && sunRaw.y !== undefined
       ? {
           sun: {
@@ -1477,7 +1549,19 @@ interface MemberState {
   firstWalk?: { fromX: number; facing?: Facing; startT: number };
 }
 
-const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease', 'yOff', 'hold'] as const;
+const KEY_FIELDS = [
+  'pose',
+  'x',
+  'scale',
+  'facing',
+  'ease',
+  'yOff',
+  'hold',
+  // Batch 31 (R25): holdFlip rides the hold field group — it is
+  // written by the same statements that write `hold`, merges and
+  // conflicts under the same R6 law, as the field after `hold`.
+  'holdFlip',
+] as const;
 
 /** Field equality for the merge rule: poses may be inline objects. */
 function fieldValuesEqual(a: unknown, b: unknown): boolean {
@@ -1963,6 +2047,28 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
     }
   }
 
+  // -- Weather intensity (Batch 31, R24): the optional intensity
+  // word is checked the same way, independently of the kind; a
+  // legal intensity lands on the scene as `weatherIntensity`, an
+  // unknown one is an error and the scene is built WITHOUT an
+  // intensity field. No intensity token = no field at all
+  // (normal intensity; Batch-25 output byte-identical).
+  let weatherIntensity: WeatherIntensity | undefined;
+  if (block.weatherIntensity !== undefined) {
+    if (block.weatherIntensity === 'light' || block.weatherIntensity === 'heavy') {
+      weatherIntensity = block.weatherIntensity;
+    } else {
+      diagnostics.push({
+        line: block.line,
+        severity: 'error',
+        code: 'dsl.unknownWeatherIntensity',
+        message:
+          `unknown weather intensity '${block.weatherIntensity}' in scene '${block.name}' ` +
+          `(known: light, heavy)`,
+      });
+    }
+  }
+
   // -- Background (R13, amended by Batch 27 R20): a block with a
   // `wall` line builds a ROOM — wall colour as authored, floor
   // from the block's groundcolor (indoor default #C89B6D),
@@ -2005,6 +2111,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
     background,
     cast,
     ...(weather !== undefined ? { weather } : {}),
+    ...(weatherIntensity !== undefined ? { weatherIntensity } : {}),
   };
   if (placements.length > 0) {
     scene.props = placements;
@@ -2020,7 +2127,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R23.
+ * for the compilation rules R1–R25.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -2635,6 +2742,12 @@ export function compile(source: string): CompileResult {
         // statement writes no key and changes no tracked state.
         // `hold` is in KEY_FIELDS, so the merge/conflict law at a
         // shared t is the plain R6 law with hold as one field.
+        // Batch 31 (R25): the key ALSO carries `holdFlip` beside
+        // `hold` — true only for `hold <kind> flip`; a plain hold
+        // writes false, and `hold none` clears both (hold: null,
+        // holdFlip: false). `holdFlip` sits in KEY_FIELDS directly
+        // after `hold`, so the pair merges/conflicts as the hold
+        // field group: two different flips at one t conflict.
         if (
           stmt.propKind !== null &&
           !(PROP_KINDS as readonly string[]).includes(stmt.propKind)
@@ -2650,7 +2763,12 @@ export function compile(source: string): CompileResult {
           break;
         }
         state.stateAuthored = true; // R9, like the face/jump verbs
-        insertKey(state, { t: stmt.t, hold: stmt.propKind }, stmt.line, diagnostics);
+        insertKey(
+          state,
+          { t: stmt.t, hold: stmt.propKind, holdFlip: stmt.flip === true },
+          stmt.line,
+          diagnostics,
+        );
         break;
       }
       case 'face': {

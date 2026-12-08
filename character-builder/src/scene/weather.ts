@@ -5,9 +5,11 @@
  * UNVERIFIED — CI pending.
  *
  * Source of truth: SPEC-WEATHER.md §1, "Weather (scene-level,
- * deterministic)". A scene may carry `weather: 'rain' | 'snow'`
- * (SceneSpec.weather); the ELEMENTS drawn for it are a pure
- * function of (kind, t) — no RNG state, no accumulated state — so
+ * deterministic)", and SPEC-REFINEMENTS.md §1 (intensity). A scene
+ * may carry `weather: 'rain' | 'snow'` (SceneSpec.weather) and an
+ * optional `weatherIntensity: 'light' | 'heavy'` (absent =
+ * normal); the ELEMENTS drawn for it are a pure function of
+ * (kind, intensity, t) — no RNG state, no accumulated state — so
  * TS, the Rust mirror and every player compute the identical field
  * for the same instant, and the parity gate can dump the list at
  * pinned times and compare it exactly.
@@ -39,11 +41,23 @@
  *     x = (i*149 + 23) mod 1080 + round(30 * sin(t*0.9 + i))
  *     y = (i*271 + 53 + floor(t*140)) mod 1920
  *     r = 3 + (i mod 4)
+ *
+ * Intensity (SPEC-REFINEMENTS §1) changes ONLY the element count
+ * N and the fall speed in the formulas above — every other term,
+ * the snow drift included, is untouched — so the normal field is
+ * byte-identical to the Batch-25 field:
+ *
+ *   rain: light N=45 speed 600 · normal N=90 speed 900 ·
+ *         heavy N=140 speed 1200
+ *         (y = (baseY + floor(t*speed)) mod 1920)
+ *   snow: light N=40 fall 90 · normal N=70 fall 140 ·
+ *         heavy N=110 fall 200
+ *         (cy = (i*271 + 53 + floor(t*fall)) mod 1920)
  */
 
-import type { WeatherKind } from './types';
+import type { WeatherIntensity, WeatherKind } from './types';
 
-export type { WeatherKind } from './types';
+export type { WeatherIntensity, WeatherKind } from './types';
 
 /**
  * One weather element in screen space (stage coordinates, +y
@@ -60,6 +74,35 @@ export type WeatherElement =
 export const RAIN_STREAK_COUNT = 90;
 /** Number of snow flakes in the field (SPEC-WEATHER §1). */
 export const SNOW_FLAKE_COUNT = 70;
+
+/**
+ * Rain streak count + fall speed per intensity level
+ * (SPEC-REFINEMENTS §1). 'normal' IS the Batch-25 field
+ * (RAIN_STREAK_COUNT streaks, speed 900).
+ */
+export const RAIN_INTENSITY: Record<
+  WeatherIntensity | 'normal',
+  { count: number; speed: number }
+> = {
+  light: { count: 45, speed: 600 },
+  normal: { count: RAIN_STREAK_COUNT, speed: 900 },
+  heavy: { count: 140, speed: 1200 },
+};
+
+/**
+ * Snow flake count + fall speed per intensity level
+ * (SPEC-REFINEMENTS §1). 'normal' IS the Batch-25 field
+ * (SNOW_FLAKE_COUNT flakes, fall 140); the drift term never
+ * changes with intensity.
+ */
+export const SNOW_INTENSITY: Record<
+  WeatherIntensity | 'normal',
+  { count: number; fall: number }
+> = {
+  light: { count: 40, fall: 90 },
+  normal: { count: SNOW_FLAKE_COUNT, fall: 140 },
+  heavy: { count: 110, fall: 200 },
+};
 
 /** Rain paint (SPEC-WEATHER §1): white lines, opacity 0.35, width 3. */
 export const RAIN_STROKE = '#FFFFFF';
@@ -80,21 +123,25 @@ function mod(n: number, m: number): number {
 
 /**
  * The weather elements for `weather` at time `t`, in field order
- * (i ascending). Absent weather (undefined) yields []. Pure: the
- * same (weather, t) always yields the same list, in TS and in the
- * Rust mirror.
+ * (i ascending). Absent weather (undefined) yields []. The
+ * optional `intensity` (SPEC-REFINEMENTS §1) selects the element
+ * count and fall speed; absent = normal, which yields exactly the
+ * Batch-25 list. Pure: the same (weather, intensity, t) always
+ * yields the same list, in TS and in the Rust mirror.
  */
 export function weatherElements(
   weather: WeatherKind | undefined,
   t: number,
+  intensity?: WeatherIntensity,
 ): WeatherElement[] {
   if (weather === undefined) {
     return [];
   }
   const elements: WeatherElement[] = [];
   if (weather === 'rain') {
-    const fall = Math.floor(t * 900);
-    for (let i = 0; i < RAIN_STREAK_COUNT; i++) {
+    const field = RAIN_INTENSITY[intensity ?? 'normal'];
+    const fall = Math.floor(t * field.speed);
+    for (let i = 0; i < field.count; i++) {
       const x = mod(i * 173 + 41, FIELD_WIDTH);
       const baseY = mod(i * 389 + 97, FIELD_HEIGHT);
       const y = mod(baseY + fall, FIELD_HEIGHT);
@@ -103,8 +150,9 @@ export function weatherElements(
     return elements;
   }
   // weather === 'snow'
-  const fall = Math.floor(t * 140);
-  for (let i = 0; i < SNOW_FLAKE_COUNT; i++) {
+  const field = SNOW_INTENSITY[intensity ?? 'normal'];
+  const fall = Math.floor(t * field.fall);
+  for (let i = 0; i < field.count; i++) {
     const cx = mod(i * 149 + 23, FIELD_WIDTH) + Math.round(30 * Math.sin(t * 0.9 + i));
     const cy = mod(i * 271 + 53 + fall, FIELD_HEIGHT);
     const r = 3 + mod(i, 4);

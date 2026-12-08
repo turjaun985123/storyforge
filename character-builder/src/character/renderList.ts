@@ -73,6 +73,17 @@
  * space the rig it is handed lives in — body space (scale 1, no
  * mirror) or stage space (the placed rig the SVG renderer
  * builds), with no placement fields needed on the rig.
+ *
+ * Held flip (SPEC-REFINEMENTS, Batch 31): the holder may flip the
+ * prop (Keyframe.holdFlip, resolved beside hold in the story
+ * layer). buildHeldPropEntry takes the resolved flip as its
+ * fourth argument: when true, the prop's local x is mirrored
+ * (lx -> -lx) BEFORE the facing mirror is applied, so the two
+ * mirrors compose — flip + facing-left lands the prop back in its
+ * unflipped orientation, its position law unchanged apart from
+ * the prop's own geometry. When the flip is false or the argument
+ * omitted, the transform is exactly the Batch-26 law, so
+ * unflipped holds render byte-identically.
  */
 
 import type {
@@ -514,23 +525,33 @@ export interface HeldPropEntry {
  * `kind` (SPEC-HELD "Render"). The transform, per local point
  * (lx, ly) of the kind's local box (origin bottom-centre, y UP):
  *
- *   stagePoint = (anchorX + facingSign * lx * s, anchorY - ly * s)
+ *   stagePoint = (anchorX + facingSign * flipSign * lx * s,
+ *                 anchorY - ly * s)
  *
  * with anchor = the rig's RIGHT hand anchor (joints.handAnchorR),
- * s = HELD_PROP_SCALE * memberScale, and facingSign the member's
- * facing mirror (+1 right, -1 left) — the prop's local
- * bottom-centre sits at the hand, the mirror flips it around the
- * anchor for a left-facing member, and the y term flips the
- * local up-axis into the rig's down-axis, exactly as scene prop
- * placement flips it (props/place). Member scale and mirror are
- * recovered from the rig by headPlacementOf: placement applies
- * ONE (scale, mirror) to every outline and joint, so the values
+ * s = HELD_PROP_SCALE * memberScale, facingSign the member's
+ * facing mirror (+1 right, -1 left), and flipSign the held-prop
+ * flip (SPEC-REFINEMENTS): -1 when `flip` is true, +1 otherwise.
+ * The flip mirrors the prop's local x BEFORE the facing mirror
+ * is applied — the two signs simply multiply — so a flipped prop
+ * held by a left-facing member lands in its unflipped
+ * orientation, while its position law (bottom-centre at the
+ * hand, mirror around the anchor) is unchanged apart from the
+ * prop's own geometry. The prop's local bottom-centre sits at
+ * the hand, the mirror flips it around the anchor for a
+ * left-facing member, and the y term flips the local up-axis
+ * into the rig's down-axis, exactly as scene prop placement
+ * flips it (props/place). Member scale and mirror are recovered
+ * from the rig by headPlacementOf: placement applies ONE
+ * (scale, mirror) to every outline and joint, so the values
  * recovered off the head are the member's. Rects convert
  * bottom-left (local) to top-left (rig space) with their x span
- * mirrored as a span, so width stays positive under the mirror;
- * circles transform their centre and scale their radius; polys
- * transform vertex-for-vertex, order preserved. Colours pass
- * through untouched.
+ * mirrored as a span, so width stays positive under either
+ * mirror; circles transform their centre and scale their radius
+ * (a centre on the anchor's vertical line is unmoved by the
+ * flip); polys transform vertex-for-vertex, order preserved.
+ * Colours pass through untouched. With `flip` false or omitted
+ * every output number is exactly the Batch-26 law's.
  *
  * Throws on a kind the registry does not know: hold values are
  * validated at the DSL / story layer, so an unknown kind here
@@ -540,6 +561,7 @@ export function buildHeldPropEntry(
   character: AssembledCharacter,
   spec: CharacterSpec,
   kind: string,
+  flip = false,
 ): HeldPropEntry {
   if (!isPropKind(kind)) {
     throw new Error(
@@ -550,7 +572,8 @@ export function buildHeldPropEntry(
   const { mirror, scale } = headPlacementOf(character, spec);
   const s = HELD_PROP_SCALE * scale;
   const anchor = character.joints.handAnchorR;
-  const placeX = (lx: number): number => anchor.x + mirror * lx * s;
+  const flipSign = flip ? -1 : 1;
+  const placeX = (lx: number): number => anchor.x + mirror * flipSign * lx * s;
   const placeY = (ly: number): number => anchor.y - ly * s;
   const primitives = getPropPrimitives(kind).map(
     (primitive: PropPrimitive): PlacedPropPrimitive => {

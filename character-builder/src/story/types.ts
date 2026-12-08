@@ -98,6 +98,16 @@
  *   keys never author hold samples byte-identically to before this
  *   batch. Rendering the held prop is a render-list concern (see
  *   SPEC-HELD "Render"); this layer only resolves and samples it.
+ * - holdFlip (SPEC-REFINEMENTS, Batch 31) is hold's companion STEP
+ *   field: whether the held prop is drawn mirrored in its own
+ *   local x (see Keyframe.holdFlip). It resolves beside hold under
+ *   the SAME presence law — present on a resolved / sampled state
+ *   exactly when `hold` is present there, with the value the
+ *   latest hold statement set (a plain hold sets it false, a
+ *   flipped hold true, `hold none` clears it to false alongside
+ *   the hand it empties). A story whose keys never author hold
+ *   carries no `holdFlip` either, and a story whose holds are all
+ *   unflipped renders byte-identically to before this batch.
  * - yOff (SPEC-POSES-PLUS, Batch 19) is a key's VERTICAL OFFSET in
  *   stage pixels (negative = up). Unlike x it does NOT carry
  *   forward: a key without yOff contributes 0 (SPEC-POSES-PLUS pins
@@ -233,6 +243,27 @@ export interface Keyframe {
    * hold keys the same way).
    */
   hold?: string | null;
+  /**
+   * Held-prop flip (SPEC-REFINEMENTS): true means the held prop
+   * is drawn mirrored in its own local x BEFORE the facing mirror
+   * is applied (see character/renderList buildHeldPropEntry) — so
+   * an asymmetric prop (the watering-can, whose spout sits at
+   * local −x) can pour forward for a right-facing holder. This is
+   * a companion to `hold`, authored only by the DSL hold
+   * statements: `hold <kind> flip` writes { hold: kind,
+   * holdFlip: true }, a plain `hold <kind>` writes holdFlip false
+   * alongside its kind, and `hold none` clears both (hold: null,
+   * holdFlip: false). A key carrying `hold` without `holdFlip`
+   * therefore resolves as unflipped, and a key carrying
+   * `holdFlip` without `hold` updates the flip state on its own
+   * (it takes effect on the currently held prop, if any). During
+   * sampling holdFlip is a STEP like hold, resolved beside it
+   * under the same presence law: it is present on a resolved /
+   * sampled state exactly when `hold` is present there. Omitted
+   * on every key = no flip state anywhere, and rendering is
+   * byte-identical to before this batch.
+   */
+  holdFlip?: boolean;
   /**
    * Easing of the segment STARTING at this key; default 'linear'.
    * Inert on the last key (no segment starts there).
@@ -446,6 +477,15 @@ export interface ResolvedKey {
    * Once present it is present on every later ResolvedKey.
    */
   hold?: string | null;
+  /**
+   * Resolved held-prop flip at this key (SPEC-REFINEMENTS): the
+   * flip state the latest hold statement at or before this key
+   * set (see Keyframe.holdFlip). Present exactly when `hold` is
+   * present on this ResolvedKey (the shared presence law), and
+   * always a definite boolean then — a hold statement that
+   * authors no flip resolves to false, never to "unknown".
+   */
+  holdFlip?: boolean;
   /** Easing of the segment starting at this key ('linear' when unauthored). */
   ease: Ease;
 }
@@ -489,4 +529,14 @@ export interface FullMemberState {
    * byte-identically to before this batch.
    */
   hold?: string | null;
+  /**
+   * Held-prop flip at the sampled time (SPEC-REFINEMENTS): the
+   * resolved holdFlip of the segment's starting key. ABSENT
+   * exactly when `hold` is absent (the shared presence law);
+   * when present it is a definite boolean — false for an
+   * unflipped hold (including an explicitly empty hand, whose
+   * flip was cleared with it), true when the held prop is drawn
+   * mirrored in its own local x before the facing mirror.
+   */
+  holdFlip?: boolean;
 }

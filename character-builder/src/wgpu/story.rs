@@ -321,6 +321,31 @@
 //! validation rule: a present hold value must be one of the
 //! eighteen canonical prop kind ids.
 //!
+//! HOLD FLIP (Batch 31, SPEC-REFINEMENTS §2): a [`Keyframe`]
+//! may also carry `holdFlip` — a companion STEP field to
+//! `hold` that says whether the held prop's own local geometry
+//! is mirrored in the hand. Its resolution is hold's, key for
+//! key (see [`active_hold_flip_at`]): every key that authors
+//! `hold` (re)sets the flip state WITH the hold — its own
+//! `holdFlip` when it carries one, `false` when it does not,
+//! and `false` unconditionally when the hold is `null`
+//! (`hold none` clears both) — while a key authoring
+//! `holdFlip` WITHOUT `hold` updates the flip state alone.
+//! The DSL's `hold` statements always write the two fields
+//! together (plain `hold <kind>` → `false`,
+//! `hold <kind> flip` → `true`, `hold none` → `false` beside
+//! the null). Unlike `hold` the field needs no three-state
+//! encoding: the value itself is a boolean, so the Rust field
+//! is a plain `Option<bool>` (outer `None` = the key does not
+//! mention flip). The SAMPLED member state carries `holdFlip`
+//! under the same presence law as `hold` — present EXACTLY
+//! when `hold` is present, with the resolved boolean (always
+//! definite then: a hold key has set it) — so stories whose
+//! keys never author hold sample exactly as before this batch.
+//! Only the model lives here — the RENDERING (the prop's
+//! local x mirrored BEFORE the facing mirror) lives in the
+//! renderers.
+//!
 //! FADE CUTS (Batch 25, SPEC-WEATHER): a [`SceneCut`] may carry
 //! a `fade` — the duration in seconds of a fade-through-black
 //! centred on the cut (absent = hard cut, the pre-Batch-25
@@ -472,6 +497,26 @@ pub struct Keyframe {
         deserialize_with = "de_present_or_null"
     )]
     pub hold: Option<Option<String>>,
+    /// Whether the held prop's own local geometry is mirrored
+    /// in the hand from this key on (Batch 31,
+    /// SPEC-REFINEMENTS §2): a companion STEP field to
+    /// [`Keyframe::hold`]. A key carrying `hold` sets the flip
+    /// state with the hold — this field when present, `false`
+    /// when the key carries a kind without it, and `false`
+    /// unconditionally beside a `null` hold; a key carrying
+    /// `holdFlip` WITHOUT `hold` updates the flip state on its
+    /// own (see [`active_hold_flip_at`]). The DSL's `hold`
+    /// statements always write it beside `hold` (plain
+    /// `hold <kind>` → `false`, `hold <kind> flip` → `true`,
+    /// `hold none` → `false`, clearing both). A plain
+    /// `Option<bool>` suffices — unlike `hold` there is no
+    /// authored-null state to keep distinct from absence,
+    /// since the value itself is boolean. `#[serde(default)]`
+    /// + `skip_serializing_if`: pre-Batch-31 stories
+    /// deserialize with `None` AND serialize back WITHOUT the
+    /// field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_flip: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ease: Option<Ease>,
 }
@@ -712,6 +757,18 @@ pub struct MemberState {
         deserialize_with = "de_present_or_null"
     )]
     pub hold: Option<Option<String>>,
+    /// Whether the member's held prop is flipped at the
+    /// sampled time (Batch 31, SPEC-REFINEMENTS §2): the
+    /// resolved value of the `holdFlip` STEP track, riding
+    /// beside [`MemberState::hold`]. ABSENT (`None`) exactly
+    /// when `hold` is absent — the same presence law, so
+    /// stories whose keys never author hold sample exactly as
+    /// before this batch. When present the value is always
+    /// definite: the hold key that made `hold` present set the
+    /// flip state with it (later flip-only keys may have
+    /// updated it since).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_flip: Option<bool>,
 }
 
 // ---------------------------------------------------------------------------
@@ -762,6 +819,10 @@ fn member_base_state(story_name: &str, member: &CastMember) -> MemberState {
         // the sampled `hold` field stays ABSENT until a hold
         // key exists at or before the sample time (SPEC-HELD).
         hold: None,
+        // Same for the flip companion (SPEC-REFINEMENTS §2):
+        // ABSENT until a hold key is in force (it is present
+        // exactly when `hold` is).
+        hold_flip: None,
     }
 }
 
@@ -866,6 +927,10 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
             // Hold is not segment state either: scanned by
             // `active_hold_at`, attached the same way (SPEC-HELD).
             hold: None,
+            // Nor is its flip companion: scanned by
+            // `active_hold_flip_at`, attached the same way
+            // (SPEC-REFINEMENTS §2).
+            hold_flip: None,
         };
     }
     let last = keys[keys.len() - 1];
@@ -878,6 +943,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
             facing: last.facing,
             face: None,
             hold: None,
+            hold_flip: None,
         };
     }
     // The segment starting at the LAST key whose time is <= t.
@@ -901,6 +967,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
         facing: a.facing,
         face: None,
         hold: None,
+        hold_flip: None,
     }
 }
 
@@ -1044,6 +1111,49 @@ pub fn active_hold_at(track: &MemberTrack, t: f64) -> Option<Option<String>> {
     active
 }
 
+/// The active hold flip on one member's track at time `t`
+/// (Batch 31, SPEC-REFINEMENTS §2): the flip state resolved
+/// beside [`active_hold_at`]'s hold, key for key — every key
+/// at or before `t` that authors `hold` (re)sets the state
+/// WITH the hold (its own `holdFlip` when it carries one,
+/// `false` when it carries a kind without one, `false`
+/// unconditionally when the hold is `null`), and a key
+/// authoring `holdFlip` without `hold` updates the state
+/// alone. The result is `Some(flip)` EXACTLY when the hold
+/// scan finds a hold key at or before `t` (the shared
+/// presence law: the sampled member carries `holdFlip`
+/// exactly when it carries `hold`), else `None` — so stories
+/// without hold keys sample exactly as before this batch.
+/// Flip is a STEP: it changes exactly at an authoring key's
+/// `t` and never blends. Keys are consumed in authored order,
+/// so the last authoring key wins, including between keys
+/// sharing a `t`. `t` is taken as given —
+/// [`sample_member_state`] passes the CLAMPED sample time.
+/// This mirrors the TS `resolveTrack` flip state in
+/// story/interpolate.ts operation for operation.
+pub fn active_hold_flip_at(track: &MemberTrack, t: f64) -> Option<bool> {
+    let mut seen_hold = false;
+    let mut flip = false;
+    for key in &track.keys {
+        if key.t <= t {
+            if let Some(hold) = &key.hold {
+                seen_hold = true;
+                flip = match hold {
+                    None => false,
+                    Some(_) => key.hold_flip.unwrap_or(false),
+                };
+            } else if let Some(f) = key.hold_flip {
+                flip = f;
+            }
+        }
+    }
+    if seen_hold {
+        Some(flip)
+    } else {
+        None
+    }
+}
+
 /// Resolve a cast member's character reference to a full spec
 /// (preset id via `scene::resolve_preset`, inline cloned) —
 /// the same resolution `scene::assemble_scene` performs per
@@ -1163,6 +1273,10 @@ pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f64) -> Option
             // SPEC-HELD): present on the sampled state only
             // once a hold key is in force at `t`.
             state.hold = active_hold_at(track, t);
+            // Its flip companion rides beside it (Batch 31,
+            // SPEC-REFINEMENTS §2): present exactly when the
+            // hold is, with the state the hold keys set.
+            state.hold_flip = active_hold_flip_at(track, t);
             Some(state)
         }
         _ => Some(base),
@@ -1337,6 +1451,7 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
             face: None,
             face_blend: None,
             hold: None,
+            hold_flip: None,
             ease: Some(Ease::Linear),
         });
     }

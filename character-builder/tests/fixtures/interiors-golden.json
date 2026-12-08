@@ -1,4 +1,5 @@
 {
+  "batch31Alignment": "Batch 31 (REFINEMENTS) sanctioned alignment, recorded by the Batch-31 coordinator: SPEC-REFINEMENTS section 2's write law — every hold statement writes holdFlip beside its hold (plain hold -> false, hold none -> hold null + false) — applies to BOTH canonical compilers from Batch 31 on, so this fixture's expectedStory hold key (the kid's t=1 watering-can) now carries holdFlip: false explicitly. No story file changed; no other field moved. The sampled-state rows are untouched: they pin the sampled hold VALUE, whose shape did not change.",
   "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. The room background is part of the canonical bytes: a block with a `wall` line compiles its background as exactly {floor, horizonY, kind: 'room', wall} — no 'sky', no 'ground', and NO 'sun' field (the room variant carries none, so an indoor sun is unrepresentable in the model, not merely unchecked). A backend that emits a horizon background for a wall block, adds a sun, or drops the floor default fails byte equality.",
   "errorCases": [
     {
@@ -107,6 +108,7 @@
           },
           {
             "hold": "watering-can",
+            "holdFlip": false,
             "t": 1,
             "x": 450
           },

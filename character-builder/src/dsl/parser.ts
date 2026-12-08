@@ -171,6 +171,21 @@
  *   `at <t>: cut to <scene-name>` statement (Batch 20) sits in
  *   MEMBER position and is untouched.
  *
+ * Batch 31 additions (SPEC-REFINEMENTS, additive):
+ * - The scene-block `weather` line gains an optional intensity
+ *   word: `weather <kind> [light|heavy]`. The word is recorded
+ *   VERBATIM on SceneBlock.weatherIntensity beside the kind —
+ *   whether it names a legal intensity ('light' / 'heavy') is
+ *   compilation law (compiler.ts R24), exactly like the kind
+ *   itself (R18). No intensity token = no field, and the block
+ *   parses exactly as in Batch 25.
+ * - The held-prop form gains a `flip` keyword: `hold <kind> flip`
+ *   (HoldPropStatement.flip, recorded only when authored). It
+ *   rides AFTER the kind id and is never accepted after 'none'
+ *   (an empty hand has nothing to flip — a `flip` there is left
+ *   for endOfLine to reject). What it compiles to
+ *   (Keyframe.holdFlip) is compilation law (compiler.ts R25).
+ *
  * Batch 27 addition (SPEC-INTERIORS, additive):
  * - A scene-block scalar line `wall <#hex>` (at most one per
  *   block, like the other scalars; the FIRST value stands on a
@@ -406,6 +421,14 @@ export interface SceneBlock {
    * (compiler.ts R18), like prop kinds.
    */
   weather?: string;
+  /**
+   * The optional intensity word of `weather <kind> [light|heavy]`
+   * (Batch 31, SPEC-REFINEMENTS §1), exactly as authored.
+   * Recorded verbatim — its validity is compilation law
+   * (compiler.ts R24), like the kind. Absent = no intensity
+   * authored (the compiled scene carries no intensity field).
+   */
+  weatherIntensity?: string;
   props: PropLine[];
   cast: CastLine[];
 }
@@ -499,6 +522,15 @@ export interface HoldPropStatement extends StatementBase {
   kind: 'hold-prop';
   /** Held prop kind id as authored, or null for `hold none`. */
   propKind: string | null;
+  /**
+   * Batch 31 (SPEC-REFINEMENTS §2): the `flip` keyword of
+   * `hold <kind> flip`, recorded only when authored (never on
+   * `hold none` — the parser does not accept it there). What it
+   * compiles to (Keyframe.holdFlip, written beside `hold` on the
+   * same key) is compilation law (compiler.ts R25); absent =
+   * unflipped.
+   */
+  flip?: boolean;
 }
 
 /**
@@ -1080,12 +1112,24 @@ function parseSceneBlockLine(
     case 'weather': {
       // Batch 25 (SPEC-WEATHER): the kind word is recorded
       // verbatim; 'rain' / 'snow' validity is compilation law
-      // (compiler.ts R18), exactly like a prop kind.
+      // (compiler.ts R18), exactly like a prop kind. Batch 31
+      // (SPEC-REFINEMENTS §1): an optional intensity WORD after
+      // the kind is recorded verbatim beside it — its validity
+      // ('light' / 'heavy') is compilation law too (compiler.ts
+      // R24). No intensity token = no field recorded.
       const kind = cur.word('a weather kind');
+      let intensity: string | undefined;
+      if (cur.ok && !cur.done) {
+        const tok = cur.peek();
+        if (tok && tok.kind === 'word') {
+          intensity = cur.word('a weather intensity') ?? undefined;
+        }
+      }
       cur.endOfLine('the weather line');
       if (!cur.ok || kind === null || duplicateScalar('weather')) return;
       seenScalars.add('weather');
       block.weather = kind;
+      if (intensity !== undefined) block.weatherIntensity = intensity;
       return;
     }
     case 'prop': {
@@ -1559,12 +1603,28 @@ function parseStatement(cur: LineCursor): DslStatement | null {
       const next = cur.peek();
       if (next && next.kind === 'word') {
         const kindWord = cur.word(`a prop kind id (or 'none')`);
+        // Batch 31 (SPEC-REFINEMENTS §2): `hold <kind> flip` —
+        // the optional `flip` keyword after a kind id. It is
+        // never consumed after 'none' (an empty hand has nothing
+        // to flip), so a `flip` there falls to endOfLine and is
+        // rejected as a trailing token.
+        let flip = false;
+        if (
+          kindWord !== null &&
+          kindWord !== 'none' &&
+          !cur.done &&
+          cur.peek()?.text === 'flip'
+        ) {
+          cur.keyword('flip', `'flip'`);
+          flip = true;
+        }
         cur.endOfLine('the hold statement');
         if (!cur.ok || kindWord === null) return null;
         return {
           ...base,
           kind: 'hold-prop',
           propKind: kindWord === 'none' ? null : kindWord,
+          ...(flip ? { flip: true } : {}),
         };
       }
       if (next === undefined) {

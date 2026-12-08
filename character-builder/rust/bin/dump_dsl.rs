@@ -212,8 +212,17 @@ fn scene_json(s: &SceneSpec) -> String {
         Some(w) => format!(",\"weather\":{}", esc(w.id())),
         None => String::new(),
     };
+    // Weather intensity (Batch 31, SPEC-REFINEMENTS §1):
+    // emitted only when the scene carries the field — absent
+    // stays absent, exactly like weather (a `weather` line
+    // with no intensity token compiles byte-identically to
+    // Batch 25).
+    let intensity_json = match &s.weather_intensity {
+        Some(i) => format!(",\"weatherIntensity\":{}", esc(i.id())),
+        None => String::new(),
+    };
     format!(
-        "{{\"background\":{},\"cast\":[{}],\"groundLineY\":{},\"name\":{},\"stage\":{{\"height\":{},\"width\":{}}}{}{}}}",
+        "{{\"background\":{},\"cast\":[{}],\"groundLineY\":{},\"name\":{},\"stage\":{{\"height\":{},\"width\":{}}}{}{}{}}}",
         background_json(&s.background),
         cast.join(","),
         num(s.ground_line_y),
@@ -222,6 +231,7 @@ fn scene_json(s: &SceneSpec) -> String {
         num(s.stage.width),
         props_json,
         weather_json,
+        intensity_json,
     )
 }
 
@@ -296,6 +306,13 @@ fn key_json(k: &Keyframe) -> String {
             Some(kind) => push(&mut out, "hold", esc(kind)),
             None => push(&mut out, "hold", "null".to_string()),
         }
+    }
+    // Batch 31 (SPEC-REFINEMENTS §2): the companion
+    // `holdFlip` boolean — written beside `hold` by every
+    // prop-hold statement (true only for `hold <kind> flip`);
+    // an absent field stays absent.
+    if let Some(flip) = k.hold_flip {
+        push(&mut out, "holdFlip", flip.to_string());
     }
     if let Some(ease) = k.ease {
         push(

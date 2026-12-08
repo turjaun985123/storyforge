@@ -150,6 +150,18 @@
   uses faceBlend or cut keys, so their playback is
   unchanged; the support is for embedded/compiled stories
   that do.
+
+  Refinements (SPEC-REFINEMENTS, Batch 31): a scene may
+  carry 'weatherIntensity' ('light' | 'heavy'; absent =
+  normal) — only the weather element count and fall speed
+  change (see weatherElements). A hold key may carry
+  'holdFlip': the sampled member exposes the resolved flip
+  beside 'hold' (same presence law), and when it is true
+  the held prop's local x is mirrored BEFORE the facing
+  mirror, so flip composes with facing. None of the five
+  built-in stories uses either, so their playback is
+  unchanged; the support is for embedded/compiled stories
+  that do.
 -->
 <html lang="en">
 <head>
@@ -715,6 +727,9 @@ function resolveTrack(track, member) {
     // empty-handed); before the first hold key the member
     // carries no hold at all.
     hold: undefined,
+    // SPEC-REFINEMENTS: `holdFlip` is hold's companion STEP
+    // field — it starts absent and resolves exactly like hold.
+    holdFlip: undefined,
   };
   return track.keys.map((key) => {
     const authorsFace = key.face !== undefined;
@@ -728,6 +743,7 @@ function resolveTrack(track, member) {
       faceKeyT: authorsFace ? key.t : state.faceKeyT,
       faceBlend: authorsFace ? key.faceBlend : state.faceBlend,
       hold: key.hold !== undefined ? key.hold : state.hold,
+      holdFlip: key.holdFlip !== undefined ? key.holdFlip : state.holdFlip,
       yOff: key.yOff !== undefined ? key.yOff : 0, // per-key, NOT carried
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
@@ -792,6 +808,7 @@ function sampleTrack(resolvedKeys, t) {
     faceKeyT: a.faceKeyT,
     faceBlend: a.faceBlend,
     hold: a.hold, // STEP too (SPEC-HELD): the held prop never interpolates
+    holdFlip: a.holdFlip, // STEP too (SPEC-REFINEMENTS): rides beside hold
     yOff: lerp(a.yOff, b.yOff, e), // SPEC-POSES-PLUS: lerps exactly like x
   };
 }
@@ -1063,19 +1080,29 @@ function sampleCamera(s, t) {
 // flakes, x = (i*149 + 23) mod 1080 + round(30*sin(t*0.9 + i)),
 // y = (i*271 + 53 + floor(t*140)) mod 1920, r = 3 + (i mod 4),
 // drawn #FFFFFF at opacity 0.85. Absent weather -> no elements.
+// SPEC-REFINEMENTS (Batch 31): the scene may also carry
+// `weatherIntensity` ('light' | 'heavy'; absent = normal) —
+// only the element count N and the fall speed change, so the
+// field stays a pure function of (kind, intensity, t):
+// rain N/speed = 45/600 light, 90/900 normal, 140/1200 heavy;
+// snow N/fall = 40/90 light, 70/140 normal, 110/200 heavy
+// (the snow drift term is unchanged).
 // =====================================================================
-function weatherElements(weather, t) {
+function weatherElements(weather, t, intensity) {
   const elements = [];
+  const level = intensity === 'light' || intensity === 'heavy' ? intensity : 'normal';
   if (weather === 'rain') {
-    const fall = Math.floor(t * 900);
-    for (let i = 0; i < 90; i++) {
+    const [count, speed] = { light: [45, 600], normal: [90, 900], heavy: [140, 1200] }[level];
+    const fall = Math.floor(t * speed);
+    for (let i = 0; i < count; i++) {
       const x = (i * 173 + 41) % 1080;
       const y = ((i * 389 + 97) % 1920 + fall) % 1920;
       elements.push({ kind: 'line', x1: x, y1: y, x2: x - 12, y2: y + 54 });
     }
   } else if (weather === 'snow') {
-    const fall = Math.floor(t * 140);
-    for (let i = 0; i < 70; i++) {
+    const [count, speed] = { light: [40, 90], normal: [70, 140], heavy: [110, 200] }[level];
+    const fall = Math.floor(t * speed);
+    for (let i = 0; i < count; i++) {
       elements.push({
         kind: 'circle',
         cx: ((i * 149 + 23) % 1080) + Math.round(30 * Math.sin(t * 0.9 + i)),
@@ -1199,14 +1226,21 @@ function sampleStory(t) {
     // SPEC-HELD: same law — the sampled member carries `hold`
     // only once a hold key is in effect (its value may be null:
     // explicitly empty-handed after a `hold none`).
-    if (s.hold !== undefined) sampled.hold = s.hold;
+    // SPEC-REFINEMENTS: the resolved `holdFlip` rides beside it
+    // under the same presence law; a hold no key ever flipped
+    // resolves to false (a plain `hold <kind>` sets flip false).
+    if (s.hold !== undefined) {
+      sampled.hold = s.hold;
+      sampled.holdFlip = s.holdFlip ?? false;
+    }
     return sampled;
   });
   return {
     ...scene, cast, dialogue: activeDialogue(story, tc), sceneName: scene.name,
     // SPEC-WEATHER: the ACTIVE scene's weather elements and the
     // story's fade overlay alpha, both sampled at the clamped t.
-    weatherElements: weatherElements(scene.weather, tc),
+    // SPEC-REFINEMENTS: the scene's weatherIntensity rides along.
+    weatherElements: weatherElements(scene.weather, tc, scene.weatherIntensity),
     fadeAlpha: fadeAlphaAt(story, tc),
   };
 }
@@ -1556,9 +1590,16 @@ function buildHeadGroup(preset, anchors, faceOverride) {
 // around the anchor — exactly the spec transform. Built like
 // buildPropGroup, but anchored to the hand instead of a stage
 // placement; lifted in z so it paints over the hands.
-function buildHeldGroup(kind, anchor) {
+// SPEC-REFINEMENTS: with flip the prop's local x is mirrored
+// (lx -> -lx) HERE, in body space — i.e. BEFORE the holder's
+// facing mirror is applied — so flip composes with facing
+// (flip + facing-left restores the unflipped orientation).
+// For asymmetric props like the watering-can (spout at local
+// -x) a right-facing holder with flip pours forward.
+function buildHeldGroup(kind, anchor, flip) {
   const prims = PROP_KINDS[kind] ?? [];
-  const mapPt = (lx, ly) => ({ x: anchor.x + lx * 0.55, y: anchor.y - ly * 0.55 });
+  const fx = flip ? -1 : 1;
+  const mapPt = (lx, ly) => ({ x: anchor.x + fx * lx * 0.55, y: anchor.y - ly * 0.55 });
   const group = new THREE.Group();
   group.position.z = 0.3;
   for (const prim of prims) {
@@ -1580,7 +1621,7 @@ function buildHeldGroup(kind, anchor) {
   return group;
 }
 
-function buildCharacterRig(preset, pose, face, hold) {
+function buildCharacterRig(preset, pose, face, hold, holdFlip) {
   const body = new THREE.Group();
   const torso = TORSO_TYPES[preset.torso];
   const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
@@ -1642,7 +1683,8 @@ function buildCharacterRig(preset, pose, face, hold) {
   }
 
   // Held prop (SPEC-HELD): right after the hands, before the head.
-  if (typeof hold === 'string' && handAnchorR) body.add(buildHeldGroup(hold, handAnchorR));
+  // SPEC-REFINEMENTS: the resolved holdFlip rides along.
+  if (typeof hold === 'string' && handAnchorR) body.add(buildHeldGroup(hold, handAnchorR, holdFlip === true));
 
   // Head last (on top), on the neck anchor.
   body.add(buildHeadGroup(preset, anchors, face));
@@ -1865,7 +1907,8 @@ function buildScene(spec) {
     }
     // SPEC-HELD: the sampled member's hold (a prop kind id, or
     // null/absent for empty hands) rides into the rig build.
-    const rig = buildCharacterRig(preset, pose, faceOverride, member.hold);
+    // SPEC-REFINEMENTS: its resolved holdFlip rides along.
+    const rig = buildCharacterRig(preset, pose, faceOverride, member.hold, member.holdFlip);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();

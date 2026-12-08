@@ -199,6 +199,14 @@ export type {
 export type WeatherKind = 'rain' | 'snow';
 
 /**
+ * How much weather (SPEC-REFINEMENTS §1): 'light' or 'heavy'.
+ * Absent on SceneSpec.weatherIntensity = normal — the Batch-25
+ * element field exactly (rain 90 streaks at speed 900, snow 70
+ * flakes at fall 140).
+ */
+export type WeatherIntensity = 'light' | 'heavy';
+
+/**
  * A complete, authorable scene: stage + background + cast. This is
  * the unit the story agent writes per shot and the unit both
  * backends realise identically.
@@ -231,6 +239,15 @@ export interface SceneSpec {
    * (kind, t) by scene/weather.ts — never authored per-frame.
    */
   weather?: WeatherKind;
+  /**
+   * Weather intensity (SPEC-REFINEMENTS §1): 'light' or 'heavy'.
+   * ABSENT = normal (the built-in example scenes author none, and
+   * absence stays absent through serialisation), so a scene
+   * without it compiles and renders byte-identically to Batch 25.
+   * Only meaningful beside `weather`; it changes only the element
+   * count and fall speed in scene/weather.ts.
+   */
+  weatherIntensity?: WeatherIntensity;
 }
 
 /**
@@ -388,4 +405,10 @@ export interface SceneRig {
    * scene/weather.ts weatherElements.
    */
   weather?: WeatherKind;
+  /**
+   * The scene's weather intensity, copied from
+   * SceneSpec.weatherIntensity (SPEC-REFINEMENTS §1); absent =
+   * normal. Renderers pass it to weatherElements beside the kind.
+   */
+  weatherIntensity?: WeatherIntensity;
 }

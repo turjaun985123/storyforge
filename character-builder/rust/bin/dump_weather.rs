@@ -22,8 +22,11 @@
 //!   sample <t,t,...>      full story samples (the dump_episode
 //!                         member law plus the frame's fadeAlpha)
 //!
-//! `absentElements` is weather_elements(None, rainT) — the
-//! no-weather field must be empty. `pose` is the pose library id
+//! `absentElements` is weather_elements(None, None, rainT) —
+//! the no-weather field must be empty. The rain/snow probes
+//! likewise pass `None` intensity (normal weight — the
+//! Batch-25 field, Batch 31, SPEC-REFINEMENTS §1); intensity
+//! probes, if the gate grows them, extend the spec format. `pose` is the pose library id
 //! when the sampled pose equals a library pose exactly after the
 //! canonical 6dp pin, else the inline pose object; `face` is the
 //! placed member's `character.head.face` in the sampled rig.
@@ -276,15 +279,15 @@ fn main() {
         }
     };
 
-    let rain: Vec<String> = weather_elements(Some(WeatherKind::Rain), rain_t)
+    let rain: Vec<String> = weather_elements(Some(WeatherKind::Rain), None, rain_t)
         .iter()
         .map(element_json)
         .collect();
-    let snow: Vec<String> = weather_elements(Some(WeatherKind::Snow), snow_t)
+    let snow: Vec<String> = weather_elements(Some(WeatherKind::Snow), None, snow_t)
         .iter()
         .map(element_json)
         .collect();
-    let absent: Vec<String> = weather_elements(None, rain_t)
+    let absent: Vec<String> = weather_elements(None, None, rain_t)
         .iter()
         .map(element_json)
         .collect();

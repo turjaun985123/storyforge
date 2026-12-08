@@ -78,6 +78,19 @@
 // render-list concern (SPEC-HELD "Render"). Pure addition: a story
 // whose keys carry no hold samples byte-identically to before.
 //
+// REFINEMENTS batch addition (SPEC-REFINEMENTS): a hold statement
+// may also flip the held prop (`hold <kind> flip` — Keyframe.
+// holdFlip). Flip resolution lives in story/interpolate.ts beside
+// hold's (a companion step state under the SAME presence law);
+// this module only passes the sampled value through onto
+// SampledMemberState, present exactly when the sampled hold is
+// present, so the story checker can assert it (the `hold` check's
+// optional flip expectation) and renderers that consume sampled
+// state can mirror the prop. The SVG renderer resolves the flip
+// from the track itself, like the hold (see render/svg.ts). Pure
+// addition: a story whose holds are all unflipped samples
+// byte-identically to before.
+//
 // EXPRESSIONS batch addition (SPEC-EXPRESSIONS): a keyframe may
 // carry a full `face` (Keyframe.face, a FaceSpec). Face is a STEP
 // track like facing, but it steps at its OWN keys, independent of
@@ -186,6 +199,18 @@ export interface SampledMemberState {
    * member's right hand anchor; this layer only reports it.
    */
   hold?: string | null;
+  /**
+   * The member's held-prop flip at the sample time
+   * (SPEC-REFINEMENTS): whether the held prop is drawn mirrored
+   * in its own local x before the facing mirror. ABSENT exactly
+   * when `hold` is absent (the shared presence law); when
+   * present, a definite boolean — false for an unflipped hold
+   * (including an explicitly empty hand, whose flip was cleared
+   * with it), true for a flipped one. Exposed for the story
+   * checker (the `hold` check kind's optional flip expectation);
+   * the render layer resolves the same value from the track.
+   */
+  holdFlip?: boolean;
   /**
    * The member's active face at the sample time (SPEC-EXPRESSIONS):
    * the full FaceSpec of the latest keyframe at or before the
@@ -549,7 +574,13 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
       // the interpolator's state carries the field iff a hold key
       // is in effect, and an authored null must survive as null —
       // so this is a presence check, not a truthiness check.
-      ...(sampled.hold !== undefined ? { hold: sampled.hold } : {}),
+      // HoldFlip passes through beside it under the same law
+      // (SPEC-REFINEMENTS): present exactly when the hold is, and
+      // definite then (resolution guarantees the value; `?? false`
+      // only satisfies the optional typing).
+      ...(sampled.hold !== undefined
+        ? { hold: sampled.hold, holdFlip: sampled.holdFlip ?? false }
+        : {}),
       ...(face !== undefined ? { face } : {}),
     });
   }
@@ -568,6 +599,11 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
     // Weather (SPEC-WEATHER §1) is copied through untouched, so
     // the assembled frame's rig carries the ACTIVE scene's kind.
     ...(scene.weather !== undefined ? { weather: scene.weather } : {}),
+    // Weather intensity (SPEC-REFINEMENTS §1) rides beside the
+    // kind the same way: absent stays absent (= normal).
+    ...(scene.weatherIntensity !== undefined
+      ? { weatherIntensity: scene.weatherIntensity }
+      : {}),
     cast: scene.cast.map((member) => {
       const sampled = sampledById.get(member.id);
       if (sampled === undefined) {

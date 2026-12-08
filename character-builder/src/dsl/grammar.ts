@@ -32,7 +32,7 @@
  *     wall <#hex>                              below) — mixing forms is
  *     horizon <y>                              an error; the first
  *     sun <x> <y> <r> <#hex>                   selection opens the story
- *     weather <kind>
+ *     weather <kind> [light|heavy]
  *     prop <kind> as <id> at <x> <y> [scale <s>] [front]
  *     cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
  *   at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
@@ -46,7 +46,8 @@
  *   at <t>: <member> scale <s>
  *   at <t>: <member> place <x> [facing <dir>]
  *   at <t>: <member> hold <dur>
- *   at <t>: <member> hold <prop-kind> | hold none     Batch 26 forms
+ *   at <t>: <member> hold <prop-kind> [flip] | hold none
+ *                                                 Batch 26 forms (flip: Batch 31)
  *   at <t>: <member> say "<text>" for <dur>
  *   at <t>: <member> jump for <dur> [height <n>]
  *   at <t>: <member> dance for <dur>                  Batch 30
@@ -125,6 +126,17 @@
  * 0 < fade <= 4, diagnosed by the parser with the authored value
  * and re-checked by the compiler (R18). Scripts without either
  * addition compile byte-identically.
+ *
+ * Batch 31 additions (SPEC-REFINEMENTS, additive): the scene-block
+ * `weather` line gains an optional intensity word —
+ * `weather <kind> [light|heavy]` — landing on the scene as
+ * `weatherIntensity` (an unknown intensity is the compiler's
+ * `dsl.unknownWeatherIntensity`, R24; no token = no field). And
+ * the `hold` verb's prop form gains a `flip` keyword —
+ * `hold <prop-kind> flip` — writing `holdFlip: true` beside
+ * `hold` on the key (a plain hold writes false, `hold none`
+ * clears both; R25). Scripts without either addition compile
+ * byte-identically.
  *
  * Batch 27 additions (SPEC-INTERIORS, additive): a scene-block scalar
  * line `wall <#hex>` (at most one per block) switches the block's
@@ -397,15 +409,25 @@ export const DSL_SCENE_BLOCK_LINES: readonly DslSceneLinePattern[] = [
   {
     keyword: 'weather',
     occurrence: 'at-most-one',
-    syntax: 'weather <kind>',
+    syntax: 'weather <kind> [light|heavy]',
     summary:
       "The scene's weather (Batch 25, SPEC-WEATHER): 'rain' or " +
       "'snow' — a deterministic screen-space particle field derived " +
       'from (kind, t), drawn over the world and under the captions. ' +
       'Absent = no weather. An unknown kind is a compile error ' +
-      "(compiler.ts R18, `dsl.unknownWeather`). Custom scenes only: " +
-      'the example-scene form has no scene block to hold the line.',
-    args: [{ name: 'kind', kind: 'name' }],
+      "(compiler.ts R18, `dsl.unknownWeather`). Batch 31 " +
+      '(SPEC-REFINEMENTS §1): an optional intensity word — ' +
+      "`weather rain heavy`, `weather snow light` — lands on the " +
+      'scene as `weatherIntensity` and changes only the element ' +
+      'count / fall speed; an unknown intensity is a compile error ' +
+      '(compiler.ts R24, `dsl.unknownWeatherIntensity`), and no ' +
+      'intensity token = no field (normal intensity). Custom ' +
+      'scenes only: the example-scene form has no scene block to ' +
+      'hold the line.',
+    args: [
+      { name: 'kind', kind: 'name' },
+      { name: 'intensity', kind: 'name', optional: true },
+    ],
   },
   {
     keyword: 'prop',
@@ -562,7 +584,7 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
   },
   {
     verb: 'hold',
-    syntax: 'hold <dur> | hold <prop-kind> | hold none',
+    syntax: 'hold <dur> | hold <prop-kind> [flip] | hold none',
     summary:
       'Two forms, told apart by the argument token (word = prop form, ' +
       'number = duration). (1) v0.2 hold sugar (P2): `hold <dur>` writes ' +
@@ -579,10 +601,18 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
       'under the usual law (two different holds at one t conflict). An ' +
       'unknown kind is a compile error (`dsl.unknownPropKind`, the ' +
       'prop-kind error family). A "give" is two statements at the same ' +
-      "t: the giver's `hold none` and the receiver's `hold <kind>`.",
+      "t: the giver's `hold none` and the receiver's `hold <kind>`. " +
+      'Batch 31 (SPEC-REFINEMENTS §2): `hold <prop-kind> flip` also ' +
+      'writes `holdFlip: true` beside `hold` on the key (a plain hold ' +
+      'writes `holdFlip: false`; `hold none` clears both) — the held ' +
+      "prop's local x is mirrored before the facing mirror, so an " +
+      'asymmetric prop (the watering-can) can pour forward. `flip` ' +
+      'rides the hold field group: two different flips at one t are ' +
+      'a key conflict (compiler.ts R25).',
     args: [
       { name: 'seconds', kind: 'number', optional: true },
       { name: 'kind', kind: 'name', source: 'prop-kinds', optional: true },
+      { name: 'flip', kind: 'keyword', literal: 'flip', optional: true },
     ],
   },
   {

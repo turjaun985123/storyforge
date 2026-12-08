@@ -82,6 +82,7 @@ fn first_meeting() -> SceneSpec {
         ],
         props: None,
         weather: None,
+        weather_intensity: None,
     }
 }
 
@@ -102,6 +103,7 @@ fn key(
         face: None,
         face_blend: None,
         hold: None,
+        hold_flip: None,
         ease,
     }
 }

@@ -81,11 +81,23 @@
  * placed scene props. The placed rig carries no hold field
  * (the hold has no character-spec slot for sampleStory to apply
  * it into), so the renderer resolves the STEP value from the
- * member's authored track itself — activeHoldAt, the
+ * member's authored track itself — activeHoldStateAt, the
  * activeFaceAt scan applied to Keyframe.hold at the clamped
  * sample time. No hold key in effect (or an explicitly empty
  * hand, hold null) -> no entry, so pre-HELD frames stay
  * byte-identical.
+ *
+ * Held flip law (SPEC-REFINEMENTS, Batch 31): the same scan also
+ * resolves the hold's companion flip (Keyframe.holdFlip) under
+ * the story layer's resolution law — a hold key sets the flip
+ * with the hold (its own holdFlip when authored, false when not,
+ * false unconditionally for hold: null), a flip-only key updates
+ * it alone. When the resolved flip is true, buildHeldPropEntry
+ * mirrors the prop's local x BEFORE the facing mirror, so an
+ * asymmetric prop (the watering-can's spout at local −x) pours
+ * forward for a right-facing holder. Flip false (or no hold key
+ * in effect) -> the Batch-26 transform exactly, so unflipped
+ * frames stay byte-identical.
  *
  * Caption law (SPEC-RENDER + SPEC-DIALOGUE player law): when at
  * least one dialogue line is active at t, the caption shows the
@@ -220,31 +232,54 @@ function placedDrawOrder(member: PlacedCharacter): CharacterPartId[] {
 }
 
 /**
- * The member's resolved held prop kind at time t (SPEC-HELD):
- * the value of the LATEST keyframe on the member's track with
- * key.t <= t that carries a `hold`, or undefined when no key up
- * to t carries one, or when the latest such key emptied the hand
- * (hold: null). Hold is a STEP: it changes exactly at a hold
- * key's t and never blends. This is story/sample's activeFaceAt
- * scan applied to Keyframe.hold, taken at the story's CLAMPED
- * sample time — the same value the model's sampled member state
- * carries, resolved here because the placed rig has no slot for
- * it (unlike the face, the hold has no character-spec slot for
- * sampleStory to apply it into).
+ * The member's resolved held prop state at time t (SPEC-HELD +
+ * SPEC-REFINEMENTS): the value of the LATEST keyframe on the
+ * member's track with key.t <= t that carries a `hold` — a prop
+ * kind id, or undefined when no key up to t carries one, or when
+ * the latest such key emptied the hand (hold: null) — together
+ * with that hold's resolved flip. Hold is a STEP: it changes
+ * exactly at a hold key's t and never blends. This is
+ * story/sample's activeFaceAt scan applied to Keyframe.hold,
+ * taken at the story's CLAMPED sample time — the same value the
+ * model's sampled member state carries, resolved here because
+ * the placed rig has no slot for it (unlike the face, the hold
+ * has no character-spec slot for sampleStory to apply it into).
+ *
+ * The flip scan implements the story layer's resolution law
+ * (story/interpolate resolveTrack) key for key: a key carrying
+ * `hold` sets the flip state with the hold — its own `holdFlip`
+ * when it carries one, false when it does not, and false
+ * unconditionally when the hold is null (`hold none` clears
+ * both); a key carrying `holdFlip` without `hold` updates the
+ * flip state alone. The returned flip is meaningful only beside
+ * a returned kind; beside an empty or never-authored hand it is
+ * whatever the state resolved to (false when nothing ever set
+ * it) and no entry is built from it.
  */
-function activeHoldAt(story: StorySpec, memberId: string, t: number): string | undefined {
+function activeHoldStateAt(
+  story: StorySpec,
+  memberId: string,
+  t: number,
+): { hold: string | undefined; flip: boolean } {
   const time = clampStoryTime(story, t);
   const track = story.tracks.find((candidate) => candidate.memberId === memberId);
   if (track === undefined) {
-    return undefined;
+    return { hold: undefined, flip: false };
   }
   let active: string | null | undefined;
+  let flip = false;
   for (const key of track.keys) {
-    if (key.t <= time && key.hold !== undefined) {
+    if (key.t > time) {
+      continue;
+    }
+    if (key.hold !== undefined) {
       active = key.hold;
+      flip = key.hold === null ? false : (key.holdFlip ?? false);
+    } else if (key.holdFlip !== undefined) {
+      flip = key.holdFlip;
     }
   }
-  return active ?? undefined;
+  return { hold: active ?? undefined, flip };
 }
 
 /**
@@ -256,16 +291,23 @@ function activeHoldAt(story: StorySpec, memberId: string, t: number): string | u
  * closed path: M first point, L the rest, Z.
  *
  * `hold` is the member's resolved held prop kind at the frame's
- * time (see activeHoldAt), or undefined when the member holds
+ * time (see activeHoldStateAt), or undefined when the member holds
  * nothing: the entry 'held:<kind>' then sits immediately after
  * the handRight part and before the head, built from the same
  * placed rig, so its anchor is the member's stage-space
  * handAnchorR and its scale / mirror are the member's placement
- * values. A hold naming no registry kind paints nothing (story
- * validation rejects such stories; the renderer stays total, as
- * the Rust mirror's renderer does).
+ * values. `flip` is that hold's resolved flip (SPEC-REFINEMENTS):
+ * when true the prop's local x is mirrored before the facing
+ * mirror inside buildHeldPropEntry; when false the entry is the
+ * Batch-26 transform exactly. A hold naming no registry kind
+ * paints nothing (story validation rejects such stories; the
+ * renderer stays total, as the Rust mirror's renderer does).
  */
-function castElements(member: PlacedCharacter, hold: string | undefined): string[] {
+function castElements(
+  member: PlacedCharacter,
+  hold: string | undefined,
+  flip: boolean,
+): string[] {
   const rig: AssembledCharacter = {
     name: member.character.name,
     outlines: member.outlines,
@@ -277,7 +319,7 @@ function castElements(member: PlacedCharacter, hold: string | undefined): string
   };
   const held =
     hold !== undefined && isPropKind(hold)
-      ? buildHeldPropEntry(rig, member.character, hold)
+      ? buildHeldPropEntry(rig, member.character, hold, flip)
       : undefined;
   const elements: string[] = [];
   let heldEmitted = false;
@@ -351,14 +393,15 @@ function weatherElement(element: WeatherElement): string {
 
 /**
  * The weather group for the frame: the elements of the frame's
- * weather kind at the story's CLAMPED sample time (the same time
+ * weather kind at its intensity (SPEC-REFINEMENTS §1; absent =
+ * normal) at the story's CLAMPED sample time (the same time
  * sampleStory clamped to, so the field matches the frame), in
  * field order. Screen-space: emitted after the world group,
  * before the fade overlay and the caption group. [] when the
  * active scene carries no weather.
  */
 function weatherGroupElements(story: StorySpec, frame: StoryFrame, t: number): string[] {
-  return weatherElements(frame.weather, clampStoryTime(story, t)).map(weatherElement);
+  return weatherElements(frame.weather, clampStoryTime(story, t), frame.weatherIntensity).map(weatherElement);
 }
 
 /**
@@ -427,7 +470,8 @@ export function renderFrameSvg(story: StorySpec, t: number): string {
           `renderFrameSvg: drawOrder names unknown cast member '${entry}' in scene '${frame.name}'`,
         );
       }
-      world.push(...castElements(member, activeHoldAt(story, member.id, t)));
+      const holdState = activeHoldStateAt(story, member.id, t);
+      world.push(...castElements(member, holdState.hold, holdState.flip));
     }
   }
 

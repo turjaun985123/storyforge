@@ -92,6 +92,20 @@
   sampler holds the START key's centre/zoom for the whole
   segment into a cut key instead of gliding. The Batch-29
   R17 follow glide-off nominal-x refresh is untouched.
+  Batch 31 (REFINEMENTS), Agent 8/10: the inline compiler
+  gained the two SPEC-REFINEMENTS language features —
+  `weather rain|snow light|heavy` (the compiled scene
+  carries `weatherIntensity` only when the third token was
+  authored; playback's weatherElements is a pure function
+  of (kind, intensity, t), changing only the element count
+  and fall speed) and `hold <kind> flip` (the key carries
+  `holdFlip` beside `hold` — plain holds write false,
+  `hold none` clears both; the sampler resolves flip as a
+  step track under hold's presence law, and the draw path
+  mirrors the held prop's local x before the facing mirror
+  applies). The facing check kind is a story_check feature,
+  not this page's surface; the sampler already exposes
+  facing on every sampled member.
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -308,7 +322,7 @@
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. A custom scene may carry <em>weather</em> (<em>weather rain</em> or <em>weather snow</em> in its block), drawn over the world in screen space, and a cut may fade through black (<em>cut to &lt;scene-name&gt; fade &lt;dur&gt;</em>). A scene block with a <em>wall</em> line (<em>wall #F3E5CF</em>) is a room instead of an outdoor horizon: the wall colour fills the band above the horizon line, the floor colour (the block's <em>groundcolor</em>, or a warm default) fills below it, and a room never has a sun — a <em>sun</em> line in a walled block is an error. Faces can blend instead of stepping (<em>face happy blend 2</em>), dancing is one verb (<em>dance for 5</em> writes alternating <em>dance-a</em>/<em>dance-b</em> keys), and the camera can cut (<em>camera cut to &lt;x&gt; &lt;y&gt; zoom &lt;z&gt;</em>) instead of gliding. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. A custom scene may carry <em>weather</em> (<em>weather rain</em> or <em>weather snow</em> in its block, optionally with an intensity — <em>weather rain light</em>, <em>weather snow heavy</em>), drawn over the world in screen space, and a cut may fade through black (<em>cut to &lt;scene-name&gt; fade &lt;dur&gt;</em>). A held prop can be flipped in the hand (<em>hold watering-can flip</em>) so an asymmetric prop pours or points forward. A scene block with a <em>wall</em> line (<em>wall #F3E5CF</em>) is a room instead of an outdoor horizon: the wall colour fills the band above the horizon line, the floor colour (the block's <em>groundcolor</em>, or a warm default) fills below it, and a room never has a sun — a <em>sun</em> line in a walled block is an error. Faces can blend instead of stepping (<em>face happy blend 2</em>), dancing is one verb (<em>dance for 5</em> writes alternating <em>dance-a</em>/<em>dance-b</em> keys), and the camera can cut (<em>camera cut to &lt;x&gt; &lt;y&gt; zoom &lt;z&gt;</em>) instead of gliding. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -682,9 +696,15 @@ function buildPropGroup(placement) {
 // stage-space result is exactly the spec transform (scale
 // 0.55 x member scale, facingSign on lx) at the sampled right
 // hand anchor. Same primitive rendering as buildPropGroup.
-function buildHeldPropGroup(kind, anchor) {
+// Batch 31 (SPEC-REFINEMENTS §2): when the sampled flip is true,
+// the prop's local x is mirrored (lx -> -lx) HERE — before the
+// holder group applies the facing mirror — so flip composes
+// with facing (flip + facing-left restores the unflipped
+// orientation) and an asymmetric prop (the watering-can's spout
+// at local -x) can pour forward for a right-facing holder.
+function buildHeldPropGroup(kind, anchor, flip) {
   const s = 0.55;
-  const toBody = (lx, ly) => ({ x: anchor.x + lx * s, y: anchor.y - ly * s });
+  const toBody = (lx, ly) => ({ x: anchor.x + (flip ? -lx : lx) * s, y: anchor.y - ly * s });
   const group = new THREE.Group();
   for (const prim of PROP_REGISTRY[kind] ?? []) {
     if (prim.type === 'rect') {
@@ -1001,6 +1021,11 @@ function resolveTrack(track, member) {
     // is `!== undefined`: a null on a key is a real value that
     // must override an earlier kind, not an absence.
     hold: undefined,
+    // Batch 31 (SPEC-REFINEMENTS §2): holdFlip is hold's
+    // companion STEP track — seeded ABSENT and resolved exactly
+    // like hold (latest key carrying the field wins); every
+    // compiled `hold` statement writes it beside `hold`.
+    holdFlip: undefined,
   };
   return track.keys.map((key) => {
     // Batch 30: the face in effect JUST BEFORE this key — the
@@ -1014,6 +1039,7 @@ function resolveTrack(track, member) {
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
       hold: key.hold !== undefined ? key.hold : state.hold,
+      holdFlip: key.holdFlip !== undefined ? key.holdFlip : state.holdFlip,
     };
     return {
       t: key.t, ease: key.ease ?? 'linear', ...state, yOff: key.yOff ?? 0,
@@ -1085,6 +1111,8 @@ function sampleTrack(resolvedKeys, t) {
     // blended from the previous face inside its blend window.
     hold: a.hold, // STEP like face (SPEC-HELD): the starting key's
     // held kind (or null) holds the whole segment.
+    holdFlip: a.holdFlip, // STEP like hold (Batch 31): the
+    // starting key's resolved flip holds the whole segment.
     // (The before-first / after-last returns above hand back the
     // resolved keys themselves, which already carry `face`/`hold`.)
   };
@@ -1156,6 +1184,15 @@ function sampleTrack(resolvedKeys, t) {
 //     screen space (weatherElements below — a pure function of
 //     (kind, t), no RNG state) after the world group, before
 //     the fade overlay and the caption bar.
+// Batch 31 (SPEC-REFINEMENTS §1) addition:
+//   * weather intensity — the line gains an optional third
+//     token, `weather rain heavy` / `weather snow light`; the
+//     compiled scene then ALSO carries `weatherIntensity`
+//     ('light' | 'heavy'). Without the token the field stays
+//     absent and the scene compiles byte-identically to
+//     Batch 25. Unknown intensities are errors. Playback's
+//     weatherElements takes the intensity as a third input —
+//     only the element count and fall speed change.
 //   * cut ... fade <dur> — `at <t>: cut to <scene-name> fade
 //     <dur>` (0 < dur <= 4) writes `fade` onto the compiled cut
 //     entry; playback overlays a black full-stage rect whose
@@ -1249,8 +1286,21 @@ function sampleTrack(resolvedKeys, t) {
 //     carries `hold` only once a hold key is in effect). A
 //     "give" is two statements at one t on two members (giver
 //     `hold none`, receiver `hold <kind>`).
+// Batch 31 (SPEC-REFINEMENTS §2) addition:
+//   * hold flip — the prop form gains a trailing `flip`:
+//     `hold <kind> flip` writes {hold: '<kind>',
+//     holdFlip: true}; a plain `hold <kind>` writes
+//     holdFlip: false beside the kind, and `hold none` clears
+//     both ({hold: null, holdFlip: false}). `holdFlip` is a
+//     KEY_FIELDS member, so the merge/conflict law treats the
+//     pair as one statement's fields. The sampler resolves it
+//     exactly like `hold` (a step track seeded absent, exposed
+//     on the sampled member beside `hold` under the same
+//     presence law), and the draw path mirrors the held
+//     prop's local x before the facing mirror — flip exists
+//     for asymmetric props (the watering-can's spout).
 // =====================================================================
-const KEY_FIELDS = ['pose', 'x', 'yOff', 'scale', 'facing', 'ease', 'hold'];
+const KEY_FIELDS = ['pose', 'x', 'yOff', 'scale', 'facing', 'ease', 'hold', 'holdFlip'];
 
 // Batch 21: the expression registry, embedded verbatim from
 // src/story/expressions.ts (the pages are self-contained, so
@@ -1470,6 +1520,10 @@ function compileStoryScript(text) {
     // Batch 25 (SPEC-WEATHER): the scene carries `weather` ONLY
     // when a weather line was authored (absent = none).
     if (sceneDraft.weather !== null) scene.weather = sceneDraft.weather;
+    // Batch 31 (SPEC-REFINEMENTS §1): `weatherIntensity` rides
+    // ONLY when the weather line carried the third token —
+    // absent stays absent (normal intensity).
+    if (sceneDraft.weatherIntensity !== null) scene.weatherIntensity = sceneDraft.weatherIntensity;
     sceneDefs.push({ scene, line: sceneDraft.line });
     sceneLine = sceneDraft.line;
     sceneDraft = null;
@@ -1771,7 +1825,7 @@ function compileStoryScript(text) {
           name: tokens[2], line,
           groundLineY: null, sky: '#BFE7FF', groundcolor: '#8ED081',
           groundcolorSet: false, wall: null,
-          horizonY: null, sun: null, weather: null, props: [], cast: [],
+          horizonY: null, sun: null, weather: null, weatherIntensity: null, props: [], cast: [],
         };
         sceneLine = line;
         return;
@@ -1839,13 +1893,23 @@ function compileStoryScript(text) {
         // Batch 25 (SPEC-WEATHER): 'weather rain' / 'weather snow'
         // sets the scene's weather (absent = none). Custom scenes
         // only — this branch is unreachable outside a block.
-        if (tokens.length !== 2) { err(line, `malformed 'weather' — expected: weather rain|snow`); return; }
+        // Batch 31 (SPEC-REFINEMENTS §1): an optional third token
+        // — 'weather rain heavy' / 'weather snow light' — sets
+        // the scene's `weatherIntensity`; without it the compiled
+        // scene carries NO intensity field (byte-identical to
+        // Batch 25).
+        if (tokens.length !== 2 && tokens.length !== 3) { err(line, `malformed 'weather' — expected: weather rain|snow [light|heavy]`); return; }
         if (tokens[1] !== 'rain' && tokens[1] !== 'snow') {
           err(line, `unknown weather '${tokens[1]}' (known: rain, snow)`);
           return;
         }
+        if (tokens.length === 3 && tokens[2] !== 'light' && tokens[2] !== 'heavy') {
+          err(line, `unknown weather intensity '${tokens[2]}' (known: light, heavy)`);
+          return;
+        }
         if (sceneDraft.weather !== null) { err(line, `duplicate 'weather' line in the scene block (first value kept)`); return; }
         sceneDraft.weather = tokens[1];
+        if (tokens.length === 3) sceneDraft.weatherIntensity = tokens[2];
         return;
       }
       if (head === 'wall') {
@@ -2480,17 +2544,32 @@ function compileStoryScript(text) {
         // `hold none`. A non-numeric argument selects it; a
         // numeric one falls through to the v0.2 duration form
         // below, unchanged.
+        // Batch 31 (SPEC-REFINEMENTS §2): the prop form gains a
+        // trailing `flip` — `hold <kind> flip` writes the key
+        // field `holdFlip: true` beside `hold`; a plain
+        // `hold <kind>` writes `holdFlip: false`, and
+        // `hold none` clears BOTH fields ({hold: null,
+        // holdFlip: false}). Both fields go through
+        // addKeyFields, so the field-disjoint merge law covers
+        // the pair exactly like `hold` alone.
         if (args[0] !== undefined && !NUM_RE.test(args[0])) {
-          if (args.length > 1) { err(line, `unexpected token(s) after hold statement: ${args.slice(1).join(' ')}`); return; }
-          if (args[0] === 'none') {
-            addKeyFields(memberId, t, { hold: null }, line);
+          let flip = false;
+          let rest = args;
+          if (args.length > 1 && args[args.length - 1] === 'flip') {
+            flip = true;
+            rest = args.slice(0, -1);
+          }
+          if (rest.length > 1) { err(line, `unexpected token(s) after hold statement: ${rest.slice(1).join(' ')}`); return; }
+          if (rest[0] === 'none') {
+            if (flip) { err(line, `unexpected token(s) after hold statement: flip`); return; }
+            addKeyFields(memberId, t, { hold: null, holdFlip: false }, line);
             return;
           }
-          if (!Object.prototype.hasOwnProperty.call(PROP_REGISTRY, args[0])) {
-            err(line, `unknown prop kind '${args[0]}' (known: ${Object.keys(PROP_REGISTRY).join(', ')})`);
+          if (!Object.prototype.hasOwnProperty.call(PROP_REGISTRY, rest[0])) {
+            err(line, `unknown prop kind '${rest[0]}' (known: ${Object.keys(PROP_REGISTRY).join(', ')})`);
             return;
           }
-          addKeyFields(memberId, t, { hold: args[0] }, line);
+          addKeyFields(memberId, t, { hold: rest[0], holdFlip: flip }, line);
           return;
         }
         // v0.2: `at <t>: <member> hold <dur>` — the state at t holds
@@ -2724,11 +2803,18 @@ function sampleCameraState(keys, t, followCentreAt) {
 // sits at x = (i*149 + 23) mod 1080 + round(30 * sin(t*0.9 + i)),
 // y = ((i*271 + 53) mod 1920 + floor(t*140)) mod 1920, with radius
 // 3 + (i mod 4). Returns [] for no weather.
-function weatherElements(weather, t) {
+// Batch 31 (SPEC-REFINEMENTS §1): a pure function of (kind,
+// intensity, t) — the intensity changes ONLY the element count
+// and the fall speed in the same formulas: rain light 45 @ 600,
+// normal 90 @ 900, heavy 140 @ 1200; snow light 40 @ 90, normal
+// 70 @ 140, heavy 110 @ 200 (drift unchanged). Absent intensity
+// is the normal field, element-for-element Batch 25.
+function weatherElements(weather, t, intensity) {
   if (weather === 'rain') {
     const out = [];
-    const fall = Math.floor(t * 900);
-    for (let i = 0; i < 90; i++) {
+    const n = intensity === 'light' ? 45 : intensity === 'heavy' ? 140 : 90;
+    const fall = Math.floor(t * (intensity === 'light' ? 600 : intensity === 'heavy' ? 1200 : 900));
+    for (let i = 0; i < n; i++) {
       const x = (i * 173 + 41) % 1080;
       const y = (((i * 389 + 97) % 1920) + fall) % 1920;
       out.push({ kind: 'line', x1: x, y1: y, x2: x - 12, y2: y + 54 });
@@ -2737,8 +2823,9 @@ function weatherElements(weather, t) {
   }
   if (weather === 'snow') {
     const out = [];
-    const fall = Math.floor(t * 140);
-    for (let i = 0; i < 70; i++) {
+    const n = intensity === 'light' ? 40 : intensity === 'heavy' ? 110 : 70;
+    const fall = Math.floor(t * (intensity === 'light' ? 90 : intensity === 'heavy' ? 200 : 140));
+    for (let i = 0; i < n; i++) {
       const x = ((i * 149 + 23) % 1080) + Math.round(30 * Math.sin(t * 0.9 + i));
       const y = (((i * 271 + 53) % 1920) + fall) % 1920;
       out.push({ kind: 'circle', x, y, r: 3 + (i % 4) });
@@ -2821,6 +2908,10 @@ function makeSampler(story) {
       // after `hold none`); stories without hold keys sample
       // exactly as before.
       if (s.hold !== undefined) sampled.hold = s.hold;
+      // Batch 31 (SPEC-REFINEMENTS §2): the resolved flip rides
+      // BESIDE hold under the same presence law — present once a
+      // hold key has taken effect, with its resolved value.
+      if (s.holdFlip !== undefined) sampled.holdFlip = s.holdFlip;
       return sampled;
     });
     // Active dialogue at t (SPEC-DIALOGUE): start <= t < start +
@@ -3220,7 +3311,7 @@ function buildHeadGroup(preset, anchors, faceOverride) {
 // else the lower ankle) — the scene placement law snaps exactly
 // this onto the scene groundLineY.
 // =====================================================================
-function buildCharacterRig(preset, pose, faceOverride, holdKind) {
+function buildCharacterRig(preset, pose, faceOverride, holdKind, holdFlip) {
   const body = new THREE.Group();
   const torso = TORSO_TYPES[preset.torso];
   const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
@@ -3278,7 +3369,8 @@ function buildCharacterRig(preset, pose, faceOverride, holdKind) {
   // Batch 26 (SPEC-HELD): the held prop draws as part of the
   // member, immediately after the hand entries (before the
   // head), hung on the right hand anchor captured above.
-  if (holdKind) body.add(buildHeldPropGroup(holdKind, handAnchorR));
+  // Batch 31: the sampled flip mirrors the prop's own geometry.
+  if (holdKind) body.add(buildHeldPropGroup(holdKind, handAnchorR, holdFlip === true));
 
   body.add(buildHeadGroup(preset, anchors, faceOverride));
 
@@ -3351,7 +3443,8 @@ function buildScene(spec) {
     // key is in effect (undefined otherwise -> head-type default).
     // Batch 26: member.hold is the sampled held kind when a hold
     // key is in effect (a kind id; null/absent = empty hands).
-    const rig = buildCharacterRig(preset, pose, member.face, member.hold ?? undefined);
+    // Batch 31: member.holdFlip is the sampled flip beside it.
+    const rig = buildCharacterRig(preset, pose, member.face, member.hold ?? undefined, member.holdFlip === true);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();
@@ -3373,9 +3466,9 @@ function buildScene(spec) {
 // are white line segments at opacity 0.35 (the SVG width-3 has no
 // WebGL analogue — line width is 1px here; the parity contract
 // lives in src/); snow flakes are white circles at opacity 0.85.
-function buildWeatherGroup(weather, t) {
+function buildWeatherGroup(weather, t, intensity) {
   const group = new THREE.Group();
-  const elements = weatherElements(weather, t);
+  const elements = weatherElements(weather, t, intensity);
   if (weather === 'rain') {
     const pts = [];
     for (const e of elements) pts.push(v3(e.x1, e.y1, 60), v3(e.x2, e.y2, 60));
@@ -3489,7 +3582,7 @@ function renderFrame(t) {
   // scene. The fade overlay is a black full-stage rect whose
   // opacity is fadeAlphaAt(currentStory, t): 0 for hard-cut
   // stories, peaking at 1 exactly at a faded cut's instant.
-  if (spec.weather) next.add(buildWeatherGroup(spec.weather, t));
+  if (spec.weather) next.add(buildWeatherGroup(spec.weather, t, spec.weatherIntensity));
   const fadeAlpha = fadeAlphaAt(currentStory, t);
   if (fadeAlpha > 0) {
     const fadeRect = new THREE.Mesh(

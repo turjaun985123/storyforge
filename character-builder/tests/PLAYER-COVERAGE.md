@@ -35,7 +35,10 @@ now stands at 18 unique kinds on all four surfaces, gated
 by the INTERIORS job), and Batch 30 (face-blend, dance-sugar
 and camera-cut rows — PARITY-TRANSITIONS; `the-recital` is a
 pinned INLINE corpus story, which also gates the pages'
-leading-cut seed key).
+leading-cut seed key), and Batch 31 (weather-intensity and
+hold-flip rows — PARITY-REFINEMENTS; `the-garden-shift` is a
+pinned INLINE corpus story, which also gates the pages'
+intensity tokens and the holdFlip write law).
 
 ## Coverage table
 
@@ -59,6 +62,9 @@ leading-cut seed key).
 | Face blends (Batch 30 — `face … blend <dur>`, numerics lerp, styles switch at u = 0.5) | Implemented (playback — blend resolved at rig-build from the sampled blend fields) | Implemented + compile **gated** (Batch 30: blend suffix port; `the-recital` is a pinned INLINE corpus story) + playback | Implemented + compile **gated** (Batch 30: blend suffix port; pinned corpus) + playback | Implemented (playback — blend applied at draw time) |
 | Dance sugar (Batch 30 — `dance for <dur>`, ordinary alternating pose keys) | Implemented (playback — the expansion arrives as compiled pose keys; no generator on this surface) | Implemented + compile **gated** (Batch 30: verb port; the expansion is byte-pinned by the INLINE corpus) | Implemented + compile **gated** (Batch 30: verb port; pinned corpus) | Implemented (playback — compiled pose keys) |
 | Camera cut (Batch 30 — `camera cut to …`, incoming segment holds; leading cut seeds the static key) | Implemented (playback — cut-hold segment law in the camera sampler) | Implemented + compile **gated** (Batch 30: verb port incl. the leading-cut seed; the seed + cut keys are byte-pinned by the INLINE corpus) + playback | Implemented + compile **gated** (Batch 30: verb port incl. the leading-cut seed; pinned corpus) + playback | Implemented (playback — cut-hold segment law) |
+| Weather intensity (Batch 31 — `weather rain light\|heavy`, count + speed table, absent = normal) | Implemented (playback — intensity tables in the field generator; no compiler on this surface) | Implemented + compile **gated** (Batch 31: third weather token port; `the-garden-shift` is a pinned INLINE corpus story) + playback (field generated with the scene's intensity) | Implemented + compile **gated** (Batch 31: third weather token port; pinned corpus) + playback | Implemented (playback — intensity tables) |
+| Hold flip (Batch 31 — `hold <kind> flip`, local-x mirror before the facing mirror; every hold statement writes holdFlip) | Implemented (playback — compiled holdFlip keys sampled; flipped held entry) | Implemented + compile **gated** (Batch 31: `flip` suffix port incl. the write law; `the-garden-shift` is a pinned INLINE corpus story) + playback (flipped held entry) | Implemented + compile **gated** (Batch 31: `flip` suffix port; pinned corpus) + playback | Implemented (playback — compiled holdFlip keys sampled; flipped held entry) |
+| Facing checks (Batch 31 — story_check `facing` kind) | n/a — checker surface only (scripts/story_check.mjs; gated by the REFINEMENTS job's 26-check run) | n/a | n/a | n/a |
 | Expressions (sampled faces) | Implemented (playback; named-expression resolution n/a — no compiler) | Implemented + compile **gated** (Batch 21 port) | Implemented + compile **gated** (Batch 21 port: verb, face track, head-group override) | Implemented (playback) |
 | yOff / jump | Implemented — **fixed in Batch 21** (was divergent, see F1) | Implemented + compile **gated** | Implemented (verb added in Batch 21) + compile **gated** | Implemented (playback of compiled yOff keys) |
 | Face mirroring (left-facing members) | Implemented | Implemented | Implemented (note N2) | Implemented |

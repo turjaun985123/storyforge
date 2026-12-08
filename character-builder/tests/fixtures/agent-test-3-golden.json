@@ -378,6 +378,7 @@
    }
   }
  ],
+ "batch31Alignment": "Batch 31 (REFINEMENTS) sanctioned alignment, recorded by the Batch-31 coordinator: SPEC-REFINEMENTS section 2's write law — every hold statement writes holdFlip beside its hold (plain hold -> false, hold none -> hold null + false) — applies to BOTH canonical compilers from Batch 31 on, so this fixture's expectedStory hold keys now carry holdFlip: false explicitly. No story file changed; no other field moved. The sampled-state rows (samplingHold / sampling) are untouched: they pin the sampled hold VALUE, whose shape did not change.",
  "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. Applies to every compile comparison in this gate, in all five compilers.",
  "coldReview": {
   "file": "examples/agent-test-3/DSL-REVIEW-3.md",
@@ -541,6 +542,7 @@
     "keys": [
      {
       "hold": "book",
+      "holdFlip": false,
       "t": 0,
       "x": 300
      },
@@ -771,6 +773,7 @@
      },
      {
       "hold": null,
+      "holdFlip": false,
       "t": 7
      },
      {
@@ -1122,6 +1125,7 @@
      },
      {
       "hold": "book",
+      "holdFlip": false,
       "t": 7
      },
      {

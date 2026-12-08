@@ -201,6 +201,7 @@ CANONICAL = [
     ("the-visit", "interiors-golden.json"),
     ("the-talent-show", "poses2-golden.json"),
     ("the-recital", "transitions-golden.json"),
+    ("the-garden-shift", "refinements-golden.json"),
 ]
 
 # Batch 22: the episode corpus' expectations live here.
