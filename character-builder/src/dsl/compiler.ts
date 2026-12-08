@@ -552,7 +552,7 @@ export function compile(source: string): CompileResult {
         hold.x = walk.fromX;
         if (walk.facing !== undefined) hold.facing = walk.facing;
       }
-      drafts.unshift({ key: hold, line: state.firstLine });
+      drafts.unshift({ key: hold, line: state.firstLine, implicitPose: false });
     }
     tracks.push({ memberId: member.id, keys: drafts.map((d) => d.key) });
   }
