@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """storyforge / character-builder — INLINE COMPILER parity comparator (CI gate).
-UNVERIFIED — CI pending
+CI-GREEN — run 47991309057
 
 Implements the gate in SPEC-INLINE.md ("The gate (new)"): the two
 inline DSL compilers — the playground (examples/dsl-playground.html)

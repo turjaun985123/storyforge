@@ -1,5 +1,5 @@
 // storyforge / character-builder — INLINE PLAYGROUND compiler harness
-// (Batch 21, SPEC-INLINE.md). UNVERIFIED — CI pending
+// (Batch 21, SPEC-INLINE.md). CI-GREEN — run 47991309057
 //
 // Usage:
 //   node scripts/inline_playground.mjs <file.story> [--page <page.html>]

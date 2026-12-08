@@ -1,5 +1,5 @@
 // storyforge / character-builder — agent-stories INLINE compiler CLI.
-// UNVERIFIED — CI pending
+// CI-GREEN — run 47991309057
 //
 // Usage:
 //   node scripts/inline_agent_stories.mjs <file.story>

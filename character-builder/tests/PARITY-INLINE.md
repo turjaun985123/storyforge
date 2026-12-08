@@ -15,11 +15,12 @@ canonical fixture's `expectedStory`, byte-for-byte under the
 canonical JSON comparison, and the two expressions error cases must
 be rejected by both pages.
 
-Status of this document: **gate definition for Batch 21 —
-UNVERIFIED, CI pending.** The INLINE job (§5) is wired by the
-batch coordinator; until its first green run is step-verified,
-nothing in this document is a claim about the pages' current
-behaviour.
+Status of this document: **CI-GREEN** — the INLINE job is wired
+and green: run `47991309057` (21/21 jobs, step-verified, artifact
+comparator output `PARITY OK`), after three disclosed fix rounds
+and one disclosed false-green run (`47990285505`, verdict
+withdrawn — the `tee` pipe masked the comparator's exit code;
+the step now propagates it). Full trail: `INTEGRATION-INLINE.md`.
 
 Fixtures: this gate owns **no** expected stories of its own. Its
 expectations are the `expectedStory` fields of the four canonical

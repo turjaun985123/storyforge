@@ -100,7 +100,7 @@ CI job with golden-fixture parity between the TS and Rust backends.
 | 18 | Expressions — named expressions (`happy`, `sad`, `surprised`, …) + granular eye/mouth/brow overrides as step-tracked keyframe face state; DSL `face` statements (§3.11 of `DSL.md`) | **Done — CI green** (`INTEGRATION-EXPRESSIONS.md`) |
 | 19 | Poses+ & vertical motion — six new poses (`sit`, `kneel`, `crouch`, `point-right`, `run`, `jump`; library now 11), `Keyframe.yOff` vertical-offset track, DSL `jump for <dur> [height <n>]` sugar (§3.12 of `DSL.md`) | Done — CI green |
 | 20 | Multi-scene stories — several scene blocks per story (built-in or custom) + `cut to <scene>` statements; active-scene sampling with global absolute-time member tracks, so pose/x/face/facing state carries across a cut; example `the-outing` (home → park) (§3.13, §6.4 of `DSL.md`) | ✅ CI-green |
-| 21 | Inline compiler parity — the Batch-18 expression `face` verb ported to the playground and agent-stories inline compilers; both page compilers gated in CI by extraction harnesses against the canonical fixtures; player coverage audit (`tests/PLAYER-COVERAGE.md`) | In flight — CI pending |
+| 21 | Inline compiler parity — the Batch-18 expression `face` verb ported to the playground and agent-stories inline compilers; both page compilers gated in CI by extraction harnesses against the canonical fixtures; player coverage audit (`tests/PLAYER-COVERAGE.md`) | **Done — CI green** (`INTEGRATION-INLINE.md`) |
 
 Per-batch contracts live in `SPEC-*.md`; integration rulings and CI
 evidence in `INTEGRATION-*.md`; the Batch 11 evidence in
