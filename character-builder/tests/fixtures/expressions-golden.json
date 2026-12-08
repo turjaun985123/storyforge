@@ -628,11 +628,12 @@
     "text": "story the-granular duration 5\nscene first-meeting\n\nat 1: kid face eyes closed mouth flat\nat 2: kid face brows angry\nat 3: kid face neutral\n"
   },
   "pendingCoordinator": [
-    "ERROR WORDING — PINNED by the coordinator from the landed compilers (see errorCases notes and errorMatchLaw): all four messages + TS codes are pinned exactly, both backends produce the same message bodies (the Rust bare-'face' parser message was aligned to the TS text). The EXPRESSIONS CI gate verifies the pin; this item closes when that gate is green.",
-    "R2 CONFIRMATION: expectedStory applies the compiler's generic R2 first-key x-completion to face-created first keys (adult {t:4.5, x:340}, kid {t:2, x:700}). Confirm against the landed face handling; if face keys are exempt, only those two x fields move.",
-    "GRANULAR SEMANTICS CONFIRMATION: the-granular pins style-only merging onto the tracked face. Confirm against the landed compiler (see granularDerivation).",
-    "RUST DUMP MIRROR: scripts/dump_story_face.mjs is the TS half of the geometry gate; wire its Rust mirror (dump_story_face bin, same output shape) and the comparator in the EXPRESSIONS CI job.",
-    "SVG FRAME: the-news t=3 is adopted as a new render-golden frame under the PARITY-RENDER §2 protocol (see PARITY-EXPRESSIONS §7) — TS/Rust agreement first, coordinator read-through (caption 'adult: We won a prize!' present, kid face entries = the geometry section's surprised signature), then pin hash/length."
+    "ERROR WORDING — RESOLVED (Batch 18 coordinator): all four messages + TS codes pinned exactly from the landed compilers; both backends produce the same message bodies (the Rust bare-'face' parser message was aligned to the TS text in dsl.rs parse_face). Verified green by the EXPRESSIONS gate (runs 47984209333 and 47984496741), which checks exact message equality in both backends.",
+    "R2 CONFIRMATION — CONFIRMED by the gate: the landed compilers apply R2 first-key x-completion to face-created first keys (TS insertFaceKey and the Rust push_face_key both carry the rule); the compiled the-news deep-equals expectedStory including adult {t:4.5, x:340} and kid {t:2, x:700}. No fixture bytes moved.",
+    "GRANULAR SEMANTICS CONFIRMATION — CONFIRMED by the gate: the-granular compiles byte-identically in both backends to granularExpectedStory — style-only merging onto the cumulative tracked face, and the named `face neutral` at t=3 replacing the tracked face wholesale (the reset pin).",
+    "RUST DUMP MIRROR — WIRED by the coordinator: rust/bin/dump_story_face.rs (stage-space, mirrors the svg.rs composition) + rust/bin/dump_expressions.rs (sampling) + scripts/dump_expressions.mjs (TS sampling) + scripts/compare_expressions.py run in the expressions-parity CI job; the t=3 geometry comparison is exact (207 points, worst distance 0.000000).",
+    "SVG FRAME — ADOPTED: the-news t=3 pinned in render-golden.json under the PARITY-RENDER section 2 protocol (run 47984209333 agreement + coordinator full read-through; pinned verification green in run 47984496741 — see render-golden statusNoteBatch18).",
+    "FIXTURE CORRECTION RECORDED (fix round 2): the geometry signature's kid eye counts were corrected 24 -> 48 after CI showed both backends at 48 in exact agreement — a surprised-o eye is two circle primitives (outline O + pupil); the hand derivation had assumed one. See geometry.members.kid.derivation."
   ],
   "sampling": [
     {
@@ -752,7 +753,7 @@
     "text": "story the-news duration 7\nscene first-meeting\n\nat 2: adult say \"We won a prize!\" for 2\nat 2: kid face surprised\nat 4: kid face happy\nat 4: kid pose wave-right\nat 4.5: adult face happy\n"
   },
   "sourceSpec": "SPEC-EXPRESSIONS.md",
-  "status": "UNVERIFIED — CI pending",
+  "status": "CI-GREEN — Batch 18 (EXPRESSIONS) closed 2026-12-08: runs 47984209333 (adoption run) and 47984496741 (pinned verification) both SUCCESS with all 18 jobs step-verified. Registry, compile (canonical + granular, TS + Rust + CLI), sampling, t=3 story-face geometry (exact, 207 points, worst 0.000000), story_check face checks and the four error cases (exact wording pinned) all pass against this fixture.",
   "storyCheckFace": [
     {
       "brows": "neutral",

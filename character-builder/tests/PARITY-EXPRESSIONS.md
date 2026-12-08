@@ -12,11 +12,11 @@ no parity gate could see it. This gate pins the registry table, the
 compiled face keys, the sampled faces at step boundaries, and the
 geometry of a non-default face on a placed character.
 
-Status of this document: **UNVERIFIED — CI pending** (written with
-the batch; no local builds/tests were run). Two parts of this gate
-are explicitly incomplete until the coordinator finishes them: the
-error cases' exact diagnostic wording (§8) and the new SVG frame's
-adoption (§7). The batch report must say so until both complete.
+Status of this document: **CI-GREEN — Batch 18 closed 2026-12-08**
+(runs 47984209333 and 47984496741, all 18 jobs step-verified; see
+INTEGRATION-EXPRESSIONS.md). Both coordinator completion items are
+done: the error cases' exact diagnostic wording is pinned (§8) and
+the new SVG frame is adopted (§7).
 
 Fixture: `tests/fixtures/expressions-golden.json`.
 
@@ -186,15 +186,17 @@ must also satisfy the SPEC-EXPRESSIONS content law: the unknown-id
 diagnostics LIST the valid ids for their domain (expression ids /
 that aspect's style ids).
 
-**Pending wording:** the DSL compilers' face-statement handling had
-not landed when the fixture was written, so the exact messages and
-diagnostic codes are marked `PENDING-COORDINATOR` in the fixture.
-Before this gate may be called complete, the coordinator pins the
-landed compilers' exact wording in the fixture (both backends
-agreeing), clears every `PENDING-COORDINATOR` marker, and records
-the pin in the batch report. A green CI run while markers remain
-means the substring minimum passed — not that this section is
-finished.
+**Wording pin (completed by the Batch 18 coordinator):** the exact
+messages and TS diagnostic codes are pinned in the fixture's
+errorCases (no `PENDING-COORDINATOR` markers remain there), taken
+from the landed compilers — TS `dsl.unknownExpression` /
+`dsl.unknownFaceStyle` / `dsl.parse` / `dsl.keyConflict` — and the
+gate requires the matched diagnostic's message to EQUAL the pinned
+message in both backends (the Rust dump strips its `line N: `
+prefix, so the bodies compare directly). One wording divergence
+was found and fixed at the source: the Rust parser's bare-`face`
+message inserted "for member '<id>'" where the TS parser names no
+member; `parse_face` now emits the TS text exactly.
 
 ## 9. Regression gate (blocking, runs on every PR)
 
