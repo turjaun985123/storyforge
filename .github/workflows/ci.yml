@@ -209,3 +209,54 @@ jobs:
             character-builder/ts-hand-outlines.json
             character-builder/rust-hand-outlines.json
           if-no-files-found: ignore
+
+  legs-parity:
+    name: LEGS — typecheck, cargo check, outline + joint + ground-line parity
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS leg outlines + joints
+        run: node scripts/dump_leg_outlines.mjs > ts-leg-outlines.json
+
+      - name: Cargo check (Rust leg mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust leg outlines + joints
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_leg_outlines > ../rust-leg-outlines.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixtures + joint + ground-line gates)
+        run: python3 scripts/compare_legs.py --fixtures tests/fixtures/leg-golden.json --ts ts-leg-outlines.json --rust rust-leg-outlines.json
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: legs-parity
+          path: |
+            character-builder/ts-leg-outlines.json
+            character-builder/rust-leg-outlines.json
+          if-no-files-found: ignore

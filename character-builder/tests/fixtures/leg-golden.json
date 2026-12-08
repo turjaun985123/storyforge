@@ -1,0 +1,4276 @@
+{
+ "fixtureVersion": "0.1",
+ "status": "UNVERIFIED \u2014 CI pending",
+ "scope": "LEGS batch (Batch 5), SPEC-LEGS.md Shared Contract v0.1. Expected points and joints were computed from the formulas stated here and in each fixture's `formula` field, never captured from a renderer.",
+ "toleranceRigUnits": 0.5,
+ "coordinateLaw": "Leg local space: origin = hip point (0,0), +x = outward (away from body; local space always uses +x outward, the attach step mirrors for side='left'), +y DOWN (screen space), rig units. Angles in degrees, rad = deg * PI/180. All fixtures use side='right'; local-space geometry is identical for 'left' before the attach mirror, so side does not change any expected point.",
+ "fkLaw": "dirThigh = (sin(hipAngle), cos(hipAngle)); knee = hip + dirThigh*thighLength. dirShin at angle (hipAngle - kneeBend) \u2014 SIGN LAW: kneeBend SUBTRACTS, so a positive bend swings the shin inward (toward/behind the body in screen space); dirShin = (sin(hipAngle-kneeBend), cos(hipAngle-kneeBend)); ankle = knee + dirShin*shinLength. footAnchor = ankle + dirShin*6 (stub where the feet batch attaches; characters are footless by default, so the outline ends at the ankle cap, not at footAnchor).",
+ "taperLaw": "halfWidth(s) = thickness * taper(s), s = arc-length fraction over the whole path Lt = thighLength+shinLength. taper is piecewise-linear in arc length: 1.0 at s=0, 0.85 at the knee (s = thighLength/Lt), 0.60 at the ankle (s=1). The `thickness` in each input is already the type-adjusted EFFECTIVE value (see typeLaw); the formula consumes input.thickness directly, no second multiplier (EFFECTIVE-VALUES LAW).",
+ "perpLeftPin": "PINNED: perpLeft = (dy, -dx) for a bone direction (dx, dy), exactly as pinned in SPEC-LEGS.md / SPEC-ARMS.md. For a straight-down bone (dir=(0,1)) perpLeft = (1, 0), so the 'left' outline points lie on the +x (outward) side. The bone a path point lies on supplies its perpLeft; a path point exactly at the knee uses dirThigh. If a future spec amendment flips the pin to (-dy, dx), every fixture's left/right points swap and all fixtures must be recomputed in the same PR.",
+ "samplingLaw": "sampleLegOutline(spec, segments=64): n = segments/2 = 32 path fractions s_i = i/(n-1) = i/31, i=0..31, mapped by arc length over the two bones (thigh bone while s_i*Lt <= thighLength, shin after; the bone of the path point also supplies its perpLeft, and the knee point itself uses dirThigh). Points 0..31: left points (pathPoint + perpLeft*halfWidth) hip->ankle. Point 32: ankle cap = ankle + dirShin*halfWidth(ankle) where halfWidth(ankle) = thickness*0.60. Points 33..64: right points (pathPoint - perpLeft*halfWidth) in REVERSED path order (ankle->hip). Point 65: hip cap = hip - dirThigh*halfWidth(0) = -dirThigh*thickness. Total 66 points (segments + 2 caps), closed implicitly, no duplicate closing point.",
+ "defaultsLaw": "Base defaults: thighLength 85, shinLength 82, thickness 10, outlineWidth 5. Pose A: hipAngle=8, kneeBend=0 (standing stance; dirShin angle = 8 deg, both bones collinear, ankle y at pose A defines the standing height / ground line \u2014 see PARITY-LEGS.md). Pose B: hipAngle=18, kneeBend=25 (stepping pose; dirShin angle = 18-25 = -7 deg, shin swung inward past vertical). fill #4472C4 / outline #111111 are authored paint values matching the arm/torso fixtures and do not affect geometry.",
+ "typeLaw": "Per-type EFFECTIVE input values (registry multipliers on the base defaults 85/82/10, applied at creation time only): slim 85/82/7.8 (x1.0/x1.0/x0.78); regular 85/82/10 (x1.0); long 98.6/96.76/9.2 (x1.16/x1.18/x0.92); muscular 83.3/78.72/14.2 (x0.98/x0.96/x1.42); kid thigh 56, shin 52, thickness 8.5 (registry-pinned ABSOLUTE values per spec, not multipliers); elder-thin 82.45/78.72/6.8 (x0.97/x0.96/x0.68).",
+ "groundLineLaw": "Standing height is defined per type by pose A: groundY = ankle.y at pose A = (thighLength+shinLength)*cos(8 deg), since both bones are collinear at 8 deg. The ankle cap extends halfWidth(ankle) beyond the ankle along dirShin, so the outline's lowest point at pose A is groundY + thickness*0.60*cos(8 deg) in y. Pose B ankles are NOT on the ground line (stepping pose, shin swung inward) and must never be used to derive standing height.",
+ "fixtures": [
+  {
+   "type": "slim",
+   "pose": "A",
+   "formula": "FK: dirThigh=(sin(8), cos(8)), dirShin=(sin(8-0), cos(8-0)) = angle 8 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*85, ankle=knee+dirShin*82, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=7.8*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.508982), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 1.0 / shin 1.0 / thickness 0.78 on defaults 85/82/10.",
+   "input": {
+    "type": "slim",
+    "side": "right",
+    "thighLength": 85.0,
+    "shinLength": 82.0,
+    "thickness": 7.8,
+    "hipAngle": 8.0,
+    "kneeBend": 0.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 11.829714,
+      "y": 84.172786
+     },
+     "ankle": {
+      "x": 23.241908,
+      "y": 165.374767
+     },
+     "footAnchor": {
+      "x": 24.076946,
+      "y": 171.316376
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 7.724091,
+      "y": -1.08555
+     },
+     {
+      "x": 8.4004,
+      "y": 4.25944
+     },
+     {
+      "x": 9.076709,
+      "y": 9.60443
+     },
+     {
+      "x": 9.753017,
+      "y": 14.949419
+     },
+     {
+      "x": 10.429326,
+      "y": 20.294409
+     },
+     {
+      "x": 11.105635,
+      "y": 25.639399
+     },
+     {
+      "x": 11.781944,
+      "y": 30.984389
+     },
+     {
+      "x": 12.458253,
+      "y": 36.329379
+     }
+    ],
+    "last": {
+     "x": -1.08555,
+     "y": -7.724091
+    },
+    "points66": [
+     {
+      "x": 7.724091,
+      "y": -1.08555
+     },
+     {
+      "x": 8.4004,
+      "y": 4.25944
+     },
+     {
+      "x": 9.076709,
+      "y": 9.60443
+     },
+     {
+      "x": 9.753017,
+      "y": 14.949419
+     },
+     {
+      "x": 10.429326,
+      "y": 20.294409
+     },
+     {
+      "x": 11.105635,
+      "y": 25.639399
+     },
+     {
+      "x": 11.781944,
+      "y": 30.984389
+     },
+     {
+      "x": 12.458253,
+      "y": 36.329379
+     },
+     {
+      "x": 13.134561,
+      "y": 41.674369
+     },
+     {
+      "x": 13.81087,
+      "y": 47.019359
+     },
+     {
+      "x": 14.487179,
+      "y": 52.364348
+     },
+     {
+      "x": 15.163488,
+      "y": 57.709338
+     },
+     {
+      "x": 15.839797,
+      "y": 63.054328
+     },
+     {
+      "x": 16.516105,
+      "y": 68.399318
+     },
+     {
+      "x": 17.192414,
+      "y": 73.744308
+     },
+     {
+      "x": 17.868723,
+      "y": 79.089298
+     },
+     {
+      "x": 18.533194,
+      "y": 84.435951
+     },
+     {
+      "x": 19.156072,
+      "y": 89.78845
+     },
+     {
+      "x": 19.77895,
+      "y": 95.140949
+     },
+     {
+      "x": 20.401827,
+      "y": 100.493448
+     },
+     {
+      "x": 21.024705,
+      "y": 105.845948
+     },
+     {
+      "x": 21.647583,
+      "y": 111.198447
+     },
+     {
+      "x": 22.270461,
+      "y": 116.550946
+     },
+     {
+      "x": 22.893339,
+      "y": 121.903445
+     },
+     {
+      "x": 23.516217,
+      "y": 127.255944
+     },
+     {
+      "x": 24.139095,
+      "y": 132.608443
+     },
+     {
+      "x": 24.761973,
+      "y": 137.960942
+     },
+     {
+      "x": 25.384851,
+      "y": 143.313441
+     },
+     {
+      "x": 26.007729,
+      "y": 148.66594
+     },
+     {
+      "x": 26.630607,
+      "y": 154.018439
+     },
+     {
+      "x": 27.253485,
+      "y": 159.370938
+     },
+     {
+      "x": 27.876362,
+      "y": 164.723437
+     },
+     {
+      "x": 23.893238,
+      "y": 170.009222
+     },
+     {
+      "x": 18.607453,
+      "y": 166.026098
+     },
+     {
+      "x": 17.730853,
+      "y": 160.709257
+     },
+     {
+      "x": 16.854253,
+      "y": 155.392416
+     },
+     {
+      "x": 15.977653,
+      "y": 150.075575
+     },
+     {
+      "x": 15.101053,
+      "y": 144.758735
+     },
+     {
+      "x": 14.224453,
+      "y": 139.441894
+     },
+     {
+      "x": 13.347853,
+      "y": 134.125053
+     },
+     {
+      "x": 12.471253,
+      "y": 128.808212
+     },
+     {
+      "x": 11.594653,
+      "y": 123.491372
+     },
+     {
+      "x": 10.718053,
+      "y": 118.174531
+     },
+     {
+      "x": 9.841453,
+      "y": 112.85769
+     },
+     {
+      "x": 8.964853,
+      "y": 107.540849
+     },
+     {
+      "x": 8.088253,
+      "y": 102.224008
+     },
+     {
+      "x": 7.211653,
+      "y": 96.907168
+     },
+     {
+      "x": 6.335053,
+      "y": 91.590327
+     },
+     {
+      "x": 5.458453,
+      "y": 86.273486
+     },
+     {
+      "x": 4.623446,
+      "y": 80.9508
+     },
+     {
+      "x": 3.800277,
+      "y": 75.62645
+     },
+     {
+      "x": 2.977108,
+      "y": 70.3021
+     },
+     {
+      "x": 2.153939,
+      "y": 64.97775
+     },
+     {
+      "x": 1.330769,
+      "y": 59.6534
+     },
+     {
+      "x": 0.5076,
+      "y": 54.32905
+     },
+     {
+      "x": -0.315569,
+      "y": 49.0047
+     },
+     {
+      "x": -1.138738,
+      "y": 43.68035
+     },
+     {
+      "x": -1.961907,
+      "y": 38.356
+     },
+     {
+      "x": -2.785076,
+      "y": 33.03165
+     },
+     {
+      "x": -3.608245,
+      "y": 27.7073
+     },
+     {
+      "x": -4.431414,
+      "y": 22.38295
+     },
+     {
+      "x": -5.254584,
+      "y": 17.0586
+     },
+     {
+      "x": -6.077753,
+      "y": 11.73425
+     },
+     {
+      "x": -6.900922,
+      "y": 6.4099
+     },
+     {
+      "x": -7.724091,
+      "y": 1.08555
+     },
+     {
+      "x": -1.08555,
+      "y": -7.724091
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -7.724091,
+     "minY": -7.724091,
+     "maxX": 27.876362,
+     "maxY": 170.009222
+    }
+   }
+  },
+  {
+   "type": "slim",
+   "pose": "B",
+   "formula": "FK: dirThigh=(sin(18), cos(18)), dirShin=(sin(18-25), cos(18-25)) = angle -7 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*85, ankle=knee+dirShin*82, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=7.8*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.508982), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 1.0 / shin 1.0 / thickness 0.78 on defaults 85/82/10.",
+   "input": {
+    "type": "slim",
+    "side": "right",
+    "thighLength": 85.0,
+    "shinLength": 82.0,
+    "thickness": 7.8,
+    "hipAngle": 18.0,
+    "kneeBend": 25.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 26.266445,
+      "y": 80.839804
+     },
+     "ankle": {
+      "x": 16.273158,
+      "y": 162.228588
+     },
+     "footAnchor": {
+      "x": 15.541942,
+      "y": 168.183865
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 7.418241,
+      "y": -2.410333
+     },
+     {
+      "x": 9.012423,
+      "y": 2.736015
+     },
+     {
+      "x": 10.606605,
+      "y": 7.882363
+     },
+     {
+      "x": 12.200787,
+      "y": 13.02871
+     },
+     {
+      "x": 13.794968,
+      "y": 18.175058
+     },
+     {
+      "x": 15.38915,
+      "y": 23.321406
+     },
+     {
+      "x": 16.983332,
+      "y": 28.467753
+     },
+     {
+      "x": 18.577514,
+      "y": 33.614101
+     }
+    ],
+    "last": {
+     "x": -2.410333,
+     "y": -7.418241
+    },
+    "points66": [
+     {
+      "x": 7.418241,
+      "y": -2.410333
+     },
+     {
+      "x": 9.012423,
+      "y": 2.736015
+     },
+     {
+      "x": 10.606605,
+      "y": 7.882363
+     },
+     {
+      "x": 12.200787,
+      "y": 13.02871
+     },
+     {
+      "x": 13.794968,
+      "y": 18.175058
+     },
+     {
+      "x": 15.38915,
+      "y": 23.321406
+     },
+     {
+      "x": 16.983332,
+      "y": 28.467753
+     },
+     {
+      "x": 18.577514,
+      "y": 33.614101
+     },
+     {
+      "x": 20.171696,
+      "y": 38.760449
+     },
+     {
+      "x": 21.765878,
+      "y": 43.906796
+     },
+     {
+      "x": 23.36006,
+      "y": 49.053144
+     },
+     {
+      "x": 24.954242,
+      "y": 54.199492
+     },
+     {
+      "x": 26.548424,
+      "y": 59.345839
+     },
+     {
+      "x": 28.142606,
+      "y": 64.492187
+     },
+     {
+      "x": 29.736787,
+      "y": 69.638535
+     },
+     {
+      "x": 31.330969,
+      "y": 74.784882
+     },
+     {
+      "x": 32.673397,
+      "y": 82.82899
+     },
+     {
+      "x": 31.889722,
+      "y": 88.16032
+     },
+     {
+      "x": 31.106047,
+      "y": 93.49165
+     },
+     {
+      "x": 30.322372,
+      "y": 98.82298
+     },
+     {
+      "x": 29.538698,
+      "y": 104.154309
+     },
+     {
+      "x": 28.755023,
+      "y": 109.485639
+     },
+     {
+      "x": 27.971348,
+      "y": 114.816969
+     },
+     {
+      "x": 27.187673,
+      "y": 120.148299
+     },
+     {
+      "x": 26.403998,
+      "y": 125.479629
+     },
+     {
+      "x": 25.620323,
+      "y": 130.810958
+     },
+     {
+      "x": 24.836649,
+      "y": 136.142288
+     },
+     {
+      "x": 24.052974,
+      "y": 141.473618
+     },
+     {
+      "x": 23.269299,
+      "y": 146.804948
+     },
+     {
+      "x": 22.485624,
+      "y": 152.136277
+     },
+     {
+      "x": 21.701949,
+      "y": 157.467607
+     },
+     {
+      "x": 20.918274,
+      "y": 162.798937
+     },
+     {
+      "x": 15.70281,
+      "y": 166.873704
+     },
+     {
+      "x": 11.628042,
+      "y": 161.65824
+     },
+     {
+      "x": 12.157411,
+      "y": 156.295685
+     },
+     {
+      "x": 12.68678,
+      "y": 150.933131
+     },
+     {
+      "x": 13.21615,
+      "y": 145.570576
+     },
+     {
+      "x": 13.745519,
+      "y": 140.208021
+     },
+     {
+      "x": 14.274888,
+      "y": 134.845467
+     },
+     {
+      "x": 14.804257,
+      "y": 129.482912
+     },
+     {
+      "x": 15.333626,
+      "y": 124.120358
+     },
+     {
+      "x": 15.862995,
+      "y": 118.757803
+     },
+     {
+      "x": 16.392364,
+      "y": 113.395249
+     },
+     {
+      "x": 16.921733,
+      "y": 108.032694
+     },
+     {
+      "x": 17.451102,
+      "y": 102.670139
+     },
+     {
+      "x": 17.980471,
+      "y": 97.307585
+     },
+     {
+      "x": 18.50984,
+      "y": 91.94503
+     },
+     {
+      "x": 19.039209,
+      "y": 86.582476
+     },
+     {
+      "x": 19.568578,
+      "y": 81.219921
+     },
+     {
+      "x": 18.610164,
+      "y": 78.918122
+     },
+     {
+      "x": 16.874937,
+      "y": 73.817603
+     },
+     {
+      "x": 15.13971,
+      "y": 68.717084
+     },
+     {
+      "x": 13.404483,
+      "y": 63.616564
+     },
+     {
+      "x": 11.669256,
+      "y": 58.516045
+     },
+     {
+      "x": 9.934029,
+      "y": 53.415526
+     },
+     {
+      "x": 8.198802,
+      "y": 48.315006
+     },
+     {
+      "x": 6.463575,
+      "y": 43.214487
+     },
+     {
+      "x": 4.728348,
+      "y": 38.113968
+     },
+     {
+      "x": 2.993121,
+      "y": 33.013448
+     },
+     {
+      "x": 1.257894,
+      "y": 27.912929
+     },
+     {
+      "x": -0.477333,
+      "y": 22.81241
+     },
+     {
+      "x": -2.21256,
+      "y": 17.711891
+     },
+     {
+      "x": -3.947787,
+      "y": 12.611371
+     },
+     {
+      "x": -5.683014,
+      "y": 7.510852
+     },
+     {
+      "x": -7.418241,
+      "y": 2.410333
+     },
+     {
+      "x": -2.410333,
+      "y": -7.418241
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -7.418241,
+     "minY": -7.418241,
+     "maxX": 32.673397,
+     "maxY": 166.873704
+    }
+   }
+  },
+  {
+   "type": "regular",
+   "pose": "A",
+   "formula": "FK: dirThigh=(sin(8), cos(8)), dirShin=(sin(8-0), cos(8-0)) = angle 8 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*85, ankle=knee+dirShin*82, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=10*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.508982), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 1.0 / shin 1.0 / thickness 1.0 on defaults 85/82/10.",
+   "input": {
+    "type": "regular",
+    "side": "right",
+    "thighLength": 85.0,
+    "shinLength": 82.0,
+    "thickness": 10.0,
+    "hipAngle": 8.0,
+    "kneeBend": 0.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 11.829714,
+      "y": 84.172786
+     },
+     "ankle": {
+      "x": 23.241908,
+      "y": 165.374767
+     },
+     "footAnchor": {
+      "x": 24.076946,
+      "y": 171.316376
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 9.902681,
+      "y": -1.391731
+     },
+     {
+      "x": 10.558278,
+      "y": 3.95617
+     },
+     {
+      "x": 11.213876,
+      "y": 9.30407
+     },
+     {
+      "x": 11.869474,
+      "y": 14.651971
+     },
+     {
+      "x": 12.525072,
+      "y": 19.999871
+     },
+     {
+      "x": 13.180669,
+      "y": 25.347772
+     },
+     {
+      "x": 13.836267,
+      "y": 30.695673
+     },
+     {
+      "x": 14.491865,
+      "y": 36.043573
+     }
+    ],
+    "last": {
+     "x": -1.391731,
+     "y": -9.902681
+    },
+    "points66": [
+     {
+      "x": 9.902681,
+      "y": -1.391731
+     },
+     {
+      "x": 10.558278,
+      "y": 3.95617
+     },
+     {
+      "x": 11.213876,
+      "y": 9.30407
+     },
+     {
+      "x": 11.869474,
+      "y": 14.651971
+     },
+     {
+      "x": 12.525072,
+      "y": 19.999871
+     },
+     {
+      "x": 13.180669,
+      "y": 25.347772
+     },
+     {
+      "x": 13.836267,
+      "y": 30.695673
+     },
+     {
+      "x": 14.491865,
+      "y": 36.043573
+     },
+     {
+      "x": 15.147463,
+      "y": 41.391474
+     },
+     {
+      "x": 15.80306,
+      "y": 46.739374
+     },
+     {
+      "x": 16.458658,
+      "y": 52.087275
+     },
+     {
+      "x": 17.114256,
+      "y": 57.435176
+     },
+     {
+      "x": 17.769853,
+      "y": 62.783076
+     },
+     {
+      "x": 18.425451,
+      "y": 68.130977
+     },
+     {
+      "x": 19.081049,
+      "y": 73.478877
+     },
+     {
+      "x": 19.736647,
+      "y": 78.826778
+     },
+     {
+      "x": 20.377067,
+      "y": 84.176812
+     },
+     {
+      "x": 20.964164,
+      "y": 89.534339
+     },
+     {
+      "x": 21.551261,
+      "y": 94.891867
+     },
+     {
+      "x": 22.138357,
+      "y": 100.249395
+     },
+     {
+      "x": 22.725454,
+      "y": 105.606923
+     },
+     {
+      "x": 23.31255,
+      "y": 110.964451
+     },
+     {
+      "x": 23.899647,
+      "y": 116.321979
+     },
+     {
+      "x": 24.486744,
+      "y": 121.679506
+     },
+     {
+      "x": 25.07384,
+      "y": 127.037034
+     },
+     {
+      "x": 25.660937,
+      "y": 132.394562
+     },
+     {
+      "x": 26.248033,
+      "y": 137.75209
+     },
+     {
+      "x": 26.83513,
+      "y": 143.109618
+     },
+     {
+      "x": 27.422227,
+      "y": 148.467145
+     },
+     {
+      "x": 28.009323,
+      "y": 153.824673
+     },
+     {
+      "x": 28.59642,
+      "y": 159.182201
+     },
+     {
+      "x": 29.183516,
+      "y": 164.539729
+     },
+     {
+      "x": 24.076946,
+      "y": 171.316376
+     },
+     {
+      "x": 17.300299,
+      "y": 166.209806
+     },
+     {
+      "x": 16.387918,
+      "y": 160.897994
+     },
+     {
+      "x": 15.475537,
+      "y": 155.586182
+     },
+     {
+      "x": 14.563155,
+      "y": 150.27437
+     },
+     {
+      "x": 13.650774,
+      "y": 144.962558
+     },
+     {
+      "x": 12.738393,
+      "y": 139.650746
+     },
+     {
+      "x": 11.826011,
+      "y": 134.338934
+     },
+     {
+      "x": 10.91363,
+      "y": 129.027122
+     },
+     {
+      "x": 10.001249,
+      "y": 123.71531
+     },
+     {
+      "x": 9.088867,
+      "y": 118.403498
+     },
+     {
+      "x": 8.176486,
+      "y": 113.091686
+     },
+     {
+      "x": 7.264105,
+      "y": 107.779874
+     },
+     {
+      "x": 6.351723,
+      "y": 102.468062
+     },
+     {
+      "x": 5.439342,
+      "y": 97.15625
+     },
+     {
+      "x": 4.526961,
+      "y": 91.844438
+     },
+     {
+      "x": 3.614579,
+      "y": 86.532626
+     },
+     {
+      "x": 2.755522,
+      "y": 81.213319
+     },
+     {
+      "x": 1.911642,
+      "y": 75.89188
+     },
+     {
+      "x": 1.067762,
+      "y": 70.570441
+     },
+     {
+      "x": 0.223882,
+      "y": 65.249002
+     },
+     {
+      "x": -0.619999,
+      "y": 59.927563
+     },
+     {
+      "x": -1.463879,
+      "y": 54.606123
+     },
+     {
+      "x": -2.307759,
+      "y": 49.284684
+     },
+     {
+      "x": -3.151639,
+      "y": 43.963245
+     },
+     {
+      "x": -3.995519,
+      "y": 38.641806
+     },
+     {
+      "x": -4.8394,
+      "y": 33.320366
+     },
+     {
+      "x": -5.68328,
+      "y": 27.998927
+     },
+     {
+      "x": -6.52716,
+      "y": 22.677488
+     },
+     {
+      "x": -7.37104,
+      "y": 17.356049
+     },
+     {
+      "x": -8.21492,
+      "y": 12.034609
+     },
+     {
+      "x": -9.0588,
+      "y": 6.71317
+     },
+     {
+      "x": -9.902681,
+      "y": 1.391731
+     },
+     {
+      "x": -1.391731,
+      "y": -9.902681
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -9.902681,
+     "minY": -9.902681,
+     "maxX": 29.183516,
+     "maxY": 171.316376
+    }
+   }
+  },
+  {
+   "type": "regular",
+   "pose": "B",
+   "formula": "FK: dirThigh=(sin(18), cos(18)), dirShin=(sin(18-25), cos(18-25)) = angle -7 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*85, ankle=knee+dirShin*82, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=10*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.508982), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 1.0 / shin 1.0 / thickness 1.0 on defaults 85/82/10.",
+   "input": {
+    "type": "regular",
+    "side": "right",
+    "thighLength": 85.0,
+    "shinLength": 82.0,
+    "thickness": 10.0,
+    "hipAngle": 18.0,
+    "kneeBend": 25.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 26.266445,
+      "y": 80.839804
+     },
+     "ankle": {
+      "x": 16.273158,
+      "y": 162.228588
+     },
+     "footAnchor": {
+      "x": 15.541942,
+      "y": 168.183865
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 9.510565,
+      "y": -3.09017
+     },
+     {
+      "x": 11.084856,
+      "y": 2.062641
+     },
+     {
+      "x": 12.659147,
+      "y": 7.215451
+     },
+     {
+      "x": 14.233438,
+      "y": 12.368262
+     },
+     {
+      "x": 15.807729,
+      "y": 17.521073
+     },
+     {
+      "x": 17.38202,
+      "y": 22.673883
+     },
+     {
+      "x": 18.956311,
+      "y": 27.826694
+     },
+     {
+      "x": 20.530602,
+      "y": 32.979504
+     }
+    ],
+    "last": {
+     "x": -3.09017,
+     "y": -9.510565
+    },
+    "points66": [
+     {
+      "x": 9.510565,
+      "y": -3.09017
+     },
+     {
+      "x": 11.084856,
+      "y": 2.062641
+     },
+     {
+      "x": 12.659147,
+      "y": 7.215451
+     },
+     {
+      "x": 14.233438,
+      "y": 12.368262
+     },
+     {
+      "x": 15.807729,
+      "y": 17.521073
+     },
+     {
+      "x": 17.38202,
+      "y": 22.673883
+     },
+     {
+      "x": 18.956311,
+      "y": 27.826694
+     },
+     {
+      "x": 20.530602,
+      "y": 32.979504
+     },
+     {
+      "x": 22.104893,
+      "y": 38.132315
+     },
+     {
+      "x": 23.679183,
+      "y": 43.285126
+     },
+     {
+      "x": 25.253474,
+      "y": 48.437936
+     },
+     {
+      "x": 26.827765,
+      "y": 53.590747
+     },
+     {
+      "x": 28.402056,
+      "y": 58.743558
+     },
+     {
+      "x": 29.976347,
+      "y": 63.896368
+     },
+     {
+      "x": 31.550638,
+      "y": 69.049179
+     },
+     {
+      "x": 33.124929,
+      "y": 74.201989
+     },
+     {
+      "x": 34.521512,
+      "y": 83.05591
+     },
+     {
+      "x": 33.701974,
+      "y": 88.382837
+     },
+     {
+      "x": 32.882435,
+      "y": 93.709763
+     },
+     {
+      "x": 32.062897,
+      "y": 99.036689
+     },
+     {
+      "x": 31.243359,
+      "y": 104.363616
+     },
+     {
+      "x": 30.42382,
+      "y": 109.690542
+     },
+     {
+      "x": 29.604282,
+      "y": 115.017468
+     },
+     {
+      "x": 28.784743,
+      "y": 120.344394
+     },
+     {
+      "x": 27.965205,
+      "y": 125.671321
+     },
+     {
+      "x": 27.145666,
+      "y": 130.998247
+     },
+     {
+      "x": 26.326128,
+      "y": 136.325173
+     },
+     {
+      "x": 25.506589,
+      "y": 141.652099
+     },
+     {
+      "x": 24.687051,
+      "y": 146.979026
+     },
+     {
+      "x": 23.867512,
+      "y": 152.305952
+     },
+     {
+      "x": 23.047974,
+      "y": 157.632878
+     },
+     {
+      "x": 22.228435,
+      "y": 162.959804
+     },
+     {
+      "x": 15.541942,
+      "y": 168.183865
+     },
+     {
+      "x": 10.317881,
+      "y": 161.497372
+     },
+     {
+      "x": 10.811387,
+      "y": 156.130414
+     },
+     {
+      "x": 11.304892,
+      "y": 150.763456
+     },
+     {
+      "x": 11.798398,
+      "y": 145.396498
+     },
+     {
+      "x": 12.291903,
+      "y": 140.02954
+     },
+     {
+      "x": 12.785409,
+      "y": 134.662582
+     },
+     {
+      "x": 13.278914,
+      "y": 129.295624
+     },
+     {
+      "x": 13.772419,
+      "y": 123.928666
+     },
+     {
+      "x": 14.265925,
+      "y": 118.561708
+     },
+     {
+      "x": 14.75943,
+      "y": 113.194749
+     },
+     {
+      "x": 15.252936,
+      "y": 107.827791
+     },
+     {
+      "x": 15.746441,
+      "y": 102.460833
+     },
+     {
+      "x": 16.239946,
+      "y": 97.093875
+     },
+     {
+      "x": 16.733452,
+      "y": 91.726917
+     },
+     {
+      "x": 17.226957,
+      "y": 86.359959
+     },
+     {
+      "x": 17.720463,
+      "y": 80.993001
+     },
+     {
+      "x": 16.816205,
+      "y": 79.501015
+     },
+     {
+      "x": 15.061087,
+      "y": 74.406959
+     },
+     {
+      "x": 13.305969,
+      "y": 69.312903
+     },
+     {
+      "x": 11.550851,
+      "y": 64.218846
+     },
+     {
+      "x": 9.795733,
+      "y": 59.12479
+     },
+     {
+      "x": 8.040615,
+      "y": 54.030733
+     },
+     {
+      "x": 6.285497,
+      "y": 48.936677
+     },
+     {
+      "x": 4.530379,
+      "y": 43.842621
+     },
+     {
+      "x": 2.775261,
+      "y": 38.748564
+     },
+     {
+      "x": 1.020143,
+      "y": 33.654508
+     },
+     {
+      "x": -0.734975,
+      "y": 28.560452
+     },
+     {
+      "x": -2.490093,
+      "y": 23.466395
+     },
+     {
+      "x": -4.245211,
+      "y": 18.372339
+     },
+     {
+      "x": -6.000329,
+      "y": 13.278283
+     },
+     {
+      "x": -7.755447,
+      "y": 8.184226
+     },
+     {
+      "x": -9.510565,
+      "y": 3.09017
+     },
+     {
+      "x": -3.09017,
+      "y": -9.510565
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -9.510565,
+     "minY": -9.510565,
+     "maxX": 34.521512,
+     "maxY": 168.183865
+    }
+   }
+  },
+  {
+   "type": "long",
+   "pose": "A",
+   "formula": "FK: dirThigh=(sin(8), cos(8)), dirShin=(sin(8-0), cos(8-0)) = angle 8 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*98.6, ankle=knee+dirShin*96.76, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=9.2*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.504709), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 1.16 / shin 1.18 / thickness 0.92 on defaults 85/82/10 (85*1.16=98.6, 82*1.18=96.76, 10*0.92=9.2).",
+   "input": {
+    "type": "long",
+    "side": "right",
+    "thighLength": 98.6,
+    "shinLength": 96.76,
+    "thickness": 9.2,
+    "hipAngle": 8.0,
+    "kneeBend": 0.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 13.722468,
+      "y": 97.640432
+     },
+     "ankle": {
+      "x": 27.188857,
+      "y": 193.45877
+     },
+     "footAnchor": {
+      "x": 28.023896,
+      "y": 199.400378
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 9.110466,
+      "y": -1.280393
+     },
+     {
+      "x": 9.900183,
+      "y": 4.972488
+     },
+     {
+      "x": 10.6899,
+      "y": 11.225369
+     },
+     {
+      "x": 11.479616,
+      "y": 17.47825
+     },
+     {
+      "x": 12.269333,
+      "y": 23.731131
+     },
+     {
+      "x": 13.05905,
+      "y": 29.984011
+     },
+     {
+      "x": 13.848767,
+      "y": 36.236892
+     },
+     {
+      "x": 14.638483,
+      "y": 42.489773
+     }
+    ],
+    "last": {
+     "x": -1.280393,
+     "y": -9.110466
+    },
+    "points66": [
+     {
+      "x": 9.110466,
+      "y": -1.280393
+     },
+     {
+      "x": 9.900183,
+      "y": 4.972488
+     },
+     {
+      "x": 10.6899,
+      "y": 11.225369
+     },
+     {
+      "x": 11.479616,
+      "y": 17.47825
+     },
+     {
+      "x": 12.269333,
+      "y": 23.731131
+     },
+     {
+      "x": 13.05905,
+      "y": 29.984011
+     },
+     {
+      "x": 13.848767,
+      "y": 36.236892
+     },
+     {
+      "x": 14.638483,
+      "y": 42.489773
+     },
+     {
+      "x": 15.4282,
+      "y": 48.742654
+     },
+     {
+      "x": 16.217917,
+      "y": 54.995534
+     },
+     {
+      "x": 17.007634,
+      "y": 61.248415
+     },
+     {
+      "x": 17.79735,
+      "y": 67.501296
+     },
+     {
+      "x": 18.587067,
+      "y": 73.754177
+     },
+     {
+      "x": 19.376784,
+      "y": 80.007057
+     },
+     {
+      "x": 20.166501,
+      "y": 86.259938
+     },
+     {
+      "x": 20.956217,
+      "y": 92.512819
+     },
+     {
+      "x": 21.72434,
+      "y": 98.768734
+     },
+     {
+      "x": 22.45306,
+      "y": 105.030188
+     },
+     {
+      "x": 23.18178,
+      "y": 111.291641
+     },
+     {
+      "x": 23.9105,
+      "y": 117.553094
+     },
+     {
+      "x": 24.639219,
+      "y": 123.814548
+     },
+     {
+      "x": 25.367939,
+      "y": 130.076001
+     },
+     {
+      "x": 26.096659,
+      "y": 136.337454
+     },
+     {
+      "x": 26.825379,
+      "y": 142.598908
+     },
+     {
+      "x": 27.554098,
+      "y": 148.860361
+     },
+     {
+      "x": 28.282818,
+      "y": 155.121814
+     },
+     {
+      "x": 29.011538,
+      "y": 161.383268
+     },
+     {
+      "x": 29.740258,
+      "y": 167.644721
+     },
+     {
+      "x": 30.468977,
+      "y": 173.906174
+     },
+     {
+      "x": 31.197697,
+      "y": 180.167628
+     },
+     {
+      "x": 31.926417,
+      "y": 186.429081
+     },
+     {
+      "x": 32.655137,
+      "y": 192.690534
+     },
+     {
+      "x": 27.957093,
+      "y": 198.92505
+     },
+     {
+      "x": 21.722577,
+      "y": 194.227005
+     },
+     {
+      "x": 20.697177,
+      "y": 188.007248
+     },
+     {
+      "x": 19.671777,
+      "y": 181.78749
+     },
+     {
+      "x": 18.646377,
+      "y": 175.567733
+     },
+     {
+      "x": 17.620977,
+      "y": 169.347975
+     },
+     {
+      "x": 16.595577,
+      "y": 163.128217
+     },
+     {
+      "x": 15.570177,
+      "y": 156.90846
+     },
+     {
+      "x": 14.544777,
+      "y": 150.688702
+     },
+     {
+      "x": 13.519377,
+      "y": 144.468944
+     },
+     {
+      "x": 12.493977,
+      "y": 138.249187
+     },
+     {
+      "x": 11.468577,
+      "y": 132.029429
+     },
+     {
+      "x": 10.443177,
+      "y": 125.809671
+     },
+     {
+      "x": 9.417777,
+      "y": 119.589914
+     },
+     {
+      "x": 8.392377,
+      "y": 113.370156
+     },
+     {
+      "x": 7.366977,
+      "y": 107.150399
+     },
+     {
+      "x": 6.341577,
+      "y": 100.930641
+     },
+     {
+      "x": 5.35558,
+      "y": 94.705346
+     },
+     {
+      "x": 4.391177,
+      "y": 88.477015
+     },
+     {
+      "x": 3.426774,
+      "y": 82.248685
+     },
+     {
+      "x": 2.462371,
+      "y": 76.020355
+     },
+     {
+      "x": 1.497967,
+      "y": 69.792025
+     },
+     {
+      "x": 0.533564,
+      "y": 63.563695
+     },
+     {
+      "x": -0.430839,
+      "y": 57.335364
+     },
+     {
+      "x": -1.395242,
+      "y": 51.107034
+     },
+     {
+      "x": -2.359645,
+      "y": 44.878704
+     },
+     {
+      "x": -3.324048,
+      "y": 38.650374
+     },
+     {
+      "x": -4.288451,
+      "y": 32.422044
+     },
+     {
+      "x": -5.252854,
+      "y": 26.193713
+     },
+     {
+      "x": -6.217257,
+      "y": 19.965383
+     },
+     {
+      "x": -7.18166,
+      "y": 13.737053
+     },
+     {
+      "x": -8.146063,
+      "y": 7.508723
+     },
+     {
+      "x": -9.110466,
+      "y": 1.280393
+     },
+     {
+      "x": -1.280393,
+      "y": -9.110466
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -9.110466,
+     "minY": -9.110466,
+     "maxX": 32.655137,
+     "maxY": 198.92505
+    }
+   }
+  },
+  {
+   "type": "long",
+   "pose": "B",
+   "formula": "FK: dirThigh=(sin(18), cos(18)), dirShin=(sin(18-25), cos(18-25)) = angle -7 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*98.6, ankle=knee+dirShin*96.76, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=9.2*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.504709), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 1.16 / shin 1.18 / thickness 0.92 on defaults 85/82/10 (85*1.16=98.6, 82*1.18=96.76, 10*0.92=9.2).",
+   "input": {
+    "type": "long",
+    "side": "right",
+    "thighLength": 98.6,
+    "shinLength": 96.76,
+    "thickness": 9.2,
+    "hipAngle": 18.0,
+    "kneeBend": 25.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 30.469076,
+      "y": 93.774173
+     },
+     "ankle": {
+      "x": 18.676998,
+      "y": 189.812938
+     },
+     "footAnchor": {
+      "x": 17.945782,
+      "y": 195.768215
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 8.74972,
+      "y": -2.842956
+     },
+     {
+      "x": 10.61324,
+      "y": 3.177796
+     },
+     {
+      "x": 12.476761,
+      "y": 9.198549
+     },
+     {
+      "x": 14.340282,
+      "y": 15.219301
+     },
+     {
+      "x": 16.203802,
+      "y": 21.240054
+     },
+     {
+      "x": 18.067323,
+      "y": 27.260807
+     },
+     {
+      "x": 19.930843,
+      "y": 33.281559
+     },
+     {
+      "x": 21.794364,
+      "y": 39.302312
+     }
+    ],
+    "last": {
+     "x": -2.842956,
+     "y": -8.74972
+    },
+    "points66": [
+     {
+      "x": 8.74972,
+      "y": -2.842956
+     },
+     {
+      "x": 10.61324,
+      "y": 3.177796
+     },
+     {
+      "x": 12.476761,
+      "y": 9.198549
+     },
+     {
+      "x": 14.340282,
+      "y": 15.219301
+     },
+     {
+      "x": 16.203802,
+      "y": 21.240054
+     },
+     {
+      "x": 18.067323,
+      "y": 27.260807
+     },
+     {
+      "x": 19.930843,
+      "y": 33.281559
+     },
+     {
+      "x": 21.794364,
+      "y": 39.302312
+     },
+     {
+      "x": 23.657884,
+      "y": 45.323064
+     },
+     {
+      "x": 25.521405,
+      "y": 51.343817
+     },
+     {
+      "x": 27.384925,
+      "y": 57.364569
+     },
+     {
+      "x": 29.248446,
+      "y": 63.385322
+     },
+     {
+      "x": 31.111966,
+      "y": 69.406075
+     },
+     {
+      "x": 32.975487,
+      "y": 75.426827
+     },
+     {
+      "x": 34.839007,
+      "y": 81.44758
+     },
+     {
+      "x": 36.702528,
+      "y": 87.468332
+     },
+     {
+      "x": 37.906265,
+      "y": 96.935066
+     },
+     {
+      "x": 36.989571,
+      "y": 103.171772
+     },
+     {
+      "x": 36.072877,
+      "y": 109.408478
+     },
+     {
+      "x": 35.156182,
+      "y": 115.645185
+     },
+     {
+      "x": 34.239488,
+      "y": 121.881891
+     },
+     {
+      "x": 33.322794,
+      "y": 128.118597
+     },
+     {
+      "x": 32.4061,
+      "y": 134.355303
+     },
+     {
+      "x": 31.489406,
+      "y": 140.592009
+     },
+     {
+      "x": 30.572712,
+      "y": 146.828715
+     },
+     {
+      "x": 29.656018,
+      "y": 153.065421
+     },
+     {
+      "x": 28.739323,
+      "y": 159.302127
+     },
+     {
+      "x": 27.822629,
+      "y": 165.538833
+     },
+     {
+      "x": 26.905935,
+      "y": 171.775539
+     },
+     {
+      "x": 25.989241,
+      "y": 178.012245
+     },
+     {
+      "x": 25.072547,
+      "y": 184.248951
+     },
+     {
+      "x": 24.155853,
+      "y": 190.485657
+     },
+     {
+      "x": 18.004279,
+      "y": 195.291793
+     },
+     {
+      "x": 13.198143,
+      "y": 189.140219
+     },
+     {
+      "x": 13.817475,
+      "y": 182.867002
+     },
+     {
+      "x": 14.436806,
+      "y": 176.593784
+     },
+     {
+      "x": 15.056137,
+      "y": 170.320567
+     },
+     {
+      "x": 15.675469,
+      "y": 164.047349
+     },
+     {
+      "x": 16.2948,
+      "y": 157.774131
+     },
+     {
+      "x": 16.914131,
+      "y": 151.500914
+     },
+     {
+      "x": 17.533463,
+      "y": 145.227696
+     },
+     {
+      "x": 18.152794,
+      "y": 138.954479
+     },
+     {
+      "x": 18.772125,
+      "y": 132.681261
+     },
+     {
+      "x": 19.391457,
+      "y": 126.408043
+     },
+     {
+      "x": 20.010788,
+      "y": 120.134826
+     },
+     {
+      "x": 20.630119,
+      "y": 113.861608
+     },
+     {
+      "x": 21.249451,
+      "y": 107.588391
+     },
+     {
+      "x": 21.868782,
+      "y": 101.315173
+     },
+     {
+      "x": 22.488113,
+      "y": 95.041955
+     },
+     {
+      "x": 21.719627,
+      "y": 92.336572
+     },
+     {
+      "x": 19.688337,
+      "y": 86.370331
+     },
+     {
+      "x": 17.657047,
+      "y": 80.40409
+     },
+     {
+      "x": 15.625758,
+      "y": 74.437849
+     },
+     {
+      "x": 13.594468,
+      "y": 68.471608
+     },
+     {
+      "x": 11.563178,
+      "y": 62.505367
+     },
+     {
+      "x": 9.531888,
+      "y": 56.539126
+     },
+     {
+      "x": 7.500598,
+      "y": 50.572885
+     },
+     {
+      "x": 5.469309,
+      "y": 44.606644
+     },
+     {
+      "x": 3.438019,
+      "y": 38.640403
+     },
+     {
+      "x": 1.406729,
+      "y": 32.674162
+     },
+     {
+      "x": -0.624561,
+      "y": 26.70792
+     },
+     {
+      "x": -2.655851,
+      "y": 20.741679
+     },
+     {
+      "x": -4.68714,
+      "y": 14.775438
+     },
+     {
+      "x": -6.71843,
+      "y": 8.809197
+     },
+     {
+      "x": -8.74972,
+      "y": 2.842956
+     },
+     {
+      "x": -2.842956,
+      "y": -8.74972
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -8.74972,
+     "minY": -8.74972,
+     "maxX": 37.906265,
+     "maxY": 195.291793
+    }
+   }
+  },
+  {
+   "type": "muscular",
+   "pose": "A",
+   "formula": "FK: dirThigh=(sin(8), cos(8)), dirShin=(sin(8-0), cos(8-0)) = angle 8 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*83.3, ankle=knee+dirShin*78.72, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=14.2*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.514134), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 0.98 / shin 0.96 / thickness 1.42 on defaults 85/82/10 (85*0.98=83.3, 82*0.96=78.72, 10*1.42=14.2).",
+   "input": {
+    "type": "muscular",
+    "side": "right",
+    "thighLength": 83.3,
+    "shinLength": 78.72,
+    "thickness": 14.2,
+    "hipAngle": 8.0,
+    "kneeBend": 0.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 11.593119,
+      "y": 82.48933
+     },
+     "ankle": {
+      "x": 22.548826,
+      "y": 160.443232
+     },
+     "footAnchor": {
+      "x": 23.383864,
+      "y": 166.384841
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 14.061807,
+      "y": -1.976258
+     },
+     {
+      "x": 14.656847,
+      "y": 3.217929
+     },
+     {
+      "x": 15.251888,
+      "y": 8.412117
+     },
+     {
+      "x": 15.846928,
+      "y": 13.606304
+     },
+     {
+      "x": 16.441969,
+      "y": 18.800492
+     },
+     {
+      "x": 17.037009,
+      "y": 23.994679
+     },
+     {
+      "x": 17.63205,
+      "y": 29.188867
+     },
+     {
+      "x": 18.22709,
+      "y": 34.383054
+     }
+    ],
+    "last": {
+     "x": -1.976258,
+     "y": -14.061807
+    },
+    "points66": [
+     {
+      "x": 14.061807,
+      "y": -1.976258
+     },
+     {
+      "x": 14.656847,
+      "y": 3.217929
+     },
+     {
+      "x": 15.251888,
+      "y": 8.412117
+     },
+     {
+      "x": 15.846928,
+      "y": 13.606304
+     },
+     {
+      "x": 16.441969,
+      "y": 18.800492
+     },
+     {
+      "x": 17.037009,
+      "y": 23.994679
+     },
+     {
+      "x": 17.63205,
+      "y": 29.188867
+     },
+     {
+      "x": 18.22709,
+      "y": 34.383054
+     },
+     {
+      "x": 18.822131,
+      "y": 39.577242
+     },
+     {
+      "x": 19.417171,
+      "y": 44.771429
+     },
+     {
+      "x": 20.012212,
+      "y": 49.965617
+     },
+     {
+      "x": 20.607252,
+      "y": 55.159804
+     },
+     {
+      "x": 21.202293,
+      "y": 60.353991
+     },
+     {
+      "x": 21.797333,
+      "y": 65.548179
+     },
+     {
+      "x": 22.392374,
+      "y": 70.742366
+     },
+     {
+      "x": 22.987414,
+      "y": 75.936554
+     },
+     {
+      "x": 23.576205,
+      "y": 81.13162
+     },
+     {
+      "x": 24.070185,
+      "y": 86.34001
+     },
+     {
+      "x": 24.564165,
+      "y": 91.548401
+     },
+     {
+      "x": 25.058146,
+      "y": 96.756791
+     },
+     {
+      "x": 25.552126,
+      "y": 101.965182
+     },
+     {
+      "x": 26.046106,
+      "y": 107.173572
+     },
+     {
+      "x": 26.540087,
+      "y": 112.381963
+     },
+     {
+      "x": 27.034067,
+      "y": 117.590353
+     },
+     {
+      "x": 27.528047,
+      "y": 122.798744
+     },
+     {
+      "x": 28.022028,
+      "y": 128.007134
+     },
+     {
+      "x": 28.516008,
+      "y": 133.215525
+     },
+     {
+      "x": 29.009988,
+      "y": 138.423916
+     },
+     {
+      "x": 29.503969,
+      "y": 143.632306
+     },
+     {
+      "x": 29.997949,
+      "y": 148.840697
+     },
+     {
+      "x": 30.491929,
+      "y": 154.049087
+     },
+     {
+      "x": 30.98591,
+      "y": 159.257478
+     },
+     {
+      "x": 23.734581,
+      "y": 168.880316
+     },
+     {
+      "x": 14.111742,
+      "y": 161.628987
+     },
+     {
+      "x": 13.150959,
+      "y": 156.486202
+     },
+     {
+      "x": 12.190177,
+      "y": 151.343416
+     },
+     {
+      "x": 11.229394,
+      "y": 146.20063
+     },
+     {
+      "x": 10.268611,
+      "y": 141.057844
+     },
+     {
+      "x": 9.307829,
+      "y": 135.915059
+     },
+     {
+      "x": 8.347046,
+      "y": 130.772273
+     },
+     {
+      "x": 7.386264,
+      "y": 125.629487
+     },
+     {
+      "x": 6.425481,
+      "y": 120.486701
+     },
+     {
+      "x": 5.464698,
+      "y": 115.343916
+     },
+     {
+      "x": 4.503916,
+      "y": 110.20113
+     },
+     {
+      "x": 3.543133,
+      "y": 105.058344
+     },
+     {
+      "x": 2.58235,
+      "y": 99.915558
+     },
+     {
+      "x": 1.621568,
+      "y": 94.772773
+     },
+     {
+      "x": 0.660785,
+      "y": 89.629987
+     },
+     {
+      "x": -0.299997,
+      "y": 84.487201
+     },
+     {
+      "x": -1.16597,
+      "y": 79.331091
+     },
+     {
+      "x": -2.025692,
+      "y": 74.174102
+     },
+     {
+      "x": -2.885415,
+      "y": 69.017113
+     },
+     {
+      "x": -3.745137,
+      "y": 63.860124
+     },
+     {
+      "x": -4.60486,
+      "y": 58.703135
+     },
+     {
+      "x": -5.464582,
+      "y": 53.546146
+     },
+     {
+      "x": -6.324305,
+      "y": 48.389158
+     },
+     {
+      "x": -7.184027,
+      "y": 43.232169
+     },
+     {
+      "x": -8.043749,
+      "y": 38.07518
+     },
+     {
+      "x": -8.903472,
+      "y": 32.918191
+     },
+     {
+      "x": -9.763194,
+      "y": 27.761202
+     },
+     {
+      "x": -10.622917,
+      "y": 22.604213
+     },
+     {
+      "x": -11.482639,
+      "y": 17.447225
+     },
+     {
+      "x": -12.342362,
+      "y": 12.290236
+     },
+     {
+      "x": -13.202084,
+      "y": 7.133247
+     },
+     {
+      "x": -14.061807,
+      "y": 1.976258
+     },
+     {
+      "x": -1.976258,
+      "y": -14.061807
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -14.061807,
+     "minY": -14.061807,
+     "maxX": 30.98591,
+     "maxY": 168.880316
+    }
+   }
+  },
+  {
+   "type": "muscular",
+   "pose": "B",
+   "formula": "FK: dirThigh=(sin(18), cos(18)), dirShin=(sin(18-25), cos(18-25)) = angle -7 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*83.3, ankle=knee+dirShin*78.72, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=14.2*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.514134), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 0.98 / shin 0.96 / thickness 1.42 on defaults 85/82/10 (85*0.98=83.3, 82*0.96=78.72, 10*1.42=14.2).",
+   "input": {
+    "type": "muscular",
+    "side": "right",
+    "thighLength": 83.3,
+    "shinLength": 78.72,
+    "thickness": 14.2,
+    "hipAngle": 18.0,
+    "kneeBend": 25.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 25.741116,
+      "y": 79.223008
+     },
+     "ankle": {
+      "x": 16.147561,
+      "y": 157.356241
+     },
+     "footAnchor": {
+      "x": 15.416345,
+      "y": 163.311518
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 13.505003,
+      "y": -4.388041
+     },
+     {
+      "x": 14.992964,
+      "y": 0.623907
+     },
+     {
+      "x": 16.480926,
+      "y": 5.635855
+     },
+     {
+      "x": 17.968888,
+      "y": 10.647804
+     },
+     {
+      "x": 19.456849,
+      "y": 15.659752
+     },
+     {
+      "x": 20.944811,
+      "y": 20.671701
+     },
+     {
+      "x": 22.432773,
+      "y": 25.683649
+     },
+     {
+      "x": 23.920734,
+      "y": 30.695597
+     }
+    ],
+    "last": {
+     "x": -4.388041,
+     "y": -13.505003
+    },
+    "points66": [
+     {
+      "x": 13.505003,
+      "y": -4.388041
+     },
+     {
+      "x": 14.992964,
+      "y": 0.623907
+     },
+     {
+      "x": 16.480926,
+      "y": 5.635855
+     },
+     {
+      "x": 17.968888,
+      "y": 10.647804
+     },
+     {
+      "x": 19.456849,
+      "y": 15.659752
+     },
+     {
+      "x": 20.944811,
+      "y": 20.671701
+     },
+     {
+      "x": 22.432773,
+      "y": 25.683649
+     },
+     {
+      "x": 23.920734,
+      "y": 30.695597
+     },
+     {
+      "x": 25.408696,
+      "y": 35.707546
+     },
+     {
+      "x": 26.896658,
+      "y": 40.719494
+     },
+     {
+      "x": 28.384619,
+      "y": 45.731442
+     },
+     {
+      "x": 29.872581,
+      "y": 50.743391
+     },
+     {
+      "x": 31.360543,
+      "y": 55.755339
+     },
+     {
+      "x": 32.848505,
+      "y": 60.767288
+     },
+     {
+      "x": 34.336466,
+      "y": 65.779236
+     },
+     {
+      "x": 35.824428,
+      "y": 70.791184
+     },
+     {
+      "x": 37.667289,
+      "y": 81.013011
+     },
+     {
+      "x": 36.796406,
+      "y": 86.171781
+     },
+     {
+      "x": 35.925524,
+      "y": 91.330552
+     },
+     {
+      "x": 35.054642,
+      "y": 96.489322
+     },
+     {
+      "x": 34.183759,
+      "y": 101.648093
+     },
+     {
+      "x": 33.312877,
+      "y": 106.806863
+     },
+     {
+      "x": 32.441995,
+      "y": 111.965634
+     },
+     {
+      "x": 31.571113,
+      "y": 117.124404
+     },
+     {
+      "x": 30.70023,
+      "y": 122.283175
+     },
+     {
+      "x": 29.829348,
+      "y": 127.441945
+     },
+     {
+      "x": 28.958466,
+      "y": 132.600715
+     },
+     {
+      "x": 28.087583,
+      "y": 137.759486
+     },
+     {
+      "x": 27.216701,
+      "y": 142.918256
+     },
+     {
+      "x": 26.345819,
+      "y": 148.077027
+     },
+     {
+      "x": 25.474936,
+      "y": 153.235797
+     },
+     {
+      "x": 24.604054,
+      "y": 158.394568
+     },
+     {
+      "x": 15.109234,
+      "y": 165.812734
+     },
+     {
+      "x": 7.691068,
+      "y": 156.317914
+     },
+     {
+      "x": 8.094074,
+      "y": 151.101696
+     },
+     {
+      "x": 8.49708,
+      "y": 145.885477
+     },
+     {
+      "x": 8.900086,
+      "y": 140.669259
+     },
+     {
+      "x": 9.303092,
+      "y": 135.45304
+     },
+     {
+      "x": 9.706098,
+      "y": 130.236822
+     },
+     {
+      "x": 10.109105,
+      "y": 125.020604
+     },
+     {
+      "x": 10.512111,
+      "y": 119.804385
+     },
+     {
+      "x": 10.915117,
+      "y": 114.588167
+     },
+     {
+      "x": 11.318123,
+      "y": 109.371948
+     },
+     {
+      "x": 11.721129,
+      "y": 104.15573
+     },
+     {
+      "x": 12.124135,
+      "y": 98.939511
+     },
+     {
+      "x": 12.527142,
+      "y": 93.723293
+     },
+     {
+      "x": 12.930148,
+      "y": 88.507075
+     },
+     {
+      "x": 13.333154,
+      "y": 83.290856
+     },
+     {
+      "x": 13.73616,
+      "y": 78.074638
+     },
+     {
+      "x": 12.627443,
+      "y": 78.328342
+     },
+     {
+      "x": 10.88528,
+      "y": 73.398988
+     },
+     {
+      "x": 9.143117,
+      "y": 68.469635
+     },
+     {
+      "x": 7.400954,
+      "y": 63.540282
+     },
+     {
+      "x": 5.658791,
+      "y": 58.610928
+     },
+     {
+      "x": 3.916628,
+      "y": 53.681575
+     },
+     {
+      "x": 2.174465,
+      "y": 48.752221
+     },
+     {
+      "x": 0.432302,
+      "y": 43.822868
+     },
+     {
+      "x": -1.309861,
+      "y": 38.893515
+     },
+     {
+      "x": -3.052024,
+      "y": 33.964161
+     },
+     {
+      "x": -4.794187,
+      "y": 29.034808
+     },
+     {
+      "x": -6.53635,
+      "y": 24.105455
+     },
+     {
+      "x": -8.278513,
+      "y": 19.176101
+     },
+     {
+      "x": -10.020676,
+      "y": 14.246748
+     },
+     {
+      "x": -11.762839,
+      "y": 9.317395
+     },
+     {
+      "x": -13.505003,
+      "y": 4.388041
+     },
+     {
+      "x": -4.388041,
+      "y": -13.505003
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -13.505003,
+     "minY": -13.505003,
+     "maxX": 37.667289,
+     "maxY": 165.812734
+    }
+   }
+  },
+  {
+   "type": "kid",
+   "pose": "A",
+   "formula": "FK: dirThigh=(sin(8), cos(8)), dirShin=(sin(8-0), cos(8-0)) = angle 8 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*56, ankle=knee+dirShin*52, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=8.5*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.518519), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: registry-pinned ABSOLUTE values thigh 56 / shin 52 / thickness 8.5 per spec (kid exception, not multipliers).",
+   "input": {
+    "type": "kid",
+    "side": "right",
+    "thighLength": 56.0,
+    "shinLength": 52.0,
+    "thickness": 8.5,
+    "hipAngle": 8.0,
+    "kneeBend": 0.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 7.793694,
+      "y": 55.455012
+     },
+     "ankle": {
+      "x": 15.030695,
+      "y": 106.948951
+     },
+     "footAnchor": {
+      "x": 15.865734,
+      "y": 112.89056
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 8.417279,
+      "y": -1.182971
+     },
+     {
+      "x": 8.823591,
+      "y": 2.278034
+     },
+     {
+      "x": 9.229904,
+      "y": 5.739039
+     },
+     {
+      "x": 9.636217,
+      "y": 9.200045
+     },
+     {
+      "x": 10.04253,
+      "y": 12.66105
+     },
+     {
+      "x": 10.448843,
+      "y": 16.122056
+     },
+     {
+      "x": 10.855155,
+      "y": 19.583061
+     },
+     {
+      "x": 11.261468,
+      "y": 23.044067
+     }
+    ],
+    "last": {
+     "x": -1.182971,
+     "y": -8.417279
+    },
+    "points66": [
+     {
+      "x": 8.417279,
+      "y": -1.182971
+     },
+     {
+      "x": 8.823591,
+      "y": 2.278034
+     },
+     {
+      "x": 9.229904,
+      "y": 5.739039
+     },
+     {
+      "x": 9.636217,
+      "y": 9.200045
+     },
+     {
+      "x": 10.04253,
+      "y": 12.66105
+     },
+     {
+      "x": 10.448843,
+      "y": 16.122056
+     },
+     {
+      "x": 10.855155,
+      "y": 19.583061
+     },
+     {
+      "x": 11.261468,
+      "y": 23.044067
+     },
+     {
+      "x": 11.667781,
+      "y": 26.505072
+     },
+     {
+      "x": 12.074094,
+      "y": 29.966077
+     },
+     {
+      "x": 12.480406,
+      "y": 33.427083
+     },
+     {
+      "x": 12.886719,
+      "y": 36.888088
+     },
+     {
+      "x": 13.293032,
+      "y": 40.349094
+     },
+     {
+      "x": 13.699345,
+      "y": 43.810099
+     },
+     {
+      "x": 14.105658,
+      "y": 47.271105
+     },
+     {
+      "x": 14.51197,
+      "y": 50.73211
+     },
+     {
+      "x": 14.918283,
+      "y": 54.193115
+     },
+     {
+      "x": 15.266785,
+      "y": 57.662246
+     },
+     {
+      "x": 15.610662,
+      "y": 61.132026
+     },
+     {
+      "x": 15.954539,
+      "y": 64.601806
+     },
+     {
+      "x": 16.298416,
+      "y": 68.071586
+     },
+     {
+      "x": 16.642293,
+      "y": 71.541366
+     },
+     {
+      "x": 16.98617,
+      "y": 75.011147
+     },
+     {
+      "x": 17.330047,
+      "y": 78.480927
+     },
+     {
+      "x": 17.673924,
+      "y": 81.950707
+     },
+     {
+      "x": 18.0178,
+      "y": 85.420487
+     },
+     {
+      "x": 18.361677,
+      "y": 88.890268
+     },
+     {
+      "x": 18.705554,
+      "y": 92.360048
+     },
+     {
+      "x": 19.049431,
+      "y": 95.829828
+     },
+     {
+      "x": 19.393308,
+      "y": 99.299608
+     },
+     {
+      "x": 19.737185,
+      "y": 102.769388
+     },
+     {
+      "x": 20.081062,
+      "y": 106.239169
+     },
+     {
+      "x": 15.740478,
+      "y": 111.999319
+     },
+     {
+      "x": 9.980328,
+      "y": 107.658734
+     },
+     {
+      "x": 9.354482,
+      "y": 104.228582
+     },
+     {
+      "x": 8.728637,
+      "y": 100.79843
+     },
+     {
+      "x": 8.102792,
+      "y": 97.368278
+     },
+     {
+      "x": 7.476946,
+      "y": 93.938126
+     },
+     {
+      "x": 6.851101,
+      "y": 90.507974
+     },
+     {
+      "x": 6.225256,
+      "y": 87.077821
+     },
+     {
+      "x": 5.599411,
+      "y": 83.647669
+     },
+     {
+      "x": 4.973565,
+      "y": 80.217517
+     },
+     {
+      "x": 4.34772,
+      "y": 76.787365
+     },
+     {
+      "x": 3.721875,
+      "y": 73.357213
+     },
+     {
+      "x": 3.096029,
+      "y": 69.927061
+     },
+     {
+      "x": 2.470184,
+      "y": 66.496909
+     },
+     {
+      "x": 1.844339,
+      "y": 63.066756
+     },
+     {
+      "x": 1.218493,
+      "y": 59.636604
+     },
+     {
+      "x": 0.597273,
+      "y": 56.205802
+     },
+     {
+      "x": 0.033863,
+      "y": 52.766875
+     },
+     {
+      "x": -0.529546,
+      "y": 49.327948
+     },
+     {
+      "x": -1.092956,
+      "y": 45.889021
+     },
+     {
+      "x": -1.656365,
+      "y": 42.450094
+     },
+     {
+      "x": -2.219774,
+      "y": 39.011168
+     },
+     {
+      "x": -2.783184,
+      "y": 35.572241
+     },
+     {
+      "x": -3.346593,
+      "y": 32.133314
+     },
+     {
+      "x": -3.910003,
+      "y": 28.694387
+     },
+     {
+      "x": -4.473412,
+      "y": 25.25546
+     },
+     {
+      "x": -5.036822,
+      "y": 21.816533
+     },
+     {
+      "x": -5.600231,
+      "y": 18.377606
+     },
+     {
+      "x": -6.163641,
+      "y": 14.938679
+     },
+     {
+      "x": -6.72705,
+      "y": 11.499752
+     },
+     {
+      "x": -7.29046,
+      "y": 8.060825
+     },
+     {
+      "x": -7.853869,
+      "y": 4.621898
+     },
+     {
+      "x": -8.417279,
+      "y": 1.182971
+     },
+     {
+      "x": -1.182971,
+      "y": -8.417279
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -8.417279,
+     "minY": -8.417279,
+     "maxX": 20.081062,
+     "maxY": 111.999319
+    }
+   }
+  },
+  {
+   "type": "kid",
+   "pose": "B",
+   "formula": "FK: dirThigh=(sin(18), cos(18)), dirShin=(sin(18-25), cos(18-25)) = angle -7 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*56, ankle=knee+dirShin*52, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=8.5*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.518519), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: registry-pinned ABSOLUTE values thigh 56 / shin 52 / thickness 8.5 per spec (kid exception, not multipliers).",
+   "input": {
+    "type": "kid",
+    "side": "right",
+    "thighLength": 56.0,
+    "shinLength": 52.0,
+    "thickness": 8.5,
+    "hipAngle": 18.0,
+    "kneeBend": 25.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 17.304952,
+      "y": 53.259165
+     },
+     "ankle": {
+      "x": 10.967746,
+      "y": 104.871565
+     },
+     "footAnchor": {
+      "x": 10.23653,
+      "y": 110.826842
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 8.08398,
+      "y": -2.626644
+     },
+     {
+      "x": 9.085118,
+      "y": 0.711225
+     },
+     {
+      "x": 10.086255,
+      "y": 4.049095
+     },
+     {
+      "x": 11.087392,
+      "y": 7.386964
+     },
+     {
+      "x": 12.088529,
+      "y": 10.724834
+     },
+     {
+      "x": 13.089667,
+      "y": 14.062703
+     },
+     {
+      "x": 14.090804,
+      "y": 17.400573
+     },
+     {
+      "x": 15.091941,
+      "y": 20.738442
+     }
+    ],
+    "last": {
+     "x": -2.626644,
+     "y": -8.08398
+    },
+    "points66": [
+     {
+      "x": 8.08398,
+      "y": -2.626644
+     },
+     {
+      "x": 9.085118,
+      "y": 0.711225
+     },
+     {
+      "x": 10.086255,
+      "y": 4.049095
+     },
+     {
+      "x": 11.087392,
+      "y": 7.386964
+     },
+     {
+      "x": 12.088529,
+      "y": 10.724834
+     },
+     {
+      "x": 13.089667,
+      "y": 14.062703
+     },
+     {
+      "x": 14.090804,
+      "y": 17.400573
+     },
+     {
+      "x": 15.091941,
+      "y": 20.738442
+     },
+     {
+      "x": 16.093079,
+      "y": 24.076312
+     },
+     {
+      "x": 17.094216,
+      "y": 27.414181
+     },
+     {
+      "x": 18.095353,
+      "y": 30.752051
+     },
+     {
+      "x": 19.09649,
+      "y": 34.08992
+     },
+     {
+      "x": 20.097628,
+      "y": 37.42779
+     },
+     {
+      "x": 21.098765,
+      "y": 40.765659
+     },
+     {
+      "x": 22.099902,
+      "y": 44.103529
+     },
+     {
+      "x": 23.101039,
+      "y": 47.441398
+     },
+     {
+      "x": 24.102177,
+      "y": 50.779268
+     },
+     {
+      "x": 23.952129,
+      "y": 57.325367
+     },
+     {
+      "x": 23.386244,
+      "y": 60.76592
+     },
+     {
+      "x": 22.820358,
+      "y": 64.206472
+     },
+     {
+      "x": 22.254473,
+      "y": 67.647024
+     },
+     {
+      "x": 21.688587,
+      "y": 71.087576
+     },
+     {
+      "x": 21.122702,
+      "y": 74.528128
+     },
+     {
+      "x": 20.556816,
+      "y": 77.968681
+     },
+     {
+      "x": 19.99093,
+      "y": 81.409233
+     },
+     {
+      "x": 19.425045,
+      "y": 84.849785
+     },
+     {
+      "x": 18.859159,
+      "y": 88.290337
+     },
+     {
+      "x": 18.293274,
+      "y": 91.73089
+     },
+     {
+      "x": 17.727388,
+      "y": 95.171442
+     },
+     {
+      "x": 17.161502,
+      "y": 98.611994
+     },
+     {
+      "x": 16.595617,
+      "y": 102.052546
+     },
+     {
+      "x": 16.029731,
+      "y": 105.493098
+     },
+     {
+      "x": 10.346212,
+      "y": 109.93355
+     },
+     {
+      "x": 5.90576,
+      "y": 104.250031
+     },
+     {
+      "x": 6.189029,
+      "y": 100.774778
+     },
+     {
+      "x": 6.472298,
+      "y": 97.299525
+     },
+     {
+      "x": 6.755566,
+      "y": 93.824271
+     },
+     {
+      "x": 7.038835,
+      "y": 90.349018
+     },
+     {
+      "x": 7.322103,
+      "y": 86.873765
+     },
+     {
+      "x": 7.605372,
+      "y": 83.398512
+     },
+     {
+      "x": 7.88864,
+      "y": 79.923259
+     },
+     {
+      "x": 8.171909,
+      "y": 76.448005
+     },
+     {
+      "x": 8.455177,
+      "y": 72.972752
+     },
+     {
+      "x": 8.738446,
+      "y": 69.497499
+     },
+     {
+      "x": 9.021714,
+      "y": 66.022246
+     },
+     {
+      "x": 9.304983,
+      "y": 62.546992
+     },
+     {
+      "x": 9.588252,
+      "y": 59.071739
+     },
+     {
+      "x": 9.87152,
+      "y": 55.596486
+     },
+     {
+      "x": 10.348234,
+      "y": 55.248194
+     },
+     {
+      "x": 9.196221,
+      "y": 51.959348
+     },
+     {
+      "x": 8.044207,
+      "y": 48.670501
+     },
+     {
+      "x": 6.892194,
+      "y": 45.381654
+     },
+     {
+      "x": 5.74018,
+      "y": 42.092807
+     },
+     {
+      "x": 4.588167,
+      "y": 38.80396
+     },
+     {
+      "x": 3.436154,
+      "y": 35.515113
+     },
+     {
+      "x": 2.28414,
+      "y": 32.226266
+     },
+     {
+      "x": 1.132127,
+      "y": 28.937419
+     },
+     {
+      "x": -0.019887,
+      "y": 25.648573
+     },
+     {
+      "x": -1.1719,
+      "y": 22.359726
+     },
+     {
+      "x": -2.323913,
+      "y": 19.070879
+     },
+     {
+      "x": -3.475927,
+      "y": 15.782032
+     },
+     {
+      "x": -4.62794,
+      "y": 12.493185
+     },
+     {
+      "x": -5.779954,
+      "y": 9.204338
+     },
+     {
+      "x": -6.931967,
+      "y": 5.915491
+     },
+     {
+      "x": -8.08398,
+      "y": 2.626644
+     },
+     {
+      "x": -2.626644,
+      "y": -8.08398
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -8.08398,
+     "minY": -8.08398,
+     "maxX": 24.102177,
+     "maxY": 109.93355
+    }
+   }
+  },
+  {
+   "type": "elder-thin",
+   "pose": "A",
+   "formula": "FK: dirThigh=(sin(8), cos(8)), dirShin=(sin(8-0), cos(8-0)) = angle 8 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*82.45, ankle=knee+dirShin*78.72, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=6.8*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.511572), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 0.97 / shin 0.96 / thickness 0.68 on defaults 85/82/10 (85*0.97=82.45, 82*0.96=78.72, 10*0.68=6.8).",
+   "input": {
+    "type": "elder-thin",
+    "side": "right",
+    "thighLength": 82.45,
+    "shinLength": 78.72,
+    "thickness": 6.8,
+    "hipAngle": 8.0,
+    "kneeBend": 0.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 11.474822,
+      "y": 81.647602
+     },
+     "ankle": {
+      "x": 22.430529,
+      "y": 159.601505
+     },
+     "footAnchor": {
+      "x": 23.265567,
+      "y": 165.543113
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 6.733823,
+      "y": -0.946377
+     },
+     {
+      "x": 7.393696,
+      "y": 4.21101
+     },
+     {
+      "x": 8.05357,
+      "y": 9.368397
+     },
+     {
+      "x": 8.713443,
+      "y": 14.525784
+     },
+     {
+      "x": 9.373317,
+      "y": 19.683171
+     },
+     {
+      "x": 10.03319,
+      "y": 24.840558
+     },
+     {
+      "x": 10.693064,
+      "y": 29.997945
+     },
+     {
+      "x": 11.352937,
+      "y": 35.155332
+     }
+    ],
+    "last": {
+     "x": -0.946377,
+     "y": -6.733823
+    },
+    "points66": [
+     {
+      "x": 6.733823,
+      "y": -0.946377
+     },
+     {
+      "x": 7.393696,
+      "y": 4.21101
+     },
+     {
+      "x": 8.05357,
+      "y": 9.368397
+     },
+     {
+      "x": 8.713443,
+      "y": 14.525784
+     },
+     {
+      "x": 9.373317,
+      "y": 19.683171
+     },
+     {
+      "x": 10.03319,
+      "y": 24.840558
+     },
+     {
+      "x": 10.693064,
+      "y": 29.997945
+     },
+     {
+      "x": 11.352937,
+      "y": 35.155332
+     },
+     {
+      "x": 12.012811,
+      "y": 40.312719
+     },
+     {
+      "x": 12.672684,
+      "y": 45.470106
+     },
+     {
+      "x": 13.332557,
+      "y": 50.627492
+     },
+     {
+      "x": 13.992431,
+      "y": 55.784879
+     },
+     {
+      "x": 14.652304,
+      "y": 60.942266
+     },
+     {
+      "x": 15.312178,
+      "y": 66.099653
+     },
+     {
+      "x": 15.972051,
+      "y": 71.25704
+     },
+     {
+      "x": 16.631925,
+      "y": 76.414427
+     },
+     {
+      "x": 17.285089,
+      "y": 81.572757
+     },
+     {
+      "x": 17.897471,
+      "y": 86.736819
+     },
+     {
+      "x": 18.509853,
+      "y": 91.90088
+     },
+     {
+      "x": 19.122235,
+      "y": 97.064941
+     },
+     {
+      "x": 19.734618,
+      "y": 102.229003
+     },
+     {
+      "x": 20.347,
+      "y": 107.393064
+     },
+     {
+      "x": 20.959382,
+      "y": 112.557126
+     },
+     {
+      "x": 21.571764,
+      "y": 117.721187
+     },
+     {
+      "x": 22.184147,
+      "y": 122.885249
+     },
+     {
+      "x": 22.796529,
+      "y": 128.04931
+     },
+     {
+      "x": 23.408911,
+      "y": 133.213371
+     },
+     {
+      "x": 24.021293,
+      "y": 138.377433
+     },
+     {
+      "x": 24.633676,
+      "y": 143.541494
+     },
+     {
+      "x": 25.246058,
+      "y": 148.705556
+     },
+     {
+      "x": 25.85844,
+      "y": 153.869617
+     },
+     {
+      "x": 26.470822,
+      "y": 159.033678
+     },
+     {
+      "x": 22.998355,
+      "y": 163.641798
+     },
+     {
+      "x": 18.390235,
+      "y": 160.169331
+     },
+     {
+      "x": 17.555486,
+      "y": 155.036521
+     },
+     {
+      "x": 16.720738,
+      "y": 149.903711
+     },
+     {
+      "x": 15.885989,
+      "y": 144.770901
+     },
+     {
+      "x": 15.05124,
+      "y": 139.638091
+     },
+     {
+      "x": 14.216492,
+      "y": 134.505282
+     },
+     {
+      "x": 13.381743,
+      "y": 129.372472
+     },
+     {
+      "x": 12.546995,
+      "y": 124.239662
+     },
+     {
+      "x": 11.712246,
+      "y": 119.106852
+     },
+     {
+      "x": 10.877497,
+      "y": 113.974042
+     },
+     {
+      "x": 10.042749,
+      "y": 108.841232
+     },
+     {
+      "x": 9.208,
+      "y": 103.708422
+     },
+     {
+      "x": 8.373251,
+      "y": 98.575613
+     },
+     {
+      "x": 7.538503,
+      "y": 93.442803
+     },
+     {
+      "x": 6.703754,
+      "y": 88.309993
+     },
+     {
+      "x": 5.869006,
+      "y": 83.177183
+     },
+     {
+      "x": 5.075039,
+      "y": 78.038642
+     },
+     {
+      "x": 4.287781,
+      "y": 72.899157
+     },
+     {
+      "x": 3.500524,
+      "y": 67.759673
+     },
+     {
+      "x": 2.713266,
+      "y": 62.620189
+     },
+     {
+      "x": 1.926009,
+      "y": 57.480704
+     },
+     {
+      "x": 1.138751,
+      "y": 52.34122
+     },
+     {
+      "x": 0.351494,
+      "y": 47.201736
+     },
+     {
+      "x": -0.435763,
+      "y": 42.062252
+     },
+     {
+      "x": -1.223021,
+      "y": 36.922767
+     },
+     {
+      "x": -2.010278,
+      "y": 31.783283
+     },
+     {
+      "x": -2.797536,
+      "y": 26.643799
+     },
+     {
+      "x": -3.584793,
+      "y": 21.504314
+     },
+     {
+      "x": -4.372051,
+      "y": 16.36483
+     },
+     {
+      "x": -5.159308,
+      "y": 11.225346
+     },
+     {
+      "x": -5.946565,
+      "y": 6.085861
+     },
+     {
+      "x": -6.733823,
+      "y": 0.946377
+     },
+     {
+      "x": -0.946377,
+      "y": -6.733823
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -6.733823,
+     "minY": -6.733823,
+     "maxX": 26.470822,
+     "maxY": 163.641798
+    }
+   }
+  },
+  {
+   "type": "elder-thin",
+   "pose": "B",
+   "formula": "FK: dirThigh=(sin(18), cos(18)), dirShin=(sin(18-25), cos(18-25)) = angle -7 deg (SIGN LAW: dirShin angle = hipAngle - kneeBend); knee=dirThigh*82.45, ankle=knee+dirShin*78.72, footAnchor=ankle+dirShin*6. Taper: halfWidth(s)=6.8*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.85 at knee (s=0.511572), 0.60 at ankle (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Knee path point uses dirThigh. Outline: 32 left points (s=i/31, hip->ankle), ankle cap, 32 right points reversed, hip cap = 66 points. Type lengths/thickness: thigh 0.97 / shin 0.96 / thickness 0.68 on defaults 85/82/10 (85*0.97=82.45, 82*0.96=78.72, 10*0.68=6.8).",
+   "input": {
+    "type": "elder-thin",
+    "side": "right",
+    "thighLength": 82.45,
+    "shinLength": 78.72,
+    "thickness": 6.8,
+    "hipAngle": 18.0,
+    "kneeBend": 25.0,
+    "fill": "#4472C4",
+    "outline": "#111111",
+    "outlineWidth": 5
+   },
+   "expected": {
+    "joints": {
+     "hip": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "knee": {
+      "x": 25.478451,
+      "y": 78.41461
+     },
+     "ankle": {
+      "x": 15.884896,
+      "y": 156.547843
+     },
+     "footAnchor": {
+      "x": 15.15368,
+      "y": 162.50312
+     }
+    },
+    "keyOutlineIndices": {
+     "leftHip": 0,
+     "leftAnkle": 31,
+     "ankleCap": 32,
+     "rightAnkle": 33,
+     "rightHip": 64,
+     "hipCap": 65
+    },
+    "first8": [
+     {
+      "x": 6.467184,
+      "y": -2.101316
+     },
+     {
+      "x": 8.012604,
+      "y": 2.863133
+     },
+     {
+      "x": 9.558023,
+      "y": 7.827582
+     },
+     {
+      "x": 11.103442,
+      "y": 12.792031
+     },
+     {
+      "x": 12.648862,
+      "y": 17.75648
+     },
+     {
+      "x": 14.194281,
+      "y": 22.720929
+     },
+     {
+      "x": 15.7397,
+      "y": 27.685377
+     },
+     {
+      "x": 17.28512,
+      "y": 32.649826
+     }
+    ],
+    "last": {
+     "x": -2.101316,
+     "y": -6.467184
+    },
+    "points66": [
+     {
+      "x": 6.467184,
+      "y": -2.101316
+     },
+     {
+      "x": 8.012604,
+      "y": 2.863133
+     },
+     {
+      "x": 9.558023,
+      "y": 7.827582
+     },
+     {
+      "x": 11.103442,
+      "y": 12.792031
+     },
+     {
+      "x": 12.648862,
+      "y": 17.75648
+     },
+     {
+      "x": 14.194281,
+      "y": 22.720929
+     },
+     {
+      "x": 15.7397,
+      "y": 27.685377
+     },
+     {
+      "x": 17.28512,
+      "y": 32.649826
+     },
+     {
+      "x": 18.830539,
+      "y": 37.614275
+     },
+     {
+      "x": 20.375958,
+      "y": 42.578724
+     },
+     {
+      "x": 21.921378,
+      "y": 47.543173
+     },
+     {
+      "x": 23.466797,
+      "y": 52.507622
+     },
+     {
+      "x": 25.012216,
+      "y": 57.472071
+     },
+     {
+      "x": 26.557636,
+      "y": 62.436519
+     },
+     {
+      "x": 28.103055,
+      "y": 67.400968
+     },
+     {
+      "x": 29.648474,
+      "y": 72.365417
+     },
+     {
+      "x": 31.110109,
+      "y": 79.846123
+     },
+     {
+      "x": 30.365067,
+      "y": 84.992719
+     },
+     {
+      "x": 29.620026,
+      "y": 90.139316
+     },
+     {
+      "x": 28.874984,
+      "y": 95.285912
+     },
+     {
+      "x": 28.129942,
+      "y": 100.432509
+     },
+     {
+      "x": 27.384901,
+      "y": 105.579105
+     },
+     {
+      "x": 26.639859,
+      "y": 110.725701
+     },
+     {
+      "x": 25.894818,
+      "y": 115.872298
+     },
+     {
+      "x": 25.149776,
+      "y": 121.018894
+     },
+     {
+      "x": 24.404734,
+      "y": 126.165491
+     },
+     {
+      "x": 23.659693,
+      "y": 131.312087
+     },
+     {
+      "x": 22.914651,
+      "y": 136.458684
+     },
+     {
+      "x": 22.16961,
+      "y": 141.60528
+     },
+     {
+      "x": 21.424568,
+      "y": 146.751877
+     },
+     {
+      "x": 20.679526,
+      "y": 151.898473
+     },
+     {
+      "x": 19.934485,
+      "y": 157.04507
+     },
+     {
+      "x": 15.38767,
+      "y": 160.597431
+     },
+     {
+      "x": 11.835308,
+      "y": 156.050616
+     },
+     {
+      "x": 12.357472,
+      "y": 150.876653
+     },
+     {
+      "x": 12.879636,
+      "y": 145.702691
+     },
+     {
+      "x": 13.401799,
+      "y": 140.528729
+     },
+     {
+      "x": 13.923963,
+      "y": 135.354766
+     },
+     {
+      "x": 14.446127,
+      "y": 130.180804
+     },
+     {
+      "x": 14.96829,
+      "y": 125.006841
+     },
+     {
+      "x": 15.490454,
+      "y": 119.832879
+     },
+     {
+      "x": 16.012618,
+      "y": 114.658916
+     },
+     {
+      "x": 16.534781,
+      "y": 109.484954
+     },
+     {
+      "x": 17.056945,
+      "y": 104.310991
+     },
+     {
+      "x": 17.579109,
+      "y": 99.137029
+     },
+     {
+      "x": 18.101272,
+      "y": 93.963067
+     },
+     {
+      "x": 18.623436,
+      "y": 88.789104
+     },
+     {
+      "x": 19.1456,
+      "y": 83.615142
+     },
+     {
+      "x": 19.667763,
+      "y": 78.441179
+     },
+     {
+      "x": 18.549205,
+      "y": 75.971788
+     },
+     {
+      "x": 16.881446,
+      "y": 71.04709
+     },
+     {
+      "x": 15.213687,
+      "y": 66.122392
+     },
+     {
+      "x": 13.545927,
+      "y": 61.197694
+     },
+     {
+      "x": 11.878168,
+      "y": 56.272995
+     },
+     {
+      "x": 10.210409,
+      "y": 51.348297
+     },
+     {
+      "x": 8.542649,
+      "y": 46.423599
+     },
+     {
+      "x": 6.87489,
+      "y": 41.498901
+     },
+     {
+      "x": 5.207131,
+      "y": 36.574203
+     },
+     {
+      "x": 3.539372,
+      "y": 31.649505
+     },
+     {
+      "x": 1.871612,
+      "y": 26.724806
+     },
+     {
+      "x": 0.203853,
+      "y": 21.800108
+     },
+     {
+      "x": -1.463906,
+      "y": 16.87541
+     },
+     {
+      "x": -3.131666,
+      "y": 11.950712
+     },
+     {
+      "x": -4.799425,
+      "y": 7.026014
+     },
+     {
+      "x": -6.467184,
+      "y": 2.101316
+     },
+     {
+      "x": -2.101316,
+      "y": -6.467184
+     }
+    ],
+    "sampledBoundingBox": {
+     "minX": -6.467184,
+     "minY": -6.467184,
+     "maxX": 31.110109,
+     "maxY": 160.597431
+    }
+   }
+  }
+ ]
+}

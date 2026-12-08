@@ -26,3 +26,7 @@ path = "bin/dump_arm_outlines.rs"
 [[bin]]
 name = "dump_hand_outlines"
 path = "bin/dump_hand_outlines.rs"
+
+[[bin]]
+name = "dump_leg_outlines"
+path = "bin/dump_leg_outlines.rs"

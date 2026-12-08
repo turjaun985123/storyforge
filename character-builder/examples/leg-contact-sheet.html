@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — LEG contact sheet (visual review)
+  UNVERIFIED — CI pending
+
+  Shows all 6 leg types from SPEC-LEGS.md in a grid at ONE canonical
+  stepping pose (pose B: hipAngle = 18, kneeBend = 25, right leg), PLUS
+  one FULL BODY cell: round head + regular torso + both regular arms +
+  round hands + both regular legs, assembled from the canonical defaults
+  at the computed anchors — the first complete character of the builder.
+  FK, taper and outline sampling follow SPEC-LEGS.md: dirThigh =
+  (sin H, cos H), knee = thighLength along dirThigh, dirShin at angle
+  (H - kneeBend) (sign law: kneeBend bends the shin BACK, angle
+  decreases), ankle = shinLength along dirShin, footAnchor = ankle +
+  dirShin * 6. halfWidth(s) = thickness * taper(s), taper piecewise-
+  linear in arc length: 1.0 at the hip, 0.85 at the knee, 0.60 at the
+  ankle. Outline = n = segments/2 points per side at s_i = i/(n-1) over
+  the whole path, left points = path + perpLeft * halfWidth with
+  perpLeft = (dy, -dx), then the ankle cap point, right points
+  reversed, then the hip cap point (segments + 2 points total). The
+  canonical sampling lives in src/parts/leg/ (parity contract with the
+  wgpu backend); the inline copy here is for visual review only. Legs
+  are flat 2D tapered shapes facing the camera — never 3D-modelled.
+  Characters are FOOTLESS BY DEFAULT: legs end at the ankle plus a foot
+  anchor (blue dot in the type cells); feet are a later batch.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>storyforge — Leg Contact Sheet (6 types + full body)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #14171c; color: #e8ebf0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: #9aa3b2; font-size: 13px; }
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    max-width: 1080px;
+  }
+  figure {
+    margin: 0; padding: 12px;
+    background: #20242c; border: 1px solid #333a46; border-radius: 10px;
+    text-align: center;
+  }
+  figure.wide { grid-column: span 2; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+  figcaption { margin-top: 10px; font-size: 15px; font-weight: 600; }
+  figcaption small { display: block; margin-top: 2px; font-weight: 400; color: #9aa3b2; font-size: 12px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<h1>Leg contact sheet — 6 types at pose B + first full body</h1>
+<p class="sub">storyforge character-builder · SPEC-LEGS pose B: hipAngle 18°, kneeBend 25° · footless by default — blue dot = foot anchor (feet are a later batch) · UNVERIFIED — CI pending</p>
+<div class="grid" id="grid"></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const INK = '#1a1d24';
+const POSE_B = { hipAngle: 18, kneeBend: 25 };
+
+// --- Leg types (EFFECTIVE values: registry multipliers applied at
+//     creation time only — the sampler below consumes these directly).
+//     Base: thigh 85, shin 82, thickness 10. kid's absolutes are pinned. ---
+const TYPES = [
+  { id: 'slim',       note: 'thickness ×0.78',          thigh: 85,    shin: 82,    thickness: 7.8,  fill: '#4a7fb5' },
+  { id: 'regular',    note: 'the default leg',          thigh: 85,    shin: 82,    thickness: 10,   fill: '#5b8c5a' },
+  { id: 'long',       note: 'thigh ×1.16, shin ×1.18',  thigh: 98.6,  shin: 96.76, thickness: 9.2,  fill: '#8c5a4a' },
+  { id: 'muscular',   note: 'thickness ×1.42',          thigh: 83.3,  shin: 78.72, thickness: 14.2, fill: '#b5894a' },
+  { id: 'kid',        note: 'pinned thigh 56, shin 52', thigh: 56,    shin: 52,    thickness: 8.5,  fill: '#4ab5a5' },
+  { id: 'elder-thin', note: 'thickness ×0.68',          thigh: 82.45, shin: 78.72, thickness: 6.8,  fill: '#9a7fb5' },
+];
+
+function legSpec(type, side = 'right', pose = POSE_B) {
+  return {
+    type: type.id, side,
+    thighLength: type.thigh, shinLength: type.shin, thickness: type.thickness,
+    hipAngle: pose.hipAngle, kneeBend: pose.kneeBend,
+    fill: type.fill, outline: INK, outlineWidth: 5,
+  };
+}
+
+const rad = (deg) => (deg * Math.PI) / 180;
+const dirFromDown = (deg) => ({ x: Math.sin(rad(deg)), y: Math.cos(rad(deg)) });
+
+// Canonical FK (SPEC-LEGS.md). Hip = leg-local origin (0,0).
+// Sign law: dirShin angle = hipAngle - kneeBend.
+function legJoints(spec) {
+  const dirThigh = dirFromDown(spec.hipAngle);
+  const dirShin = dirFromDown(spec.hipAngle - spec.kneeBend);
+  const hip = { x: 0, y: 0 };
+  const knee = { x: hip.x + dirThigh.x * spec.thighLength, y: hip.y + dirThigh.y * spec.thighLength };
+  const ankle = { x: knee.x + dirShin.x * spec.shinLength, y: knee.y + dirShin.y * spec.shinLength };
+  const footAnchor = { x: ankle.x + dirShin.x * 6, y: ankle.y + dirShin.y * 6 };
+  return { hip, knee, ankle, footAnchor, dirThigh, dirShin };
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Taper is piecewise-linear in ARC LENGTH: 1.0 hip, 0.85 knee, 0.60 ankle.
+function taperAt(spec, s) {
+  const sKnee = spec.thighLength / (spec.thighLength + spec.shinLength);
+  return s <= sKnee ? lerp(1.0, 0.85, s / sKnee) : lerp(0.85, 0.60, (s - sKnee) / (1 - sKnee));
+}
+
+// Path point + bone direction at arc-length fraction s over both bones.
+// The knee path point itself uses dirThigh (SPEC-LEGS.md).
+function pathPoint(spec, joints, s) {
+  const Lt = spec.thighLength + spec.shinLength;
+  const d = s * Lt;
+  if (d <= spec.thighLength) {
+    return { p: { x: joints.hip.x + joints.dirThigh.x * d, y: joints.hip.y + joints.dirThigh.y * d }, dir: joints.dirThigh };
+  }
+  const rest = d - spec.thighLength;
+  return { p: { x: joints.knee.x + joints.dirShin.x * rest, y: joints.knee.y + joints.dirShin.y * rest }, dir: joints.dirShin };
+}
+
+// Canonical outline sampling (see header): perpLeft = (dy, -dx),
+// segments + 2 points total.
+function sampleLegOutline(spec, segments = 64) {
+  const joints = legJoints(spec);
+  const n = segments / 2;
+  const left = [], right = [];
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1);
+    const { p, dir } = pathPoint(spec, joints, s);
+    const hw = spec.thickness * taperAt(spec, s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwAnkle = spec.thickness * taperAt(spec, 1);
+  const ankleCap = { x: joints.ankle.x + joints.dirShin.x * hwAnkle, y: joints.ankle.y + joints.dirShin.y * hwAnkle };
+  const hipCap = { x: joints.hip.x - joints.dirThigh.x * spec.thickness, y: joints.hip.y - joints.dirThigh.y * spec.thickness };
+  return [...left, ankleCap, ...right.reverse(), hipCap];
+}
+
+// Rig point (+y down) -> Three.js Vector3 (+y up).
+const v3 = (x, yDown, z = 0) => new THREE.Vector3(x, -yDown, z);
+
+// Filled shape + outline loop from rig-space points; `map` optionally
+// transforms rig points first (used to mirror/attach legs in body space).
+function shapeFromOutline(outline, fill, outlineColour, map = (p) => p) {
+  const group = new THREE.Group();
+  const shape = new THREE.Shape();
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y);
+    if (i === 0) shape.moveTo(v.x, v.y); else shape.lineTo(v.x, v.y);
+  });
+  shape.closePath();
+  group.add(new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(fill), side: THREE.DoubleSide }),
+  ));
+  const pos = new Float32Array(outline.length * 3);
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y, 0.2);
+    pos.set([v.x, v.y, v.z], i * 3);
+  });
+  const loopGeo = new THREE.BufferGeometry();
+  loopGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  group.add(new THREE.LineLoop(loopGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(outlineColour) })));
+  return group;
+}
+
+function dot(x, yDown, colour, r = 4) {
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(r, 16),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(colour), side: THREE.DoubleSide }),
+  );
+  m.position.copy(v3(x, yDown, 0.4));
+  return m;
+}
+
+function buildLegCellGroup(type) {
+  const spec = legSpec(type);
+  const joints = legJoints(spec);
+  const group = shapeFromOutline(sampleLegOutline(spec), spec.fill, spec.outline);
+  group.add(dot(joints.footAnchor.x, joints.footAnchor.y, '#5cc8ff'));
+  group.add(dot(joints.knee.x, joints.knee.y, '#ffcf5c', 3));
+  return group;
+}
+
+// --- Full body assembly (canonical defaults of every batch so far) -------
+// HEAD round radius 60 · TORSO regular L=130, widthTop 0.42, widthBottom
+// 0.34, bend/lean 0 · ARM regular 78/70/9 at rest (shoulderAngle 0,
+// elbowBend 0) · HAND round size 13, centre (0, size*0.72) on the arm's
+// hand anchor, grown along the forearm · LEG regular 85/82/10 at rest
+// (hipAngle 0, kneeBend 0). Torso anchors (bend=lean=0): shoulders
+// (∓/±27.3, 0), hips (∓/±22.1, 130), neck (0,0), hipCentre (0,130).
+// Leg/arm local +x is OUTWARD, so left parts are mirrored into torso
+// space: torsoPoint = anchor + (sign * local.x, local.y), sign -1 left.
+
+function spinePoint(L, bend, lean, t) {
+  const cx = bend * L + (lean * L) / 2, cy = L / 2, u = 1 - t;
+  return { x: 2 * u * t * cx + t * t * lean * L, y: 2 * u * t * cy + t * t * L };
+}
+function sampleTorsoOutline(L = 130, widthTop = 0.42, widthBottom = 0.34, segments = 64) {
+  const half = segments / 2, pts = [];
+  const hw = (t) => (lerp(widthTop, widthBottom, t) * L) / 2;
+  for (let i = 0; i < half; i++) { const t = i / (half - 1), s = spinePoint(L, 0, 0, t); pts.push({ x: s.x - hw(t), y: s.y }); }
+  for (let i = 0; i < half; i++) { const t = 1 - i / (half - 1), s = spinePoint(L, 0, 0, t); pts.push({ x: s.x + hw(t), y: s.y }); }
+  return pts;
+}
+
+const FACE = { eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11, mouthY: 0.34, mouthHalfW: 0.21, browY: -0.36, browLen: 0.30 };
+function buildHead(radius = 60) {
+  const pts = [];
+  for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2; pts.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius }); }
+  const group = shapeFromOutline(pts, '#FFFFFF', INK);
+  const r = radius, F = FACE, face = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(r * F.eyeR, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }));
+    eye.position.copy(v3((side * F.eyeSpacing * r) / 2, F.eyeY * r, 0.4));
+    face.add(eye);
+    const browGeo = new THREE.BufferGeometry().setFromPoints([
+      v3((side * F.eyeSpacing * r) / 2 - (F.browLen * r) / 2, F.browY * r, 0.4),
+      v3((side * F.eyeSpacing * r) / 2 + (F.browLen * r) / 2, F.browY * r, 0.4),
+    ]);
+    face.add(new THREE.Line(browGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(INK) })));
+  }
+  const arcPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = THREE.MathUtils.degToRad(30 + (120 * i) / 16);
+    arcPts.push(v3(Math.cos(a) * F.mouthHalfW * r, F.mouthY * r - F.mouthHalfW * r * 0.35 + Math.sin(a) * F.mouthHalfW * r, 0.4));
+  }
+  face.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),
+    new THREE.LineBasicMaterial({ color: new THREE.Color(INK) })));
+  group.add(face);
+  return group;
+}
+
+// Arm FK + outline at rest pose (SPEC-ARMS.md, angles 0/0 = defaults).
+function armJointsRest(upper, fore) {
+  const dir = { x: 0, y: 1 }; // shoulderAngle 0 + elbowBend 0 -> straight down
+  const shoulder = { x: 0, y: 0 };
+  const elbow = { x: dir.x * upper, y: dir.y * upper };
+  const wrist = { x: elbow.x + dir.x * fore, y: elbow.y + dir.y * fore };
+  const handAnchor = { x: wrist.x + dir.x * 6, y: wrist.y + dir.y * 6 };
+  return { shoulder, elbow, wrist, handAnchor, dirUpper: dir, dirFore: dir };
+}
+function sampleArmOutlineRest(upper, fore, thickness) {
+  const Lt = upper + fore, n = 32, left = [], right = [];
+  const taper = (s) => { const se = upper / Lt; return s <= se ? lerp(1, 0.88, s / se) : lerp(0.88, 0.62, (s - se) / (1 - se)); };
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt, hw = thickness * taper(s);
+    // straight down: path = (0, d), perpLeft = (dy, -dx) = (1, 0)
+    left.push({ x: hw, y: d });
+    right.push({ x: -hw, y: d });
+  }
+  const wristCap = { x: 0, y: Lt + thickness * 0.62 };
+  const shoulderCap = { x: 0, y: -thickness };
+  return [...left, wristCap, ...right.reverse(), shoulderCap];
+}
+// Round hand outline (SPEC-HANDS.md): 48 points, circle radius = size
+// around centre (0, size*0.72), in hand local space (origin = wrist).
+function sampleHandOutlineRound(size, segments = 48) {
+  const pts = [], centre = { x: 0, y: size * 0.72 };
+  for (let i = 0; i < segments; i++) {
+    const a = (2 * Math.PI * i) / segments;
+    pts.push({ x: centre.x + Math.cos(a) * size, y: centre.y + Math.sin(a) * size });
+  }
+  return pts;
+}
+
+function buildFullBody() {
+  const body = new THREE.Group();
+  const L = 130, shoulderX = (0.42 * L) / 2, hipX = (0.34 * L) / 2;
+
+  // Legs first (behind the torso hem): regular, rest pose, at hip anchors.
+  const regularLeg = TYPES[1];
+  for (const side of ['left', 'right']) {
+    const spec = legSpec(regularLeg, side, { hipAngle: 0, kneeBend: 0 });
+    const hip = { x: side === 'left' ? -hipX : hipX, y: L };
+    const sign = side === 'left' ? -1 : 1;
+    body.add(shapeFromOutline(sampleLegOutline(spec), '#3f5a80', INK,
+      (p) => ({ x: hip.x + sign * p.x, y: hip.y + p.y })));
+  }
+
+  // Torso.
+  body.add(shapeFromOutline(sampleTorsoOutline(L), '#5b8c5a', INK));
+
+  // Arms + hands: regular arms at rest on the shoulder anchors; each
+  // round hand is mapped hand-local -> arm space (origin = handAnchor,
+  // +y along dirFore, +x along perpLeft(dirFore)) and then mirrored
+  // with its arm into torso space.
+  for (const side of ['left', 'right']) {
+    const shoulder = { x: side === 'left' ? -shoulderX : shoulderX, y: 0 };
+    const sign = side === 'left' ? -1 : 1;
+    const joints = armJointsRest(78, 70);
+    const toBody = (p) => ({ x: shoulder.x + sign * p.x, y: shoulder.y + p.y });
+    body.add(shapeFromOutline(sampleArmOutlineRest(78, 70, 9), '#7a9e46', INK, toBody));
+    const dirFore = joints.dirFore, perp = { x: dirFore.y, y: -dirFore.x };
+    const handToArm = (p) => ({
+      x: joints.handAnchor.x + perp.x * p.x + dirFore.x * p.y,
+      y: joints.handAnchor.y + perp.y * p.x + dirFore.y * p.y,
+    });
+    body.add(shapeFromOutline(sampleHandOutlineRound(13), '#d9a066', INK,
+      (p) => toBody(handToArm(p))));
+  }
+
+  // Head on the neck anchor: head neck anchor (0, +60) -> torso neck (0, 0).
+  const head = buildHead(60);
+  head.position.copy(v3(0, -60));
+  body.add(head);
+  return body;
+}
+
+// --- Grid rendering ---------------------------------------------------------
+const grid = document.getElementById('grid');
+
+function renderCell(fig, draw, viewH) {
+  const canvas = document.createElement('canvas');
+  fig.append(canvas);
+  const CELL_W = 360, CELL_H = 480;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2b3038');
+  const aspect = CELL_W / CELL_H;
+  const camera = new THREE.OrthographicCamera(
+    (-viewH * aspect) / 2, (viewH * aspect) / 2, viewH / 2, -viewH / 2, 0.1, 1000,
+  );
+  camera.position.set(0, 0, 100);
+  camera.lookAt(0, 0, 0);
+  const content = draw();
+  content.quaternion.copy(camera.quaternion); // camera-facing law
+  scene.add(content);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(CELL_W, CELL_H, false);
+  renderer.setPixelRatio(1);
+  renderer.render(scene, camera);
+}
+
+for (const type of TYPES) {
+  const fig = document.createElement('figure');
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `${type.id}<small>${type.note} · hip 18°, kneeBend 25° (pose B)</small>`;
+  renderCell(fig, () => {
+    const g = buildLegCellGroup(type);
+    g.position.copy(v3(-35, -88)); // hip up-left, leg steps into frame
+    return g;
+  }, 300);
+  fig.append(cap);
+  grid.append(fig);
+}
+
+{
+  const fig = document.createElement('figure');
+  fig.className = 'wide';
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `full body — first complete character<small>round head + regular torso + both regular arms + round hands + both regular legs, canonical defaults at the computed anchors · footless (feet are a later batch)</small>`;
+  renderCell(fig, () => {
+    const g = buildFullBody();
+    g.position.y = 95; // centre head-top (-120) .. ankle (~297) in frame
+    return g;
+  }, 470);
+  fig.append(cap);
+  grid.append(fig);
+}
+</script>
+</body>
+</html>

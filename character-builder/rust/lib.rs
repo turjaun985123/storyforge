@@ -16,3 +16,6 @@ pub mod arm;
 
 #[path = "../src/wgpu/hand.rs"]
 pub mod hand;
+
+#[path = "../src/wgpu/leg.rs"]
+pub mod leg;
