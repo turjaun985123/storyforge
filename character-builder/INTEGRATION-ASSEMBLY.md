@@ -86,6 +86,11 @@ scripts/check_assembly_roundtrip.mjs (§4 TS side).
   fixture's expected values are the formula anchors. A future batch should
   rule on whether TS assembly uses formula-only anchors; the gate passes
   either way at current tolerance.
+  **CLOSED by the SCENE batch (2026-12-08):** ruled FORMULA-ONLY —
+  assemble.ts no longer passes the outline (commit `4dcbb2e`, see
+  INTEGRATION-SCENE.md fix round 1). Verified in run 47960706345:
+  ASSEMBLY TS worst joint 0.111468 → 0.000000 (regular-adult),
+  0.078145 → 0.000001 (kid).
 - Contact-sheet visual gate (PARITY-ASSEMBLY §6) not in CI — release-
   blocking only, same as prior batches.
 - poses.ts keeps its own frozen REST_POSE copy (value-identical to the
