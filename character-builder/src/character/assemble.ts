@@ -299,7 +299,19 @@ export function assembleCharacter(
 
   // --- Torso (its local space IS body space) --------------------------
   const torsoOutline = samplerFor(TORSO_SAMPLERS, torsoSpec, 'torso')(torsoSpec);
-  const torsoAnchors: TorsoAnchors = computeTorsoAnchors(torsoSpec, torsoOutline);
+  // Anchors are FORMULA-ONLY here (no outline argument): the gated
+  // canonical anchors at every layer are the spine+profile formula
+  // values (the TORSO dumper calls computeTorsoAnchors(spec) with no
+  // outline; the ASSEMBLY fixtures pin the formula anchors; the Rust
+  // mirror is formula-only). Passing the sampled outline makes this
+  // function refine the half-widths from the outline instead, which
+  // deviates from the formula anchors — small for regular/kid
+  // (<= 0.111, the old ASSEMBLY worst joint) but 9.0 rig units on
+  // the broad torso, which the SCENE worker cross-backend gate
+  // (PARITY-SCENE section 5.3) caught. Ruling recorded in
+  // INTEGRATION-SCENE.md; the outline-refinement path of
+  // computeTorsoAnchors remains available to non-assembly callers.
+  const torsoAnchors: TorsoAnchors = computeTorsoAnchors(torsoSpec);
 
   // --- Head (neck-on-neck via the head part's own anchors) ------------
   const headLocal = samplerFor(HEAD_SAMPLERS, spec.head, 'head')(spec.head);
