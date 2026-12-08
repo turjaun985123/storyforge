@@ -73,6 +73,12 @@ export interface TorsoSpec {
   outline: string;
   /** Outline stroke width in rig units, default 5. */
   outlineWidth: number;
-  /** Computed, not authored. */
-  anchors: TorsoAnchors;
+  /**
+   * Computed, not authored — optional on the authored spec (the
+   * SPEC-TORSO.md data model carries no anchors field; the registry
+   * seeds them and the geometry layer recomputes them exactly via
+   * computeTorsoAnchors). Optional so per-type default specs, which
+   * are authored values only, remain valid TorsoSpecs.
+   */
+  anchors?: TorsoAnchors;
 }
