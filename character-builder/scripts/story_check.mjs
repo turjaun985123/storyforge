@@ -261,8 +261,27 @@ const interpolateMod = loadModule('.build/story/interpolate.js', [
 const posesMod = loadModule('.build/character/poses.js', ['getPose', 'hasPose']);
 
 // Resolve each tracked member's keys ONCE (resolution is pure),
-// exactly as scripts/dump_story.mjs does.
-const membersById = new Map(story.scene.cast.map((m) => [m.id, m]));
+// exactly as scripts/dump_story.mjs does. The member registry
+// spans EVERY scene of the story, first appearance winning
+// (SPEC-SCENES seeding law): a member introduced by a later
+// scene's cast is seeded from THAT cast entry, so a track for
+// them is legitimate. (Batch 22: this registry previously read
+// the opening scene only and rejected author B's 'pal' — a
+// member first cast in scene 2 — as unknown.)
+const membersById = new Map();
+const scenesInOrder = [
+  story.scene,
+  ...(Array.isArray(story.scenes)
+    ? [...story.scenes]
+        .sort((a, b) => a.t - b.t)
+        .map((cut) => cut.scene)
+    : []),
+];
+for (const scene of scenesInOrder) {
+  for (const m of scene?.cast ?? []) {
+    if (!membersById.has(m.id)) membersById.set(m.id, m);
+  }
+}
 const resolvedByMember = new Map();
 for (const track of story.tracks) {
   const member = membersById.get(track.memberId);
