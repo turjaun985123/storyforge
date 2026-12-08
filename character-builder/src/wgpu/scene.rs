@@ -48,12 +48,14 @@
 //! preset registry (`src/character/presets.ts`) for exactly the six
 //! built-in ids: `regular-adult`, `kid`, `elder`, `broad-worker`,
 //! `round-belly-dad`, `tall-slim`. Each preset is built from the
-//! part modules' `::new` creation defaults (the Rust registry
-//! defaults — the same construction the ASSEMBLY dumper uses), with
-//! the same ONE override the dumper documents: a kid TORSO gets
-//! `width_top = 0.40` (the TS registry value; `TorsoSpec::new`
-//! hardcodes 0.42, which is the TORSO-batch fixture's authored
-//! input, not the preset's). Limits that follow:
+//! part modules' `::new` defaults — which for arm/leg/head/hand
+//! ARE the TS registry effective values — plus, for the TORSO,
+//! the TS registry's creation dims applied per type (see
+//! `registry_torso_dims`): `TorsoSpec::new` carries the type-file
+//! SPECIMEN defaults (130 / 0.42 / 0.34, kid 85) that the
+//! TORSO-batch fixtures are authored on, not the registry's
+//! per-type preset dims (broad 132 / 0.52 / 0.40, kid width_top
+//! 0.40, ...). Limits that follow:
 //!   * NO runtime registry: presets registered on the TS side at
 //!     runtime (project-specific casts) do NOT exist here; an
 //!     unknown preset id PANICS with a named error (mirroring the
@@ -264,10 +266,38 @@ pub struct SceneRig {
 // Preset + pose resolution (see the LIMITS section in the header)
 // ---------------------------------------------------------------------------
 
+/// The TS torso registry's CREATION defaults per type —
+/// `(length, width_top, width_bottom)` from
+/// `src/parts/torso/registry.ts` (descriptor defaults over
+/// BASE_DEFAULTS 130 / 0.42 / 0.34). These are NOT the values
+/// `TorsoSpec::new` carries: `::new` mirrors the type-file
+/// SPECIMEN defaults (130 / 0.42 / 0.34 for every type, kid length
+/// 85) that the TORSO batch's golden fixtures are authored on, so
+/// the torso gate can isolate profile-multiplier behaviour on
+/// identical inputs. Presets, however, are built from the
+/// registries (SPEC-ASSEMBLY), so preset construction must apply
+/// the registry dims on top of `::new` — for every type, not just
+/// kid. (Arm/leg/head/hand `::new` defaults already ARE the
+/// registry effective values — multiplier products and pinned
+/// absolutes — so the torso is the only part needing this table.
+/// The broad row is the one the SCENE worker gate caught:
+/// ::new's 130 / 0.42 / 0.34 vs the registry's 132 / 0.52 / 0.40
+/// moved the worker's shoulders by 8.775 and its ground by 2.)
+fn registry_torso_dims(torso: TorsoType) -> (f32, f32, f32) {
+    match torso {
+        TorsoType::Slim => (135.0, 0.38, 0.30),
+        TorsoType::Regular => (130.0, 0.42, 0.34),
+        TorsoType::Broad => (132.0, 0.52, 0.40),
+        TorsoType::RoundBelly => (130.0, 0.40, 0.36),
+        TorsoType::Athletic => (138.0, 0.50, 0.32),
+        TorsoType::Kid => (85.0, 0.40, 0.34),
+    }
+}
+
 /// Build the `CharacterSpec` for one of the six built-in preset
 /// ids, mirroring the TS preset registry's part combinations.
-/// Returns `None` for an unknown id. The kid torso's `width_top`
-/// is set to the TS registry value 0.40 (see the header).
+/// Returns `None` for an unknown id. The torso is built with the
+/// TS registry's creation dims (see `registry_torso_dims`).
 pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
     fn spec(
         name: &str,
@@ -279,11 +309,10 @@ pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
         foot: Option<FootType>,
     ) -> CharacterSpec {
         let mut torso_spec = TorsoSpec::new(torso);
-        if torso == TorsoType::Kid {
-            // TS registry kid widthTop is 0.40; TorsoSpec::new
-            // hardcodes the TORSO-batch fixture's 0.42 (see header).
-            torso_spec.width_top = 0.40;
-        }
+        let (length, width_top, width_bottom) = registry_torso_dims(torso);
+        torso_spec.length = length;
+        torso_spec.width_top = width_top;
+        torso_spec.width_bottom = width_bottom;
         CharacterSpec {
             name: name.to_string(),
             head: HeadSpec::new(head),
