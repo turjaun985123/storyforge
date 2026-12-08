@@ -275,6 +275,7 @@ import { hasPose, listPoseIds } from '../character/poses';
 import { hasPreset, listPresetIds } from '../character/presets';
 import type { CharacterPresetId } from '../character/presets';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
+import type { PropKind } from '../props/types';
 import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
 import type { CameraKey, DialogueLine, Keyframe, MemberTrack, StorySpec } from '../story/types';
 import { validateStory } from '../story/validate';
@@ -1046,7 +1047,7 @@ export const PROP_KINDS = [
  */
 export interface PropPlacement {
   id: string;
-  kind: string;
+  kind: PropKind;
   x: number;
   y: number;
   scale?: number;
@@ -1120,7 +1121,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
     cast.push({
       id: line.id,
       character: line.preset as CharacterPresetId,
-      pose,
+      pose: pose as PoseRef,
       x: line.x,
       ...(line.facing !== undefined ? { facing: line.facing } : {}),
     });
@@ -1152,7 +1153,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
     }
     placements.push({
       id: line.id,
-      kind: line.kind,
+      kind: line.kind as PropKind,
       x: line.x,
       y: line.y,
       ...(line.scale !== undefined ? { scale: line.scale } : {}),
@@ -1174,7 +1175,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
     cast,
   };
   if (placements.length > 0) {
-    (scene as SceneSpec & { props?: PropPlacement[] }).props = placements;
+    scene.props = placements;
   }
   return scene;
 }
