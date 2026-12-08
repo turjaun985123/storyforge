@@ -206,6 +206,9 @@ def extract_page_kind(text, kind):
     literal = text[i:j + 1]
     literal = re.sub(r"'([^']*)'", r'"\1"', literal)
     literal = re.sub(r"([{,]\s*)([A-Za-z]+):", r'\1"\2":', literal)
+    # The page tables are JS: trailing commas before ] or } are
+    # legal there and illegal in JSON — strip them.
+    literal = re.sub(r",(\s*[\]}])", r"\1", literal)
     return json.loads(literal)
 
 
