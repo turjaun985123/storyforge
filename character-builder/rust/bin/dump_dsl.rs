@@ -248,6 +248,9 @@ fn key_json(k: &Keyframe) -> String {
     if let Some(x) = k.x {
         push(&mut out, "x", num64(x));
     }
+    if let Some(y_off) = k.y_off {
+        push(&mut out, "yOff", num64(y_off));
+    }
     if let Some(scale) = k.scale {
         push(&mut out, "scale", num(scale));
     }

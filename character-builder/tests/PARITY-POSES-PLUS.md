@@ -11,12 +11,14 @@ five poses and every member was glued to the ground line; this gate
 pins the new poses' assembled geometry, the compiled jump arc, and
 the sampled vertical offset at its boundaries.
 
-Status of this document: **UNVERIFIED — CI pending.** Two items are
-open at authoring and are named, not hidden: the jump error cases'
-exact diagnostic wording is **PENDING-COORDINATOR** (§8), and the
-`jump` pose's assembled height/bbox is unpinned (§3). The batch must
-not be reported green on the error gate until §8's completion pin
-lands.
+Status of this document: **UNVERIFIED — CI pending.** One item was
+open at authoring and is named, not hidden: the `jump` pose's
+assembled height/bbox is unpinned (§3). The second authoring-open
+item — the jump error cases' exact diagnostic wording (§8) — has
+since been closed by the coordinator completion pin recorded in
+§8: both landed compilers' wording was read from CI (run
+47986004254, TS and Rust in verbatim agreement) and pinned into
+the fixture with the match law extended to message equality.
 
 Fixture: `tests/fixtures/poses-plus-golden.json`.
 
@@ -172,29 +174,32 @@ One new golden frame, under the PARITY-RENDER §2 adoption protocol
   PARITY-RENDER / PARITY-FACES / PARITY-EXPRESSIONS are unchanged:
   faces/expressions did not alter this story's surfaces.
 
-## 8. Error gate (blocking, runs on every PR — PARTIAL until the completion pin)
+## 8. Error gate (blocking, runs on every PR — completion pin LANDED)
 
 The fixture's three error cases (`jump-zero-duration`,
 `jump-zero-height`, `jump-negative-height`) follow the shared
 error-match law (no story; diagnostics matched by line and
 `contains` substrings, in ascending line order, exact count; both
-backends independently):
+backends independently), extended by the completion pin to
+message EQUALITY (and TS code equality):
 
 - Each case pins line 3 and the offending value as a substring
   (`0`, `0`, `-30`) — SPEC-POSES-PLUS requires the message to name
   the value written.
-- The exact `code`/`message` fields are **PENDING-COORDINATOR**:
-  the DSL compilers' jump handling had not landed when the fixture
-  was authored. The coordinator pins the landed compilers' exact
-  wording (both backends agreeing) into the fixture and extends
-  the match law to message EQUALITY, exactly as Batch 18 did in
-  PARITY-EXPRESSIONS §8. **Until that pin lands, this gate is
-  partial and the batch report must say so** — a green run of the
-  substring law alone does not close it.
-- Note the negative-height case may be rejected by the number
-  lexer before the jump validator sees it; whichever layer
-  rejects it, the pinned expectations (line 3, `-30` named, no
-  story) are the same, and the completion pin records the layer.
+- **Completion pin (landed by the Batch 19 coordinator):** the
+  exact `code`/`message` fields are pinned in the fixture —
+  `dsl.parse` / `jump duration must be positive (got 0)`,
+  `dsl.parse` / `jump height must be positive (got 0)`, and
+  `dsl.parse` / `jump height must be positive (got -30)`. The
+  wording was read from the CI dumps of run 47986004254, where
+  the TS and Rust compilers agreed verbatim; the comparator
+  requires message equality in both backends and code equality
+  on the TS side, and fails outright while any pin still reads
+  PENDING-COORDINATOR.
+- The rejecting layer is the PARSER in both backends for all
+  three cases — including the negative height, which the parser's
+  positivity check catches (the number lexer accepts `-30` as a
+  number token first).
 
 ## 9. Regression gate (blocking, runs on every PR)
 

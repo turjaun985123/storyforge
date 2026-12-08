@@ -1,153 +1,153 @@
 {
-  "adoptionProtocol": "The golden SVGs are the ONE exception to this programme's rule that fixtures are hand-derived and never captured: a full frame is thousands of numbers and hand-derivation is impractical. Adoption is therefore a protocol, not a capture: (1) In the FIRST CI run of the render gate (adoption run), the TS and Rust renderers generate the three frames with no pinned files present. (2) TS and Rust outputs must ALREADY agree with each other byte-for-byte in that run — cross-backend agreement is a precondition of adoption; adoption never papers over a TS/Rust divergence, and a divergent adoption run adopts nothing. (3) The coordinator READS the generated SVG in full and verifies it against SPEC-RENDER.md element by element: the canvas tag, the world-group transform string, background shapes and colours vs the assembled scene, draw order (background, back props, cast, front props), prop elements vs props-golden.json placedProps, character paths vs the render list, caption ABSENCE at t = 0, 3, 7 (the only dialogue line spans [3.5, 5.5)), number formatting under the canonical law, and the final newline. (4) Only after that verification does the coordinator copy the verified bytes into tests/fixtures/render/homecoming-t0.svg, homecoming-t3.svg, homecoming-t7.svg and fill each frame's sha256 and byteLength in this manifest. (5) From then on the files are pinned like every other fixture: any byte change in either backend fails the gate, and the pinned files may change only under the fixture-change rules in PARITY-RENDER.md §9 — never by re-capture to silence a failure. Until adoption completes, the render surface is NOT green: this fixture's status stays UNVERIFIED and the batch report must say so.",
-  "determinismLaw": "Same story + same t → same bytes, in both backends, on every run. The gate renders each pinned time TWICE per backend and requires all four outputs (2 runs x 2 backends) to equal the pinned file byte-for-byte. Any run-to-run variation (map iteration order, float formatting, locale) is a renderer bug, never a fixture update.",
-  "expectedStoryRef": {
-    "camera": null,
-    "dialogue": [
-      {
-        "duration": 2,
-        "memberId": "adult",
-        "start": 3.5,
-        "text": "Welcome home!"
-      }
-    ],
-    "duration": 7,
-    "field": "expectedStory",
-    "fixture": "tests/fixtures/props-golden.json",
-    "name": "homecoming",
-    "note": "camera is ABSENT in the compiled story (no camera statements), so every frame exercises the static-camera path: the world group transform is emitted verbatim as translate(540 960) scale(1) translate(-540 -960). A non-static camera frame is NOT pinned by this fixture (see PARITY-RENDER.md §10)."
-  },
-  "fixtureVersion": "0.1",
-  "frames": [
-    {
-      "byteLength": 28803,
-      "file": "homecoming-t0.svg",
-      "path": "tests/fixtures/render/homecoming-t0.svg",
-      "pins": [
-        "Static-camera world group emitted verbatim: translate(540 960) scale(1) translate(-540 -960).",
-        "Background: horizon form — sky #BFE7FF above horizonY 1500, ground #8ED081 below (scene-block defaults pinned by props-golden).",
-        "Back props in authored order: home (house, scale 2.2 at (300, 1500)), tree1 (tree at (820, 1500)) — placed primitives identical to props-golden.json placedProps.",
-        "Cast: adult at rest, x 500 (no track — scene state held); kid at rest, x 700, facing left (R5 hold key).",
-        "Front prop after the cast: lamp1 (lamp at (620, 1500)).",
-        "NO caption element: the only dialogue line starts at 3.5, so nothing is active at t=0 — the no-caption path is pinned here."
-      ],
-      "sha256": "b790696ef27fa3907c9d1c0bf3b45a25f15c813a3917f3b3ebf358a60fb926f8",
-      "t": 0
-    },
-    {
-      "byteLength": 28558,
-      "file": "homecoming-t3.svg",
-      "path": "tests/fixtures/render/homecoming-t3.svg",
-      "pins": [
-        "Kid at the walk's final key: x 620, the t=3 walk key's pose (walk sampling at the exact end key).",
-        "Adult unchanged at rest, x 500.",
-        "Props and background identical to t=0 (only the cast moves between the pinned frames).",
-        "NO caption element: the dialogue line starts at 3.5 — t=3 pins that a line about to start is not yet shown (start-inclusive window [3.5, 5.5) not yet entered)."
-      ],
-      "sha256": "7996c99c1269eaf7fef6943bed30d20b61b7ccfc277daaef65f80dbb2000f2ba",
-      "t": 3
-    },
-    {
-      "byteLength": 28558,
-      "file": "homecoming-t7.svg",
-      "path": "tests/fixtures/render/homecoming-t7.svg",
-      "pins": [
-        "Final instant (t = duration, sampling clamps): kid holds the last key — rest-equivalent walk-end pose at x 620; adult at rest, x 500.",
-        "NO caption element: the dialogue window [3.5, 5.5) has closed — the end-exclusive side of the caption law is pinned here.",
-        "Determinism anchor: this is also the exact frame export_frames must emit as its final (off-grid) frame at t = duration."
-      ],
-      "sha256": "7996c99c1269eaf7fef6943bed30d20b61b7ccfc277daaef65f80dbb2000f2ba",
-      "t": 7
-    },
-    {
-      "byteLength": 28772,
-      "file": "homecoming-t4.5.svg",
-      "path": "tests/fixtures/render/homecoming-t4.5.svg",
-      "pins": [
-        "NEW frame (FACES batch, Batch 17) — sha256/byteLength null until the re-adoption run of PARITY-FACES.md section 3 fills them from verified bytes.",
-        "First caption-bearing pinned frame: the dialogue line adult 'Welcome home!' spans [3.5, 5.5) and is active at t=4.5 — caption group present OUTSIDE the world group (rect x 90 y 1560 w 900 h 110 rx 24 fill #000000 opacity 0.72; text 'adult: Welcome home!').",
-        "Faces present: each cast member's head path is followed immediately by its face entries (face.browLeft, face.browRight, face.eyeLeft, face.eyeRight, face.mouth — brow entries absent only if that member's brow style is 'none').",
-        "Kid holds walk-end x 620 (walk ended at t=3); adult at rest, x 500; background and props identical to t=3.",
-        "Static-camera identity transform, same as the other homecoming frames."
-      ],
-      "sha256": "3ff385c69b7a80f67aecf701873bc3e3211989200fb23907928b144b916cb716",
-      "t": 4.5
-    },
-    {
-      "byteLength": 28353,
-      "file": "wave-talk-t2.svg",
-      "path": "tests/fixtures/render/wave-talk-t2.svg",
-      "pins": [
-        "NEW frame (FACES batch, Batch 17) — sha256/byteLength null until the re-adoption run of PARITY-FACES.md section 3 fills them from verified bytes.",
-        "Caption present: adult 'Hello!' spans [1.5, 4.0) and is active at t=2 — caption text 'adult: Hello!'. Kid 'Hi!' [4.2, 5.7) and adult 'Let's play!' [5, 6) are NOT active.",
-        "Faces present on both members: face entries immediately after each head path, in render-list order (face.browLeft, face.browRight, face.eyeLeft, face.eyeRight, face.mouth — brow entries absent only if that member's brow style is 'none').",
-        "Adult in wave-right pose (key at t=1.5, held until 4.5); kid mid-walk (walk 0.5 to 3.5, x 940 to 700, 2 cycles).",
-        "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun; no props; static camera (the compiled story has no camera field)."
-      ],
-      "sha256": "ee62704c008415d7fc0376ad70c3629d940ab83271fa98d9c66c238e3bafe162",
-      "story": "the-wave-talk",
-      "t": 2
-    },
-    {
-      "byteLength": 30164,
-      "file": "the-news-t3.svg",
-      "path": "tests/fixtures/render/the-news-t3.svg",
-      "pins": [
-        "NEW frame (EXPRESSIONS batch, Batch 18) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
-        "Kid face SURPRISED: the kid's face statement at t=2 set the expression 'surprised' (eyes surprised-o, mouth open-o, brows raised), and face state is a STEP — at t=3 the face entries after the kid's head path are the surprised face's geometry, not the scene default face (dot eyes, smile mouth, neutral brows).",
-        "Caption present: the adult's line 'We won a prize!' starts at t=2 and is active at t=3 — caption text 'adult: We won a prize!' (caption group outside the world group, same bar law as homecoming-t4.5).",
-        "Adult unchanged at t=3: still wearing its scene/default face (its 'happy' face statement is at t=4.5) and holding its scene state (wave-right pose, x 340); kid at rest, x 700 — the kid's 'happy' face key and wave-right pose are at t=4, after this frame.",
-        "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun; no props; static camera (the compiled story has no camera field)."
-      ],
-      "sha256": "9201b9f412068191be4a5dad6224fc2f8b77a3e5acae965d55c33370ea049b4f",
-      "story": "the-news",
-      "t": 3
-    },
-    {
-      "byteLength": null,
-      "file": "the-jump-t2.5.svg",
-      "path": "tests/fixtures/render/the-jump-t2.5.svg",
-      "pins": [
-        "NEW frame (POSES+ batch, Batch 19) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
-        "Kid AIRBORNE: the jump sugar at t=2 (jump for 1, height 90) writes yOff keys 0 at t=2, -90 at t=2.5, 0 at t=3 — at the mid key the sampled yOff is exactly -90, so the kid's ground point lands at groundLineY + yOff = 1500 - 90 = 1410, exactly 90px above the ground line (ground contact intentionally broken; SPEC-POSES-PLUS leaves contact to the author when yOff != 0).",
-        "Kid in the pure jump pose at t=2.5: the segment's starting key carries the jump pose resolved at t=2 (legs tucked (-15, 35)/(-5, 50), arms up (-140, -10) both, torsoBend -0.02) and u = 0 at the key itself; kid x 700, facing left (scene state, never keyed).",
-        "Adult grounded (no yOff keys, yOff 0) at x 340, MID-TRANSITION: its point-right key at t=1 lerps toward the rest key at t=4 with the starting key's (linear) ease — at t=2.5, u = 0.5, so the right arm sits halfway between pointing (shoulder -90) and rest (shoulder 10); the pose is NOT the pure point-right pose at this instant.",
-        "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun (880, 260, r 90); no props; NO caption element (the story has no dialogue); static camera (the compiled story has no camera field)."
-      ],
-      "sha256": null,
-      "story": "the-jump",
-      "t": 2.5
-    }
+ "adoptionProtocol": "The golden SVGs are the ONE exception to this programme's rule that fixtures are hand-derived and never captured: a full frame is thousands of numbers and hand-derivation is impractical. Adoption is therefore a protocol, not a capture: (1) In the FIRST CI run of the render gate (adoption run), the TS and Rust renderers generate the three frames with no pinned files present. (2) TS and Rust outputs must ALREADY agree with each other byte-for-byte in that run — cross-backend agreement is a precondition of adoption; adoption never papers over a TS/Rust divergence, and a divergent adoption run adopts nothing. (3) The coordinator READS the generated SVG in full and verifies it against SPEC-RENDER.md element by element: the canvas tag, the world-group transform string, background shapes and colours vs the assembled scene, draw order (background, back props, cast, front props), prop elements vs props-golden.json placedProps, character paths vs the render list, caption ABSENCE at t = 0, 3, 7 (the only dialogue line spans [3.5, 5.5)), number formatting under the canonical law, and the final newline. (4) Only after that verification does the coordinator copy the verified bytes into tests/fixtures/render/homecoming-t0.svg, homecoming-t3.svg, homecoming-t7.svg and fill each frame's sha256 and byteLength in this manifest. (5) From then on the files are pinned like every other fixture: any byte change in either backend fails the gate, and the pinned files may change only under the fixture-change rules in PARITY-RENDER.md §9 — never by re-capture to silence a failure. Until adoption completes, the render surface is NOT green: this fixture's status stays UNVERIFIED and the batch report must say so.",
+ "determinismLaw": "Same story + same t → same bytes, in both backends, on every run. The gate renders each pinned time TWICE per backend and requires all four outputs (2 runs x 2 backends) to equal the pinned file byte-for-byte. Any run-to-run variation (map iteration order, float formatting, locale) is a renderer bug, never a fixture update.",
+ "expectedStoryRef": {
+  "camera": null,
+  "dialogue": [
+   {
+    "duration": 2,
+    "memberId": "adult",
+    "start": 3.5,
+    "text": "Welcome home!"
+   }
   ],
-  "hashLaw": "sha256 is the lowercase hex SHA-256 of the pinned file's exact bytes (UTF-8, including the final newline). byteLength is the byte count of the file, not the character count. Both are null until the adoption run fills them (see adoptionProtocol); a null hash in a CI run that is NOT the adoption run is a gate failure, not a skip.",
-  "numberLaw": "Canonical number formatting, same law as canonical JSON: numbers pinned to 6 decimals, trailing zeros stripped, integers bare (e.g. 216.4, never 216.39999999999998 or 216.400000). Attribute order is fixed as written in SPEC-RENDER.md. The hash/byte-length gate makes any formatting drift a byte failure.",
-  "renderLaw": "renderFrameSvg(story, t) per SPEC-RENDER.md: svg canvas viewBox 0 0 1080 1920; ONE world group carrying the sampled (clamped) camera transform translate(540 960) scale(z) translate(-cx -cy); inside it, the assembled scene in draw order — background shapes, back props, cast (render-list order: legs, feet, torso, arms, hands, head, face features), front props; props as rect/circle/polygon elements with their fills; character parts as path elements (M ... L ... Z) with the render list's fill colours. Caption is SCREEN space, OUTSIDE the world group, emitted only when a dialogue line is active at t: rounded rect (x 90, y 1560, w 900, h 110, rx 24, fill #000000, opacity 0.72) + centred text (x 540, y 1630, font-size 44, fill #FFFFFF, text-anchor middle, font-family sans-serif) whose content is 'memberId: text'. Elements joined with '\\n', no trailing spaces, file ends with '\\n'. Text content XML-escaped.",
-  "scope": "RENDER batch only (SPEC-RENDER.md, Batch 16). One story ('homecoming', custom scene home-yard, duration 7 — the PROPS batch's canonical story, script and expectedStory taken verbatim from props-golden.json) rendered to SVG frames at t = 0, 3, 7 by both backends' renderFrameSvg. The pinned SVG bytes live in tests/fixtures/render/homecoming-t0.svg, homecoming-t3.svg, homecoming-t7.svg; this manifest holds the t list, the per-frame sha256 + byte length (null until adoption), and what each frame pins. Also gated here: export_html's embedded story JSON and export_frames' manifest/frame-count law (see tests/PARITY-RENDER.md).",
-  "script": {
-    "file": "examples/v03/homecoming.story (identical text)",
-    "note": "Line map and derivation: see props-golden.json (script.note, expectedStoryDerivation). The compiled story has NO camera field (static camera) and exactly one dialogue line (adult, 'Welcome home!', [3.5, 5.5)).",
-    "text": "story homecoming duration 7\nscene new home-yard\nground 1500\nprop house as home at 300 1500 scale 2.2\nprop tree as tree1 at 820 1500\nprop lamp as lamp1 at 620 1500 front\ncast regular-adult as adult at 500\ncast kid as kid at 700 facing left\n\nat 1: kid walk to 620 over 2 cycles 1\nat 3.5: adult say \"Welcome home!\" for 2\n"
+  "duration": 7,
+  "field": "expectedStory",
+  "fixture": "tests/fixtures/props-golden.json",
+  "name": "homecoming",
+  "note": "camera is ABSENT in the compiled story (no camera statements), so every frame exercises the static-camera path: the world group transform is emitted verbatim as translate(540 960) scale(1) translate(-540 -960). A non-static camera frame is NOT pinned by this fixture (see PARITY-RENDER.md §10)."
+ },
+ "fixtureVersion": "0.1",
+ "frames": [
+  {
+   "byteLength": 28803,
+   "file": "homecoming-t0.svg",
+   "path": "tests/fixtures/render/homecoming-t0.svg",
+   "pins": [
+    "Static-camera world group emitted verbatim: translate(540 960) scale(1) translate(-540 -960).",
+    "Background: horizon form — sky #BFE7FF above horizonY 1500, ground #8ED081 below (scene-block defaults pinned by props-golden).",
+    "Back props in authored order: home (house, scale 2.2 at (300, 1500)), tree1 (tree at (820, 1500)) — placed primitives identical to props-golden.json placedProps.",
+    "Cast: adult at rest, x 500 (no track — scene state held); kid at rest, x 700, facing left (R5 hold key).",
+    "Front prop after the cast: lamp1 (lamp at (620, 1500)).",
+    "NO caption element: the only dialogue line starts at 3.5, so nothing is active at t=0 — the no-caption path is pinned here."
+   ],
+   "sha256": "b790696ef27fa3907c9d1c0bf3b45a25f15c813a3917f3b3ebf358a60fb926f8",
+   "t": 0
   },
-  "sourceSpec": "SPEC-RENDER.md",
-  "status": "Adopted (Batch 17 re-adoption, PARITY-RENDER section 9 path via PARITY-FACES section 3): the three Batch-16 frames changed ONLY because Batch 17 added face feature painting, and two frames are new (homecoming-t4.5 — first caption-bearing golden frame; wave-talk-t2). Re-adoption record: run 47980790154 produced byte-agreeing frames whose coordinator read-through REJECTED them — the left-facing kid's face was composed by pure translation and landed outside its head in both backends identically; after the placement-recovery fix (origin + facing mirror + scale recovered from the placed outline), run 47981342622 regenerated the frames, TS and Rust agreed byte-for-byte on all five, and the coordinator read all five in full (face entries immediately after each head, 5 per member, inside the head bounds and correctly mirrored for the left-facing kid; captions absent at t0/t3/t7, 'adult: Welcome home!' at t4.5, 'adult: Hello!' at wave-talk t2; backgrounds, props, draw order and canonical numbers verified) before pinning. The pre-faces Batch-16 hashes remain recorded on the three original frames (preFacesSha256/preFacesByteLength).",
-  "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) added one further frame, the-news-t3 (story 'the-news', see theNewsScript), ADOPTED under the PARITY-RENDER section 2 protocol via PARITY-EXPRESSIONS section 7: run 47984209333 generated it fresh in both backends (TS == Rust byte-for-byte, 30164 bytes), and the coordinator read the frame in full before pinning — identity transform; first-meeting horizon background with sun at 880,260 r 90; draw order background -> adult -> kid -> caption; face entries immediately after each head, 5 per member, the kid's matching the surprised signature [9, 9, 48, 48, 24] and correctly mirrored for its left facing (browLeft on screen-right), the adult's the neutral signature [2, 2, 24, 24, 17] (its happy key is at 4.5); kid at rest x 700, adult wave-right x 340; caption PRESENT outside the world group reading 'adult: We won a prize!'; canonical numbers and the final newline. The five Batch-17 frames remain pinned exactly as recorded; this frame changed none of their bytes.",
-  "statusNoteBatch19": "POSES+ batch (Batch 19) added one further frame, the-jump-t2.5 (story 'the-jump', see theJumpScript), NOT YET ADOPTED: its sha256/byteLength are null pending the adoption run under the PARITY-RENDER section 2 protocol (TS == Rust byte-agreement precondition, then the coordinator's full read-through — kid airborne with its ground point 90px above the ground line in the jump pose; adult grounded, mid-lerp between point-right and rest). The six earlier frames remain pinned exactly as recorded; this batch is expected to change none of their bytes (yOff is absent from every prior story, and the pose library grew by append only).",
-  "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
-  "theJumpScript": {
-    "file": "examples/v05/the-jump.story",
-    "note": "Fourth story source, added by the POSES+ batch (Batch 19) for the the-jump-t2.5 frame. Per SPEC-POSES-PLUS.md: scene first-meeting, duration 6; at t=1 the adult takes pose point-right; at t=2 the kid takes pose jump and jumps (jump for 1, height 90 — sugar keys yOff 0 at t=2, -90 at t=2.5, 0 at t=3, launch and mid keys ease smooth); at t=3.5 the kid returns to pose rest; at t=4 the adult returns to pose rest. Its compile/assert surface (the six new pose ids, yOff samples at t = 0/1/2/2.5/3/3.5, story_check 'yoff' checks) is gated by the POSES+ batch; this fixture pins only its t=2.5 SVG frame.",
-    "status": "LANDED (Batch 19): the text above is examples/v05/the-jump.story verbatim. The frame entry's pins were written from SPEC-POSES-PLUS.md's story description and match the landed script.",
-    "text": "story the-jump duration 6\nscene first-meeting\n\nat 1: adult pose point-right\nat 2: kid pose jump\nat 2: kid jump for 1 height 90\nat 3.5: kid pose rest\nat 4: adult pose rest\n"
+  {
+   "byteLength": 28558,
+   "file": "homecoming-t3.svg",
+   "path": "tests/fixtures/render/homecoming-t3.svg",
+   "pins": [
+    "Kid at the walk's final key: x 620, the t=3 walk key's pose (walk sampling at the exact end key).",
+    "Adult unchanged at rest, x 500.",
+    "Props and background identical to t=0 (only the cast moves between the pinned frames).",
+    "NO caption element: the dialogue line starts at 3.5 — t=3 pins that a line about to start is not yet shown (start-inclusive window [3.5, 5.5) not yet entered)."
+   ],
+   "sha256": "7996c99c1269eaf7fef6943bed30d20b61b7ccfc277daaef65f80dbb2000f2ba",
+   "t": 3
   },
-  "theNewsScript": {
-    "file": "examples/v04/the-news.story",
-    "note": "Third story source, added by the EXPRESSIONS batch (Batch 18) for the the-news-t3 frame. Per SPEC-EXPRESSIONS.md: scene first-meeting, duration 7; the kid stands at 700 at rest wearing the default face; at t=2 the adult says 'We won a prize!' and the kid's face becomes 'surprised'; at t=4 the kid's face becomes 'happy' together with pose wave-right; at t=4.5 the adult's face becomes 'happy'. Its compile/assert surface (face keys, sampled faces, story_check 'face' checks) is gated by the EXPRESSIONS batch; this fixture pins only its t=3 SVG frame.",
-    "status": "LANDED (Batch 18 coordinator): the text above is examples/v04/the-news.story verbatim (byte-identical to the expressions fixture's script.text, which the EXPRESSIONS gate compiles). The frame entry's pins were written from SPEC-EXPRESSIONS.md's story description and match the landed script.",
-    "text": "story the-news duration 7\nscene first-meeting\n\nat 2: adult say \"We won a prize!\" for 2\nat 2: kid face surprised\nat 4: kid face happy\nat 4: kid pose wave-right\nat 4.5: adult face happy\n"
+  {
+   "byteLength": 28558,
+   "file": "homecoming-t7.svg",
+   "path": "tests/fixtures/render/homecoming-t7.svg",
+   "pins": [
+    "Final instant (t = duration, sampling clamps): kid holds the last key — rest-equivalent walk-end pose at x 620; adult at rest, x 500.",
+    "NO caption element: the dialogue window [3.5, 5.5) has closed — the end-exclusive side of the caption law is pinned here.",
+    "Determinism anchor: this is also the exact frame export_frames must emit as its final (off-grid) frame at t = duration."
+   ],
+   "sha256": "7996c99c1269eaf7fef6943bed30d20b61b7ccfc277daaef65f80dbb2000f2ba",
+   "t": 7
   },
-  "waveTalkScript": {
-    "file": "examples/v02/the-wave-talk.story (identical text)",
-    "note": "Second story source, added by the FACES batch (Batch 17) for the wave-talk-t2 frame. The text is the DIALOGUE batch's canonical the-wave-talk script, byte-identical to examples/v02/the-wave-talk.story. Compiled story: scene first-meeting, duration 6, NO camera field (static camera), dialogue lines adult 'Hello!' [1.5, 4.0), kid 'Hi!' [4.2, 5.7), adult 'Let's play!' [5, 6). Its compile/assert surface is gated by the DIALOGUE batch (the-wave-talk.assert.json via story_check); this fixture pins only its t=2 SVG frame.",
-    "text": "story the-wave-talk duration 6\nscene first-meeting\n\nat 0: kid place 940 facing left\nat 0: adult pose rest smooth\nat 1.5: adult pose wave-right\nat 1.5: adult say \"Hello!\" for 2.5\nat 4.2: kid say \"Hi!\" for 1.5\nat 4.5: adult pose wave-right smooth\nat 5: adult say \"Let's play!\" for 1\nat 6: adult pose rest\nat 0.5: kid walk to 700 over 3 cycles 2\nat 6: kid pose rest facing left\n"
+  {
+   "byteLength": 28772,
+   "file": "homecoming-t4.5.svg",
+   "path": "tests/fixtures/render/homecoming-t4.5.svg",
+   "pins": [
+    "NEW frame (FACES batch, Batch 17) — sha256/byteLength null until the re-adoption run of PARITY-FACES.md section 3 fills them from verified bytes.",
+    "First caption-bearing pinned frame: the dialogue line adult 'Welcome home!' spans [3.5, 5.5) and is active at t=4.5 — caption group present OUTSIDE the world group (rect x 90 y 1560 w 900 h 110 rx 24 fill #000000 opacity 0.72; text 'adult: Welcome home!').",
+    "Faces present: each cast member's head path is followed immediately by its face entries (face.browLeft, face.browRight, face.eyeLeft, face.eyeRight, face.mouth — brow entries absent only if that member's brow style is 'none').",
+    "Kid holds walk-end x 620 (walk ended at t=3); adult at rest, x 500; background and props identical to t=3.",
+    "Static-camera identity transform, same as the other homecoming frames."
+   ],
+   "sha256": "3ff385c69b7a80f67aecf701873bc3e3211989200fb23907928b144b916cb716",
+   "t": 4.5
+  },
+  {
+   "byteLength": 28353,
+   "file": "wave-talk-t2.svg",
+   "path": "tests/fixtures/render/wave-talk-t2.svg",
+   "pins": [
+    "NEW frame (FACES batch, Batch 17) — sha256/byteLength null until the re-adoption run of PARITY-FACES.md section 3 fills them from verified bytes.",
+    "Caption present: adult 'Hello!' spans [1.5, 4.0) and is active at t=2 — caption text 'adult: Hello!'. Kid 'Hi!' [4.2, 5.7) and adult 'Let's play!' [5, 6) are NOT active.",
+    "Faces present on both members: face entries immediately after each head path, in render-list order (face.browLeft, face.browRight, face.eyeLeft, face.eyeRight, face.mouth — brow entries absent only if that member's brow style is 'none').",
+    "Adult in wave-right pose (key at t=1.5, held until 4.5); kid mid-walk (walk 0.5 to 3.5, x 940 to 700, 2 cycles).",
+    "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun; no props; static camera (the compiled story has no camera field)."
+   ],
+   "sha256": "ee62704c008415d7fc0376ad70c3629d940ab83271fa98d9c66c238e3bafe162",
+   "story": "the-wave-talk",
+   "t": 2
+  },
+  {
+   "byteLength": 30164,
+   "file": "the-news-t3.svg",
+   "path": "tests/fixtures/render/the-news-t3.svg",
+   "pins": [
+    "NEW frame (EXPRESSIONS batch, Batch 18) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
+    "Kid face SURPRISED: the kid's face statement at t=2 set the expression 'surprised' (eyes surprised-o, mouth open-o, brows raised), and face state is a STEP — at t=3 the face entries after the kid's head path are the surprised face's geometry, not the scene default face (dot eyes, smile mouth, neutral brows).",
+    "Caption present: the adult's line 'We won a prize!' starts at t=2 and is active at t=3 — caption text 'adult: We won a prize!' (caption group outside the world group, same bar law as homecoming-t4.5).",
+    "Adult unchanged at t=3: still wearing its scene/default face (its 'happy' face statement is at t=4.5) and holding its scene state (wave-right pose, x 340); kid at rest, x 700 — the kid's 'happy' face key and wave-right pose are at t=4, after this frame.",
+    "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun; no props; static camera (the compiled story has no camera field)."
+   ],
+   "sha256": "9201b9f412068191be4a5dad6224fc2f8b77a3e5acae965d55c33370ea049b4f",
+   "story": "the-news",
+   "t": 3
+  },
+  {
+   "byteLength": 28368,
+   "file": "the-jump-t2.5.svg",
+   "path": "tests/fixtures/render/the-jump-t2.5.svg",
+   "pins": [
+    "ADOPTED (Batch 19 coordinator, run 47986004254): TS and Rust agreed byte-for-byte BEFORE adoption; the coordinator read the frame in full and verified it against the pins below (kid airborne at ground point 1410 in the jump pose; adult at the u=0.5 point-right-to-rest mid-lerp, armR -40/4; no caption) before pinning sha256/byteLength. A null hash outside an adoption run is a gate failure, not a skip.",
+    "Kid AIRBORNE: the jump sugar at t=2 (jump for 1, height 90) writes yOff keys 0 at t=2, -90 at t=2.5, 0 at t=3 — at the mid key the sampled yOff is exactly -90, so the kid's ground point lands at groundLineY + yOff = 1500 - 90 = 1410, exactly 90px above the ground line (ground contact intentionally broken; SPEC-POSES-PLUS leaves contact to the author when yOff != 0).",
+    "Kid in the pure jump pose at t=2.5: the segment's starting key carries the jump pose resolved at t=2 (legs tucked (-15, 35)/(-5, 50), arms up (-140, -10) both, torsoBend -0.02) and u = 0 at the key itself; kid x 700, facing left (scene state, never keyed).",
+    "Adult grounded (no yOff keys, yOff 0) at x 340, MID-TRANSITION: its point-right key at t=1 lerps toward the rest key at t=4 with the starting key's (linear) ease — at t=2.5, u = 0.5, so the right arm sits halfway between pointing (shoulder -90) and rest (shoulder 10); the pose is NOT the pure point-right pose at this instant.",
+    "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun (880, 260, r 90); no props; NO caption element (the story has no dialogue); static camera (the compiled story has no camera field)."
+   ],
+   "sha256": "ea200de4c6ed0456e2b73ee2529941c0fc66520c882b425c30a257829a537f2c",
+   "story": "the-jump",
+   "t": 2.5
   }
+ ],
+ "hashLaw": "sha256 is the lowercase hex SHA-256 of the pinned file's exact bytes (UTF-8, including the final newline). byteLength is the byte count of the file, not the character count. Both are null until the adoption run fills them (see adoptionProtocol); a null hash in a CI run that is NOT the adoption run is a gate failure, not a skip.",
+ "numberLaw": "Canonical number formatting, same law as canonical JSON: numbers pinned to 6 decimals, trailing zeros stripped, integers bare (e.g. 216.4, never 216.39999999999998 or 216.400000). Attribute order is fixed as written in SPEC-RENDER.md. The hash/byte-length gate makes any formatting drift a byte failure.",
+ "renderLaw": "renderFrameSvg(story, t) per SPEC-RENDER.md: svg canvas viewBox 0 0 1080 1920; ONE world group carrying the sampled (clamped) camera transform translate(540 960) scale(z) translate(-cx -cy); inside it, the assembled scene in draw order — background shapes, back props, cast (render-list order: legs, feet, torso, arms, hands, head, face features), front props; props as rect/circle/polygon elements with their fills; character parts as path elements (M ... L ... Z) with the render list's fill colours. Caption is SCREEN space, OUTSIDE the world group, emitted only when a dialogue line is active at t: rounded rect (x 90, y 1560, w 900, h 110, rx 24, fill #000000, opacity 0.72) + centred text (x 540, y 1630, font-size 44, fill #FFFFFF, text-anchor middle, font-family sans-serif) whose content is 'memberId: text'. Elements joined with '\\n', no trailing spaces, file ends with '\\n'. Text content XML-escaped.",
+ "scope": "RENDER batch only (SPEC-RENDER.md, Batch 16). One story ('homecoming', custom scene home-yard, duration 7 — the PROPS batch's canonical story, script and expectedStory taken verbatim from props-golden.json) rendered to SVG frames at t = 0, 3, 7 by both backends' renderFrameSvg. The pinned SVG bytes live in tests/fixtures/render/homecoming-t0.svg, homecoming-t3.svg, homecoming-t7.svg; this manifest holds the t list, the per-frame sha256 + byte length (null until adoption), and what each frame pins. Also gated here: export_html's embedded story JSON and export_frames' manifest/frame-count law (see tests/PARITY-RENDER.md).",
+ "script": {
+  "file": "examples/v03/homecoming.story (identical text)",
+  "note": "Line map and derivation: see props-golden.json (script.note, expectedStoryDerivation). The compiled story has NO camera field (static camera) and exactly one dialogue line (adult, 'Welcome home!', [3.5, 5.5)).",
+  "text": "story homecoming duration 7\nscene new home-yard\nground 1500\nprop house as home at 300 1500 scale 2.2\nprop tree as tree1 at 820 1500\nprop lamp as lamp1 at 620 1500 front\ncast regular-adult as adult at 500\ncast kid as kid at 700 facing left\n\nat 1: kid walk to 620 over 2 cycles 1\nat 3.5: adult say \"Welcome home!\" for 2\n"
+ },
+ "sourceSpec": "SPEC-RENDER.md",
+ "status": "Adopted (Batch 17 re-adoption, PARITY-RENDER section 9 path via PARITY-FACES section 3): the three Batch-16 frames changed ONLY because Batch 17 added face feature painting, and two frames are new (homecoming-t4.5 — first caption-bearing golden frame; wave-talk-t2). Re-adoption record: run 47980790154 produced byte-agreeing frames whose coordinator read-through REJECTED them — the left-facing kid's face was composed by pure translation and landed outside its head in both backends identically; after the placement-recovery fix (origin + facing mirror + scale recovered from the placed outline), run 47981342622 regenerated the frames, TS and Rust agreed byte-for-byte on all five, and the coordinator read all five in full (face entries immediately after each head, 5 per member, inside the head bounds and correctly mirrored for the left-facing kid; captions absent at t0/t3/t7, 'adult: Welcome home!' at t4.5, 'adult: Hello!' at wave-talk t2; backgrounds, props, draw order and canonical numbers verified) before pinning. The pre-faces Batch-16 hashes remain recorded on the three original frames (preFacesSha256/preFacesByteLength).",
+ "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) added one further frame, the-news-t3 (story 'the-news', see theNewsScript), ADOPTED under the PARITY-RENDER section 2 protocol via PARITY-EXPRESSIONS section 7: run 47984209333 generated it fresh in both backends (TS == Rust byte-for-byte, 30164 bytes), and the coordinator read the frame in full before pinning — identity transform; first-meeting horizon background with sun at 880,260 r 90; draw order background -> adult -> kid -> caption; face entries immediately after each head, 5 per member, the kid's matching the surprised signature [9, 9, 48, 48, 24] and correctly mirrored for its left facing (browLeft on screen-right), the adult's the neutral signature [2, 2, 24, 24, 17] (its happy key is at 4.5); kid at rest x 700, adult wave-right x 340; caption PRESENT outside the world group reading 'adult: We won a prize!'; canonical numbers and the final newline. The five Batch-17 frames remain pinned exactly as recorded; this frame changed none of their bytes.",
+ "statusNoteBatch19": "Batch 19 (POSES+): the-jump-t2.5.svg ADOPTED by the coordinator under the section 2 protocol — TS and Rust agreed byte-for-byte in run 47986004254 (28368 bytes, sha256 ea200de4...), and the coordinator read the frame in full before pinning: identity transform; first-meeting horizon + sun; kid airborne (ground point 1410, tucked jump pose, arms up, nothing touching the 1500 line); adult grounded with the right arm at the u=0.5 mid-lerp between point-right and rest (shoulder -40/elbow 4, NOT the pure pose); neutral faces on both members, kid's mirrored for left facing; no caption (the-jump has no dialogue). The six earlier frames stayed byte-identical.",
+ "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
+ "theJumpScript": {
+  "file": "examples/v05/the-jump.story",
+  "note": "Fourth story source, added by the POSES+ batch (Batch 19) for the the-jump-t2.5 frame. Per SPEC-POSES-PLUS.md: scene first-meeting, duration 6; at t=1 the adult takes pose point-right; at t=2 the kid takes pose jump and jumps (jump for 1, height 90 — sugar keys yOff 0 at t=2, -90 at t=2.5, 0 at t=3, launch and mid keys ease smooth); at t=3.5 the kid returns to pose rest; at t=4 the adult returns to pose rest. Its compile/assert surface (the six new pose ids, yOff samples at t = 0/1/2/2.5/3/3.5, story_check 'yoff' checks) is gated by the POSES+ batch; this fixture pins only its t=2.5 SVG frame.",
+  "status": "LANDED (Batch 19): the text above is examples/v05/the-jump.story verbatim. The frame entry's pins were written from SPEC-POSES-PLUS.md's story description and match the landed script.",
+  "text": "story the-jump duration 6\nscene first-meeting\n\nat 1: adult pose point-right\nat 2: kid pose jump\nat 2: kid jump for 1 height 90\nat 3.5: kid pose rest\nat 4: adult pose rest\n"
+ },
+ "theNewsScript": {
+  "file": "examples/v04/the-news.story",
+  "note": "Third story source, added by the EXPRESSIONS batch (Batch 18) for the the-news-t3 frame. Per SPEC-EXPRESSIONS.md: scene first-meeting, duration 7; the kid stands at 700 at rest wearing the default face; at t=2 the adult says 'We won a prize!' and the kid's face becomes 'surprised'; at t=4 the kid's face becomes 'happy' together with pose wave-right; at t=4.5 the adult's face becomes 'happy'. Its compile/assert surface (face keys, sampled faces, story_check 'face' checks) is gated by the EXPRESSIONS batch; this fixture pins only its t=3 SVG frame.",
+  "status": "LANDED (Batch 18 coordinator): the text above is examples/v04/the-news.story verbatim (byte-identical to the expressions fixture's script.text, which the EXPRESSIONS gate compiles). The frame entry's pins were written from SPEC-EXPRESSIONS.md's story description and match the landed script.",
+  "text": "story the-news duration 7\nscene first-meeting\n\nat 2: adult say \"We won a prize!\" for 2\nat 2: kid face surprised\nat 4: kid face happy\nat 4: kid pose wave-right\nat 4.5: adult face happy\n"
+ },
+ "waveTalkScript": {
+  "file": "examples/v02/the-wave-talk.story (identical text)",
+  "note": "Second story source, added by the FACES batch (Batch 17) for the wave-talk-t2 frame. The text is the DIALOGUE batch's canonical the-wave-talk script, byte-identical to examples/v02/the-wave-talk.story. Compiled story: scene first-meeting, duration 6, NO camera field (static camera), dialogue lines adult 'Hello!' [1.5, 4.0), kid 'Hi!' [4.2, 5.7), adult 'Let's play!' [5, 6). Its compile/assert surface is gated by the DIALOGUE batch (the-wave-talk.assert.json via story_check); this fixture pins only its t=2 SVG frame.",
+  "text": "story the-wave-talk duration 6\nscene first-meeting\n\nat 0: kid place 940 facing left\nat 0: adult pose rest smooth\nat 1.5: adult pose wave-right\nat 1.5: adult say \"Hello!\" for 2.5\nat 4.2: kid say \"Hi!\" for 1.5\nat 4.5: adult pose wave-right smooth\nat 5: adult say \"Let's play!\" for 1\nat 6: adult pose rest\nat 0.5: kid walk to 700 over 3 cycles 2\nat 6: kid pose rest facing left\n"
+ }
 }

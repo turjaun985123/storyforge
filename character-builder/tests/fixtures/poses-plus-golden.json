@@ -1,6 +1,6 @@
 {
  "fixtureVersion": "0.1",
- "status": "UNVERIFIED — CI pending. The jump error-case messages are PENDING-COORDINATOR (see errorCases and pendingCoordinator); everything else in this fixture is fully derived and pinned.",
+ "status": "UNVERIFIED — CI pending final confirmation. The section 8 completion pin has LANDED (both compilers' jump error wording pinned exactly, parser layer, run 47986004254) and the the-jump t=2.5 SVG frame has been ADOPTED (TS/Rust byte agreement + coordinator read-verify, run 47986004254; pinned in render-golden.json). Only the jump pose height/bbox remains unpinned (see pendingCoordinator).",
  "scope": "POSES+ batch only (SPEC-POSES-PLUS.md, Batch 19): the six new library poses (sit, kneel, crouch, point-right, run, jump) assembled on regular-adult; Keyframe.yOff and its sampling/placement law; the DSL `jump` sugar; the example story the-jump; the story_check `yoff` kind. Layered on Batches 1-18 — no earlier fixture's bytes are re-pinned here.",
  "sourceSpec": "SPEC-POSES-PLUS.md",
  "toleranceRigUnits": 0.5,
@@ -928,14 +928,14 @@
    "expectDiagnostics": [
     {
      "line": 3,
-     "code": "PENDING-COORDINATOR",
-     "message": "PENDING-COORDINATOR",
+     "code": "dsl.parse",
+     "message": "jump duration must be positive (got 0)",
      "contains": [
       "0"
      ]
     }
    ],
-   "note": "SPEC-POSES-PLUS: dur must be > 0 and the error names the value written. The DSL compiler's jump handling had NOT landed when this fixture was authored, so the exact code/message are PENDING-COORDINATOR: the coordinator pins the landed compilers' exact wording here (the PARITY-EXPRESSIONS section 8 pattern) before the error gate may be called complete. Until then the gate checks: no story, a diagnostic on line 3, and the message naming the offending value 0."
+   "note": "COORDINATOR COMPLETION PIN (Batch 19, per PARITY-POSES-PLUS section 8): both landed compilers reject this at the PARSER layer (TS code dsl.parse; the Rust parser emits the identical message text) with the exact wording now pinned in code/message above — the values were read from the CI dumps of run 47986004254, where TS and Rust agreed verbatim. The gate now requires message EQUALITY (and TS code equality) per errorMatchLaw."
   },
   {
    "id": "jump-zero-height",
@@ -945,14 +945,14 @@
    "expectDiagnostics": [
     {
      "line": 3,
-     "code": "PENDING-COORDINATOR",
-     "message": "PENDING-COORDINATOR",
+     "code": "dsl.parse",
+     "message": "jump height must be positive (got 0)",
      "contains": [
       "0"
      ]
     }
    ],
-   "note": "SPEC-POSES-PLUS: height must be > 0, value named in the message. Wording PENDING-COORDINATOR as in jump-zero-duration."
+   "note": "COORDINATOR COMPLETION PIN (Batch 19, per PARITY-POSES-PLUS section 8): both landed compilers reject this at the PARSER layer (TS code dsl.parse; the Rust parser emits the identical message text) with the exact wording now pinned in code/message above — the values were read from the CI dumps of run 47986004254, where TS and Rust agreed verbatim. The gate now requires message EQUALITY (and TS code equality) per errorMatchLaw."
   },
   {
    "id": "jump-negative-height",
@@ -962,20 +962,18 @@
    "expectDiagnostics": [
     {
      "line": 3,
-     "code": "PENDING-COORDINATOR",
-     "message": "PENDING-COORDINATOR",
+     "code": "dsl.parse",
+     "message": "jump height must be positive (got -30)",
      "contains": [
       "-30"
      ]
     }
    ],
-   "note": "A negative height may fail even earlier (the DSL number lexer reads plain decimals; '-30' may be a parse-level rejection rather than the jump validator's). Either way: no story, a diagnostic on line 3 naming -30. Which layer rejects it, and the exact wording, are PENDING-COORDINATOR."
+   "note": "COORDINATOR COMPLETION PIN (Batch 19, per PARITY-POSES-PLUS section 8): both landed compilers reject this at the PARSER layer (TS code dsl.parse; the Rust parser emits the identical message text) with the exact wording now pinned in code/message above — the values were read from the CI dumps of run 47986004254, where TS and Rust agreed verbatim. The gate now requires message EQUALITY (and TS code equality) per errorMatchLaw."
   }
  ],
- "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order; (d) the diagnostic set is EXACTLY the pinned set (count equality). Both backends must satisfy the same expectations independently. (Same law as dialogue-golden.json.) COORDINATOR COMPLETION PIN (to be applied per PARITY-POSES-PLUS section 8): once both compilers' jump wording has landed and agrees, replace each PENDING-COORDINATOR code/message with the exact pinned wording and extend this law to require message EQUALITY (and TS code equality), as the expressions batch did. Until that pin lands, the error gate is PARTIAL and must be reported as such.",
+ "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive) AND equals the pinned 'message' exactly (the coordinator completion pin, applied per PARITY-POSES-PLUS section 8 once both compilers' wording landed and agreed — run 47986004254); for the TS backend the diagnostic 'code' must also equal the pinned code; (c) diagnostics are reported in ascending line order; (d) the diagnostic set is EXACTLY the pinned set (count equality). Both backends must satisfy the same expectations independently. (Base law as dialogue-golden.json, extended to message/code equality by the completion pin, as in expressions-golden.json.)",
  "pendingCoordinator": [
-  "Error-case diagnostic codes/messages for all three jump error cases (compiler wording had not landed at fixture authoring).",
-  "jump pose height/bbox (outline-derived; joints and groundY are pinned — see poseFixtures[jump].expected.heightPending).",
-  "The the-jump t=2.5 SVG frame adoption (render-golden.json gains the frame under the PARITY-RENDER adoption protocol; its story state is pinned in this fixture's sampling table at t=2.5)."
+  "jump pose height/bbox (outline-derived; joints and groundY are pinned — see poseFixtures[jump].expected.heightPending)."
  ]
 }
