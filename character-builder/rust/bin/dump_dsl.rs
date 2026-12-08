@@ -159,16 +159,49 @@ fn member_json(m: &CastMember) -> String {
     out
 }
 
+fn prop_placement_json(p: &storyforge_head::scene::PropPlacement) -> String {
+    let mut out = format!(
+        "{{\"id\":{},\"kind\":{},\"x\":{},\"y\":{}",
+        esc(&p.id),
+        esc(p.kind.id()),
+        num(p.x),
+        num(p.y),
+    );
+    if let Some(scale) = p.scale {
+        out.push_str(&format!(",\"scale\":{}", num(scale)));
+    }
+    if let Some(layer) = p.layer {
+        let layer = match layer {
+            storyforge_head::scene::PropLayer::Back => "back",
+            storyforge_head::scene::PropLayer::Front => "front",
+        };
+        out.push_str(&format!(",\"layer\":{}", esc(layer)));
+    }
+    out.push('}');
+    out
+}
+
 fn scene_json(s: &SceneSpec) -> String {
     let cast: Vec<String> = s.cast.iter().map(member_json).collect();
+    // Props (Batch 15): emitted only when the scene carries the
+    // field — absent stays absent, exactly like the TS compiler's
+    // StorySpec serialization.
+    let props_json = match &s.props {
+        Some(props) => {
+            let entries: Vec<String> = props.iter().map(prop_placement_json).collect();
+            format!(",\"props\":[{}]", entries.join(","))
+        }
+        None => String::new(),
+    };
     format!(
-        "{{\"background\":{},\"cast\":[{}],\"groundLineY\":{},\"name\":{},\"stage\":{{\"height\":{},\"width\":{}}}}}",
+        "{{\"background\":{},\"cast\":[{}],\"groundLineY\":{},\"name\":{},\"stage\":{{\"height\":{},\"width\":{}}}{}}}",
         background_json(&s.background),
         cast.join(","),
         num(s.ground_line_y),
         esc(&s.name),
         num(s.stage.height),
         num(s.stage.width),
+        props_json,
     )
 }
 

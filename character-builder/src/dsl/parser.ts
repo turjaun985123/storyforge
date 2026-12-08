@@ -33,6 +33,35 @@
  *   (a DialogueLine; same-member overlap and story-end checks) is
  *   compilation/validation law, not the parser's business.
  *
+ * Batch 15 addition (SPEC-PROPS, additive):
+ * - A story selects its scene EITHER with the v0.1 `scene
+ *   <example-scene-id>` header OR with a custom-scene BLOCK:
+ *   `scene new <scene-name>` followed by scene-block lines — `ground
+ *   <y>`, `sky <#hex>`, `groundcolor <#hex>`, `horizon <y>`, `sun
+ *   <x> <y> <r> <#hex>`, `prop <kind> as <id> at <x> <y> [scale <s>]
+ *   [front]`, `cast <preset-id> as <member> at <x> [pose <pose-id>]
+ *   [facing <dir>]` — until the first `at` statement. The block lands
+ *   in DslAst.sceneBlock (a SceneBlock); the example form keeps
+ *   landing in DslAst.scene, and the two forms are mutually
+ *   exclusive (a second `scene` line of either form is an error, and
+ *   mixing the forms is diagnosed as such; the parser never lets
+ *   both forms into the AST, so the compiler's own both-forms check
+ *   stays silent). A scene-block line after the first `at`
+ *   statement, or outside a block, is a diagnostic. `ground` is
+ *   REQUIRED by the spec, but its absence is diagnosed by the
+ *   COMPILER (`dsl.missingGround`, R13), not here: the compiler
+ *   folds parse diagnostics in and keeps compiling, so a
+ *   parser-side diagnostic would duplicate it. Scalar block lines
+ *   (ground / sky / groundcolor /
+ *   horizon / sun) are at most one each; a duplicate is a diagnostic
+ *   and the FIRST value stands. Everything semantic — defaults,
+ *   known kind/preset/pose ids, duplicate prop/member ids, scale
+ *   range — is compilation law, not the parser's business. Colours
+ *   arrive as lexer 'color' tokens (see lexer.ts for the pinned
+ *   colour-vs-comment rule); a malformed colour (`#FFF`, `#GGGGGG`)
+ *   lexes as a comment, so the line simply ends early and the colour
+ *   expectation reports end-of-line.
+ *
  * Batch 14 addition (SPEC-CAMERA, additive):
  * - Camera statements have NO member: the literal word `camera` sits
  *   in the member position as the statement's SUBJECT, so `camera` is
@@ -64,7 +93,7 @@
  *   LexResult = { lines: LexedLine[], diagnostics: LexDiagnostic[] }
  *   LexedLine = { line: number, source: string, tokens: LexToken[] }
  *   LexToken = {
- *     kind: 'word' | 'number' | 'colon' | 'string' | 'invalid',
+ *     kind: 'word' | 'number' | 'colon' | 'string' | 'color' | 'invalid',
  *     text: string,        // raw source text of the token
  *     line: number,        // 1-based
  *     column: number,      // 1-based, first character of the token
@@ -72,6 +101,10 @@
  *     stringValue?: string // present on 'string' tokens: the DECODED
  *                          // text (escapes \" and \\ resolved)
  *   }
+ *
+ * - 'color' is a `#RRGGBB` hex literal (Batch 15): `#` followed by
+ *   exactly six hex digits and a non-word boundary. Any other `#`
+ *   starts a comment — the full rule is pinned in lexer.ts.
  *
  * - '#' comments and blank lines produce no LexedLine, but line
  *   numbers always refer to the original script.
@@ -135,6 +168,83 @@ export interface SceneHeader {
   kind: 'scene';
   sceneId: string;
   line: number;
+}
+
+/**
+ * `sun <x> <y> <r> <#hex>` — the sun disc of a custom scene's horizon
+ * background (Batch 15, SPEC-PROPS). `color` is the `#RRGGBB` literal
+ * exactly as authored (case preserved); mapping it onto the scene
+ * model's background (and any case normalisation) is compilation law.
+ */
+export interface SceneSunLine {
+  x: number;
+  y: number;
+  r: number;
+  color: string;
+  line: number;
+}
+
+/**
+ * `prop <kind> as <id> at <x> <y> [scale <s>] [front]` — one prop
+ * placement in a custom scene (Batch 15, SPEC-PROPS). (x, y) is the
+ * prop's ground contact point in stage coordinates. `scale` is
+ * absent when unauthored (the model default 1 is compilation law);
+ * `front` is false unless the `front` suffix is authored (the layer
+ * default 'back' likewise). Whether `kind` exists, ids are unique
+ * and scale is in range is compilation/validation law.
+ */
+export interface PropLine {
+  kind: string;
+  id: string;
+  x: number;
+  y: number;
+  scale?: number;
+  front: boolean;
+  line: number;
+}
+
+/**
+ * `cast <preset-id> as <member> at <x> [pose <pose-id>] [facing
+ * <dir>]` — one cast member of a custom scene (Batch 15, SPEC-PROPS).
+ * `pose` / `facing` are absent when unauthored (defaults rest /
+ * right are compilation law). Whether the preset and pose ids exist,
+ * member ids are unique, and the member is not the reserved word
+ * 'camera' is compilation/validation law.
+ */
+export interface CastLine {
+  preset: string;
+  member: string;
+  x: number;
+  pose?: string;
+  facing?: Facing;
+  line: number;
+}
+
+/**
+ * A custom-scene block (Batch 15, SPEC-PROPS): the `scene new
+ * <scene-name>` header plus its scene-block lines, in authored
+ * order within `props` / `cast`. Scalar entries are absent when
+ * unauthored — defaults (sky #BFE7FF, ground #8ED081, horizon = the
+ * ground line) are compilation law. `groundLineY` is REQUIRED by the
+ * spec; the field stays optional here so a ground-less block still
+ * has an AST shape, and its absence is diagnosed by the compiler
+ * (`dsl.missingGround`), not the parser. `groundLine` is the source line of the
+ * `ground` entry when authored (absent otherwise), kept so later
+ * diagnostics can point at it.
+ */
+export interface SceneBlock {
+  kind: 'scene-block';
+  name: string;
+  /** 1-based source line of the `scene new` header. */
+  line: number;
+  groundLineY?: number;
+  groundLine?: number;
+  skyColor?: string;
+  groundColor?: string;
+  horizonY?: number;
+  sun?: SceneSunLine;
+  props: PropLine[];
+  cast: CastLine[];
 }
 
 /** Common head of every `at <t>: <member> <verb> ...` statement. */
@@ -308,12 +418,15 @@ export type DslStatement =
 /**
  * The parsed script. `story` / `scene` are null when the header is
  * missing or too malformed to recover (a diagnostic always accompanies
- * a null). `statements` preserves FILE order — sorting keys by time is
+ * a null). `sceneBlock` is the Batch-15 custom-scene alternative to
+ * `scene`: exactly one of the two is non-null in a clean script.
+ * `statements` preserves FILE order — sorting keys by time is
  * compilation law, not parse order.
  */
 export interface DslAst {
   story: StoryHeader | null;
   scene: SceneHeader | null;
+  sceneBlock: SceneBlock | null;
   statements: DslStatement[];
 }
 
@@ -436,6 +549,23 @@ class LineCursor {
     return null;
   }
 
+  /**
+   * Consume a 'color' token (`#RRGGBB`) as `what` and return its raw
+   * text, case preserved, else fail. A malformed colour never
+   * reaches here as a token: the lexer reads any `#` that is not a
+   * strict colour as a comment, so the line has usually just ended
+   * and the failure reports end-of-line.
+   */
+  color(what: string): string | null {
+    const tok = this.peek();
+    if (tok && tok.kind === 'color') {
+      this.pos++;
+      return tok.text;
+    }
+    this.fail(`expected ${what} (a #RRGGBB colour) but found ${describe(tok)}`, tok);
+    return null;
+  }
+
   /** Consume the ':' token, else fail. */
   colon(what: string): boolean {
     const tok = this.peek();
@@ -503,6 +633,186 @@ function parseSceneHeader(cur: LineCursor): SceneHeader | null {
   cur.endOfLine('the scene header');
   if (!cur.ok || sceneId === null) return null;
   return { kind: 'scene', sceneId, line };
+}
+
+// ---------------------------------------------------------------------------
+// Scene block (Batch 15, SPEC-PROPS)
+// ---------------------------------------------------------------------------
+
+/** The keywords that open a custom-scene block line. */
+const SCENE_BLOCK_KEYWORDS = [
+  'ground',
+  'sky',
+  'groundcolor',
+  'horizon',
+  'sun',
+  'prop',
+  'cast',
+] as const;
+
+/**
+ * Parse `scene new <scene-name>` — the header that opens a
+ * custom-scene block. Returns the fresh (empty) block; the block
+ * lines that follow fill it via parseSceneBlockLine.
+ */
+function parseSceneNewHeader(cur: LineCursor): SceneBlock | null {
+  const line = cur.line;
+  cur.keyword('scene', `'scene'`);
+  cur.keyword('new', `'new'`);
+  const name = cur.word('a scene name');
+  cur.endOfLine('the scene header');
+  if (!cur.ok || name === null) return null;
+  return { kind: 'scene-block', name, line, props: [], cast: [] };
+}
+
+/**
+ * Parse ONE scene-block line into `block`. `seenScalars` tracks the
+ * at-most-one scalar keywords (ground / sky / groundcolor / horizon
+ * / sun) across the block: a repeat is a diagnostic and the FIRST
+ * value stands. prop / cast lines append in authored order. All
+ * semantic checks (known ids, duplicate ids, ranges, defaults) are
+ * compilation law and deliberately absent here.
+ */
+function parseSceneBlockLine(
+  cur: LineCursor,
+  block: SceneBlock,
+  seenScalars: Set<string>,
+): void {
+  const line = cur.line;
+  const kwTok = cur.peek();
+  const kw = cur.word('a scene-block keyword');
+
+  const duplicateScalar = (keyword: string): boolean => {
+    if (!seenScalars.has(keyword)) return false;
+    cur.fail(
+      `duplicate '${keyword}' line in the scene block (at most one is allowed)`,
+      kwTok,
+    );
+    return true;
+  };
+
+  switch (kw) {
+    case 'ground': {
+      const y = cur.number('a ground line y');
+      cur.endOfLine('the ground line');
+      if (!cur.ok || y === null || duplicateScalar('ground')) return;
+      seenScalars.add('ground');
+      block.groundLineY = y;
+      block.groundLine = line;
+      return;
+    }
+    case 'sky': {
+      const color = cur.color('a sky colour');
+      cur.endOfLine('the sky line');
+      if (!cur.ok || color === null || duplicateScalar('sky')) return;
+      seenScalars.add('sky');
+      block.skyColor = color;
+      return;
+    }
+    case 'groundcolor': {
+      const color = cur.color('a ground colour');
+      cur.endOfLine('the groundcolor line');
+      if (!cur.ok || color === null || duplicateScalar('groundcolor')) return;
+      seenScalars.add('groundcolor');
+      block.groundColor = color;
+      return;
+    }
+    case 'horizon': {
+      const y = cur.number('a horizon y');
+      cur.endOfLine('the horizon line');
+      if (!cur.ok || y === null || duplicateScalar('horizon')) return;
+      seenScalars.add('horizon');
+      block.horizonY = y;
+      return;
+    }
+    case 'sun': {
+      const x = cur.number('a sun x');
+      const y = cur.number('a sun y');
+      const r = cur.number('a sun radius');
+      const color = cur.color('a sun colour');
+      cur.endOfLine('the sun line');
+      if (!cur.ok || x === null || y === null || r === null || color === null) return;
+      if (duplicateScalar('sun')) return;
+      seenScalars.add('sun');
+      block.sun = { x, y, r, color, line };
+      return;
+    }
+    case 'prop': {
+      const kind = cur.word('a prop kind');
+      cur.keyword('as', `'as'`);
+      const id = cur.word('a prop id');
+      cur.keyword('at', `'at'`);
+      const x = cur.number('a prop x');
+      const y = cur.number('a prop y');
+      // Suffixes: [scale <s>] [front], either order, each at most once.
+      let scale: number | undefined;
+      let front = false;
+      while (!cur.done) {
+        const tok = cur.peek();
+        if (tok && tok.kind === 'word' && tok.text === 'scale' && scale === undefined) {
+          cur.keyword('scale', `'scale'`);
+          const s = cur.number('a prop scale');
+          if (s === null) return;
+          scale = s;
+        } else if (tok && tok.kind === 'word' && tok.text === 'front' && !front) {
+          cur.keyword('front', `'front'`);
+          front = true;
+        } else {
+          break;
+        }
+      }
+      cur.endOfLine('the prop line');
+      if (!cur.ok || kind === null || id === null || x === null || y === null) return;
+      const propLine: PropLine = { kind, id, x, y, front, line };
+      if (scale !== undefined) propLine.scale = scale;
+      block.props.push(propLine);
+      return;
+    }
+    case 'cast': {
+      const preset = cur.word('a character preset id');
+      cur.keyword('as', `'as'`);
+      const member = cur.word('a cast member name');
+      cur.keyword('at', `'at'`);
+      const x = cur.number('a member x');
+      // Suffixes: [pose <pose-id>] [facing <dir>], either order,
+      // each at most once.
+      let pose: string | undefined;
+      let facing: Facing | undefined;
+      while (!cur.done) {
+        const tok = cur.peek();
+        if (tok && tok.kind === 'word' && tok.text === 'pose' && pose === undefined) {
+          cur.keyword('pose', `'pose'`);
+          const p = cur.word('a pose id');
+          if (p === null) return;
+          pose = p;
+        } else if (
+          tok &&
+          tok.kind === 'word' &&
+          tok.text === 'facing' &&
+          facing === undefined
+        ) {
+          cur.keyword('facing', `'facing'`);
+          const dir = cur.facing('a facing direction');
+          if (dir === null) return;
+          facing = dir;
+        } else {
+          break;
+        }
+      }
+      cur.endOfLine('the cast line');
+      if (!cur.ok || preset === null || member === null || x === null) return;
+      const castLine: CastLine = { preset, member, x, line };
+      if (pose !== undefined) castLine.pose = pose;
+      if (facing !== undefined) castLine.facing = facing;
+      block.cast.push(castLine);
+      return;
+    }
+    default: {
+      // Unreachable: parse() dispatches only SCENE_BLOCK_KEYWORDS.
+      cur.fail(`unknown scene-block line '${kw ?? ''}'`, kwTok);
+      return;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -760,15 +1070,22 @@ function parseStatement(cur: LineCursor): DslStatement | null {
  *
  * Header law enforced here (structure only, per SPEC-DSL):
  * - exactly one `story` header, and it must be the first statement;
- * - exactly one `scene` header, after the story header;
+ * - exactly one scene selection, after the story header: EITHER the
+ *   `scene <example-scene-id>` header OR a `scene new <name>` block
+ *   (Batch 15) — never both, never twice;
+ * - scene-block lines are valid only inside an open block, and a
+ *   block closes at the first `at` statement: a scene-block line
+ *   after any `at` statement is a diagnostic;
  * - no `at` statement before both headers have appeared.
+ * (A block with no `ground` line is NOT diagnosed here — that is
+ * the compiler's `dsl.missingGround`; see the Batch 15 note above.)
  * Violations are diagnostics; well-formed statements are still parsed
  * and returned so the caller sees the full picture, but any diagnostic
  * means the AST must not be compiled.
  */
 export function parse(script: string): ParseResult {
   const diagnostics: DslDiagnostic[] = [];
-  const ast: DslAst = { story: null, scene: null, statements: [] };
+  const ast: DslAst = { story: null, scene: null, sceneBlock: null, statements: [] };
 
   const lexed = tokenize(script);
   for (const d of lexed.diagnostics) {
@@ -777,6 +1094,28 @@ export function parse(script: string): ParseResult {
   const lines: Token[][] = lexed.lines.map((l) => l.tokens);
   let seenStory = false;
   let seenScene = false;
+  let seenSceneForm: 'example' | 'block' | null = null;
+  let inSceneBlock = false;
+  // A `scene new` line rejected as the second scene form (both-forms
+  // error): its block lines are consumed silently below — the one
+  // diagnostic on the `scene new` line is the whole report for the
+  // rejected block (props-golden both-scene-forms case pins exactly
+  // one diagnostic).
+  let rejectedSceneBlock = false;
+  let seenAt = false;
+  const sceneScalars = new Set<string>();
+
+  /**
+   * Close an open scene block (at the first `at` statement or at
+   * end of script). A missing `ground` is NOT diagnosed here: the
+   * compiler folds parse diagnostics in and keeps compiling, so a
+   * parser-side missing-ground diagnostic would duplicate the
+   * compiler's own `dsl.missingGround` (R13) for the same error.
+   * The parser leaves `groundLineY` absent and the compiler owns it.
+   */
+  const closeSceneBlock = (): void => {
+    inSceneBlock = false;
+  };
 
   for (const lineTokens of lines) {
     const first = lineTokens[0];
@@ -797,8 +1136,19 @@ export function parse(script: string): ParseResult {
     }
 
     if (first.kind === 'word' && first.text === 'scene') {
+      const second = lineTokens[1];
+      const isNewForm = second !== undefined && second.kind === 'word' && second.text === 'new';
       if (seenScene) {
-        cur.fail(`duplicate 'scene' header (exactly one is allowed)`, first);
+        if (seenSceneForm !== null && isNewForm !== (seenSceneForm === 'block')) {
+          cur.fail(
+            `script uses both scene forms: a 'scene <example-scene-id>' header and a ` +
+              `'scene new' block — use exactly one`,
+            first,
+          );
+          if (isNewForm) rejectedSceneBlock = true;
+        } else {
+          cur.fail(`duplicate 'scene' header (exactly one is allowed)`, first);
+        }
         continue;
       }
       if (!seenStory) {
@@ -808,12 +1158,50 @@ export function parse(script: string): ParseResult {
         cur.fail(`'scene' header must come before all statements`, first);
       }
       seenScene = true;
-      const header = parseSceneHeader(cur);
-      if (header && !ast.scene) ast.scene = header;
+      if (isNewForm) {
+        seenSceneForm = 'block';
+        const block = parseSceneNewHeader(cur);
+        if (block && !ast.sceneBlock) {
+          ast.sceneBlock = block;
+          inSceneBlock = true;
+        }
+      } else {
+        seenSceneForm = 'example';
+        const header = parseSceneHeader(cur);
+        if (header && !ast.scene) ast.scene = header;
+      }
+      continue;
+    }
+
+    if (
+      first.kind === 'word' &&
+      (SCENE_BLOCK_KEYWORDS as readonly string[]).includes(first.text)
+    ) {
+      if (seenAt) {
+        cur.fail(
+          `scene-block line '${first.text}' after the first 'at' statement ` +
+            `(the scene block must come before all statements)`,
+          first,
+        );
+      } else if (!inSceneBlock || !ast.sceneBlock) {
+        // Lines of a both-forms-rejected block are consumed silently:
+        // the `scene new` line already carries the one diagnostic.
+        if (!rejectedSceneBlock) {
+          cur.fail(
+            `'${first.text}' line outside a scene block ` +
+              `(scene-block lines are only valid after 'scene new <name>')`,
+            first,
+          );
+        }
+      } else {
+        parseSceneBlockLine(cur, ast.sceneBlock, sceneScalars);
+      }
       continue;
     }
 
     if (first.kind === 'word' && first.text === 'at') {
+      closeSceneBlock();
+      seenAt = true;
       if (!seenStory) {
         cur.fail(`statement before the 'story' header`, first);
       } else if (!seenScene) {
@@ -830,6 +1218,8 @@ export function parse(script: string): ParseResult {
       first,
     );
   }
+
+  closeSceneBlock();
 
   if (!seenStory) {
     diagnostics.push({ line: 1, message: `missing 'story' header` });

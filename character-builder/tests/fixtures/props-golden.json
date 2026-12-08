@@ -1,0 +1,715 @@
+{
+  "fixtureVersion": "0.1",
+  "status": "UNVERIFIED — CI pending",
+  "scope": "PROPS + CUSTOM SCENES batch only (SPEC-PROPS.md, Batch 15). Three pinned surfaces: (1) the prop-kind registry dump — all 9 kinds, transcribed from the landed src/props/registry.ts — which the TS and Rust registries must both equal canonically; (2) one custom-scene story ('homecoming') whose scene block must compile in both backends to exactly the pinned StorySpec (built scene, kid walk track, one dialogue line); (3) the placed-primitive dump for the story's three props, computed by hand from the SPEC-PROPS placement law — the transform proof. Four broken scripts must produce the pinned diagnostics. Nothing here was captured from a compiler, sampler, or registry run: the registry dump is a transcription of the landed registry source, the expected story is derived statement by statement from the compilation law (R13 + R4/R5/R10/R11), and the placed primitives are computed from the placement law in src/props/place.ts.",
+  "sourceSpec": "SPEC-PROPS.md",
+  "registrySource": "src/props/registry.ts (PROP_REGISTRY / PROP_KIND_IDS), transcribed verbatim including labels and descriptions; the Rust mirror registry (src/wgpu/prop.rs) must hold identical primitive lists.",
+  "registryLaw": "Every kind is a list of primitives in the prop local box: origin at bottom-centre, x in [-50, 50], y in [0, 100] pointing UP. rect: (x, y) is the bottom-left corner, w/h positive extents. circle: centre (cx, cy), radius r. poly: [x, y] vertices in drawing order, closed implicitly. Primitives draw in list order (later = on top). Colours are hex strings. Primitive counts: tree 3, house 3, rock 1, bush 3, table 3, chair 4, lamp 2, box 2, fence 5 — 26 total.",
+  "kindOrder": [
+    "tree",
+    "house",
+    "rock",
+    "bush",
+    "table",
+    "chair",
+    "lamp",
+    "box",
+    "fence"
+  ],
+  "registry": {
+    "tree": {
+      "id": "tree",
+      "label": "Tree",
+      "description": "Trunk with a two-circle leafy canopy; garden and street scenes.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -6,
+          "y": 0,
+          "w": 12,
+          "h": 45,
+          "color": "#8B5A2B"
+        },
+        {
+          "type": "circle",
+          "cx": -16,
+          "cy": 62,
+          "r": 24,
+          "color": "#2F9E44"
+        },
+        {
+          "type": "circle",
+          "cx": 14,
+          "cy": 74,
+          "r": 28,
+          "color": "#37B24D"
+        }
+      ]
+    },
+    "house": {
+      "id": "house",
+      "label": "House",
+      "description": "Walled body with a gable roof and a front door; home exteriors.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -38,
+          "y": 0,
+          "w": 76,
+          "h": 52,
+          "color": "#F2E3C6"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              -46,
+              52
+            ],
+            [
+              46,
+              52
+            ],
+            [
+              0,
+              84
+            ]
+          ],
+          "color": "#C0392B"
+        },
+        {
+          "type": "rect",
+          "x": -9,
+          "y": 0,
+          "w": 18,
+          "h": 30,
+          "color": "#7B4B2A"
+        }
+      ]
+    },
+    "rock": {
+      "id": "rock",
+      "label": "Rock",
+      "description": "A single low boulder; paths, gardens and wild ground.",
+      "primitives": [
+        {
+          "type": "poly",
+          "points": [
+            [
+              -40,
+              0
+            ],
+            [
+              -30,
+              22
+            ],
+            [
+              -8,
+              34
+            ],
+            [
+              18,
+              28
+            ],
+            [
+              38,
+              10
+            ],
+            [
+              42,
+              0
+            ]
+          ],
+          "color": "#95A5A6"
+        }
+      ]
+    },
+    "bush": {
+      "id": "bush",
+      "label": "Bush",
+      "description": "A low three-circle shrub; gardens and house fronts.",
+      "primitives": [
+        {
+          "type": "circle",
+          "cx": -20,
+          "cy": 14,
+          "r": 16,
+          "color": "#2F9E44"
+        },
+        {
+          "type": "circle",
+          "cx": 0,
+          "cy": 22,
+          "r": 20,
+          "color": "#37B24D"
+        },
+        {
+          "type": "circle",
+          "cx": 20,
+          "cy": 14,
+          "r": 16,
+          "color": "#2F9E44"
+        }
+      ]
+    },
+    "table": {
+      "id": "table",
+      "label": "Table",
+      "description": "A slab top on two legs; rooms, markets and tea stalls.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -38,
+          "y": 0,
+          "w": 7,
+          "h": 52,
+          "color": "#9C6B43"
+        },
+        {
+          "type": "rect",
+          "x": 31,
+          "y": 0,
+          "w": 7,
+          "h": 52,
+          "color": "#9C6B43"
+        },
+        {
+          "type": "rect",
+          "x": -45,
+          "y": 52,
+          "w": 90,
+          "h": 8,
+          "color": "#B07D4F"
+        }
+      ]
+    },
+    "chair": {
+      "id": "chair",
+      "label": "Chair",
+      "description": "A side-view chair with backrest and seat; rooms and verandas.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -22,
+          "y": 0,
+          "w": 6,
+          "h": 28,
+          "color": "#8A5A2B"
+        },
+        {
+          "type": "rect",
+          "x": 14,
+          "y": 0,
+          "w": 6,
+          "h": 28,
+          "color": "#8A5A2B"
+        },
+        {
+          "type": "rect",
+          "x": -24,
+          "y": 28,
+          "w": 46,
+          "h": 6,
+          "color": "#A9713F"
+        },
+        {
+          "type": "rect",
+          "x": -24,
+          "y": 34,
+          "w": 6,
+          "h": 44,
+          "color": "#8A5A2B"
+        }
+      ]
+    },
+    "lamp": {
+      "id": "lamp",
+      "label": "Lamp",
+      "description": "A pole lamp with a glowing head; streets and evening scenes.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -3,
+          "y": 0,
+          "w": 6,
+          "h": 78,
+          "color": "#5D6D7E"
+        },
+        {
+          "type": "circle",
+          "cx": 0,
+          "cy": 86,
+          "r": 11,
+          "color": "#F9E04B"
+        }
+      ]
+    },
+    "box": {
+      "id": "box",
+      "label": "Box",
+      "description": "A lidded cardboard box; deliveries, storage and moving day.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -30,
+          "y": 0,
+          "w": 60,
+          "h": 38,
+          "color": "#C68B4E"
+        },
+        {
+          "type": "rect",
+          "x": -32,
+          "y": 38,
+          "w": 64,
+          "h": 7,
+          "color": "#A9713F"
+        }
+      ]
+    },
+    "fence": {
+      "id": "fence",
+      "label": "Fence",
+      "description": "Three posts and two rails; yards, fields and boundaries.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -46,
+          "y": 30,
+          "w": 92,
+          "h": 6,
+          "color": "#C09A63"
+        },
+        {
+          "type": "rect",
+          "x": -46,
+          "y": 12,
+          "w": 92,
+          "h": 6,
+          "color": "#C09A63"
+        },
+        {
+          "type": "rect",
+          "x": -42,
+          "y": 0,
+          "w": 8,
+          "h": 46,
+          "color": "#B08954"
+        },
+        {
+          "type": "rect",
+          "x": -4,
+          "y": 0,
+          "w": 8,
+          "h": 46,
+          "color": "#B08954"
+        },
+        {
+          "type": "rect",
+          "x": 34,
+          "y": 0,
+          "w": 8,
+          "h": 46,
+          "color": "#B08954"
+        }
+      ]
+    }
+  },
+  "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. The registry dump, the compiled story, and the placed-primitive dump are all compared under this law: a backend that reorders primitives, renames a field, or emits 216.39999999999998 for 216.4 fails byte equality.",
+  "script": {
+    "file": "examples/v03/homecoming.story (identical text)",
+    "text": "story homecoming duration 7\nscene new home-yard\nground 1500\nprop house as home at 300 1500 scale 2.2\nprop tree as tree1 at 820 1500\nprop lamp as lamp1 at 620 1500 front\ncast regular-adult as adult at 500\ncast kid as kid at 700 facing left\n\nat 1: kid walk to 620 over 2 cycles 1\nat 3.5: adult say \"Welcome home!\" for 2\n",
+    "note": "Line map: 1 story header, 2 scene new, 3 ground, 4-6 prop lines, 7-8 cast lines, 9 blank, 10 kid walk, 11 adult say. The scene block authors no sky/groundcolor/horizon/sun lines, so the defaults and the horizon default are part of what this fixture pins."
+  },
+  "expectedStory": {
+    "name": "homecoming",
+    "duration": 7,
+    "scene": {
+      "name": "home-yard",
+      "stage": {
+        "width": 1080,
+        "height": 1920
+      },
+      "groundLineY": 1500,
+      "background": {
+        "kind": "horizon",
+        "sky": "#BFE7FF",
+        "ground": "#8ED081",
+        "horizonY": 1500
+      },
+      "props": [
+        {
+          "id": "home",
+          "kind": "house",
+          "x": 300,
+          "y": 1500,
+          "scale": 2.2,
+          "layer": "back"
+        },
+        {
+          "id": "tree1",
+          "kind": "tree",
+          "x": 820,
+          "y": 1500,
+          "layer": "back"
+        },
+        {
+          "id": "lamp1",
+          "kind": "lamp",
+          "x": 620,
+          "y": 1500,
+          "layer": "front"
+        }
+      ],
+      "cast": [
+        {
+          "id": "adult",
+          "character": "regular-adult",
+          "pose": "rest",
+          "x": 500
+        },
+        {
+          "id": "kid",
+          "character": "kid",
+          "pose": "rest",
+          "x": 700,
+          "facing": "left"
+        }
+      ]
+    },
+    "tracks": [
+      {
+        "memberId": "kid",
+        "keys": [
+          {
+            "t": 0,
+            "pose": "rest",
+            "x": 700
+          },
+          {
+            "t": 1,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10,
+                "elbowBend": 8
+              },
+              "armRight": {
+                "shoulderAngle": 10,
+                "elbowBend": 8
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "x": 700,
+            "ease": "linear"
+          },
+          {
+            "t": 1.5,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": -2,
+                "elbowBend": 8
+              },
+              "armRight": {
+                "shoulderAngle": 22,
+                "elbowBend": 8
+              },
+              "legLeft": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "x": 680,
+            "ease": "linear"
+          },
+          {
+            "t": 2,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10,
+                "elbowBend": 8
+              },
+              "armRight": {
+                "shoulderAngle": 10,
+                "elbowBend": 8
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "x": 660,
+            "ease": "linear"
+          },
+          {
+            "t": 2.5,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 22,
+                "elbowBend": 8
+              },
+              "armRight": {
+                "shoulderAngle": -2,
+                "elbowBend": 8
+              },
+              "legLeft": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "legRight": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "x": 640,
+            "ease": "linear"
+          },
+          {
+            "t": 3,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10,
+                "elbowBend": 8
+              },
+              "armRight": {
+                "shoulderAngle": 10,
+                "elbowBend": 8
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "x": 620,
+            "ease": "linear"
+          }
+        ]
+      }
+    ],
+    "dialogue": [
+      {
+        "memberId": "adult",
+        "text": "Welcome home!",
+        "start": 3.5,
+        "duration": 2
+      }
+    ]
+  },
+  "expectedStoryDerivation": [
+    "Headers: story name 'homecoming', duration 7. Scene form: the block (no `scene <example-id>` line), so R13 builds the scene; both-forms is not triggered.",
+    "Scene: name 'home-yard'; stage always 1080x1920 in v0.3; groundLineY 1500 from the REQUIRED `ground` line.",
+    "Background (R13 decision): a custom scene ALWAYS compiles to kind 'horizon', never 'flat'. No sky line -> sky '#BFE7FF'; no groundcolor line -> ground '#8ED081'; no horizon line -> horizonY = the ground line (1500); no sun line -> no sun field.",
+    "Props, authored order, layer always emitted, scale only when authored (R13): home = house at (300, 1500) scale 2.2 layer 'back' (no `front` flag); tree1 = tree at (820, 1500), scale ABSENT (not authored; effective 1), layer 'back'; lamp1 = lamp at (620, 1500), scale absent, layer 'front' (the `front` flag).",
+    "Cast, authored order (R13): pose ALWAYS emitted ('rest' default — neither cast line authors a pose); facing only when authored. adult = {regular-adult, pose 'rest', x 500} (no facing = 'right'); kid = {kid, pose 'rest', x 700, facing 'left'}.",
+    "Tracks: emitted in scene cast order, and only for members with key-producing statements (R5: members with no statements get no track). The adult's only statement is a `say`, which produces dialogue, never a track (R11) — so tracks holds exactly ONE track, the kid's.",
+    "Kid track, key 1 (R5 hold key): the kid's earliest created key is at t=1 (the walk), not t=0, and the first statement is a walk starting after 0, so the inserted hold key carries the scene pose id ('rest', a plain id), the walk's fromX (700, the tracked x = cast x), and the walk's facing WHEN one was used — none was (see next point), so the hold key is exactly {t:0, pose:'rest', x:700}.",
+    "Kid walk (at 1: walk to 620 over 2 cycles 1): generateWalkKeys gives 4*1+1 = 5 keys at quarter-cycle boundaries, t = 1, 1.5, 2, 2.5, 3; x lerps across the whole walk from tracked x 700 to 620: 700, 680, 660, 640, 620; poses are walkPose(0, 0.25, 0.5, 0.75, 1) — phase 0.5 and 1 reproduce phase 0 because sin(pi) and sin(2pi) pin to 0 at 6 decimals; every key carries ease 'linear'.",
+    "Walk facing (R4 + R10): the kid's facing 'left' comes from the CAST line — scene state, not a statement. No facing was explicitly authored for the kid by any statement (no place/face/pose-facing), and travel (700 -> 620, leftward) AGREES with the tracked facing (left), so under the v0.2 opposition-only ruling there is no flip and the generated keys carry NO facing field. Sampling still faces the kid left throughout via carry-forward from the scene member. (A backend that stamps the scene facing onto the keys disagrees with this fixture — that is the known TS/Rust seeding divergence recorded since the DSL batch; the TS law pinned here is the fixture's authority.)",
+    "Dialogue (R11): the adult's say appends {memberId 'adult', text 'Welcome home!', start 3.5, duration 2}; the array is sorted by (start, memberId) — one line, trivially sorted. [3.5, 5.5) lies inside the duration 7 and overlaps no other adult line (there are none).",
+    "No camera statements -> the StorySpec carries NO camera field (absent stays absent, R12)."
+  ],
+  "placedPropsLaw": "Placed primitives are the registry primitives of each placement's kind under the SPEC-PROPS placement law, exactly as src/props/place.ts computes them (dumpPlacedProp shape: id, kind, x, y, EFFECTIVE scale, layer, primitives). Local point (lx, ly) -> stage (x + lx*scale, y - ly*scale). Rect: the stage form's (x, y) is the TOP-LEFT corner — the local bottom-left (lx, ly) with height h lands at stage y - (ly + h)*scale — with w/h scaled. Circle: centre transforms as a point, radius scales. Poly: every vertex transforms as a point, order preserved. Colours pass through. Numbers below are pinned to 6 decimals (the canonical pinning).",
+  "placedProps": [
+    {
+      "id": "home",
+      "kind": "house",
+      "x": 300,
+      "y": 1500,
+      "scale": 2.2,
+      "layer": "back",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": 216.4,
+          "y": 1385.6,
+          "w": 167.2,
+          "h": 114.4,
+          "color": "#F2E3C6"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              198.8,
+              1385.6
+            ],
+            [
+              401.2,
+              1385.6
+            ],
+            [
+              300,
+              1315.2
+            ]
+          ],
+          "color": "#C0392B"
+        },
+        {
+          "type": "rect",
+          "x": 280.2,
+          "y": 1434,
+          "w": 39.6,
+          "h": 66,
+          "color": "#7B4B2A"
+        }
+      ]
+    },
+    {
+      "id": "tree1",
+      "kind": "tree",
+      "x": 820,
+      "y": 1500,
+      "scale": 1,
+      "layer": "back",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": 814,
+          "y": 1455,
+          "w": 12,
+          "h": 45,
+          "color": "#8B5A2B"
+        },
+        {
+          "type": "circle",
+          "cx": 804,
+          "cy": 1438,
+          "r": 24,
+          "color": "#2F9E44"
+        },
+        {
+          "type": "circle",
+          "cx": 834,
+          "cy": 1426,
+          "r": 28,
+          "color": "#37B24D"
+        }
+      ]
+    },
+    {
+      "id": "lamp1",
+      "kind": "lamp",
+      "x": 620,
+      "y": 1500,
+      "scale": 1,
+      "layer": "front",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": 617,
+          "y": 1422,
+          "w": 6,
+          "h": 78,
+          "color": "#5D6D7E"
+        },
+        {
+          "type": "circle",
+          "cx": 620,
+          "cy": 1414,
+          "r": 11,
+          "color": "#F9E04B"
+        }
+      ]
+    }
+  ],
+  "placedPropsDerivation": [
+    "home (house, (300, 1500), scale 2.2): body rect local (-38, 0, 76x52) -> top-left (300 - 38*2.2, 1500 - 52*2.2) = (216.4, 1385.6), 167.2 x 114.4. Roof poly (-46,52) (46,52) (0,84) -> (198.8, 1385.6) (401.2, 1385.6) (300, 1315.2). Door rect local (-9, 0, 18x30) -> top-left (280.2, 1434), 39.6 x 66.",
+    "tree1 (tree, (820, 1500), effective scale 1): trunk rect (-6, 0, 12x45) -> top-left (814, 1455). Foliage circles (-16, 62, r24) -> centre (804, 1438); (14, 74, r28) -> centre (834, 1426).",
+    "lamp1 (lamp, (620, 1500), effective scale 1, FRONT layer): pole rect (-3, 0, 6x78) -> top-left (617, 1422). Head circle (0, 86, r11) -> centre (620, 1414). The lamp stands where the kid arrives (x 620) and draws AFTER the cast — the kid ends behind the lamp post; that layering is authored, not an accident."
+  ],
+  "errorCases": [
+    {
+      "id": "unknown-prop-kind",
+      "name": "Prop kind not in the registry",
+      "script": "story bad-kind duration 5\nscene new yard\nground 1500\nprop castle as c1 at 300 1500\ncast kid as kid at 700\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 4,
+          "contains": [
+            "unknown prop kind",
+            "castle"
+          ]
+        }
+      ],
+      "note": "Line 4 names kind 'castle', which is not one of the 9 registry kinds (dsl.unknownPropKind). The diagnostic names the offending kind and lists the known kinds. No story."
+    },
+    {
+      "id": "duplicate-prop-id",
+      "name": "Two props with the same id",
+      "script": "story dup-prop duration 5\nscene new yard\nground 1500\nprop tree as t1 at 300 1500\nprop bush as t1 at 500 1500\ncast kid as kid at 700\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 5,
+          "contains": [
+            "duplicate prop id",
+            "t1"
+          ]
+        }
+      ],
+      "note": "The SECOND prop line (line 5) reuses id 't1' (dsl.duplicatePropId) — the error lands on the reusing line, not the first. Prop ids are unique among props only; a MEMBER named 't1' would be legal (separate namespaces, SPEC-PROPS)."
+    },
+    {
+      "id": "scene-block-missing-ground",
+      "name": "Scene block without the required ground line",
+      "script": "story no-ground duration 5\nscene new yard\nprop tree as t1 at 300 1500\ncast kid as kid at 700\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 2,
+          "contains": [
+            "missing",
+            "ground"
+          ]
+        }
+      ],
+      "note": "`ground <y>` is REQUIRED in a custom scene (dsl.missingGround); the diagnostic is attributed to the `scene new` line (line 2), the line that opened the incomplete block. The compiler still builds a best-effort scene internally (ground 1500) but withholds the story — no partial StorySpec."
+    },
+    {
+      "id": "both-scene-forms",
+      "name": "Example-scene header and scene block in one script",
+      "script": "story both-forms duration 5\nscene first-meeting\nscene new yard\nground 1500\ncast kid as kid at 700\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 3,
+          "contains": [
+            "both scene forms",
+            "scene new"
+          ]
+        }
+      ],
+      "note": "A script uses EITHER `scene <example-id>` OR a scene block, never both (dsl.sceneBothForms, R13); the diagnostic is attributed to the `scene new` line (line 3) and names both forms. No story."
+    }
+  ],
+  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so; otherwise the diagnostic set must be exactly the pinned set. Both backends must satisfy the same expectations independently. (Same law as dsl-golden.json.)"
+}

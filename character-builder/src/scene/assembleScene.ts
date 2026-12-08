@@ -35,10 +35,13 @@
 // Cast ids must be unique in a scene: a duplicate id throws BEFORE
 // any assembly work, with the duplicated id named in the message.
 //
-// Draw order (SPEC-SCENE): background first, then cast in authored
-// order — later members stand in front of earlier ones. SceneRig
-// .drawOrder spells this out as ['background', ...castIds] and the
-// `cast` array itself is kept in authored order.
+// Draw order (SPEC-SCENE + SPEC-PROPS): background first, then
+// BACK props, then cast in authored order — later members stand in
+// front of earlier ones — then FRONT props. SceneRig.drawOrder
+// spells this out as ['background', ...'prop:<id>' (back),
+// ...castIds, ...'prop:<id>' (front)] and the `cast` array itself
+// is kept in authored order. A scene with no props spells exactly
+// ['background', ...castIds], as before.
 //
 // Background shape spelling (INTEGRATION-SCENE.md ruling 1): the
 // canonical SceneShape is scene/types' (rects with `width` /
@@ -53,9 +56,16 @@ import { getPose, hasPose } from '../character/poses';
 import type { PoseId } from '../character/poses';
 import { REST_POSE } from '../character/types';
 import type { CharacterPose, CharacterSpec } from '../character/types';
+import { placeProp } from '../props/place';
 import { buildBackground } from './background';
 import { placeCharacter } from './place';
-import type { CastMember, SceneRig, SceneSpec } from './types';
+import type {
+  CastMember,
+  PlacedProp,
+  PropPlacement,
+  SceneRig,
+  SceneSpec,
+} from './types';
 
 // ---------------------------------------------------------------------------
 // Resolution helpers
@@ -98,6 +108,26 @@ export function resolvePose(member: CastMember): CharacterPose {
 }
 
 // ---------------------------------------------------------------------------
+// Prop placement (SPEC-PROPS)
+// ---------------------------------------------------------------------------
+
+/**
+ * Place one authored prop into the rig's PlacedProp wrapper: the
+ * geometry itself is props/place's placeProp (the SPEC-PROPS
+ * placement transform, local y-up box -> stage-space primitives);
+ * this wrapper only attaches the placement's identity (id, kind,
+ * layer) that the rig's draw order and renderers address.
+ */
+export function placeSceneProp(placement: PropPlacement): PlacedProp {
+  return {
+    id: placement.id,
+    kind: placement.kind,
+    layer: placement.layer,
+    primitives: placeProp(placement),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Scene assembly
 // ---------------------------------------------------------------------------
 
@@ -129,6 +159,20 @@ export function assembleScene(spec: SceneSpec): SceneRig {
     seen.add(member.id);
   }
 
+  // Prop ids are their own namespace (SPEC-PROPS: props and members
+  // share no namespace), checked the same way: duplicates throw
+  // before any placement work, with the duplicated id named.
+  const seenProps = new Set<string>();
+  for (const prop of spec.props ?? []) {
+    if (seenProps.has(prop.id)) {
+      throw new Error(
+        `assembleScene: duplicate prop id '${prop.id}' in scene '${spec.name}' — ` +
+          `prop ids must be unique`,
+      );
+    }
+    seenProps.add(prop.id);
+  }
+
   const cast = spec.cast.map((member) => {
     const character = resolveCharacter(member);
     return placeCharacter(
@@ -139,13 +183,27 @@ export function assembleScene(spec: SceneSpec): SceneRig {
     );
   });
 
+  // Props split by layer, authored order kept within each layer:
+  // back props paint after the background and before the cast,
+  // front props after the cast (SPEC-PROPS draw order).
+  const placedProps = (spec.props ?? []).map(placeSceneProp);
+  const backProps = placedProps.filter((p) => p.layer === 'back');
+  const frontProps = placedProps.filter((p) => p.layer === 'front');
+
   return {
     name: spec.name,
     stage: { width: spec.stage.width, height: spec.stage.height },
     groundLineY: spec.groundLineY,
     background: buildBackground(spec.background, spec.stage),
+    backProps,
     cast,
-    drawOrder: ['background', ...cast.map((member) => member.id)],
+    frontProps,
+    drawOrder: [
+      'background',
+      ...backProps.map((p) => `prop:${p.id}`),
+      ...cast.map((member) => member.id),
+      ...frontProps.map((p) => `prop:${p.id}`),
+    ],
   };
 }
 

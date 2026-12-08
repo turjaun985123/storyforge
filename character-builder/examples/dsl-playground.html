@@ -13,6 +13,17 @@
     story <name> duration <seconds>     (first statement, exactly one)
     scene <example-scene-id>            (exactly one; scenes:
                                          first-meeting, worker-at-dawn)
+    scene new <scene-name>              (Batch 15 alternative: opens
+                                         a custom scene block — the
+                                         block lines below, completed
+                                         before the first 'at')
+    ground <groundLineY>                (block; REQUIRED)
+    sky <#hex>                          (block; default #BFE7FF)
+    groundcolor <#hex>                  (block; default #8ED081)
+    horizon <y>                         (block; default = ground line)
+    sun <x> <y> <r> <#hex>              (block; at most one)
+    prop <kind> as <id> at <x> <y> [scale <s>] [front]
+    cast <preset-id> as <member> at <x> [pose <pose-id>] [facing left|right]
     at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing left|right]
     at <t>: <member> hold <dur>
     at <t>: <member> place <x> [facing left|right]
@@ -84,6 +95,27 @@
       background + cast — renders through the transform
       screen = (stage - centre) * zoom + (540, 960); the caption
       bar and UI stay fixed (screen-space).
+    - Batch 15 props + custom scenes (SPEC-PROPS): a story uses
+      EITHER 'scene <example-id>' OR a 'scene new <name>' block —
+      never both. Block lines come before the first 'at' (a block
+      line after it is an error); 'ground' is required, sky /
+      groundcolor / horizon default as listed, 'sun' is optional.
+      'prop' places one of the 9 prop kinds (tree, house, rock,
+      bush, table, chair, lamp, box, fence) by its ground contact
+      point (x, y) with an optional scale (0.25..4); props draw in
+      two layers — back (default: behind the cast) and front
+      ('front': in front of the cast) — in authored order within
+      a layer. 'cast' builds the members the 'at' statements then
+      refer to (preset id, optional pose default 'rest', optional
+      facing default 'right'; 'camera' is reserved and may not
+      name a member). Prop ids and member ids are separate
+      namespaces. Colours are #hex tokens: on scene-block lines a
+      '#' that starts a hex colour is a colour, not a comment.
+      The compiled scene carries 'props' ONLY when at least one
+      prop was placed (absent = none), and example scenes gain
+      none. At playback props render from their placed primitives
+      (rect/circle/poly in the kind's local box, y up) through the
+      placement transform (x + lx * scale, y - ly * scale).
     - Compilation collects ALL errors as line-numbered diagnostics
       and returns NO story when any exist (no partial output).
 
@@ -189,7 +221,7 @@
 </head>
 <body>
 <h1>DSL playground — write a story, watch it play</h1>
-<p class="sub">storyforge character-builder · DSL v0.2 (SPEC-DSL + SPEC-DSL-V02) + dialogue (SPEC-DIALOGUE) + camera (SPEC-CAMERA) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
+<p class="sub">storyforge character-builder · DSL v0.2 (SPEC-DSL + SPEC-DSL-V02) + dialogue (SPEC-DIALOGUE) + camera (SPEC-CAMERA) + props &amp; custom scenes (SPEC-PROPS) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
 
 <div class="layout">
   <div class="editor-pane">
@@ -212,7 +244,8 @@ at 10: kid pose rest in 0.5
     <div class="editor-actions">
       <button class="compile" id="compileBtn" type="button">Compile &amp; Play</button>
       <button class="compile" id="waveBtn" type="button">Load ‘the-wave’</button>
-      <span class="compile-note">verbs: pose · hold · place · move · walk · face · scale · say · camera set/move/reset — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md)</span>
+      <button class="compile" id="homeBtn" type="button">Load ‘homecoming’</button>
+      <span class="compile-note">verbs: pose · hold · place · move · walk · face · scale · say · camera set/move/reset — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/prop/cast build a custom scene with props (SPEC-PROPS.md)</span>
     </div>
     <label>Diagnostics</label>
     <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
@@ -228,7 +261,7 @@ at 10: kid pose rest in 0.5
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">The prefilled script is a short DSL v0.2 demo: the adult <em>arrives</em> at a wave with ‘pose … in 1.5 smooth’, <em>says</em> “Watch this!” as the caption bar while the wave lands (Batch 13 ‘say’) as the camera pushes in toward the pair (Batch 14 ‘camera move’ — the world zooms, the caption bar stays fixed), and <em>holds</em> it, while the kid walks in, waves back, then walks right again — turning automatically (walk auto-facing, no ‘face’ statement needed). ‘Load ‘the-wave’’ restores the canonical v0.1 script, which compiles exactly as before. Try changing a time, a pose, or the walk target — or write a <em>worker-at-dawn</em> script — and compile again.</p>
+    <p class="caption">The prefilled script is a short DSL v0.2 demo: the adult <em>arrives</em> at a wave with ‘pose … in 1.5 smooth’, <em>says</em> “Watch this!” as the caption bar while the wave lands (Batch 13 ‘say’) as the camera pushes in toward the pair (Batch 14 ‘camera move’ — the world zooms, the caption bar stays fixed), and <em>holds</em> it, while the kid walks in, waves back, then walks right again — turning automatically (walk auto-facing, no ‘face’ statement needed). ‘Load ‘the-wave’’ restores the canonical v0.1 script, which compiles exactly as before. ‘Load ‘homecoming’’ loads a Batch 15 custom-scene script: a ‘scene new’ block with a house and tree behind the cast, a lamp in front, and its own cast — the same story the story viewer ships as a built-in. Try changing a time, a pose, or the walk target — or write a <em>worker-at-dawn</em> script — and compile again.</p>
   </div>
 </div>
 
@@ -662,6 +695,28 @@ function stripComment(raw) {
   }
   return raw;
 }
+// Scene-block lines (SPEC-PROPS) carry #hex COLOURS, so on those
+// lines a '#' that starts a hex colour (3/4/6/8 hex digits) is a
+// colour token, not a comment; any other '#' still starts a
+// comment, and quoted strings are honoured as in stripComment.
+const SCENE_LINE_HEADS = new Set(['scene', 'ground', 'sky', 'groundcolor', 'horizon', 'sun', 'prop', 'cast']);
+const BLOCK_HEADS = ['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'prop', 'cast'];
+function stripSceneLine(raw) {
+  let inStr = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '#') {
+      const hex = raw.slice(i + 1).match(/^[0-9a-fA-F]+/);
+      if (hex && [3, 4, 6, 8].includes(hex[0].length)) { i += hex[0].length; continue; }
+      return raw.slice(0, i);
+    }
+  }
+  return raw;
+}
 // Poses are ids (strings) or inline pose objects; equality is
 // structural so merge/conflict checks work for both.
 const posesEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -674,6 +729,14 @@ function compileStoryScript(text) {
   let storyName = null, storyLine = 0, duration = null;
   let scene = null, sceneLine = 0;
   let sawStatement = false;
+  // Custom scene block (SPEC-PROPS, Batch 15): 'scene new <name>'
+  // opens a block of ground/sky/groundcolor/horizon/sun/prop/cast
+  // lines that must be completed before the first 'at' statement.
+  // The scene object accumulates cast + props directly; the
+  // background pieces wait in blockBg until finalise (defaults and
+  // the required-'ground' check live there).
+  let sceneBlock = false, sawAt = false;
+  const blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined };
   // Dialogue lines (SPEC-DIALOGUE): collected in file order with
   // their source line (for the overlap diagnostic), sorted into
   // canonical (start, memberId) order at finalise. `say` touches no
@@ -763,10 +826,19 @@ function compileStoryScript(text) {
     }
     return tok;
   };
+  const COLOUR_RE = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
+  const parseColour = (tok, line, what) => {
+    if (tok === undefined || !COLOUR_RE.test(tok)) {
+      err(line, `expected a colour (#RRGGBB) for ${what}, got '${tok ?? ''}'`);
+      return null;
+    }
+    return tok;
+  };
 
   lines.forEach((raw, idx) => {
     const line = idx + 1;
-    const code = stripComment(raw).trim();
+    const rawHead = raw.trim().split(/\s+/)[0];
+    const code = (SCENE_LINE_HEADS.has(rawHead) ? stripSceneLine(raw) : stripComment(raw)).trim();
     if (!code) return;
     const tokens = code.split(/\s+/);
     const head = tokens[0];
@@ -787,11 +859,28 @@ function compileStoryScript(text) {
       return;
     }
 
-    // --- header: scene <example-scene-id> ---
+    // --- header: scene <example-scene-id> | scene new <name> ---
     if (head === 'scene') {
       if (scene !== null) { err(line, `duplicate 'scene' statement (first on line ${sceneLine})`); return; }
       sawStatement = true;
-      if (tokens.length !== 2) { err(line, `malformed scene statement — expected: scene <example-scene-id>`); return; }
+      if (tokens[1] === 'new') {
+        // SPEC-PROPS: open a custom scene block. The stage is
+        // always 1080x1920 in v0.3; ground/background are filled
+        // in by the block lines and finalised after the loop.
+        if (tokens.length !== 3) { err(line, `malformed scene statement — expected: scene new <scene-name>`); return; }
+        scene = {
+          name: tokens[2],
+          stage: { width: 1080, height: 1920 },
+          groundLineY: null,
+          background: null,
+          cast: [],
+          props: [],
+        };
+        sceneLine = line;
+        sceneBlock = true;
+        return;
+      }
+      if (tokens.length !== 2) { err(line, `malformed scene statement — expected: scene <example-scene-id> or scene new <scene-name>`); return; }
       const found = EXAMPLE_SCENES[tokens[1]];
       if (!found) {
         err(line, `unknown scene '${tokens[1]}' (known: ${Object.keys(EXAMPLE_SCENES).join(', ')})`);
@@ -802,9 +891,122 @@ function compileStoryScript(text) {
       return;
     }
 
+    // --- custom scene block lines (SPEC-PROPS) ---
+    if (BLOCK_HEADS.includes(head)) {
+      if (!sceneBlock) {
+        err(line, sawAt
+          ? `'${head}' is a scene-block statement — the scene block must be completed before the first 'at' statement`
+          : `'${head}' is only valid inside a custom scene block (after 'scene new <name>')`);
+        return;
+      }
+      if (sawAt) {
+        err(line, `scene-block statement '${head}' after the first 'at' statement — the scene block must be completed before the story's statements`);
+        return;
+      }
+      if (head === 'ground') {
+        if (tokens.length !== 2) { err(line, `malformed 'ground' — expected: ground <groundLineY>`); return; }
+        const y = parseNum(tokens[1], line, 'ground line');
+        if (y === null) return;
+        if (scene.groundLineY !== null) { err(line, `duplicate 'ground' line (the ground line is already set)`); return; }
+        scene.groundLineY = y;
+        return;
+      }
+      if (head === 'sky' || head === 'groundcolor') {
+        if (tokens.length !== 2) { err(line, `malformed '${head}' — expected: ${head} <#hex>`); return; }
+        const colour = parseColour(tokens[1], line, head);
+        if (colour === null) return;
+        const slot = head === 'sky' ? 'sky' : 'ground';
+        if (blockBg[slot] !== undefined) { err(line, `duplicate '${head}' line`); return; }
+        blockBg[slot] = colour;
+        return;
+      }
+      if (head === 'horizon') {
+        if (tokens.length !== 2) { err(line, `malformed 'horizon' — expected: horizon <y>`); return; }
+        const y = parseNum(tokens[1], line, 'horizon');
+        if (y === null) return;
+        if (blockBg.horizon !== undefined) { err(line, `duplicate 'horizon' line`); return; }
+        blockBg.horizon = y;
+        return;
+      }
+      if (head === 'sun') {
+        if (tokens.length !== 5) { err(line, `malformed 'sun' — expected: sun <x> <y> <r> <#hex>`); return; }
+        const x = parseNum(tokens[1], line, 'sun x');
+        const y = parseNum(tokens[2], line, 'sun y');
+        const r = parseNum(tokens[3], line, 'sun radius');
+        const colour = parseColour(tokens[4], line, 'sun colour');
+        if (x === null || y === null || r === null || colour === null) return;
+        if (blockBg.sun !== undefined) { err(line, `duplicate 'sun' line — a custom scene has at most one sun`); return; }
+        blockBg.sun = { x, y, r, colour };
+        return;
+      }
+      if (head === 'prop') {
+        // prop <kind> as <id> at <x> <y> [scale <s>] [front]
+        if (tokens.length < 8 || tokens[2] !== 'as' || tokens[4] !== 'at') {
+          err(line, `malformed 'prop' — expected: prop <kind> as <id> at <x> <y> [scale <s>] [front]`);
+          return;
+        }
+        const kind = tokens[1], id = tokens[3];
+        if (!PROP_KINDS[kind]) { err(line, `unknown prop kind '${kind}' (known: ${Object.keys(PROP_KINDS).join(', ')})`); return; }
+        if (scene.props.some((p) => p.id === id)) { err(line, `duplicate prop id '${id}'`); return; }
+        const x = parseNum(tokens[5], line, 'prop x');
+        const y = parseNum(tokens[6], line, 'prop y');
+        if (x === null || y === null) return;
+        const placement = { id, kind, x, y, layer: 'back' };
+        let propOk = true;
+        for (let i = 7; i < tokens.length; i++) {
+          if (tokens[i] === 'front') placement.layer = 'front';
+          else if (tokens[i] === 'scale' && i + 1 < tokens.length) {
+            const s = parseNum(tokens[i + 1], line, 'prop scale');
+            if (s === null) { propOk = false; break; }
+            if (s < 0.25 || s > 4) { err(line, `prop scale ${s} is outside the allowed range 0.25..4`); propOk = false; break; }
+            placement.scale = s;
+            i++;
+          } else {
+            err(line, `unexpected token '${tokens[i]}' in 'prop' statement (expected 'scale <s>' or 'front')`);
+            propOk = false;
+            break;
+          }
+        }
+        if (propOk) scene.props.push(placement);
+        return;
+      }
+      // cast <preset-id> as <member> at <x> [pose <pose-id>] [facing left|right]
+      if (tokens.length < 6 || tokens[2] !== 'as' || tokens[4] !== 'at') {
+        err(line, `malformed 'cast' — expected: cast <preset-id> as <member> at <x> [pose <pose-id>] [facing left|right]`);
+        return;
+      }
+      const presetId = tokens[1], memberId = tokens[3];
+      if (!PRESETS[presetId]) { err(line, `unknown preset '${presetId}' (known: ${Object.keys(PRESETS).join(', ')})`); return; }
+      if (memberId === 'camera') { err(line, `'camera' is a reserved word and may not name a cast member`); return; }
+      if (scene.cast.some((c) => c.id === memberId)) { err(line, `duplicate cast member id '${memberId}'`); return; }
+      const castX = parseNum(tokens[5], line, 'cast x');
+      if (castX === null) return;
+      const member = { id: memberId, character: presetId, pose: 'rest', x: castX };
+      let castOk = true;
+      for (let i = 6; i < tokens.length; i++) {
+        if (tokens[i] === 'pose' && i + 1 < tokens.length) {
+          if (!POSES[tokens[i + 1]]) { err(line, `unknown pose '${tokens[i + 1]}' (known: ${Object.keys(POSES).join(', ')})`); castOk = false; break; }
+          member.pose = tokens[i + 1];
+          i++;
+        } else if (tokens[i] === 'facing' && i + 1 < tokens.length) {
+          const f = parseFacing(tokens[i + 1], line);
+          if (f === null) { castOk = false; break; }
+          member.facing = f;
+          i++;
+        } else {
+          err(line, `unexpected token '${tokens[i]}' in 'cast' statement (expected 'pose <id>' or 'facing left|right')`);
+          castOk = false;
+          break;
+        }
+      }
+      if (castOk) scene.cast.push(member);
+      return;
+    }
+
     // --- at <t>: <member> <verb> ... ---
     if (head === 'at') {
       sawStatement = true;
+      sawAt = true;
       const m = code.match(/^at\s+(\S+?)\s*:\s*(\S+)\s*(.*)$/);
       if (!m) { err(line, `malformed statement — expected: at <t>: <member> <verb> ...`); return; }
       const t = parseNum(m[1], line, 'time');
@@ -1155,7 +1357,27 @@ function compileStoryScript(text) {
   });
 
   if (storyName === null) err(1, `missing 'story <name> duration <seconds>' header`);
-  if (scene === null && storyName !== null) err(1, `missing 'scene <example-scene-id>' statement`);
+  if (scene === null && storyName !== null) err(1, `missing 'scene' statement (an example scene id or a 'scene new' block)`);
+
+  // Finalise a custom scene block (SPEC-PROPS): 'ground' is
+  // required; the background is a horizon with the authored or
+  // default colours, the horizon defaulting to the ground line,
+  // and the optional sun attached. 'props' stays on the scene
+  // only when at least one prop was placed (absent = none).
+  if (sceneBlock && scene) {
+    if (scene.groundLineY === null) {
+      err(sceneLine, `custom scene '${scene.name}' is missing the required 'ground <groundLineY>' line`);
+    } else {
+      scene.background = {
+        kind: 'horizon',
+        sky: blockBg.sky ?? '#BFE7FF',
+        ground: blockBg.ground ?? '#8ED081',
+        horizonY: blockBg.horizon ?? scene.groundLineY,
+      };
+      if (blockBg.sun) scene.background.sun = blockBg.sun;
+    }
+    if (scene.props.length === 0) delete scene.props;
+  }
   if (errors.length) return { story: null, errors };
 
   // Finalise tracks: sort keys by t; a member with keys but none at
@@ -1394,6 +1616,101 @@ function buildCharacterRig(preset, pose) {
 }
 
 // =====================================================================
+// PROPS (SPEC-PROPS, Batch 15): a prop kind is a list of primitives
+// in a local box — origin at bottom-centre, x in [-50, 50], y in
+// [0, 100] pointing UP. Primitives: rect {x, y, w, h} (bottom-left),
+// circle {cx, cy, r} (centre), poly {points} — y UP in all cases.
+// A placement {id, kind, x, y, scale?, layer} puts the prop's
+// ground contact point at stage (x, y); a local point maps to
+// stage as (x + lx * scale, y - ly * scale), scale default 1.
+// Draw order (SPEC-PROPS): background -> back props (authored
+// order) -> cast -> front props.
+// =====================================================================
+const PROP_KINDS = {
+  'tree': [
+    { type: 'rect', x: -6, y: 0, w: 12, h: 45, color: '#8B5A2B' },
+    { type: 'circle', cx: -16, cy: 62, r: 24, color: '#2F9E44' },
+    { type: 'circle', cx: 14, cy: 74, r: 28, color: '#37B24D' },
+  ],
+  'house': [
+    { type: 'rect', x: -38, y: 0, w: 76, h: 52, color: '#F2E3C6' },
+    { type: 'poly', points: [[-46, 52], [46, 52], [0, 84]], color: '#C0392B' },
+    { type: 'rect', x: -9, y: 0, w: 18, h: 30, color: '#7B4B2A' },
+  ],
+  'rock': [
+    { type: 'poly', points: [[-40, 0], [-30, 22], [-8, 34], [18, 28], [38, 10], [42, 0]], color: '#95A5A6' },
+  ],
+  'bush': [
+    { type: 'circle', cx: -20, cy: 14, r: 16, color: '#2F9E44' },
+    { type: 'circle', cx: 0, cy: 22, r: 20, color: '#37B24D' },
+    { type: 'circle', cx: 20, cy: 14, r: 16, color: '#2F9E44' },
+  ],
+  'table': [
+    { type: 'rect', x: -38, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: 31, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: -45, y: 52, w: 90, h: 8, color: '#B07D4F' },
+  ],
+  'chair': [
+    { type: 'rect', x: -22, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: 14, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: -24, y: 28, w: 46, h: 6, color: '#A9713F' },
+    { type: 'rect', x: -24, y: 34, w: 6, h: 44, color: '#8A5A2B' },
+  ],
+  'lamp': [
+    { type: 'rect', x: -3, y: 0, w: 6, h: 78, color: '#5D6D7E' },
+    { type: 'circle', cx: 0, cy: 86, r: 11, color: '#F9E04B' },
+  ],
+  'box': [
+    { type: 'rect', x: -30, y: 0, w: 60, h: 38, color: '#C68B4E' },
+    { type: 'rect', x: -32, y: 38, w: 64, h: 7, color: '#A9713F' },
+  ],
+  'fence': [
+    { type: 'rect', x: -46, y: 30, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -46, y: 12, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -42, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: -4, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: 34, y: 0, w: 8, h: 46, color: '#B08954' },
+  ],
+};
+function buildPropGroup(placement) {
+  const prims = PROP_KINDS[placement.kind] ?? [];
+  const s = placement.scale ?? 1;
+  const mapPt = (lx, ly) => ({ x: placement.x + lx * s, y: placement.y - ly * s });
+  const group = new THREE.Group();
+  for (const prim of prims) {
+    if (prim.type === 'rect') {
+      const bl = mapPt(prim.x, prim.y);
+      const tr = mapPt(prim.x + prim.w, prim.y + prim.h);
+      group.add(shapeFromOutline(rectOutline(bl.x, tr.y, tr.x, bl.y), prim.color, prim.color));
+    } else if (prim.type === 'circle') {
+      const c = mapPt(prim.cx, prim.cy);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(prim.r * s, 40),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(prim.color), side: THREE.DoubleSide }));
+      disc.position.copy(v3(c.x, c.y, 0.3));
+      group.add(disc);
+    } else { // poly
+      group.add(shapeFromOutline(prim.points.map(([lx, ly]) => mapPt(lx, ly)), prim.color, prim.color));
+    }
+  }
+  return group;
+}
+// The two prop layers of a scene (SPEC-PROPS draw order), as
+// groups offset in z so back props paint over the background and
+// under the cast, front props over the cast.
+function buildPropLayers(spec) {
+  const props = spec.props ?? [];
+  const back = new THREE.Group();
+  back.position.z = -5;
+  const front = new THREE.Group();
+  front.position.z = 50;
+  for (const p of props) {
+    ((p.layer ?? 'back') === 'front' ? front : back).add(buildPropGroup(p));
+  }
+  return { back, front };
+}
+
+// =====================================================================
 // Scene assembly (SPEC-SCENE placement law), per sampled frame.
 // The character group is built in body space through v3(), so its
 // Three-space coords are (p.x, -p.y). Wrapping it in a member group
@@ -1422,6 +1739,11 @@ function buildScene(spec) {
   }
   root.add(bgGroup);
 
+  // Props (SPEC-PROPS): back layer right after the background,
+  // front layer after the cast (added below, before the return).
+  const propLayers = buildPropLayers(spec);
+  root.add(propLayers.back);
+
   root.add(line([{ x: 0, y: spec.groundLineY }, { x: W, y: spec.groundLineY }], GROUND, 0.5));
 
   const members = [];
@@ -1440,6 +1762,9 @@ function buildScene(spec) {
     root.add(holder);
     members.push({ id: member.id, holder });
   });
+
+  // Front props paint over the cast (SPEC-PROPS draw order).
+  root.add(propLayers.front);
   return { root, members };
 }
 
@@ -1458,6 +1783,7 @@ const readout = document.getElementById('timeReadout');
 const scriptBox = document.getElementById('scriptBox');
 const compileBtn = document.getElementById('compileBtn');
 const waveBtn = document.getElementById('waveBtn');
+const homeBtn = document.getElementById('homeBtn');
 const diagBox = document.getElementById('diagnostics');
 const captionBar = document.getElementById('captionBar');
 
@@ -1494,6 +1820,30 @@ at 4.5: adult pose wave-right smooth
 at 6: adult pose rest
 at 0.5: kid walk to 700 over 3 cycles 2
 at 6: kid pose rest facing left
+`;
+
+// A Batch 15 custom-scene script (SPEC-PROPS): the 'scene new'
+// block builds the scene the story viewer ships as its built-in
+// 'homecoming' — house + tree behind the cast, a lamp in front,
+// and a cast of its own. Watch the kid walk home to the adult's
+// wave and "Welcome home!".
+const HOMECOMING_SCRIPT = `story homecoming duration 8
+scene new homecoming
+ground 1500
+prop house as house at 270 1500 scale 3.5
+prop tree as tree at 840 1500 scale 2.2
+prop lamp as lamp at 615 1500 scale 1.6 front
+cast regular-adult as adult at 430
+cast kid as kid at 660 facing left
+
+at 0: adult pose rest smooth
+at 0.5: kid place 900 facing left
+at 1: kid walk to 660 over 3 cycles 2
+at 4.5: adult say "Welcome home!" for 2.5
+at 5: adult pose wave-right
+at 6.5: adult pose wave-right smooth
+at 8: adult pose rest
+at 8: kid pose rest facing left
 `;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -1603,13 +1953,19 @@ function compileAndPlay() {
     ? `, dialogue: ${story.dialogue.length} line(s)` : '';
   const cameraSummary = story.camera && story.camera.length
     ? `, camera: ${story.camera.length} key(s)` : '';
+  const propsSummary = story.scene.props && story.scene.props.length
+    ? `, props: ${story.scene.props.length} placed` : '';
   diagBox.innerHTML =
-    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}${cameraSummary}.</span>`;
+    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}${cameraSummary}${propsSummary}.</span>`;
   renderFrame(0);
 }
 compileBtn.addEventListener('click', compileAndPlay);
 waveBtn.addEventListener('click', () => {
   scriptBox.value = THE_WAVE_SCRIPT;
+  compileAndPlay();
+});
+homeBtn.addEventListener('click', () => {
+  scriptBox.value = HOMECOMING_SCRIPT;
   compileAndPlay();
 });
 

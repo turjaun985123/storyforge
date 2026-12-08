@@ -26,6 +26,9 @@ pub mod foot;
 #[path = "../src/wgpu/character.rs"]
 pub mod character;
 
+#[path = "../src/wgpu/prop.rs"]
+pub mod prop;
+
 #[path = "../src/wgpu/scene.rs"]
 pub mod scene;
 

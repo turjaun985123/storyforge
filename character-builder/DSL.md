@@ -1,9 +1,11 @@
 # StoryForge `.story` DSL — Agent Authoring Guide
 
-Status: v0.2, plus dialogue (Batch 13) and camera (Batch 14). Normative
+Status: v0.3, plus dialogue (Batch 13), camera (Batch 14) and props +
+custom scenes (Batch 15). Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
-(the `say` verb, §3.9) and `SPEC-CAMERA.md` (the `camera` verbs, §3.10).
+(the `say` verb, §3.9), `SPEC-CAMERA.md` (the `camera` verbs, §3.10)
+and `SPEC-PROPS.md` (the scene block and props, §6.3).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -14,6 +16,15 @@ things: a transition duration on `pose` (`pose <id> in <dur>`, §3.2),
 a `hold` verb (§3.8), and automatic facing on `walk` with an optional
 explicit `facing` suffix (§3.4). It also adds reference data (widths
 §7.3, walk pacing §7.4) and the clarifications in §4, §5.1 and §9.
+
+**Version note (v0.3):** v0.3 is **additive over v0.2**. Every
+v0.1/v0.2 script compiles to exactly the same output as before.
+v0.3 adds one thing: instead of naming a built-in scene, a script
+may BUILD its scene with a scene block — `scene new` plus
+`ground`/`sky`/`groundcolor`/`horizon`/`sun` lines, `prop` lines
+that dress the stage from the 9-kind prop registry, and `cast`
+lines that choose the members (§6.3). All `at` statements then work
+on the custom cast exactly as they do on a built-in scene's cast.
 
 ## 1. What this language is
 
@@ -31,9 +42,13 @@ is the library's job.
 
 Hard limits (unchanged in v0.2):
 
-- Scenes: only the two built-in example scenes (§6). No custom scenes,
-  no custom characters, no inline poses.
-- No props, no verbs beyond §3 and §11. Dialogue is the
+- Scenes: either one of the two built-in example scenes (§6) or a
+  scene you build yourself with a scene block (§6.3) — never both
+  in one script. Custom characters and inline poses are still not
+  expressible: a scene block's `cast` lines name presets, exactly
+  like the built-in scenes do.
+- Props come only from the 9-kind registry (§6.3): no custom prop
+  shapes. No verbs beyond §3, §6.3 and §11. Dialogue is the
   `say` verb only (§3.9): timed caption text — no lip sync, no
   volume, no styling. The camera is the `camera` verbs only
   (§3.10): a keyframed centre + zoom — no follow, no rotation, no
@@ -61,6 +76,19 @@ Hard limits (unchanged in v0.2):
 story <name> duration <seconds>
 scene <scene-id>
 ```
+
+  — or, instead of the `scene <scene-id>` line, a **scene block**
+  that builds a custom scene (§6.3):
+
+```
+story <name> duration <seconds>
+scene new <scene-name>
+ground <groundLineY>
+... prop / cast lines ...
+```
+
+  The scene block's lines all come before the first `at` statement;
+  a `ground`/`prop`/`cast` line after an `at` statement is an error.
 
 `<name>` is a single token (letters, digits, `-`, `_`). It becomes the
 story's name. `duration` is the total length in seconds — a positive
@@ -677,6 +705,83 @@ if you want it to start at rest. The same trap exists in
 `step` pose, and `place` carries that pose with it — write
 `at 0: worker pose rest` if he should be standing before he walks.
 
+### 6.3 Building your own scene — the scene block (v0.3)
+
+When neither built-in scene fits, build the scene in the script.
+Replace the `scene <scene-id>` line with a block:
+
+```
+story homecoming duration 7
+scene new home-yard
+ground 1500
+prop house as home at 300 1500 scale 2.2
+prop tree as tree1 at 820 1500
+prop lamp as lamp1 at 620 1500 front
+cast regular-adult as adult at 500
+cast kid as kid at 700 facing left
+
+at 1: kid walk to 620 over 2 cycles 1
+at 3.5: adult say "Welcome home!" for 2
+```
+
+A script uses **either** `scene <id>` **or** a scene block — both in
+one file is an error. The stage is always 1080×1920. Block lines
+must all come before the first `at` statement.
+
+**The block lines, in the order they are usually written:**
+
+| Line | Meaning | Default / required |
+|---|---|---|
+| `scene new <name>` | Opens the block and names the scene. | Required to open a block. |
+| `ground <y>` | The ground line: every cast member stands exactly on this y. | **REQUIRED** — a block without it is an error. |
+| `sky <#hex>` | Sky colour (above the horizon). | `#BFE7FF` |
+| `groundcolor <#hex>` | Ground colour (below the horizon). | `#8ED081` |
+| `horizon <y>` | Where sky meets ground in the backdrop. Independent of `ground` — the horizon is where the colour changes, the ground line is where feet rest. | The ground line. |
+| `sun <x> <y> <r> <#hex>` | A sun disc in the sky. | None; at most one. |
+| `prop <kind> as <id> at <x> <y> [scale <s>] [front]` | Places one prop (see below). | Scale 1; layer back. |
+| `cast <preset> as <member> at <x> [pose <id>] [facing left\|right]` | Adds one cast member from a preset (§7.1). | Pose `rest`; facing right. |
+
+A custom scene's background is always the horizon kind (sky band +
+ground band + optional sun) — there is no flat-background line.
+
+**Props.** A prop is a flat shape from the registry, placed by its
+ground contact point: `at <x> <y>` is where the prop's bottom-centre
+touches the stage — normally the ground line, so props sit on the
+ground. Every kind is drawn in the same 100-unit local box, so
+`scale` is what makes a house bigger than a lamp: scale is the
+prop's on-stage height in hundreds of units (a house at scale 2.2
+stands 220 units tall; scale range 0.25–4). `front` draws the prop
+AFTER (in front of) the cast; without it the prop draws behind the
+cast. Draw order overall: background → back props in authored
+order → cast → front props. Prop ids must be unique among props;
+they are a separate namespace from member ids (a prop and a member
+may share an id).
+
+| Kind | Shape | Typical use |
+|---|---|---|
+| `tree` | Trunk with a two-circle leafy canopy | Gardens, streets |
+| `house` | Walled body, gable roof, front door | Home exteriors |
+| `rock` | One low boulder | Paths, wild ground |
+| `bush` | Low three-circle shrub | Gardens, house fronts |
+| `table` | Slab top on two legs | Rooms, markets, tea stalls |
+| `chair` | Side-view chair with backrest | Rooms, verandas |
+| `lamp` | Pole lamp with a glowing head | Streets, evening scenes |
+| `box` | Lidded cardboard box | Deliveries, moving day |
+| `fence` | Three posts and two rails | Yards, boundaries |
+
+**Cast lines.** `cast` works exactly like a built-in scene's cast
+table (§6): the member id is what your `at` statements address, the
+pose is the member's starting state (the §6 warning applies — a
+member with no statements holds its cast pose, frozen, all story),
+and `facing left` mirrors the member. The member id `camera` is
+forbidden (it is the camera subject, §3.10). Member ids must be
+unique among members.
+
+Everything else is unchanged: `at` statements, `say`, and `camera`
+lines refer to the custom cast by member id, ground snapping is
+exact on YOUR ground line, and walk pacing (§7.4) and widths
+(§7.3) are the same presets' numbers.
+
 ## 7. Reference: presets and poses
 
 ### 7.1 The six character presets
@@ -954,6 +1059,15 @@ does something you probably did not intend:
 ```
 story <name> duration <seconds>
 scene <first-meeting|worker-at-dawn>
+— or a scene block instead of the scene line (v0.3, §6.3):
+scene new <scene-name>
+ground <groundLineY>                                                    (required in a block)
+sky <#hex>                          (default #BFE7FF)
+groundcolor <#hex>                  (default #8ED081)
+horizon <y>                         (default: the ground line)
+sun <x> <y> <r> <#hex>              (optional, at most one)
+prop <kind> as <id> at <x> <y> [scale <s>] [front]
+cast <preset> as <member> at <x> [pose <pose-id>] [facing left|right]
 
 at <t>: <member> pose <pose-id> [smooth] [facing left|right]
 at <t>: <member> pose <pose-id> in <dur> [smooth] [facing left|right]   (v0.2)
@@ -972,3 +1086,5 @@ at <t>: camera reset                                                    (camera)
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`.
 Scenes and members: `first-meeting` → `adult`, `kid`;
 `worker-at-dawn` → `worker`.
+Prop kinds (scene blocks only): `tree`, `house`, `rock`, `bush`,
+`table`, `chair`, `lamp`, `box`, `fence`.

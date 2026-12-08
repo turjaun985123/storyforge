@@ -68,6 +68,7 @@ fn first_meeting() -> SceneSpec {
                 facing: Some(Facing::Left),
             },
         ],
+        props: None,
     }
 }
 
@@ -93,6 +94,7 @@ fn worker_at_dawn() -> SceneSpec {
             scale: None,
             facing: None,
         }],
+        props: None,
     }
 }
 

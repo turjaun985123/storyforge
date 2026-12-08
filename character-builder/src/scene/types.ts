@@ -13,6 +13,9 @@
  * Scope law (SPEC-SCENE): SCENE MODEL ONLY. No timeline / animation,
  * no dialogue, no camera moves, no new part types. Characters come
  * from the assembly batch as-is (assembleCharacter + presets + poses).
+ * SPEC-PROPS (Batch 15) adds one thing to this layer: placed props
+ * (PropPlacement on the spec; PlacedProp on the rig) — the prop
+ * kinds themselves live in src/props/, not here.
  *
  * Charter: 2D stickman characters in a dimensional-feeling stage —
  * never 3D-modelled characters. Portrait 9:16 first.
@@ -38,6 +41,8 @@ import type {
   CharacterPose,
   CharacterSpec,
 } from '../character/types';
+import type { PlacedPropPrimitive } from '../props/place';
+import type { PropLayer, PropPlacement } from '../props/types';
 import type { CharacterPresetId } from '../character/presets';
 import type { PoseId } from '../character/poses';
 
@@ -151,6 +156,24 @@ export interface CastMember {
 }
 
 /**
+ * Prop data model (SPEC-PROPS): the placement a scene authors and
+ * the local-space primitives a prop kind is built from are owned by
+ * src/props/types.ts — ONE spelling for the whole builder, re-exported
+ * here so scene consumers keep importing from scene/types. In short:
+ * a PropPlacement sets a prop kind down at a stage-space ground
+ * contact point (x, y) with an optional scale (default 1, range
+ * 0.25..4) and a layer ('back' draws before the cast, 'front'
+ * after); the placement transform of a local point (lx, ly) is
+ * (x + lx * s, y - ly * s) — local y points UP, stage y DOWN.
+ */
+export type {
+  PropKind,
+  PropLayer,
+  PropPlacement,
+  PropPrimitive,
+} from '../props/types';
+
+/**
  * A complete, authorable scene: stage + background + cast. This is
  * the unit the story agent writes per shot and the unit both
  * backends realise identically.
@@ -168,6 +191,13 @@ export interface SceneSpec {
   background: BackgroundSpec;
   /** Cast in authored order — later members draw IN FRONT of earlier ones. */
   cast: CastMember[];
+  /**
+   * Placed props (SPEC-PROPS), in authored order within each layer.
+   * ABSENT = no props (the example scenes author none, and absence
+   * stays absent through serialisation); assembly splits them into
+   * the rig's backProps / frontProps.
+   */
+  props?: PropPlacement[];
 }
 
 /**
@@ -243,12 +273,39 @@ export interface PlacedCharacter {
 }
 
 /**
+ * One prop primitive after placement, in STAGE space (SPEC-PROPS):
+ * +y DOWN, rects by their TOP-LEFT corner. The placed shape and the
+ * transform that produces it are owned by src/props/place.ts —
+ * re-exported here so scene consumers keep one import site.
+ */
+export type { PlacedPropPrimitive } from '../props/place';
+
+/**
+ * One prop after placement: its kind's primitives realised in stage
+ * space by the SPEC-PROPS placement transform. Everything computed,
+ * nothing authored beyond the placement it came from.
+ */
+export interface PlacedProp {
+  /** The placement's id, copied from PropPlacement.id. */
+  id: string;
+  /** The prop kind id, copied from PropPlacement.kind. */
+  kind: string;
+  /** The layer this prop draws on (placement layer, default 'back'). */
+  layer: PropLayer;
+  /** Stage-space primitives, in the kind's authored primitive order. */
+  primitives: PlacedPropPrimitive[];
+}
+
+/**
  * Paint order for a scene, back to front: the literal entry
  * 'background' first (all SceneShapes, in array order), then one
- * entry per cast member — the member's id — in authored cast order,
- * so later members draw in front of earlier ones. Each member's own
- * parts keep the character drawOrder from the assembly batch.
- * Renderers draw in exactly this order and never re-sort.
+ * entry 'prop:<id>' per BACK prop in authored order, then one entry
+ * per cast member — the member's id — in authored cast order, so
+ * later members draw in front of earlier ones, then one 'prop:<id>'
+ * entry per FRONT prop in authored order. A scene with no props
+ * spells exactly ['background', ...castIds], as before. Each
+ * member's own parts keep the character drawOrder from the assembly
+ * batch. Renderers draw in exactly this order and never re-sort.
  */
 export type SceneDrawOrder = string[];
 
@@ -266,8 +323,19 @@ export interface SceneRig {
   groundLineY: number;
   /** Background geometry in stage space, back to front (see SceneShape). */
   background: SceneShape[];
+  /**
+   * Placed BACK props (layer 'back', the default), in authored
+   * order — drawn after the background, before the cast. Empty when
+   * the scene authors no back props.
+   */
+  backProps: PlacedProp[];
   /** Placed cast members, in authored cast order (see PlacedCharacter). */
   cast: PlacedCharacter[];
-  /** Back-to-front paint order: 'background', then cast ids (see SceneDrawOrder). */
+  /**
+   * Placed FRONT props (layer 'front'), in authored order — drawn
+   * after the cast. Empty when the scene authors no front props.
+   */
+  frontProps: PlacedProp[];
+  /** Back-to-front paint order: 'background', back props, cast ids, front props (see SceneDrawOrder). */
   drawOrder: SceneDrawOrder;
 }

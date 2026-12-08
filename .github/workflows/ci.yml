@@ -803,3 +803,73 @@ jobs:
             character-builder/ts-camera-samples.json
             character-builder/rust-camera-samples.json
           if-no-files-found: ignore
+
+  props-parity:
+    name: PROPS — registry + compile (canonical JSON incl. scene block) + placement + error cases + CLI gate
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate PROPS gate inputs (canonical, error cases)
+        run: python3 scripts/compare_props.py --fixtures tests/fixtures/props-golden.json --gen props-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs props-inputs > ts-props-dsl.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../props-inputs > ../rust-props-dsl.json
+
+      - name: Dump TS props (registry + placed props + assembled rig + compile/round-trip)
+        run: node scripts/dump_props.mjs tests/fixtures/props-golden.json > ts-props.json
+
+      - name: Dump Rust props (both registry surfaces + placed props + draw order)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_props > ../rust-props.json
+
+      - name: CLI gate — happy path (compiled homecoming story on stdout)
+        run: node scripts/compile_story.mjs props-inputs/canonical.story > cli-props.json
+
+      - name: Parity comparator (registry + compile + placement + error cases, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_props.py --fixtures tests/fixtures/props-golden.json --ts-dsl ts-props-dsl.json --rust-dsl rust-props-dsl.json --cli-out cli-props.json --ts-props ts-props.json --rust-props rust-props.json
+
+      - name: Story checker — homecoming (custom-scene showcase, assertion-gated per PARITY-PROPS section 7)
+        run: node scripts/story_check.mjs examples/v03/homecoming.story examples/v03/homecoming.assert.json
+
+      - name: Upload props artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: props-parity
+          path: |
+            character-builder/ts-props-dsl.json
+            character-builder/rust-props-dsl.json
+            character-builder/cli-props.json
+            character-builder/ts-props.json
+            character-builder/rust-props.json
+          if-no-files-found: ignore

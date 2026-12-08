@@ -14,9 +14,11 @@
  *
  * compile(source) -> { story?, diagnostics }:
  *   - Parses via parse (./parser), resolves the scene by id
- *     from the example-scene registry (v0.1: example scenes only),
- *     builds one MemberTrack per animated cast member, and validates
- *     the result with validateStory (src/story/validate.ts).
+ *     from the example-scene registry — or, since Batch 15 (R13),
+ *     BUILDS it from a `scene new` block when the script authors
+ *     one — builds one MemberTrack per animated cast member, and
+ *     validates the result with validateStory
+ *     (src/story/validate.ts).
  *   - Diagnostics are collected, NEVER thrown and never fail-fast:
  *     every error the compiler can find is reported with its source
  *     line, and if ANY error-severity diagnostic exists the result
@@ -222,9 +224,56 @@
  *     increasing t are validateStory's job (R7) on the assembled
  *     story; the sample-time centre clamp is the sampler's, never
  *     applied to the stored keys.
+ *
+ * Props + custom scenes (Batch 15, SPEC-PROPS — additive; R1–R12
+ * unchanged, and example-scene scripts compile byte-identically):
+ *
+ * R13. SCENE BLOCK — a script uses EITHER `scene <example-id>` OR
+ *     a scene block (`scene new <name>` + ground/sky/groundcolor/
+ *     horizon/sun/prop/cast lines); both forms in one script are an
+ *     error (`dsl.sceneBothForms`). When a block is present the
+ *     compiler BUILDS the SceneSpec:
+ *     - Stage is always 1080x1920 (v0.3). `ground <y>` is REQUIRED
+ *       (`dsl.missingGround` when absent).
+ *     - BACKGROUND DECISION: a custom scene ALWAYS compiles to a
+ *       'horizon' background — sky colour above the horizon, ground
+ *       colour below it — never 'flat'. Defaults: sky #BFE7FF,
+ *       ground colour #8ED081, horizon = the ground line; the sun
+ *       is included only when a `sun` line was authored.
+ *     - `cast <preset> as <member> at <x> [pose <id>] [facing
+ *       <dir>]`: the member's `character` is the preset id itself,
+ *       exactly as the example scenes author it (preset resolution
+ *       to a CharacterSpec is the scene-assembly layer's job, never
+ *       the compiler's). The pose is emitted ALWAYS — the authored
+ *       pose id, or 'rest' when none was authored (the spec's
+ *       default; the example scenes likewise spell 'rest' out).
+ *       Facing is emitted only when authored (absent = 'right',
+ *       the scene model's default). Unknown preset / pose ids are
+ *       errors (`dsl.unknownPreset` / `dsl.unknownPose`); a member
+ *       id of 'camera' is an error (`dsl.reservedMemberId` — the
+ *       word is the camera subject, so such a member could never
+ *       be addressed); duplicate member ids are an error
+ *       (`dsl.duplicateMemberId`).
+ *     - `prop <kind> as <id> at <x> <y> [scale <s>] [front]`: a
+ *       PropPlacement { id, kind, x, y, layer } with layer 'front'
+ *       when authored, else 'back'; `scale` is emitted only when
+ *       authored (absent = 1, the scene model's default). Unknown
+ *       kinds are an error (`dsl.unknownPropKind`, against
+ *       PROP_KINDS below — the SPEC-PROPS kind list, mirroring the
+ *       props registry); duplicate prop ids are an error
+ *       (`dsl.duplicatePropId`). Prop ids and member ids are
+ *       SEPARATE namespaces (SPEC-PROPS): the same id may name a
+ *       prop and a member. The scene's `props` field is ABSENT
+ *       when the block authors no props. Prop scale range and the
+ *       remaining placement invariants are scene validation's job
+ *       (validateStory -> validateScene, via R7).
+ *     All member/camera/dialogue statements then refer to the
+ *     custom cast exactly as they refer to an example scene's.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
+import { hasPreset, listPresetIds } from '../character/presets';
+import type { CharacterPresetId } from '../character/presets';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
 import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
 import type { CameraKey, DialogueLine, Keyframe, MemberTrack, StorySpec } from '../story/types';
@@ -307,6 +356,76 @@ export type DslStatement =
     })
   | (DslStatementBase & { verb: 'camera-reset' });
 
+/**
+ * One `prop <kind> as <id> at <x> <y> [scale <s>] [front]` line of
+ * a scene block (Batch 15, R13), in the compiler's internal shape.
+ */
+export interface DslPropLine {
+  /** Prop kind id, e.g. 'tree' (validated against PROP_KINDS). */
+  kind: string;
+  /** Prop instance id, unique among the scene's props. */
+  id: string;
+  /** Stage-space x of the prop's ground contact point. */
+  x: number;
+  /** Stage-space y of the prop's ground contact point. */
+  y: number;
+  /** Authored scale; absent = 1 (the scene model's default). */
+  scale?: number;
+  /** True when the `front` flag was authored (layer 'front'). */
+  front?: boolean;
+  /** Authored layer, when the parser spells it directly. */
+  layer?: 'back' | 'front';
+  /** 1-based source line (for diagnostics). */
+  line: number;
+}
+
+/**
+ * One `cast <preset-id> as <member> at <x> [pose <pose-id>]
+ * [facing <dir>]` line of a scene block (Batch 15, R13).
+ */
+export interface DslCastLine {
+  /** Character preset id, e.g. 'regular-adult'. */
+  preset: string;
+  /** Cast member id the story's statements will address. */
+  id: string;
+  /** Stage-space x of the member's ground point. */
+  x: number;
+  /** Authored pose id; absent = 'rest' (R13). */
+  pose?: string;
+  /** Authored facing; absent = 'right' (the scene default). */
+  facing?: Facing;
+  /** 1-based source line (for diagnostics). */
+  line: number;
+}
+
+/**
+ * A parsed scene block (Batch 15, SPEC-PROPS): `scene new <name>`
+ * plus its ground/sky/groundcolor/horizon/sun/prop/cast lines, in
+ * the compiler's internal shape. Exactly one of `sceneId` (example
+ * scene) and `sceneBlock` (custom scene) may be present in a
+ * script — both is `dsl.sceneBothForms` (R13).
+ */
+export interface DslSceneBlock {
+  /** Scene name from `scene new <name>`. */
+  name: string;
+  /** 1-based line of the `scene new` line (for diagnostics). */
+  line: number;
+  /** `ground <y>` — REQUIRED in a custom scene (R13). */
+  groundLineY?: number;
+  /** `sky <#hex>`; absent = #BFE7FF. */
+  sky?: string;
+  /** `groundcolor <#hex>`; absent = #8ED081. */
+  groundColour?: string;
+  /** `horizon <y>`; absent = the ground line. */
+  horizonY?: number;
+  /** `sun <x> <y> <r> <#hex>`; absent = no sun. */
+  sun?: { x: number; y: number; r: number; colour: string };
+  /** The block's prop lines, in file order. */
+  props: DslPropLine[];
+  /** The block's cast lines, in file order (= draw order). */
+  cast: DslCastLine[];
+}
+
 /** A parsed .story script: the two headers plus the `at` statements. */
 export interface DslScript {
   /** Story name from `story <name> duration <seconds>`; absent if unparsed. */
@@ -315,6 +434,8 @@ export interface DslScript {
   duration?: number;
   /** Example-scene id from `scene <id>`; absent if unparsed. */
   sceneId?: string;
+  /** Custom scene block from `scene new ...` (Batch 15); absent if unparsed. */
+  sceneBlock?: DslSceneBlock;
   /** 1-based line of the story header (for diagnostics). */
   headerLine?: number;
   /** 1-based line of the scene header (for diagnostics). */
@@ -493,11 +614,163 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
   return { ...base, verb: 'camera-reset' };
 }
 
+/**
+ * Adapt the parser's scene block (Batch 15) to the compiler's
+ * DslSceneBlock. The block is read through a WIDENED view — the
+ * same seam discipline as the v0.2/camera statement fields above:
+ * the block may ride on `ast.sceneBlock` (or a sibling spelling),
+ * or the parser may fold it into `ast.scene` itself; the field
+ * spellings below cover the names the grammar gives the lines
+ * (ground/sky/groundcolor/horizon/sun/prop/cast). Returns undefined
+ * when the script has no scene block.
+ */
+function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean } | undefined {
+  type RawSun = {
+    x?: number;
+    y?: number;
+    r?: number;
+    radius?: number;
+    colour?: string;
+    color?: string;
+  };
+  type RawProp = {
+    kind?: string;
+    propKind?: string;
+    type?: string;
+    id?: string;
+    name?: string;
+    x?: number;
+    y?: number;
+    scale?: number;
+    front?: boolean;
+    layer?: string;
+    line?: number;
+  };
+  type RawCast = {
+    preset?: string;
+    presetId?: string;
+    character?: string;
+    id?: string;
+    member?: string;
+    memberId?: string;
+    name?: string;
+    x?: number;
+    pose?: string;
+    poseId?: string;
+    facing?: Facing;
+    line?: number;
+  };
+  type RawBlock = {
+    name?: string;
+    sceneName?: string;
+    line?: number;
+    groundLineY?: number;
+    groundY?: number;
+    ground?: number;
+    sky?: string;
+    skyColour?: string;
+    skyColor?: string;
+    groundColour?: string;
+    groundColor?: string;
+    groundcolor?: string;
+    horizonY?: number;
+    horizon?: number;
+    sun?: RawSun;
+    sunX?: number;
+    sunY?: number;
+    sunR?: number;
+    sunColour?: string;
+    sunColor?: string;
+    props?: RawProp[];
+    propLines?: RawProp[];
+    cast?: RawCast[];
+    castLines?: RawCast[];
+    members?: RawCast[];
+  };
+  const rawAst = ast as DslAst & {
+    sceneBlock?: RawBlock;
+    customScene?: RawBlock;
+    scene?: (NonNullable<DslAst['scene']> & RawBlock) | null;
+  };
+  // `folded` = the block rode inside the scene header itself (the
+  // parser folded `scene new <name>` into ast.scene): then the
+  // header's sceneId is the block's NAME, not an example-scene id,
+  // and adaptAst must not treat the script as using both forms.
+  let folded = false;
+  let raw: RawBlock | undefined = rawAst.sceneBlock ?? rawAst.customScene;
+  if (!raw && rawAst.scene && (rawAst.scene.props !== undefined || rawAst.scene.cast !== undefined || rawAst.scene.groundLineY !== undefined || rawAst.scene.ground !== undefined)) {
+    raw = rawAst.scene;
+    folded = true;
+  }
+  if (!raw) return undefined;
+  const name = raw.name ?? raw.sceneName ?? rawAst.scene?.sceneId;
+  if (name === undefined || name === '') return undefined;
+  const sunRaw: RawSun | undefined =
+    raw.sun ??
+    (raw.sunX !== undefined
+      ? { x: raw.sunX, y: raw.sunY, r: raw.sunR, colour: raw.sunColour ?? raw.sunColor }
+      : undefined);
+  const block: DslSceneBlock = {
+    name,
+    line: raw.line ?? rawAst.scene?.line ?? 0,
+    ...((raw.groundLineY ?? raw.groundY ?? raw.ground) !== undefined
+      ? { groundLineY: raw.groundLineY ?? raw.groundY ?? raw.ground }
+      : {}),
+    ...((raw.sky ?? raw.skyColour ?? raw.skyColor) !== undefined
+      ? { sky: raw.sky ?? raw.skyColour ?? raw.skyColor }
+      : {}),
+    ...((raw.groundColour ?? raw.groundColor ?? raw.groundcolor) !== undefined
+      ? { groundColour: raw.groundColour ?? raw.groundColor ?? raw.groundcolor }
+      : {}),
+    ...((raw.horizonY ?? raw.horizon) !== undefined
+      ? { horizonY: raw.horizonY ?? raw.horizon }
+      : {}),
+    ...(sunRaw && sunRaw.x !== undefined && sunRaw.y !== undefined
+      ? {
+          sun: {
+            x: sunRaw.x,
+            y: sunRaw.y,
+            r: sunRaw.r ?? sunRaw.radius ?? 0,
+            colour: sunRaw.colour ?? sunRaw.color ?? '#FFD93D',
+          },
+        }
+      : {}),
+    props: (raw.props ?? raw.propLines ?? []).map((p) => ({
+      kind: p.kind ?? p.propKind ?? p.type ?? '',
+      id: p.id ?? p.name ?? '',
+      x: p.x ?? Number.NaN,
+      y: p.y ?? Number.NaN,
+      ...(p.scale !== undefined ? { scale: p.scale } : {}),
+      ...(p.front !== undefined ? { front: p.front } : {}),
+      ...(p.layer === 'back' || p.layer === 'front' ? { layer: p.layer } : {}),
+      line: p.line ?? raw.line ?? 0,
+    })),
+    cast: (raw.cast ?? raw.castLines ?? raw.members ?? []).map((c) => ({
+      preset: c.preset ?? c.presetId ?? c.character ?? '',
+      id: c.id ?? c.member ?? c.memberId ?? c.name ?? '',
+      x: c.x ?? Number.NaN,
+      ...((c.pose ?? c.poseId) !== undefined ? { pose: c.pose ?? c.poseId } : {}),
+      ...(c.facing !== undefined ? { facing: c.facing } : {}),
+      line: c.line ?? raw.line ?? 0,
+    })),
+  };
+  return { block, folded };
+}
+
 /** Build the compiler's script view from the parser's AST. */
 function adaptAst(ast: DslAst): DslScript {
+  const adapted = adaptSceneBlock(ast);
+  const sceneBlock = adapted?.block;
+  // A block folded into the scene header is NOT also an example
+  // scene header — suppress its sceneId so R13's both-forms check
+  // only fires on two genuinely separate scene forms.
+  const folded = adapted?.folded === true;
   return {
     ...(ast.story ? { name: ast.story.name, duration: ast.story.duration, headerLine: ast.story.line } : {}),
-    ...(ast.scene ? { sceneId: ast.scene.sceneId, sceneLine: ast.scene.line } : {}),
+    ...(ast.scene && !folded ? { sceneId: ast.scene.sceneId, sceneLine: ast.scene.line } : {}),
+    ...(sceneBlock
+      ? { sceneBlock, ...(ast.scene && !folded ? {} : { sceneLine: sceneBlock.line }) }
+      : {}),
     statements: ast.statements.map(adaptStatement),
   };
 }
@@ -748,6 +1021,164 @@ function insertCameraKey(
   }
 }
 
+/**
+ * The prop kinds of SPEC-PROPS (v1), mirroring the props registry
+ * (kind -> primitives). The compiler validates `prop` lines against
+ * this list; the registry itself is the geometry source of truth.
+ */
+export const PROP_KINDS = [
+  'tree',
+  'house',
+  'rock',
+  'bush',
+  'table',
+  'chair',
+  'lamp',
+  'box',
+  'fence',
+] as const;
+
+/**
+ * A prop placement in a built custom scene (SPEC-PROPS "Placement"):
+ * (x, y) is the ground contact point in stage coords; `scale` is
+ * present only when authored (absent = 1); `layer` is always
+ * present ('back' unless the `front` flag was authored).
+ */
+export interface PropPlacement {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  scale?: number;
+  layer: 'back' | 'front';
+}
+
+/**
+ * Build the SceneSpec for a scene block (R13). All block-level
+ * errors are pushed onto `diagnostics` (the caller withholds the
+ * story when any error exists, so this builder always returns a
+ * best-effort scene). See the header for the background decision
+ * (always 'horizon') and the cast/prop emission law.
+ */
+function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): SceneSpec {
+  if (block.groundLineY === undefined) {
+    diagnostics.push({
+      line: block.line,
+      severity: 'error',
+      code: 'dsl.missingGround',
+      message:
+        `custom scene '${block.name}' is missing its required 'ground <y>' line — ` +
+        `the ground line is where every cast member stands`,
+    });
+  }
+  const groundLineY = block.groundLineY ?? 1500;
+
+  // -- Cast: preset id stays the CharacterRef (R13); pose always
+  // emitted (authored or 'rest'); facing only when authored.
+  const cast: CastMember[] = [];
+  const memberIds = new Set<string>();
+  for (const line of block.cast) {
+    if (line.id === 'camera') {
+      diagnostics.push({
+        line: line.line,
+        severity: 'error',
+        code: 'dsl.reservedMemberId',
+        message:
+          `cast member id 'camera' is reserved (it names the camera in 'at' statements) — ` +
+          `rename the member`,
+      });
+    } else if (memberIds.has(line.id)) {
+      diagnostics.push({
+        line: line.line,
+        severity: 'error',
+        code: 'dsl.duplicateMemberId',
+        message: `duplicate cast member id '${line.id}' in scene '${block.name}' — member ids must be unique`,
+      });
+    }
+    memberIds.add(line.id);
+    if (!hasPreset(line.preset as CharacterPresetId)) {
+      diagnostics.push({
+        line: line.line,
+        severity: 'error',
+        code: 'dsl.unknownPreset',
+        message:
+          `unknown character preset '${line.preset}' for member '${line.id}' ` +
+          `(known: ${listPresetIds().join(', ')})`,
+      });
+    }
+    const pose = line.pose ?? 'rest';
+    if (!hasPose(pose)) {
+      diagnostics.push({
+        line: line.line,
+        severity: 'error',
+        code: 'dsl.unknownPose',
+        message:
+          `unknown pose '${pose}' for member '${line.id}' ` +
+          `(known: ${listPoseIds().join(', ')})`,
+      });
+    }
+    cast.push({
+      id: line.id,
+      character: line.preset as CharacterPresetId,
+      pose,
+      x: line.x,
+      ...(line.facing !== undefined ? { facing: line.facing } : {}),
+    });
+  }
+
+  // -- Props: authored order; layer always emitted; scale only
+  // when authored; ids unique among props (separate namespace).
+  const placements: PropPlacement[] = [];
+  const propIds = new Set<string>();
+  for (const line of block.props) {
+    if (propIds.has(line.id)) {
+      diagnostics.push({
+        line: line.line,
+        severity: 'error',
+        code: 'dsl.duplicatePropId',
+        message: `duplicate prop id '${line.id}' in scene '${block.name}' — prop ids must be unique`,
+      });
+    }
+    propIds.add(line.id);
+    if (!(PROP_KINDS as readonly string[]).includes(line.kind)) {
+      diagnostics.push({
+        line: line.line,
+        severity: 'error',
+        code: 'dsl.unknownPropKind',
+        message:
+          `unknown prop kind '${line.kind}' for prop '${line.id}' ` +
+          `(known: ${PROP_KINDS.join(', ')})`,
+      });
+    }
+    placements.push({
+      id: line.id,
+      kind: line.kind,
+      x: line.x,
+      y: line.y,
+      ...(line.scale !== undefined ? { scale: line.scale } : {}),
+      layer: line.layer ?? (line.front ? 'front' : 'back'),
+    });
+  }
+
+  const scene: SceneSpec = {
+    name: block.name,
+    stage: { width: 1080, height: 1920 },
+    groundLineY,
+    background: {
+      kind: 'horizon',
+      sky: block.sky ?? '#BFE7FF',
+      ground: block.groundColour ?? '#8ED081',
+      horizonY: block.horizonY ?? groundLineY,
+      ...(block.sun ? { sun: block.sun } : {}),
+    },
+    cast,
+  };
+  if (placements.length > 0) {
+    (scene as SceneSpec & { props?: PropPlacement[] }).props = placements;
+  }
+  return scene;
+}
+
 // ---------------------------------------------------------------------------
 // compile()
 // ---------------------------------------------------------------------------
@@ -809,7 +1240,23 @@ export function compile(source: string): CompileResult {
       message: `story duration must be a positive number of seconds, got ${script.duration}`,
     });
   }
-  if (script.sceneId === undefined || script.sceneId === '') {
+  // R13: exactly one scene form — an example-scene header OR a
+  // scene block. Both is an error; a block builds its own scene.
+  let scene: SceneSpec;
+  if (script.sceneBlock && script.sceneId !== undefined && script.sceneId !== '') {
+    diagnostics.push({
+      line: script.sceneBlock.line,
+      severity: 'error',
+      code: 'dsl.sceneBothForms',
+      message:
+        `script uses both scene forms: 'scene ${script.sceneId}' and the scene block ` +
+        `'scene new ${script.sceneBlock.name}' — use exactly one`,
+    });
+    return finish({ diagnostics });
+  }
+  if (script.sceneBlock) {
+    scene = buildCustomScene(script.sceneBlock, diagnostics);
+  } else if (script.sceneId === undefined || script.sceneId === '') {
     diagnostics.push({
       line: script.sceneLine ?? 0,
       severity: 'error',
@@ -817,19 +1264,19 @@ export function compile(source: string): CompileResult {
       message: "missing 'scene <example-scene-id>' header",
     });
     return finish({ diagnostics });
-  }
-  if (!hasExampleScene(script.sceneId)) {
+  } else if (!hasExampleScene(script.sceneId)) {
     diagnostics.push({
       line: script.sceneLine ?? 0,
       severity: 'error',
       code: 'dsl.unknownScene',
       message:
-        `unknown scene '${script.sceneId}' (v0.1 compiles example scenes only; ` +
-        `known: ${listExampleSceneIds().join(', ')})`,
+        `unknown scene '${script.sceneId}' (example scenes: ` +
+        `${listExampleSceneIds().join(', ')}; or build a custom scene with 'scene new <name>')`,
     });
     return finish({ diagnostics });
+  } else {
+    scene = getExampleScene(script.sceneId as Parameters<typeof getExampleScene>[0]);
   }
-  const scene: SceneSpec = getExampleScene(script.sceneId as Parameters<typeof getExampleScene>[0]);
 
   // -- Per-member state --------------------------------------------------------
   const states = new Map<string, MemberState>();

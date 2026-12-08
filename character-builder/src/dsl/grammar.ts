@@ -5,7 +5,8 @@
  *
  * Source of truth: SPEC-DSL.md (v0.1 grammar + compilation law),
  * SPEC-DSL-V02.md (v0.2 additive syntax), SPEC-DIALOGUE.md (Batch 13:
- * the `say` verb) and SPEC-CAMERA.md (Batch 14: camera statements),
+ * the `say` verb), SPEC-CAMERA.md (Batch 14: camera statements) and
+ * SPEC-PROPS.md (Batch 15: props + the custom-scene block),
  * with ONE pinned
  * resolution where the spec text and the canonical fixture disagree — see
  * "Ease semantics" below. This module is the SINGLE SOURCE for verb shapes:
@@ -23,6 +24,14 @@
  *   story <name> duration <seconds>          exactly one, first statement
  *   scene <example-scene-id>                 exactly one (v0.1: example
  *                                             scenes only)
+ *   scene new <scene-name>                   Batch 15 alternative to the
+ *     ground <groundLineY>                     line above: a custom-scene
+ *     sky <#hex>                               BLOCK (DSL_SCENE_BLOCK_LINES
+ *     groundcolor <#hex>                       below) — the two forms are
+ *     horizon <y>                              mutually exclusive
+ *     sun <x> <y> <r> <#hex>
+ *     prop <kind> as <id> at <x> <y> [scale <s>] [front]
+ *     cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
  *   at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
  *   at <t>: <member> move to <x> over <dur> [smooth]
  *   at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
@@ -34,6 +43,19 @@
  *   at <t>: camera set <x> <y> zoom <z>
  *   at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
  *   at <t>: camera reset
+ *
+ * Batch 15 additions (SPEC-PROPS, additive): a story selects its scene
+ * EITHER with the v0.1 `scene <example-scene-id>` line OR with a
+ * custom-scene BLOCK introduced by `scene new <scene-name>` and
+ * continued by the scene-block lines in DSL_SCENE_BLOCK_LINES (ground /
+ * sky / groundcolor / horizon / sun / prop / cast). The block ends at
+ * the first `at` statement; a scene-block line after any `at` statement
+ * is a parse error. `ground` is required exactly once (its absence
+ * is the compiler's `dsl.missingGround`, not a parse diagnostic);
+ * sky / groundcolor /
+ * horizon / sun are at most one each; prop / cast lines repeat freely.
+ * Colours are `#RRGGBB` COLOR tokens — the lexer's colour-vs-comment
+ * rule is pinned in lexer.ts.
  *
  * Batch 14 additions (SPEC-CAMERA, additive): camera statements have NO
  * member — the literal word `camera` sits in the member position as the
@@ -73,10 +95,17 @@
  */
 
 import { listPoseIds } from '../character/poses';
+import { listPresetIds } from '../character/presets';
 import { listExampleSceneIds } from '../scene/exampleScenes';
+import { PROP_KIND_IDS } from '../props/registry';
 
 /** Where a referenced id must come from. */
-export type KnownIdSource = 'pose-library' | 'example-scenes' | 'scene-cast';
+export type KnownIdSource =
+  | 'pose-library'
+  | 'example-scenes'
+  | 'scene-cast'
+  | 'prop-kinds'
+  | 'character-presets';
 
 /**
  * The shape of one argument slot in a verb pattern.
@@ -93,6 +122,9 @@ export type KnownIdSource = 'pose-library' | 'example-scenes' | 'scene-cast';
  * - 'ease'       the optional literal 'smooth' (ease suffix)
  * - 'string'     a double-quoted string literal (say text; the only
  *                escapes are `\"` and `\\` — lexer law in lexer.ts)
+ * - 'color'      a `#RRGGBB` hex colour literal (scene-block colours;
+ *                a lexer COLOR token — the colour-vs-comment rule is
+ *                lexer law in lexer.ts)
  */
 export type DslArgKind =
   | 'name'
@@ -104,7 +136,8 @@ export type DslArgKind =
   | 'member-id'
   | 'facing'
   | 'ease'
-  | 'string';
+  | 'string'
+  | 'color';
 
 export interface DslArgPattern {
   /** Slot name, used in diagnostics ("expected <seconds> after 'duration'"). */
@@ -168,8 +201,122 @@ export const DSL_HEADERS: readonly DslHeaderPattern[] = [
     keyword: 'scene',
     occurrence: 'exactly-one',
     syntax: 'scene <scene-id>',
-    summary: 'Selects the base scene by example-scene id (v0.1: example scenes only).',
+    summary:
+      'Selects the base scene by example-scene id (v0.1: example scenes only). ' +
+      'Batch 15 alternative: `scene new <scene-name>` opens a custom-scene ' +
+      'block (DSL_SCENE_BLOCK_LINES) instead — exactly one of the two forms.',
     args: [{ name: 'scene', kind: 'scene-id', source: 'example-scenes' }],
+  },
+];
+
+/**
+ * One line of a custom-scene block (Batch 15, SPEC-PROPS). The block
+ * is opened by `scene new <scene-name>` (a variant of the `scene`
+ * header, not a block line) and runs until the first `at` statement.
+ */
+export interface DslSceneLinePattern {
+  keyword: string;
+  args: DslArgPattern[];
+  syntax: string;
+  summary: string;
+  /** Occurrence law within one scene block. */
+  occurrence: 'exactly-one' | 'at-most-one' | 'any';
+}
+
+/**
+ * The custom-scene block lines (Batch 15, SPEC-PROPS), in authored
+ * order preference (the parser accepts them in any order within the
+ * block). Compilation law — defaults (sky #BFE7FF, ground #8ED081,
+ * horizon = the ground line), the 1080×1920 stage, id uniqueness and
+ * known-id checks — lives in the compiler, not this table.
+ */
+export const DSL_SCENE_BLOCK_LINES: readonly DslSceneLinePattern[] = [
+  {
+    keyword: 'ground',
+    occurrence: 'exactly-one',
+    syntax: 'ground <groundLineY>',
+    summary:
+      "The scene's ground line in stage coordinates: every cast " +
+      "member's ground rests exactly on it. REQUIRED in a custom " +
+      "scene — its absence is the compiler's `dsl.missingGround`.",
+    args: [{ name: 'y', kind: 'number' }],
+  },
+  {
+    keyword: 'sky',
+    occurrence: 'at-most-one',
+    syntax: 'sky <#hex>',
+    summary: "The horizon background's sky colour (default #BFE7FF).",
+    args: [{ name: 'colour', kind: 'color' }],
+  },
+  {
+    keyword: 'groundcolor',
+    occurrence: 'at-most-one',
+    syntax: 'groundcolor <#hex>',
+    summary: "The horizon background's ground colour (default #8ED081).",
+    args: [{ name: 'colour', kind: 'color' }],
+  },
+  {
+    keyword: 'horizon',
+    occurrence: 'at-most-one',
+    syntax: 'horizon <y>',
+    summary:
+      'Where the backdrop changes from sky to ground, in stage ' +
+      'coordinates (default: the ground line). Independent of ' +
+      '`ground`: the horizon is paint, the ground line is footing.',
+    args: [{ name: 'y', kind: 'number' }],
+  },
+  {
+    keyword: 'sun',
+    occurrence: 'at-most-one',
+    syntax: 'sun <x> <y> <r> <#hex>',
+    summary: 'An optional sun disc on the horizon background: centre (x, y), radius r, colour.',
+    args: [
+      { name: 'x', kind: 'number' },
+      { name: 'y', kind: 'number' },
+      { name: 'r', kind: 'number' },
+      { name: 'colour', kind: 'color' },
+    ],
+  },
+  {
+    keyword: 'prop',
+    occurrence: 'any',
+    syntax: 'prop <kind> as <id> at <x> <y> [scale <s>] [front]',
+    summary:
+      "Places one prop: (x, y) is its ground contact point in stage " +
+      'coordinates, scale defaults to 1 (range 0.25..4, validation ' +
+      "law), and the layer defaults to 'back' — `front` draws it " +
+      'after the cast instead of before.',
+    args: [
+      { name: 'kind', kind: 'name', source: 'prop-kinds' },
+      { name: 'as', kind: 'keyword', literal: 'as' },
+      { name: 'id', kind: 'name' },
+      { name: 'at', kind: 'keyword', literal: 'at' },
+      { name: 'x', kind: 'number' },
+      { name: 'y', kind: 'number' },
+      { name: 'scale', kind: 'keyword', literal: 'scale', optional: true },
+      { name: 'factor', kind: 'number', optional: true },
+      { name: 'front', kind: 'keyword', literal: 'front', optional: true },
+    ],
+  },
+  {
+    keyword: 'cast',
+    occurrence: 'any',
+    syntax: 'cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]',
+    summary:
+      'Adds one cast member built from a character preset: x is the ' +
+      "stage x of the member's ground point; pose defaults to rest " +
+      "and facing to right. The member id 'camera' is reserved " +
+      '(DSL_RESERVED_WORDS) and rejected by validation.',
+    args: [
+      { name: 'preset', kind: 'name', source: 'character-presets' },
+      { name: 'as', kind: 'keyword', literal: 'as' },
+      { name: 'member', kind: 'name' },
+      { name: 'at', kind: 'keyword', literal: 'at' },
+      { name: 'x', kind: 'number' },
+      { name: 'pose', kind: 'keyword', literal: 'pose', optional: true },
+      { name: 'poseId', kind: 'pose-id', source: 'pose-library', optional: true },
+      ...FACING_SUFFIX,
+    ],
   },
 ];
 
@@ -378,6 +525,21 @@ export function getHeaderPattern(keyword: string): DslHeaderPattern | undefined 
   return DSL_HEADERS.find((h) => h.keyword === keyword);
 }
 
+/** Look up a scene-block line pattern by keyword; undefined otherwise. */
+export function getSceneLinePattern(keyword: string): DslSceneLinePattern | undefined {
+  return DSL_SCENE_BLOCK_LINES.find((l) => l.keyword === keyword);
+}
+
+/** All scene-block line keywords, in grammar order. */
+export function listSceneLineKeywords(): string[] {
+  return DSL_SCENE_BLOCK_LINES.map((l) => l.keyword);
+}
+
+/** True when `word` opens a custom-scene block line. */
+export function isSceneLineKeyword(word: string): boolean {
+  return getSceneLinePattern(word) !== undefined;
+}
+
 /** All verb tokens, in grammar order. */
 export function listVerbs(): string[] {
   return DSL_VERBS.map((v) => v.verb);
@@ -416,5 +578,9 @@ export function listKnownIds(source: KnownIdSource, castMemberIds?: readonly str
       return listExampleSceneIds();
     case 'scene-cast':
       return castMemberIds ? [...castMemberIds] : [];
+    case 'prop-kinds':
+      return [...PROP_KIND_IDS];
+    case 'character-presets':
+      return listPresetIds();
   }
 }

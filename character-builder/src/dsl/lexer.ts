@@ -32,6 +32,23 @@
 //     string is an ordinary character, never a comment. A string that
 //     reaches end-of-line unclosed is an `invalid` token plus an
 //     "unterminated string" diagnostic.
+//   - A COLOR (Batch 15, SPEC-PROPS) is `#` followed by EXACTLY six
+//     hex digits, `#RRGGBB`, used by the scene-block lines (`sky`,
+//     `groundcolor`, `sun`). COLOUR-LEXING DECISION: `#` is ALSO the
+//     comment character, so the rule is purely lexical and strict —
+//     a `#` starts a COLOR token only when the next six characters
+//     are all hex digits AND the character after them (if any) is
+//     not a word character (letter, digit, `_`, `-`): the colour
+//     ends at whitespace, a colon, or end-of-line. In EVERY other
+//     case `#` starts a comment, exactly as before (so `#FFF`,
+//     `#GGGGGG`, `#deadbeef` (eight hex digits) and ordinary prose
+//     comments all stay comments). A valid color token's `text` is
+//     the raw source, case preserved (`#FFD93D`). Caveat, pinned:
+//     a comment whose first word is exactly six hex digits (e.g.
+//     `# facade`) is lexed as a colour token, not a comment — no
+//     such comment exists in the corpus, and scene colours are the
+//     only place the token is grammatical, so everywhere else the
+//     parser diagnoses it like any other unexpected token.
 //   - Anything else — a stray `@`, `=`, a malformed number
 //     like `1.2.3` or `12abc` — becomes an `invalid` token AND an error
 //     diagnostic, and scanning continues with the rest of the line, so
@@ -43,7 +60,7 @@
 // script instead of failing on the first one (SPEC-DSL.md, "Rules").
 
 /** The kind of a lexed token. Keywords are words; see the header. */
-export type LexTokenKind = 'word' | 'number' | 'colon' | 'string' | 'invalid';
+export type LexTokenKind = 'word' | 'number' | 'colon' | 'string' | 'color' | 'invalid';
 
 /** One token: its exact source text and where it came from. */
 export interface LexToken {
@@ -108,6 +125,18 @@ export const DSL_KEYWORDS: readonly string[] = [
   'story',
   'duration',
   'scene',
+  'new',
+  'ground',
+  'sky',
+  'groundcolor',
+  'horizon',
+  'sun',
+  'prop',
+  'cast',
+  'as',
+  'front',
+  'camera',
+  'zoom',
   'at',
   'pose',
   'move',
@@ -130,6 +159,26 @@ export const DSL_KEYWORDS: readonly string[] = [
 
 function isDigit(ch: string): boolean {
   return ch >= '0' && ch <= '9';
+}
+
+function isHexDigit(ch: string): boolean {
+  return isDigit(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+}
+
+/**
+ * True when a COLOR token (`#RRGGBB`, Batch 15) starts at index `i`
+ * of `source` (source[i] must be '#'): exactly six hex digits follow,
+ * and the character after them — if any — is not a word character,
+ * so the colour is a whole token, never the head of a longer word.
+ * Every other `#` is a comment (see the header's colour-lexing
+ * decision).
+ */
+function isColorStart(source: string, i: number): boolean {
+  for (let k = 1; k <= 6; k++) {
+    if (!isHexDigit(source[i + k] ?? '')) return false;
+  }
+  const after = source[i + 7];
+  return after === undefined || !isWordChar(after);
 }
 
 function isWordStart(ch: string): boolean {
@@ -178,12 +227,24 @@ function lexLine(
       continue;
     }
 
-    // A comment runs to the end of the line; the rest is not tokenized.
+    const column = i + 1;
+
+    // '#' is a comment — UNLESS it starts a #RRGGBB colour token
+    // (Batch 15; see isColorStart and the header decision). A colour
+    // runs exactly 7 characters; a comment runs to end-of-line.
     if (ch === '#') {
+      if (isColorStart(source, i)) {
+        tokens.push({
+          kind: 'color',
+          text: source.slice(i, i + 7),
+          line: lineNo,
+          column,
+        });
+        i += 7;
+        continue;
+      }
       break;
     }
-
-    const column = i + 1;
 
     if (ch === ':') {
       tokens.push({ kind: 'colon', text: ':', line: lineNo, column });

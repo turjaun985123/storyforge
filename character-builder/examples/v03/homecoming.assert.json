@@ -1,0 +1,1 @@
+{"checks":[{"field":"x","member":"kid","t":0,"tol":1,"value":700},{"field":"ground","member":"kid","t":3},{"field":"x","member":"kid","t":3,"tol":1,"value":620},{"field":"say","member":"adult","t":4,"text":"Welcome home!"},{"field":"ground","member":"kid","t":7}],"story":"homecoming"}

@@ -75,12 +75,25 @@
   (background + cast) renders THROUGH the camera transform; the
   caption bar and UI stay fixed in screen space. Model-layer
   sampling/geometry is unchanged — the camera is only a view.
+
+  Props (SPEC-PROPS, Batch 15): a scene may carry prop placements
+  {id, kind, x, y, scale?, layer} — (x, y) is the prop's ground
+  contact point in stage coords. A kind is a list of primitives
+  (rect/circle/poly) in a local box (origin bottom-centre, x in
+  [-50, 50], y in [0, 100] pointing UP); a local point maps to
+  stage as (x + lx * scale, y - ly * scale), scale default 1.
+  Draw order: background -> back props (in authored order) ->
+  cast -> front props. The selectable fourth built-in story
+  'homecoming' is a CUSTOM scene (built from a scene block, not
+  an example-scene id): house + tree as back props, a lamp in
+  front, the adult waiting by the house while the kid walks home
+  to a wave and a "Welcome home!".
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>storyforge — Story Viewer (the-wave / the-wave-talk / the-wave-zoom)</title>
+<title>storyforge — Story Viewer (the-wave / the-wave-talk / the-wave-zoom / homecoming)</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -149,8 +162,8 @@
 </script>
 </head>
 <body>
-<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ / ‘the-wave-zoom’ (SPEC-STORY + SPEC-DIALOGUE + SPEC-CAMERA)</h1>
-<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · ‘the-wave-zoom’ adds a keyframed camera (SPEC-CAMERA) · UNVERIFIED — CI pending</p>
+<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ / ‘the-wave-zoom’ / ‘homecoming’ (SPEC-STORY + SPEC-DIALOGUE + SPEC-CAMERA + SPEC-PROPS)</h1>
+<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · ‘the-wave-zoom’ adds a keyframed camera (SPEC-CAMERA) · ‘homecoming’ is a custom scene with props (SPEC-PROPS) · UNVERIFIED — CI pending</p>
 <div class="stage-wrap" id="stageWrap">
   <canvas id="stageCanvas"></canvas>
   <div class="caption-bar" id="captionBar" style="display: none"><span class="cap-speaker" id="capSpeaker"></span><span id="capText"></span></div>
@@ -161,6 +174,7 @@
     <option value="the-wave" selected>the-wave (no dialogue)</option>
     <option value="the-wave-talk">the-wave-talk (with captions)</option>
     <option value="the-wave-zoom">the-wave-zoom (with camera)</option>
+    <option value="homecoming">homecoming (custom scene + props)</option>
   </select>
 </div>
 <div class="controls">
@@ -593,7 +607,51 @@ const THE_WAVE_ZOOM = {
     { t: 6,   x: 540, y: 960,  zoom: 1 },
   ],
 };
-const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK, 'the-wave-zoom': THE_WAVE_ZOOM };
+// Fourth built-in demo story: 'homecoming' — a CUSTOM scene
+// (SPEC-PROPS), i.e. what the DSL scene block compiles to: horizon
+// background with the block defaults (sky #BFE7FF, ground #8ED081,
+// horizon = ground line, no sun), props placed by ground contact
+// (house + tree in the back layer, a lamp in front), and a cast
+// built by 'cast' lines (adult at the door, kid coming home).
+// The kid's track starts off-stage right at x 900 (the t 0.5 key
+// is the compiled 'place'), walks to 660 over t 1..4 (2 cycles,
+// facing left), and the adult waves a "Welcome home!" at t 5.
+const HOMECOMING = {
+  name: 'homecoming',
+  duration: 8,
+  scene: {
+    name: 'homecoming',
+    stage: { width: 1080, height: 1920 },
+    groundLineY: 1500,
+    background: { kind: 'horizon', sky: '#BFE7FF', ground: '#8ED081', horizonY: 1500 },
+    props: [
+      { id: 'house', kind: 'house', x: 270, y: 1500, scale: 3.5, layer: 'back' },
+      { id: 'tree', kind: 'tree', x: 840, y: 1500, scale: 2.2, layer: 'back' },
+      { id: 'lamp', kind: 'lamp', x: 615, y: 1500, scale: 1.6, layer: 'front' },
+    ],
+    cast: [
+      { id: 'adult', character: 'regular-adult', pose: 'rest', x: 430 },
+      { id: 'kid', character: 'kid', pose: 'rest', x: 660, facing: 'left' },
+    ],
+  },
+  tracks: [
+    { memberId: 'adult', keys: [
+      { t: 0,   pose: 'rest',       x: 430, ease: 'smooth' },
+      { t: 5,   pose: 'wave-right' },
+      { t: 6.5, pose: 'wave-right', ease: 'smooth' },
+      { t: 8,   pose: 'rest' },
+    ] },
+    { memberId: 'kid', keys: [
+      { t: 0.5, pose: 'rest', x: 900, facing: 'left' },
+      ...generateWalkKeys({ fromX: 900, toX: 660, startT: 1, duration: 3, cycles: 2, facing: 'left' }),
+      { t: 8, pose: 'rest', facing: 'left' },
+    ] },
+  ],
+  dialogue: [
+    { memberId: 'adult', text: 'Welcome home!', start: 4.5, duration: 2.5 },
+  ],
+};
+const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK, 'the-wave-zoom': THE_WAVE_ZOOM, 'homecoming': HOMECOMING };
 
 // =====================================================================
 // CAMERA (SPEC-CAMERA): sampleCamera(s, t) -> { x, y, zoom }, the
@@ -841,6 +899,101 @@ function buildCharacterRig(preset, pose) {
 }
 
 // =====================================================================
+// PROPS (SPEC-PROPS, Batch 15): a prop kind is a list of primitives
+// in a local box — origin at bottom-centre, x in [-50, 50], y in
+// [0, 100] pointing UP. Primitives: rect {x, y, w, h} (bottom-left),
+// circle {cx, cy, r} (centre), poly {points} — y UP in all cases.
+// A placement {id, kind, x, y, scale?, layer} puts the prop's
+// ground contact point at stage (x, y); a local point maps to
+// stage as (x + lx * scale, y - ly * scale), scale default 1.
+// Draw order (SPEC-PROPS): background -> back props (authored
+// order) -> cast -> front props.
+// =====================================================================
+const PROP_KINDS = {
+  'tree': [
+    { type: 'rect', x: -6, y: 0, w: 12, h: 45, color: '#8B5A2B' },
+    { type: 'circle', cx: -16, cy: 62, r: 24, color: '#2F9E44' },
+    { type: 'circle', cx: 14, cy: 74, r: 28, color: '#37B24D' },
+  ],
+  'house': [
+    { type: 'rect', x: -38, y: 0, w: 76, h: 52, color: '#F2E3C6' },
+    { type: 'poly', points: [[-46, 52], [46, 52], [0, 84]], color: '#C0392B' },
+    { type: 'rect', x: -9, y: 0, w: 18, h: 30, color: '#7B4B2A' },
+  ],
+  'rock': [
+    { type: 'poly', points: [[-40, 0], [-30, 22], [-8, 34], [18, 28], [38, 10], [42, 0]], color: '#95A5A6' },
+  ],
+  'bush': [
+    { type: 'circle', cx: -20, cy: 14, r: 16, color: '#2F9E44' },
+    { type: 'circle', cx: 0, cy: 22, r: 20, color: '#37B24D' },
+    { type: 'circle', cx: 20, cy: 14, r: 16, color: '#2F9E44' },
+  ],
+  'table': [
+    { type: 'rect', x: -38, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: 31, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: -45, y: 52, w: 90, h: 8, color: '#B07D4F' },
+  ],
+  'chair': [
+    { type: 'rect', x: -22, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: 14, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: -24, y: 28, w: 46, h: 6, color: '#A9713F' },
+    { type: 'rect', x: -24, y: 34, w: 6, h: 44, color: '#8A5A2B' },
+  ],
+  'lamp': [
+    { type: 'rect', x: -3, y: 0, w: 6, h: 78, color: '#5D6D7E' },
+    { type: 'circle', cx: 0, cy: 86, r: 11, color: '#F9E04B' },
+  ],
+  'box': [
+    { type: 'rect', x: -30, y: 0, w: 60, h: 38, color: '#C68B4E' },
+    { type: 'rect', x: -32, y: 38, w: 64, h: 7, color: '#A9713F' },
+  ],
+  'fence': [
+    { type: 'rect', x: -46, y: 30, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -46, y: 12, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -42, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: -4, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: 34, y: 0, w: 8, h: 46, color: '#B08954' },
+  ],
+};
+function buildPropGroup(placement) {
+  const prims = PROP_KINDS[placement.kind] ?? [];
+  const s = placement.scale ?? 1;
+  const mapPt = (lx, ly) => ({ x: placement.x + lx * s, y: placement.y - ly * s });
+  const group = new THREE.Group();
+  for (const prim of prims) {
+    if (prim.type === 'rect') {
+      const bl = mapPt(prim.x, prim.y);
+      const tr = mapPt(prim.x + prim.w, prim.y + prim.h);
+      group.add(shapeFromOutline(rectOutline(bl.x, tr.y, tr.x, bl.y), prim.color, prim.color));
+    } else if (prim.type === 'circle') {
+      const c = mapPt(prim.cx, prim.cy);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(prim.r * s, 40),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(prim.color), side: THREE.DoubleSide }));
+      disc.position.copy(v3(c.x, c.y, 0.3));
+      group.add(disc);
+    } else { // poly
+      group.add(shapeFromOutline(prim.points.map(([lx, ly]) => mapPt(lx, ly)), prim.color, prim.color));
+    }
+  }
+  return group;
+}
+// The two prop layers of a scene (SPEC-PROPS draw order), as
+// groups offset in z so back props paint over the background and
+// under the cast, front props over the cast.
+function buildPropLayers(spec) {
+  const props = spec.props ?? [];
+  const back = new THREE.Group();
+  back.position.z = -5;
+  const front = new THREE.Group();
+  front.position.z = 50;
+  for (const p of props) {
+    ((p.layer ?? 'back') === 'front' ? front : back).add(buildPropGroup(p));
+  }
+  return { back, front };
+}
+
+// =====================================================================
 // Scene assembly (SPEC-SCENE placement law), per sampled frame.
 // The character group is built in body space through v3(), so its
 // Three-space coords are (p.x, -p.y). Wrapping it in a member group
@@ -870,6 +1023,11 @@ function buildScene(spec) {
   }
   root.add(bgGroup);
 
+  // Props (SPEC-PROPS): back layer right after the background,
+  // front layer after the cast (added below, before the return).
+  const propLayers = buildPropLayers(spec);
+  root.add(propLayers.back);
+
   const groundLine = line([{ x: 0, y: spec.groundLineY }, { x: W, y: spec.groundLineY }], GROUND, 0.5);
   root.add(groundLine);
 
@@ -890,6 +1048,9 @@ function buildScene(spec) {
     root.add(holder);
     members.push({ id: member.id, holder });
   });
+
+  // Front props paint over the cast (SPEC-PROPS draw order).
+  root.add(propLayers.front);
   return { root, members };
 }
 
@@ -1022,6 +1183,7 @@ const STORY_CAPTIONS = {
   'the-wave': 'the-wave — ‘adult’ raises into WAVE_RIGHT (smooth, t 0→1.5), holds, and lowers back to REST (smooth, t 4.5→6) · ‘kid’ walks 940 → 700 facing LEFT (2 cycles, t 0.5→3.5), then settles to REST by t 6 · both ground-snapped onto groundLineY 1500 at every instant · this story has no dialogue lines',
   'the-wave-talk': 'the-wave-talk — the same motion as ‘the-wave’, plus dialogue: adult “Hello!” (t 1.5→4.0) · kid “Hi!” (t 4.2→5.7) · adult “Let’s play!” (t 5→6) — where lines overlap the caption bar shows the latest start, so the adult’s second line wins from t 5',
   'the-wave-zoom': 'the-wave-zoom — the same motion as ‘the-wave’ (no dialogue), seen through a keyframed camera (SPEC-CAMERA): framed on the adult at (340, 1100) zoom 1.6 from t 0 · smooth move to the kid at (700, 1100) zoom 1.6 (t 1.5→3.5) · reset move back to the full stage (540, 960) zoom 1 (t 4.5→6) · the world moves through the camera transform; the UI stays fixed',
+  'homecoming': 'homecoming — a CUSTOM scene (SPEC-PROPS): house (back, ×3.5) and tree (back, ×2.2) behind the cast, a lamp (front, ×1.6) in front of it · the adult waits by the door at x 430 · the kid walks home 900 → 660 facing LEFT (2 cycles, t 1→4), the adult says “Welcome home!” (t 4.5→7) and waves (smooth in t 5, smooth out t 6.5→8) · both ground-snapped onto groundLineY 1500 at every instant',
 };
 storySelect.addEventListener('change', () => {
   story = STORIES[storySelect.value];

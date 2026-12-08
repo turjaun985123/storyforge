@@ -80,6 +80,7 @@ fn first_meeting() -> SceneSpec {
                 facing: Some(Facing::Left),
             },
         ],
+        props: None,
     }
 }
 

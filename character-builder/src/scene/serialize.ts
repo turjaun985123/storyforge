@@ -4,15 +4,19 @@
 // A SceneSpec is PLAIN JSON DATA ONLY: stage numbers, background fields,
 // cast members whose character is a preset id or an inline CharacterSpec
 // (itself plain JSON) and whose pose is a pose id or an inline
-// CharacterPose — no functions, no class instances, no cyclic references
-// (SPEC-SCENE.md data model). That is what makes a scene document
-// portable between the story agent, the Three.js preview and the
-// wgpu/Rust backend — the Rust side deserialises the same document with
-// serde.
+// CharacterPose, and — since SPEC-PROPS — optional prop placements
+// (id / kind / x / y / scale / layer, all plain JSON) — no functions,
+// no class instances, no cyclic references (SPEC-SCENE.md data model).
+// That is what makes a scene document portable between the story
+// agent, the Three.js preview and the wgpu/Rust backend — the Rust
+// side deserialises the same document with serde.
 //
 // ROUND-TRIP LAW: for every valid scene s (in particular both example
 // scenes),
 //     sceneFromJSON(sceneToJSON(s))  deep-equals  s.
+// This includes `props`: a scene WITH placements round-trips them
+// exactly, and a scene WITHOUT the field stays without it (absence
+// is preserved by the JSON clone — no default is invented on load).
 // The clone goes through JSON.stringify/parse on both sides, so the law
 // holds by construction for plain-JSON values. (Keys whose value is
 // `undefined` are dropped by JSON — they carry no information and deep

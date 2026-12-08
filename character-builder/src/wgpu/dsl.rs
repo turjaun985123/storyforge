@@ -28,6 +28,19 @@
 //! story <name> duration <seconds>     exactly one, first statement
 //! scene <example-scene-id>            exactly one, before any `at`
 //!
+//! — OR a custom scene block (v0.3, SPEC-PROPS), which replaces
+//! the `scene <example-scene-id>` line; its lines all come
+//! before the first `at`:
+//!
+//! scene new <scene-name>
+//! ground <groundLineY>                required, exactly one
+//! sky <#hex>                          default #BFE7FF
+//! groundcolor <#hex>                  default #8ED081
+//! horizon <y>                         default: the ground line
+//! sun <x> <y> <r> <#hex>              at most one
+//! prop <kind> as <id> at <x> <y> [scale <s>] [front]
+//! cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
+//!
 //! at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
 //! at <t>: <member> hold <dur>
 //! at <t>: <member> place <x> [facing <dir>]
@@ -58,6 +71,12 @@
 //! camera statement compiles with NO camera track (the story's
 //! `camera` field stays absent), exactly as before.
 //!
+//! The PROPS batch (SPEC-PROPS, DSL v0.3 scenes) adds the
+//! custom scene block — rule 18 below. It is likewise
+//! additive: a script that declares an example scene compiles
+//! byte-identically to before, and its scene gains NO `props`
+//! field.
+//!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
 //! the ground truth wherever SPEC-DSL's prose is ambiguous, and
@@ -73,6 +92,9 @@
 //!     `worker-at-dawn`, mirroring the TS example-scene registry
 //!     field for field (ids, colours, cast, poses, facings).
 //!     An unknown id is a diagnostic, never a fallback scene.
+//!     v0.3 (rule 18) alternatively BUILDS the scene from a
+//!     scene block; a story uses one form or the other, never
+//!     both.
 //!  3. TRACKED STATE (file order). Compilation walks statements
 //!     in FILE order (not time order) maintaining, per member,
 //!     a tracked `x` (seeded from the member's scene `x`) and a
@@ -279,6 +301,59 @@
 //!     inserted: camera sampling holds the first key's state
 //!     before it (SPEC-CAMERA). Camera statements touch no
 //!     member state and no dialogue.
+//! 18. CUSTOM SCENES (PROPS batch, SPEC-PROPS). `scene new
+//!     <name>` opens a scene block instead of naming an example
+//!     scene: the lines `ground`, `sky`, `groundcolor`,
+//!     `horizon`, `sun`, `prop`, and `cast` — in any order —
+//!     build the [`SceneSpec`] directly, and every one of them
+//!     must precede the first `at` (a block line after an `at`,
+//!     or before the `scene new` line, is a diagnostic). A
+//!     story uses EITHER `scene <example-id>` OR the block,
+//!     never both: the two header forms together earn exactly
+//!     one diagnostic, on the `scene new` line, naming both
+//!     forms (the props fixture's both-scene-forms case), and
+//!     a repeat of the SAME form is the usual duplicate-scene
+//!     diagnostic. The stage
+//!     is always 1080x1920 in v0.3. `ground <y>` is REQUIRED
+//!     (missing = a diagnostic on the `scene new` line) and
+//!     sets `ground_line_y`; the background is always a horizon
+//!     background built from `sky` (default #BFE7FF),
+//!     `groundcolor` (default #8ED081), `horizon` (default:
+//!     the ground line), and at most one `sun` — each of
+//!     ground/sky/groundcolor/horizon/sun may appear at most
+//!     once (duplicates are diagnostics; the first wins).
+//!     COLOURS: a colour literal is `#` followed by exactly six
+//!     hex digits, written where a token starts; the lexer
+//!     reads that shape as one word token (authored case
+//!     preserved) and any other `#` still starts a comment —
+//!     the same law as the TS lexer, so `#BFE7FF` is a colour
+//!     while `# hello` and `#12345` are comments. `prop <kind>
+//!     as <id> at <x> <y> [scale <s>] [front]` appends a
+//!     placement: the kind must be one of the nine registry ids
+//!     (tree, house, rock, bush, table, chair, lamp, box,
+//!     fence), ids must be unique among props, scale must lie
+//!     in 0.25..=4 (the scene model's range, mirrored as a
+//!     diagnostic like rule 8's), and the layer is `front` when
+//!     the flag is authored, else `back`. `cast <preset-id> as
+//!     <member> at <x> [pose <pose-id>] [facing <dir>]` appends
+//!     a cast member: the preset must resolve via
+//!     `scene::resolve_preset`, the pose via
+//!     `scene::resolve_pose`, member ids must be unique, and
+//!     `camera` is rejected as a member id (rule 17's reserved
+//!     word). The built member's pose is ALWAYS spelled out —
+//!     the authored id, or `rest` when none was authored (the
+//!     spec's default; the example scenes likewise spell
+//!     `rest` out) — while facing stays ABSENT unless authored
+//!     (the scene model resolves absent facing to right).
+//!     Unknown preset/pose ids are diagnostics, but the
+//!     member still joins the cast so its statements do not
+//!     cascade. Prop ids and member ids are separate
+//!     namespaces. The built scene's `props` field
+//!     is `Some(placements)` in authored order, or absent
+//!     (`None`) when the block authors no prop — and the whole
+//!     semantic phase (tracked state, member lookup, sampling
+//!     seeds) then runs against the built scene exactly as it
+//!     runs against an example scene.
 //! NUMERICS: times and values are parsed as f32 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f32
@@ -293,8 +368,8 @@
 use std::collections::HashMap;
 
 use crate::scene::{
-    resolve_pose, BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned, SceneSpec,
-    StageSpec, SunSpec,
+    resolve_pose, resolve_preset, BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned,
+    PropKind, PropLayer, PropPlacement, SceneSpec, StageSpec, SunSpec,
 };
 use crate::story::{
     generate_walk_keys, CameraKey, DialogueLine, Ease, Keyframe, MemberTrack, StorySpec,
@@ -354,6 +429,7 @@ pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
                     facing: Some(Facing::Left),
                 },
             ],
+            props: None,
         }),
         // worker-at-dawn — the broad worker mid-step in warm
         // morning light. Horizon: sky #FFE3B3 over ground
@@ -379,6 +455,7 @@ pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
                 scale: None,
                 facing: None,
             }],
+            props: None,
         }),
         _ => None,
     }
@@ -455,8 +532,124 @@ enum Action {
 enum Stmt {
     Story { line: usize, name: String, duration: f32 },
     Scene { line: usize, id: String },
+    /// PROPS batch: `scene new <name>` (rule 18) — opens a
+    /// custom scene block instead of naming an example scene.
+    SceneNew { line: usize, name: String },
+    /// Scene-block lines (rule 18): `ground <y>`.
+    BlockGround { line: usize, y: f32 },
+    /// Scene-block lines (rule 18): `sky <#hex>`.
+    BlockSky { line: usize, colour: String },
+    /// Scene-block lines (rule 18): `groundcolor <#hex>`.
+    BlockGroundColour { line: usize, colour: String },
+    /// Scene-block lines (rule 18): `horizon <y>`.
+    BlockHorizon { line: usize, y: f32 },
+    /// Scene-block lines (rule 18): `sun <x> <y> <r> <#hex>`.
+    BlockSun { line: usize, x: f32, y: f32, r: f32, colour: String },
+    /// Scene-block lines (rule 18):
+    /// `prop <kind> as <id> at <x> <y> [scale <s>] [front]`.
+    BlockProp {
+        line: usize,
+        kind: String,
+        id: String,
+        x: f32,
+        y: f32,
+        scale: Option<f32>,
+        front: bool,
+    },
+    /// Scene-block lines (rule 18): `cast <preset-id> as
+    /// <member> at <x> [pose <pose-id>] [facing <dir>]`.
+    BlockCast {
+        line: usize,
+        preset: String,
+        id: String,
+        x: f32,
+        pose: Option<String>,
+        facing: Option<Facing>,
+    },
     At { line: usize, t: f32, member: String, action: Action },
 }
+
+/// The physical line of any statement (header bookkeeping in
+/// [`compile`] needs it for every variant).
+fn stmt_line(stmt: &Stmt) -> usize {
+    match stmt {
+        Stmt::Story { line, .. }
+        | Stmt::Scene { line, .. }
+        | Stmt::SceneNew { line, .. }
+        | Stmt::BlockGround { line, .. }
+        | Stmt::BlockSky { line, .. }
+        | Stmt::BlockGroundColour { line, .. }
+        | Stmt::BlockHorizon { line, .. }
+        | Stmt::BlockSun { line, .. }
+        | Stmt::BlockProp { line, .. }
+        | Stmt::BlockCast { line, .. }
+        | Stmt::At { line, .. } => *line,
+    }
+}
+
+/// True for the seven scene-block line kinds (rule 18).
+fn is_block_stmt(stmt: &Stmt) -> bool {
+    matches!(
+        stmt,
+        Stmt::BlockGround { .. }
+            | Stmt::BlockSky { .. }
+            | Stmt::BlockGroundColour { .. }
+            | Stmt::BlockHorizon { .. }
+            | Stmt::BlockSun { .. }
+            | Stmt::BlockProp { .. }
+            | Stmt::BlockCast { .. }
+    )
+}
+
+/// The keyword that heads a scene-block line (diagnostics).
+fn block_stmt_keyword(stmt: &Stmt) -> &'static str {
+    match stmt {
+        Stmt::BlockGround { .. } => "ground",
+        Stmt::BlockSky { .. } => "sky",
+        Stmt::BlockGroundColour { .. } => "groundcolor",
+        Stmt::BlockHorizon { .. } => "horizon",
+        Stmt::BlockSun { .. } => "sun",
+        Stmt::BlockProp { .. } => "prop",
+        Stmt::BlockCast { .. } => "cast",
+        _ => "statement",
+    }
+}
+
+/// The nine prop registry ids (SPEC-PROPS), in registry
+/// order — the DSL compiler validates `prop` kinds against
+/// this list, mirroring how it validates scene ids against
+/// [`example_scene_ids`].
+const PROP_KINDS: [&str; 9] = [
+    "tree", "house", "rock", "bush", "table", "chair", "lamp", "box", "fence",
+];
+
+/// Resolve a `prop` kind id to the scene model's
+/// [`PropKind`] (the registry enum), or `None` when unknown.
+fn parse_prop_kind(id: &str) -> Option<PropKind> {
+    match id {
+        "tree" => Some(PropKind::Tree),
+        "house" => Some(PropKind::House),
+        "rock" => Some(PropKind::Rock),
+        "bush" => Some(PropKind::Bush),
+        "table" => Some(PropKind::Table),
+        "chair" => Some(PropKind::Chair),
+        "lamp" => Some(PropKind::Lamp),
+        "box" => Some(PropKind::Box),
+        "fence" => Some(PropKind::Fence),
+        _ => None,
+    }
+}
+
+/// The six character preset ids (the scene registry's
+/// `resolve_preset` set), for the `cast` diagnostic.
+const PRESET_IDS: [&str; 6] = [
+    "regular-adult",
+    "kid",
+    "elder",
+    "broad-worker",
+    "round-belly-dad",
+    "tall-slim",
+];
 
 /// Format a time/value the way diagnostics quote it (shortest
 /// f32 rendering: 0.5 -> "0.5", 6 -> "6").
@@ -526,6 +719,31 @@ fn tokenize_line(raw: &str, line: usize, errors: &mut Vec<String>) -> Option<Vec
             continue;
         }
         if c == '#' {
+            // Colour literal vs comment (rule 18): `#` plus
+            // exactly six hex digits, followed by a character
+            // that is NOT a word character (letter, digit,
+            // `_`, `-`) or by end of line, is ONE word token
+            // (the authored case is preserved); any other `#`
+            // starts a comment. This is the TS lexer's
+            // isColorStart law verbatim, and it is safe for
+            // v0.1–v0.2 scripts, whose comments never take the
+            // colour shape at a token start.
+            let hex_end = i + 7;
+            if hex_end <= chars.len()
+                && chars[i + 1..hex_end]
+                    .iter()
+                    .all(|h| h.is_ascii_hexdigit())
+                && (hex_end == chars.len()
+                    || !(chars[hex_end].is_alphanumeric()
+                        || chars[hex_end] == '_'
+                        || chars[hex_end] == '-'))
+            {
+                let mut w = String::from("#");
+                w.extend(&chars[i + 1..hex_end]);
+                toks.push(Tok::Word(w));
+                i = hex_end;
+                continue;
+            }
             break; // comment to end of line
         }
         if c == '"' {
@@ -619,6 +837,22 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
                 }
             }
             "scene" => {
+                // `scene new <name>` (rule 18) opens a custom
+                // scene block; anything else is the v0.1
+                // example-scene form.
+                if toks.len() >= 2 && toks[1].text() == "new" {
+                    if toks.len() != 3 {
+                        errors.push(format!(
+                            "line {line}: malformed scene statement (expected 'scene new <scene-name>')"
+                        ));
+                        continue;
+                    }
+                    stmts.push(Stmt::SceneNew {
+                        line,
+                        name: toks[2].text().to_string(),
+                    });
+                    continue;
+                }
                 if toks.len() != 2 {
                     errors.push(format!(
                         "line {line}: malformed scene statement (expected 'scene <example-scene-id>')"
@@ -629,6 +863,77 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
                     line,
                     id: toks[1].text().to_string(),
                 });
+            }
+            "ground" => {
+                if toks.len() != 2 {
+                    errors.push(format!(
+                        "line {line}: malformed 'ground' statement (expected 'ground <y>')"
+                    ));
+                    continue;
+                }
+                match parse_num(toks[1].text()) {
+                    Some(y) => stmts.push(Stmt::BlockGround { line, y }),
+                    None => errors.push(format!(
+                        "line {line}: invalid ground line '{}' (expected a finite number)",
+                        toks[1].text()
+                    )),
+                }
+            }
+            "sky" => match parse_colour_stmt(&toks, line, "sky", &mut errors) {
+                Some(colour) => stmts.push(Stmt::BlockSky { line, colour }),
+                None => continue,
+            },
+            "groundcolor" => {
+                match parse_colour_stmt(&toks, line, "groundcolor", &mut errors) {
+                    Some(colour) => stmts.push(Stmt::BlockGroundColour { line, colour }),
+                    None => continue,
+                }
+            }
+            "horizon" => {
+                if toks.len() != 2 {
+                    errors.push(format!(
+                        "line {line}: malformed 'horizon' statement (expected 'horizon <y>')"
+                    ));
+                    continue;
+                }
+                match parse_num(toks[1].text()) {
+                    Some(y) => stmts.push(Stmt::BlockHorizon { line, y }),
+                    None => errors.push(format!(
+                        "line {line}: invalid horizon '{}' (expected a finite number)",
+                        toks[1].text()
+                    )),
+                }
+            }
+            "sun" => {
+                if toks.len() != 5 {
+                    errors.push(format!(
+                        "line {line}: malformed 'sun' statement (expected 'sun <x> <y> <r> <#hex>')"
+                    ));
+                    continue;
+                }
+                let (x, y, r) = (
+                    parse_num(toks[1].text()),
+                    parse_num(toks[2].text()),
+                    parse_num(toks[3].text()),
+                );
+                match (x, y, r, colour_arg(&toks[4])) {
+                    (Some(x), Some(y), Some(r), Some(colour)) => {
+                        stmts.push(Stmt::BlockSun { line, x, y, r, colour })
+                    }
+                    _ => errors.push(format!(
+                        "line {line}: malformed 'sun' statement (expected 'sun <x> <y> <r> <#hex>' with finite numbers and a #RRGGBB colour)"
+                    )),
+                }
+            }
+            "prop" => {
+                if let Some(stmt) = parse_block_prop(&toks, line, &mut errors) {
+                    stmts.push(stmt);
+                }
+            }
+            "cast" => {
+                if let Some(stmt) = parse_block_cast(&toks, line, &mut errors) {
+                    stmts.push(stmt);
+                }
             }
             "at" => {
                 if let Some(stmt) = parse_at(&toks, line, &mut errors) {
@@ -643,6 +948,181 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
         }
     }
     (stmts, errors)
+}
+
+/// A colour argument (rule 18): a token whose text is `#`
+/// plus exactly six hex digits. The lexer only ever produces
+/// that shape as a word token (any other `#` is a comment),
+/// so this is a shape check, not a second lexing.
+fn colour_arg(tok: &Tok) -> Option<String> {
+    let text = tok.text();
+    let bytes = text.as_bytes();
+    if bytes.len() == 7
+        && bytes[0] == b'#'
+        && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+    {
+        Some(text.to_string())
+    } else {
+        None
+    }
+}
+
+/// Parse a one-colour scene-block line (`sky <#hex>` /
+/// `groundcolor <#hex>`).
+fn parse_colour_stmt(
+    toks: &[Tok],
+    line: usize,
+    keyword: &str,
+    errors: &mut Vec<String>,
+) -> Option<String> {
+    if toks.len() != 2 {
+        errors.push(format!(
+            "line {line}: malformed '{keyword}' statement (expected '{keyword} <#hex>')"
+        ));
+        return None;
+    }
+    match colour_arg(&toks[1]) {
+        Some(colour) => Some(colour),
+        None => {
+            errors.push(format!(
+                "line {line}: invalid colour '{}' for '{keyword}' (expected a #RRGGBB colour)",
+                toks[1].text()
+            ));
+            None
+        }
+    }
+}
+
+/// Parse a `prop` scene-block line (rule 18):
+/// `prop <kind> as <id> at <x> <y> [scale <s>] [front]`.
+/// The optional suffixes are accepted in either order, each
+/// at most once.
+fn parse_block_prop(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt> {
+    let malformed = |errors: &mut Vec<String>| {
+        errors.push(format!(
+            "line {line}: malformed 'prop' statement (expected 'prop <kind> as <id> at <x> <y> [scale <s>] [front]')"
+        ));
+    };
+    if toks.len() < 7 || toks[2].text() != "as" || toks[4].text() != "at" {
+        malformed(errors);
+        return None;
+    }
+    let (x, y) = match (parse_num(toks[5].text()), parse_num(toks[6].text())) {
+        (Some(x), Some(y)) => (x, y),
+        _ => {
+            malformed(errors);
+            return None;
+        }
+    };
+    let mut scale: Option<f32> = None;
+    let mut front = false;
+    let mut i = 7;
+    while i < toks.len() {
+        match toks[i].text() {
+            "scale" => {
+                if scale.is_some() || i + 1 >= toks.len() {
+                    malformed(errors);
+                    return None;
+                }
+                match parse_num(toks[i + 1].text()) {
+                    Some(s) => scale = Some(s),
+                    None => {
+                        malformed(errors);
+                        return None;
+                    }
+                }
+                i += 2;
+            }
+            "front" => {
+                if front {
+                    malformed(errors);
+                    return None;
+                }
+                front = true;
+                i += 1;
+            }
+            _ => {
+                malformed(errors);
+                return None;
+            }
+        }
+    }
+    Some(Stmt::BlockProp {
+        line,
+        kind: toks[1].text().to_string(),
+        id: toks[3].text().to_string(),
+        x,
+        y,
+        scale,
+        front,
+    })
+}
+
+/// Parse a `cast` scene-block line (rule 18):
+/// `cast <preset-id> as <member> at <x> [pose <pose-id>]
+/// [facing <dir>]`. The optional suffixes are accepted in
+/// either order, each at most once.
+fn parse_block_cast(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt> {
+    let malformed = |errors: &mut Vec<String>| {
+        errors.push(format!(
+            "line {line}: malformed 'cast' statement (expected 'cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]')"
+        ));
+    };
+    if toks.len() < 6 || toks[2].text() != "as" || toks[4].text() != "at" {
+        malformed(errors);
+        return None;
+    }
+    let x = match parse_num(toks[5].text()) {
+        Some(x) => x,
+        None => {
+            malformed(errors);
+            return None;
+        }
+    };
+    let mut pose: Option<String> = None;
+    let mut facing: Option<Facing> = None;
+    let mut i = 6;
+    while i < toks.len() {
+        match toks[i].text() {
+            "pose" => {
+                if pose.is_some() || i + 1 >= toks.len() {
+                    malformed(errors);
+                    return None;
+                }
+                pose = Some(toks[i + 1].text().to_string());
+                i += 2;
+            }
+            "facing" => {
+                if facing.is_some() || i + 1 >= toks.len() {
+                    malformed(errors);
+                    return None;
+                }
+                match parse_facing(toks[i + 1].text()) {
+                    Some(f) => facing = Some(f),
+                    None => {
+                        errors.push(format!(
+                            "line {line}: invalid facing '{}' in 'cast' statement (expected 'left' or 'right')",
+                            toks[i + 1].text()
+                        ));
+                        return None;
+                    }
+                }
+                i += 2;
+            }
+            _ => {
+                malformed(errors);
+                return None;
+            }
+        }
+    }
+    Some(Stmt::BlockCast {
+        line,
+        preset: toks[1].text().to_string(),
+        id: toks[3].text().to_string(),
+        x,
+        pose,
+        facing,
+    })
 }
 
 /// Parse one `at` statement's tokens. On any malformation a
@@ -1483,6 +1963,256 @@ fn push_key(
     );
 }
 
+/// Build the [`SceneSpec`] for a `scene new` block (rule 18),
+/// consuming the block statements in file order and pushing a
+/// diagnostic for every violation (duplicates, unknown kinds /
+/// presets / poses, order violations, a missing `ground`).
+/// Entries that fail a check are skipped (or, for `ground`,
+/// placeholdered) so the semantic phase can still run and
+/// collect further diagnostics — the compile returns `Err`
+/// whenever any diagnostic exists, so the built scene is only
+/// ever returned for a fully valid block.
+fn build_custom_scene(
+    name: &str,
+    scene_line: usize,
+    stmts: &[Stmt],
+    first_at_line: Option<usize>,
+    errors: &mut Vec<String>,
+) -> SceneSpec {
+    let mut ground: Option<(usize, f32)> = None;
+    let mut sky: Option<(usize, String)> = None;
+    let mut ground_colour: Option<(usize, String)> = None;
+    let mut horizon: Option<(usize, f32)> = None;
+    let mut sun: Option<(usize, SunSpec)> = None;
+    let mut props: Vec<PropPlacement> = Vec::new();
+    let mut cast: Vec<CastMember> = Vec::new();
+
+    for stmt in stmts {
+        if !is_block_stmt(stmt) {
+            continue;
+        }
+        let line = stmt_line(stmt);
+        // Order law (rule 18): block lines sit after the
+        // `scene new` line and before the first `at`.
+        if line < scene_line {
+            errors.push(format!(
+                "line {line}: '{}' statement appears before the 'scene new' declaration",
+                block_stmt_keyword(stmt)
+            ));
+            continue;
+        }
+        if let Some(at) = first_at_line {
+            if line > at {
+                errors.push(format!(
+                    "line {line}: '{}' statement appears after the first 'at' statement (scene-block statements must come before all 'at' statements)",
+                    block_stmt_keyword(stmt)
+                ));
+                continue;
+            }
+        }
+        match stmt {
+            Stmt::BlockGround { y, .. } => {
+                if let Some((first, _)) = ground {
+                    errors.push(format!(
+                        "line {line}: duplicate 'ground' statement (already set on line {first})"
+                    ));
+                } else {
+                    ground = Some((line, *y));
+                }
+            }
+            Stmt::BlockSky { colour, .. } => {
+                if let Some((first, _)) = sky {
+                    errors.push(format!(
+                        "line {line}: duplicate 'sky' statement (already set on line {first})"
+                    ));
+                } else {
+                    sky = Some((line, colour.clone()));
+                }
+            }
+            Stmt::BlockGroundColour { colour, .. } => {
+                if let Some((first, _)) = ground_colour {
+                    errors.push(format!(
+                        "line {line}: duplicate 'groundcolor' statement (already set on line {first})"
+                    ));
+                } else {
+                    ground_colour = Some((line, colour.clone()));
+                }
+            }
+            Stmt::BlockHorizon { y, .. } => {
+                if let Some((first, _)) = horizon {
+                    errors.push(format!(
+                        "line {line}: duplicate 'horizon' statement (already set on line {first})"
+                    ));
+                } else {
+                    horizon = Some((line, *y));
+                }
+            }
+            Stmt::BlockSun { x, y, r, colour, .. } => {
+                if let Some((first, _)) = sun {
+                    errors.push(format!(
+                        "line {line}: duplicate 'sun' statement (a custom scene has at most one sun; already set on line {first})"
+                    ));
+                } else {
+                    sun = Some((
+                        line,
+                        SunSpec {
+                            x: *x,
+                            y: *y,
+                            r: *r,
+                            colour: colour.clone(),
+                        },
+                    ));
+                }
+            }
+            Stmt::BlockProp {
+                kind,
+                id,
+                x,
+                y,
+                scale,
+                front,
+                ..
+            } => {
+                let prop_kind = match parse_prop_kind(kind) {
+                    Some(k) => Some(k),
+                    None => {
+                        errors.push(format!(
+                            "line {line}: unknown prop kind '{kind}' (known: {})",
+                            PROP_KINDS.join(", ")
+                        ));
+                        None
+                    }
+                };
+                if props.iter().any(|p| p.id == *id) {
+                    errors.push(format!(
+                        "line {line}: duplicate prop id '{id}' (prop ids must be unique within the scene)"
+                    ));
+                    continue;
+                }
+                if let Some(s) = scale {
+                    if !(0.25..=4.0).contains(s) {
+                        errors.push(format!(
+                            "line {line}: prop scale {} for '{id}' is outside the range 0.25..=4",
+                            fmt_num(*s)
+                        ));
+                        continue;
+                    }
+                }
+                // An unknown kind has no registry entry to
+                // place; every other diagnosed prop is still
+                // placed (the compile withholds the story on
+                // any diagnostic, so placement is best-effort
+                // bookkeeping only — mirroring the TS builder).
+                if let Some(prop_kind) = prop_kind {
+                    props.push(PropPlacement {
+                        id: id.clone(),
+                        kind: prop_kind,
+                        x: *x,
+                        y: *y,
+                        scale: *scale,
+                        // The layer is always spelled out on
+                        // the built placement ('back' unless
+                        // `front` was authored), mirroring the
+                        // TS compiler's emission law.
+                        layer: Some(if *front {
+                            PropLayer::Front
+                        } else {
+                            PropLayer::Back
+                        }),
+                    });
+                }
+            }
+            Stmt::BlockCast {
+                preset,
+                id,
+                x,
+                pose,
+                facing,
+                ..
+            } => {
+                if id == "camera" {
+                    errors.push(format!(
+                        "line {line}: member id 'camera' is reserved (it names the camera subject, not a cast member)"
+                    ));
+                    continue;
+                }
+                if cast.iter().any(|m| m.id == *id) {
+                    errors.push(format!(
+                        "line {line}: duplicate member id '{id}' in 'cast' (member ids must be unique within the scene)"
+                    ));
+                    continue;
+                }
+                // Unknown preset / pose ids are diagnostics,
+                // but the member still joins the cast (with
+                // the authored ids spelled out) so its `at`
+                // statements do not cascade into unknown-
+                // member diagnostics — mirroring the TS
+                // builder, which always emits the member and
+                // withholds the story on the diagnostic.
+                if resolve_preset(preset).is_none() {
+                    errors.push(format!(
+                        "line {line}: unknown preset '{preset}' in 'cast' (known: {})",
+                        PRESET_IDS.join(", ")
+                    ));
+                }
+                // The pose is ALWAYS spelled out on a built
+                // member: the authored id, or 'rest' when none
+                // was authored (SPEC-PROPS's default — the
+                // example scenes likewise spell 'rest' out;
+                // the TS compiler's R13 emission law).
+                let pose_id = pose.as_deref().unwrap_or("rest");
+                if resolve_pose(pose_id).is_none() {
+                    errors.push(format!(
+                        "line {line}: unknown pose id '{pose_id}' for member '{id}'"
+                    ));
+                }
+                cast.push(CastMember {
+                    id: id.clone(),
+                    character: CharacterRef::Preset(preset.clone()),
+                    pose: Some(PoseRefOwned::Id(pose_id.to_string())),
+                    x: *x,
+                    scale: None,
+                    facing: *facing,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    let ground_y = match ground {
+        Some((_, y)) => y,
+        None => {
+            errors.push(format!(
+                "line {scene_line}: custom scene '{name}' is missing its required 'ground <y>' line"
+            ));
+            1500.0 // best-effort placeholder (the TS builder's) — the diagnostic already fails the compile
+        }
+    };
+
+    SceneSpec {
+        name: name.to_string(),
+        stage: StageSpec {
+            width: 1080.0,
+            height: 1920.0,
+        },
+        ground_line_y: ground_y,
+        background: BackgroundSpec::Horizon {
+            sky: sky.map(|(_, c)| c).unwrap_or_else(|| "#BFE7FF".to_string()),
+            ground: ground_colour
+                .map(|(_, c)| c)
+                .unwrap_or_else(|| "#8ED081".to_string()),
+            horizon_y: horizon.map(|(_, y)| y).unwrap_or(ground_y),
+            sun: sun.map(|(_, s)| s),
+        },
+        cast,
+        props: if props.is_empty() {
+            None
+        } else {
+            Some(props)
+        },
+    }
+}
+
 /// Compile a `.story` script to a [`StorySpec`].
 ///
 /// Returns `Err(diagnostics)` — every diagnostic a
@@ -1495,6 +2225,10 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     // --- Headers (rule 1) --------------------------------------
     let mut story_hdr: Option<(usize, String, f32)> = None;
     let mut scene_hdr: Option<(usize, String)> = None;
+    // PROPS batch (rule 18): the custom-scene form of the
+    // scene statement. Either form may appear at most once,
+    // and the two forms are mutually exclusive.
+    let mut scene_new_hdr: Option<(usize, String)> = None;
     for stmt in &stmts {
         match stmt {
             Stmt::Story {
@@ -1511,6 +2245,9 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 }
             }
             Stmt::Scene { line, id } => {
+                // A repeat of the SAME form is a duplicate; a
+                // following `scene new` is the both-forms case,
+                // diagnosed once at resolution (rule 18).
                 if scene_hdr.is_some() {
                     errors.push(format!(
                         "line {line}: duplicate 'scene' statement (exactly one is allowed)"
@@ -1519,7 +2256,17 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     scene_hdr = Some((*line, id.clone()));
                 }
             }
+            Stmt::SceneNew { line, name } => {
+                if scene_new_hdr.is_some() {
+                    errors.push(format!(
+                        "line {line}: duplicate 'scene' statement (exactly one is allowed)"
+                    ));
+                } else {
+                    scene_new_hdr = Some((*line, name.clone()));
+                }
+            }
             Stmt::At { .. } => {}
+            _ => {}
         }
     }
 
@@ -1532,9 +2279,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     // The story header must be the FIRST statement. The diagnostic
     // is reported on the offending first statement's line (PARITY-DSL
     // section 4 pins it at line 1 for a leading `at` statement).
-    let first_line = match &stmts[0] {
-        Stmt::Story { line, .. } | Stmt::Scene { line, .. } | Stmt::At { line, .. } => *line,
-    };
+    let first_line = stmt_line(&stmts[0]);
     match (&stmts[0], &story_hdr) {
         (Stmt::Story { .. }, _) => {}
         (_, Some(_)) => {
@@ -1564,9 +2309,51 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
         None => return Err(errors),
     };
 
-    let scene = match &scene_hdr {
-        Some((line, id)) => match resolve_example_scene(id) {
-            Some(scene) => scene,
+    // The first `at` line: scene-block lines must precede it
+    // (rule 18's order law).
+    let first_at_line = stmts
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::At { line, .. } => Some(*line),
+            _ => None,
+        })
+        .min();
+
+    let (scene, scene_line) = if let (Some((eline, eid)), Some((nline, _))) =
+        (&scene_hdr, &scene_new_hdr)
+    {
+        // BOTH forms in one script (rule 18; the props
+        // fixture's both-scene-forms case): exactly one
+        // diagnostic, on the `scene new` line, naming both
+        // forms. The story is withheld (the diagnostic is an
+        // error); the semantic phase still runs, against the
+        // example scene, so unrelated statements are checked.
+        errors.push(format!(
+            "line {nline}: both scene forms in one script — 'scene {eid}' (line {eline}) and 'scene new' here; a story uses either 'scene <example-scene-id>' or a 'scene new' block, never both"
+        ));
+        match resolve_example_scene(eid) {
+            Some(scene) => (scene, *eline),
+            None => {
+                errors.push(format!(
+                    "line {eline}: unknown scene '{eid}' (example scenes only; known: {})",
+                    example_scene_ids().join(", ")
+                ));
+                return Err(errors);
+            }
+        }
+    } else if let Some((line, id)) = &scene_hdr {
+        // Example-scene form alone: a scene-block line with
+        // no `scene new` opening it is an orphan block line
+        // (rule 18 — the block form was never declared).
+        for stmt in stmts.iter().filter(|s| is_block_stmt(s)) {
+            let bline = stmt_line(stmt);
+            errors.push(format!(
+                "line {bline}: '{}' belongs to a custom scene block, but the scene was declared as the example scene '{id}' (a story uses either 'scene <example-scene-id>' or a 'scene new' block, never both)",
+                block_stmt_keyword(stmt)
+            ));
+        }
+        match resolve_example_scene(id) {
+            Some(scene) => (scene, *line),
             None => {
                 errors.push(format!(
                     "line {line}: unknown scene '{id}' (example scenes only; known: {})",
@@ -1574,16 +2361,17 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 ));
                 return Err(errors);
             }
-        },
-        None => {
-            errors.push(
-                "line 1: missing 'scene' statement (expected 'scene <example-scene-id>')"
-                    .to_string(),
-            );
-            return Err(errors);
         }
+    } else if let Some((line, name)) = &scene_new_hdr {
+        let scene = build_custom_scene(name, *line, &stmts, first_at_line, &mut errors);
+        (scene, *line)
+    } else {
+        errors.push(
+            "line 1: missing 'scene' statement (expected 'scene <example-scene-id>')"
+                .to_string(),
+        );
+        return Err(errors);
     };
-    let scene_line = scene_hdr.as_ref().map(|h| h.0).unwrap_or(0);
 
     // --- Semantic phase (file order, rule 3) -------------------
     let mut work: HashMap<String, MemberWork> = HashMap::new();

@@ -9,7 +9,13 @@
   (SPEC-DIALOGUE); updated in Batch 14 (CAMERA), Agent 8/10:
   inline compiler gained camera statements (`camera set`,
   `camera move`, `camera reset`) and the player renders the
-  world through the sampled camera (SPEC-CAMERA).
+  world through the sampled camera (SPEC-CAMERA); updated in
+  Batch 15 (PROPS + CUSTOM SCENES), Agent 9/10: inline compiler
+  gained the SPEC-PROPS scene block (`scene new` + ground / sky /
+  groundcolor / horizon / sun / prop / cast lines) and the
+  player renders props (back props behind the cast, front props
+  in front of it); the selector gained the v0.3 custom-scene
+  story 'homecoming' (examples/v03/).
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -26,10 +32,17 @@
 
     the-rescue      (examples/v02/, scene first-meeting)
 
+  — plus the DSL v0.3 custom-scene story (SPEC-PROPS: it authors
+  its own scene with a `scene new` block — house + tree as back
+  props, a lamp as a front prop, its own cast):
+
+    homecoming      (examples/v03/, custom scene)
+
   STORY LOADING: this page is static, so at runtime it fetches each
   story's source relative to this page — agent-test/<name>.story
   for the four agent-test stories, v02/the-rescue.story for the
-  v0.2 fixture (the page lives in examples/). That works when the
+  v0.2 fixture, v03/homecoming.story for the v0.3 custom-scene
+  story (the page lives in examples/). That works when the
   examples/ directory is served over HTTP, e.g.
   `python3 -m http.server` run in examples/.
   If a fetch fails — the page was opened via file://, or an author
@@ -158,11 +171,11 @@
 </head>
 <body>
 <h1>Agent stories — the agent test, playing</h1>
-<p class="sub">storyforge character-builder · Batch 11 (SPEC-AGENT-TEST) + Batch 12 (DSL v0.2) + Batch 14 (SPEC-CAMERA) · four stories written by fresh agents from DSL.md alone, plus the v0.2 fixture story · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
+<p class="sub">storyforge character-builder · Batch 11 (SPEC-AGENT-TEST) + Batch 12 (DSL v0.2) + Batch 14 (SPEC-CAMERA) + Batch 15 (SPEC-PROPS) · four stories written by fresh agents from DSL.md alone, plus the v0.2 fixture story and the v0.3 custom-scene story · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
 
 <div class="layout">
   <div class="editor-pane">
-    <label>Stories — agent-test (examples/agent-test/) + v0.2 fixture (examples/v02/)</label>
+    <label>Stories — agent-test (examples/agent-test/) + v0.2 fixture (examples/v02/) + v0.3 custom scene (examples/v03/)</label>
     <div class="story-list">
       <div class="story-item">
         <button class="story-btn" type="button" data-story="morning-shift">morning-shift</button>
@@ -183,6 +196,10 @@
       <div class="story-item">
         <button class="story-btn" type="button" data-story="the-rescue" data-path="v02/the-rescue.story">the-rescue</button>
         <span class="story-brief">first-meeting — DSL v0.2 fixture: `in` transitions, `hold`, auto-facing walk</span>
+      </div>
+      <div class="story-item">
+        <button class="story-btn" type="button" data-story="homecoming" data-path="v03/homecoming.story">homecoming</button>
+        <span class="story-brief">custom scene (scene new) — house + tree back props, lamp front prop; adult + kid come home</span>
       </div>
     </div>
     <label for="scriptBox">Story script (.story) — fetched source, or paste fallback</label>
@@ -205,7 +222,7 @@
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>), compiled by the inline compiler (DSL v0.2 + dialogue), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera; the caption bar stays fixed. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera; the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -428,6 +445,98 @@ function sampleFootOutline(type, segments = 48) {
 }
 
 // =====================================================================
+// PROPS (SPEC-PROPS): a prop kind is a list of primitives in a local
+// box — origin at bottom-centre, x in [-50, 50], y in [0, 100]
+// pointing UP. rect: (x, y) is the bottom-left corner; circle:
+// (cx, cy) is the centre; poly: absolute points. A placement
+// { id, kind, x, y, scale?, layer } puts the prop's ground contact
+// at stage (x, y); a local point maps to stage as
+// (x + lx * scale, y - ly * scale). Layer 'back' (default) draws
+// after the background, before the cast; 'front' draws after the
+// cast. Visual review only — the canonical registry lives in src/.
+// =====================================================================
+const PROP_REGISTRY = {
+  'tree': [
+    { type: 'rect', x: -6, y: 0, w: 12, h: 45, color: '#8B5A2B' },
+    { type: 'circle', cx: -16, cy: 62, r: 24, color: '#2F9E44' },
+    { type: 'circle', cx: 14, cy: 74, r: 28, color: '#37B24D' },
+  ],
+  'house': [
+    { type: 'rect', x: -38, y: 0, w: 76, h: 52, color: '#F2E3C6' },
+    { type: 'poly', points: [[-46, 52], [46, 52], [0, 84]], color: '#C0392B' },
+    { type: 'rect', x: -9, y: 0, w: 18, h: 30, color: '#7B4B2A' },
+  ],
+  'rock': [
+    { type: 'poly', points: [[-40, 0], [-30, 22], [-8, 34], [18, 28], [38, 10], [42, 0]], color: '#95A5A6' },
+  ],
+  'bush': [
+    { type: 'circle', cx: -20, cy: 14, r: 16, color: '#2F9E44' },
+    { type: 'circle', cx: 0, cy: 22, r: 20, color: '#37B24D' },
+    { type: 'circle', cx: 20, cy: 14, r: 16, color: '#2F9E44' },
+  ],
+  'table': [
+    { type: 'rect', x: -38, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: 31, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: -45, y: 52, w: 90, h: 8, color: '#B07D4F' },
+  ],
+  'chair': [
+    { type: 'rect', x: -22, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: 14, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: -24, y: 28, w: 46, h: 6, color: '#A9713F' },
+    { type: 'rect', x: -24, y: 34, w: 6, h: 44, color: '#8A5A2B' },
+  ],
+  'lamp': [
+    { type: 'rect', x: -3, y: 0, w: 6, h: 78, color: '#5D6D7E' },
+    { type: 'circle', cx: 0, cy: 86, r: 11, color: '#F9E04B' },
+  ],
+  'box': [
+    { type: 'rect', x: -30, y: 0, w: 60, h: 38, color: '#C68B4E' },
+    { type: 'rect', x: -32, y: 38, w: 64, h: 7, color: '#A9713F' },
+  ],
+  'fence': [
+    { type: 'rect', x: -46, y: 30, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -46, y: 12, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -42, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: -4, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: 34, y: 0, w: 8, h: 46, color: '#B08954' },
+  ],
+};
+
+// One placed prop -> a Three group in stage space (built through
+// the same shape helpers as the cast, so v3() stays the only
+// y-flip boundary).
+function buildPropGroup(placement) {
+  const s = placement.scale ?? 1;
+  const toStage = (lx, ly) => ({ x: placement.x + lx * s, y: placement.y - ly * s });
+  const group = new THREE.Group();
+  for (const prim of PROP_REGISTRY[placement.kind] ?? []) {
+    if (prim.type === 'rect') {
+      group.add(shapeFromOutline([
+        toStage(prim.x, prim.y), toStage(prim.x + prim.w, prim.y),
+        toStage(prim.x + prim.w, prim.y + prim.h), toStage(prim.x, prim.y + prim.h),
+      ], prim.color, INK));
+    } else if (prim.type === 'poly') {
+      group.add(shapeFromOutline(
+        prim.points.map(([px, py]) => toStage(px, py)), prim.color, INK));
+    } else if (prim.type === 'circle') {
+      const c = toStage(prim.cx, prim.cy);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(prim.r * s, 32),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(prim.color), side: THREE.DoubleSide }));
+      disc.position.copy(v3(c.x, c.y, 0.3));
+      group.add(disc);
+      const ring = [];
+      for (let i = 0; i <= 32; i++) {
+        const a = (2 * Math.PI * i) / 32;
+        ring.push({ x: c.x + Math.cos(a) * prim.r * s, y: c.y + Math.sin(a) * prim.r * s });
+      }
+      group.add(line(ring, INK, 0.4));
+    }
+  }
+  return group;
+}
+
+// =====================================================================
 // Presets (SPEC-ASSEMBLY registry — full CharacterSpecs from the part
 // registries; feet absent = footless, the default law).
 // =====================================================================
@@ -644,6 +753,16 @@ function sampleTrack(resolvedKeys, t) {
 //     duration. Compiled dialogue is sorted by (start, memberId)
 //     and is [] when no 'say' appears. Active lines render as the
 //     caption bar (latest start wins; speaker id prefix, muted).
+// Batch 15 (SPEC-PROPS) addition:
+//   * scene block — `scene new <name>` replaces `scene <id>`;
+//     ground (required) / sky / groundcolor (defaults #BFE7FF /
+//     #8ED081) / horizon (defaults to the ground line) / sun (at
+//     most one) set the stage (always 1080x1920); `prop <kind> as
+//     <id> at <x> <y> [scale <s>] [front]` places a prop from
+//     PROP_REGISTRY; `cast <preset> as <member> at <x> [pose <id>]
+//     [facing <dir>]` builds the cast. Block lines after the first
+//     'at' are an error, as are unknown kinds/presets/poses,
+//     duplicate ids, a missing ground, and using both scene forms.
 // =====================================================================
 const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'];
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
@@ -685,6 +804,38 @@ function compileStoryScript(text) {
   let storyName = null, storyLine = 0, duration = null;
   let scene = null, sceneLine = 0;
   let sawStatement = false;
+  let sawAt = false;
+  // Custom scene block (SPEC-PROPS): `scene new <name>` opens a
+  // draft that ground/sky/groundcolor/horizon/sun/prop/cast lines
+  // fill in; it finalises into a SceneSpec at the first 'at'
+  // statement (or at end of script). A story uses EITHER
+  // `scene <example-id>` OR the block, never both.
+  let sceneDraft = null;
+  const SCENE_BLOCK_HEADS = new Set(['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'prop', 'cast']);
+  const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+  function finalizeSceneDraft() {
+    if (sceneDraft === null) return;
+    if (sceneDraft.groundLineY === null) {
+      err(sceneDraft.line, `custom scene '${sceneDraft.name}' is missing its required 'ground <y>' line`);
+    }
+    const background = {
+      kind: 'horizon',
+      sky: sceneDraft.sky,
+      ground: sceneDraft.groundcolor,
+      horizonY: sceneDraft.horizonY ?? sceneDraft.groundLineY ?? 0,
+    };
+    if (sceneDraft.sun) background.sun = sceneDraft.sun;
+    scene = {
+      name: sceneDraft.name,
+      stage: { width: 1080, height: 1920 },
+      groundLineY: sceneDraft.groundLineY ?? 0,
+      background,
+      cast: sceneDraft.cast,
+      props: sceneDraft.props,
+    };
+    sceneLine = sceneDraft.line;
+    sceneDraft = null;
+  }
   // Dialogue lines (SPEC-DIALOGUE): collected in file order with
   // their source line (for the overlap diagnostic), sorted into
   // canonical (start, memberId) order at finalise. `say` touches no
@@ -850,11 +1001,24 @@ function compileStoryScript(text) {
       return;
     }
 
-    // --- header: scene <example-scene-id> ---
+    // --- header: scene <example-scene-id> | scene new <name> ---
     if (head === 'scene') {
-      if (scene !== null) { err(line, `duplicate 'scene' statement (first on line ${sceneLine})`); return; }
+      if (scene !== null || sceneDraft !== null) {
+        err(line, `duplicate 'scene' statement (first on line ${sceneLine}) — a story uses either 'scene <example-id>' or a 'scene new' block, never both`);
+        return;
+      }
       sawStatement = true;
-      if (tokens.length !== 2) { err(line, `malformed scene statement — expected: scene <example-scene-id>`); return; }
+      if (tokens[1] === 'new') {
+        if (tokens.length !== 3) { err(line, `malformed scene statement — expected: scene new <scene-name>`); return; }
+        sceneDraft = {
+          name: tokens[2], line,
+          groundLineY: null, sky: '#BFE7FF', groundcolor: '#8ED081',
+          horizonY: null, sun: null, props: [], cast: [],
+        };
+        sceneLine = line;
+        return;
+      }
+      if (tokens.length !== 2) { err(line, `malformed scene statement — expected: scene <example-scene-id> or scene new <scene-name>`); return; }
       const found = EXAMPLE_SCENES[tokens[1]];
       if (!found) {
         err(line, `unknown scene '${tokens[1]}' (known: ${Object.keys(EXAMPLE_SCENES).join(', ')})`);
@@ -865,9 +1029,133 @@ function compileStoryScript(text) {
       return;
     }
 
+    // --- scene block lines (SPEC-PROPS): ground / sky / groundcolor
+    // / horizon / sun / prop / cast — only inside a 'scene new'
+    // block, and only before the first 'at' statement. ---
+    if (SCENE_BLOCK_HEADS.has(head)) {
+      sawStatement = true;
+      if (sawAt) {
+        err(line, `scene-block line '${head}' after the first 'at' statement — scene, prop and cast lines must come before any 'at'`);
+        return;
+      }
+      if (sceneDraft === null && scene !== null) {
+        err(line, `'${head}' belongs to a custom scene block, but this story already uses the example scene '${scene.name}' — use either 'scene <id>' or 'scene new <name>', never both`);
+        return;
+      }
+      if (sceneDraft === null) {
+        err(line, `'${head}' line outside a scene block — open one with 'scene new <name>' after the 'story' header`);
+        return;
+      }
+      if (head === 'ground' || head === 'horizon') {
+        const key = head === 'ground' ? 'groundLineY' : 'horizonY';
+        if (tokens.length !== 2) { err(line, `malformed '${head}' — expected: ${head} <y>`); return; }
+        const v = parseNum(tokens[1], line, `'${head}' y`);
+        if (v === null) return;
+        if (sceneDraft[key] !== null) { err(line, `duplicate '${head}' line in the scene block (first value kept)`); return; }
+        sceneDraft[key] = v;
+        return;
+      }
+      if (head === 'sky' || head === 'groundcolor') {
+        if (tokens.length !== 2 || !HEX_RE.test(tokens[1])) {
+          err(line, `malformed '${head}' — expected: ${head} <#hex> (e.g. #BFE7FF)`);
+          return;
+        }
+        sceneDraft[head] = tokens[1];
+        return;
+      }
+      if (head === 'sun') {
+        if (sceneDraft.sun) { err(line, `duplicate 'sun' line — a scene has at most one sun`); return; }
+        if (tokens.length !== 5) { err(line, `malformed 'sun' — expected: sun <x> <y> <r> <#hex>`); return; }
+        const sx = parseNum(tokens[1], line, 'sun x');
+        const sy = parseNum(tokens[2], line, 'sun y');
+        const sr = parseNum(tokens[3], line, 'sun radius');
+        if (sx === null || sy === null || sr === null) return;
+        if (!HEX_RE.test(tokens[4])) { err(line, `malformed sun colour '${tokens[4]}' — expected a #hex colour`); return; }
+        sceneDraft.sun = { x: sx, y: sy, r: sr, colour: tokens[4] };
+        return;
+      }
+      if (head === 'prop') {
+        // prop <kind> as <id> at <x> <y> [scale <s>] [front]
+        if (tokens.length < 7 || tokens[2] !== 'as' || tokens[4] !== 'at') {
+          err(line, `malformed 'prop' — expected: prop <kind> as <id> at <x> <y> [scale <s>] [front]`);
+          return;
+        }
+        const [, kind, , id] = tokens;
+        if (!PROP_REGISTRY[kind]) {
+          err(line, `unknown prop kind '${kind}' (known: ${Object.keys(PROP_REGISTRY).join(', ')})`);
+          return;
+        }
+        if (sceneDraft.props.some((p) => p.id === id)) {
+          err(line, `duplicate prop id '${id}' — prop ids must be unique in a scene`);
+          return;
+        }
+        const px = parseNum(tokens[5], line, 'prop x');
+        const py = parseNum(tokens[6], line, 'prop y');
+        if (px === null || py === null) return;
+        const placement = { id, kind, x: px, y: py, layer: 'back' };
+        const rest = tokens.slice(7);
+        for (let i = 0; i < rest.length; i++) {
+          if (rest[i] === 'front') placement.layer = 'front';
+          else if (rest[i] === 'scale' && i + 1 < rest.length) {
+            const sv = parseNum(rest[i + 1], line, 'prop scale');
+            if (sv === null) return;
+            if (sv < 0.25 || sv > 4) { err(line, `prop scale ${sv} is outside the allowed range 0.25..4`); return; }
+            placement.scale = sv;
+            i++;
+          } else {
+            err(line, `unexpected token '${rest[i]}' in 'prop' line — expected 'scale <s>' or 'front'`);
+            return;
+          }
+        }
+        sceneDraft.props.push(placement);
+        return;
+      }
+      // head === 'cast': cast <preset-id> as <member> at <x> [pose <pose-id>] [facing left|right]
+      if (tokens.length < 6 || tokens[2] !== 'as' || tokens[4] !== 'at') {
+        err(line, `malformed 'cast' — expected: cast <preset-id> as <member> at <x> [pose <pose-id>] [facing left|right]`);
+        return;
+      }
+      const [, presetId, , memberId] = tokens;
+      if (!PRESETS[presetId]) {
+        err(line, `unknown preset '${presetId}' (known: ${Object.keys(PRESETS).join(', ')})`);
+        return;
+      }
+      if (memberId === 'camera') {
+        err(line, `'camera' is a reserved word and may not name a cast member`);
+        return;
+      }
+      if (sceneDraft.cast.some((c) => c.id === memberId)) {
+        err(line, `duplicate cast member id '${memberId}' — member ids must be unique in a scene`);
+        return;
+      }
+      const cx = parseNum(tokens[5], line, 'cast x');
+      if (cx === null) return;
+      const member = { id: memberId, character: presetId, pose: 'rest', x: cx };
+      const rest = tokens.slice(6);
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === 'pose' && i + 1 < rest.length) {
+          if (!POSES[rest[i + 1]]) { err(line, `unknown pose '${rest[i + 1]}' (known: ${Object.keys(POSES).join(', ')})`); return; }
+          member.pose = rest[i + 1];
+          i++;
+        } else if (rest[i] === 'facing' && i + 1 < rest.length) {
+          const f = parseFacing(rest[i + 1], line);
+          if (f === null) return;
+          member.facing = f;
+          i++;
+        } else {
+          err(line, `unexpected token '${rest[i]}' in 'cast' line — expected 'pose <pose-id>' or 'facing left|right'`);
+          return;
+        }
+      }
+      sceneDraft.cast.push(member);
+      return;
+    }
+
     // --- at <t>: <member> <verb> ... ---
     if (head === 'at') {
       sawStatement = true;
+      sawAt = true;
+      finalizeSceneDraft(); // a custom scene block ends at the first 'at'
       const m = code.match(/^at\s+(\S+?)\s*:\s*(\S+)\s*(.*)$/);
       if (!m) { err(line, `malformed statement — expected: at <t>: <member> <verb> ...`); return; }
       const t = parseNum(m[1], line, 'time');
@@ -1176,8 +1464,9 @@ function compileStoryScript(text) {
     err(line, `unrecognised statement starting with '${head}' — expected 'story', 'scene' or 'at'`);
   });
 
+  finalizeSceneDraft(); // a block with no 'at' statements still finalises
   if (storyName === null) err(1, `missing 'story <name> duration <seconds>' header`);
-  if (scene === null && storyName !== null) err(1, `missing 'scene <example-scene-id>' statement`);
+  if (scene === null && storyName !== null) err(1, `missing 'scene <example-scene-id>' statement (or a 'scene new <name>' block)`);
   if (errors.length) return { story: null, errors };
 
   // Finalise tracks: sort keys by t; a member with keys but none at
@@ -1446,6 +1735,19 @@ function buildScene(spec) {
 
   root.add(line([{ x: 0, y: spec.groundLineY }, { x: W, y: spec.groundLineY }], GROUND, 0.5));
 
+  // Props (SPEC-PROPS draw order): background -> back props (in
+  // authored order) -> cast -> front props. Example scenes carry
+  // no props field (absent = none).
+  const addProps = (layer, z) => {
+    const g = new THREE.Group();
+    g.position.z = z;
+    for (const p of (spec.props ?? []).filter((q) => (q.layer ?? 'back') === layer)) {
+      g.add(buildPropGroup(p));
+    }
+    root.add(g);
+  };
+  addProps('back', -5);
+
   const members = [];
   spec.cast.forEach((member, i) => {
     const preset = PRESETS[member.character];
@@ -1462,6 +1764,9 @@ function buildScene(spec) {
     root.add(holder);
     members.push({ id: member.id, holder });
   });
+
+  addProps('front', 100);
+
   return { root, members };
 }
 
@@ -1622,8 +1927,10 @@ function compileAndPlay() {
     ? `, dialogue: ${story.dialogue.length} line(s)` : '';
   const cameraSummary = story.camera && story.camera.length
     ? `, camera: ${story.camera.length} key(s)` : '';
+  const propsSummary = story.scene.props && story.scene.props.length
+    ? `, props: ${story.scene.props.map((p) => p.kind).join(' + ')}` : '';
   diagBox.innerHTML =
-    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}${cameraSummary}.</span>`;
+    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}${cameraSummary}${propsSummary}.</span>`;
   renderFrame(0);
 }
 compileBtn.addEventListener('click', compileAndPlay);

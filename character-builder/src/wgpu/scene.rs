@@ -39,6 +39,27 @@
 //! authored order (later members in front). [`SceneRig::draw_order`]
 //! is `"background"` followed by the member ids in authored order.
 //!
+//! PROPS (Batch 15, SPEC-PROPS.md): a scene may carry
+//! [`PropPlacement`]s — instances of the nine canonical prop kinds
+//! ([`PropKind`]) placed by their ground contact point. Each kind
+//! is a list of LOCAL primitives ([`PropPrimitive`]) in a box with
+//! origin at bottom-centre, x in [-50, 50], y in [0, 100] pointing
+//! UP; [`prop_primitives`] is that registry, and it must stay
+//! identical to the TS registry (the props fixture is the registry
+//! dump itself, compared canonically — if the TS registry lands
+//! with different shape values, THIS table is aligned to the
+//! fixture in the integration round, never the other way round).
+//! Placement maps a local point to stage space as
+//! `(x + lx * scale, y - ly * scale)`; placed primitives are
+//! emitted as [`StagePropPrimitive`]s (rects converted to
+//! top-left / y-down stage form). Draw order becomes: background
+//! -> BACK props (authored order, as `"prop:<id>"`) -> cast ->
+//! FRONT props. `SceneSpec.props` is an Option: absent stays
+//! absent through serde, and the example scenes author none.
+//! [`validate_scene_props`] is the validation mirror (duplicate
+//! ids, scale range 0.25..=4, finite placement; kind and layer
+//! validity are enforced by the serde enums themselves).
+//!
 //! ------------------------------------------------------------------
 //! PRESET RESOLUTION — LIMITS (read before relying on this file):
 //!
@@ -181,6 +202,103 @@ pub enum PoseRefOwned {
     Inline(CharacterPose),
 }
 
+/// Which side of the cast a prop paints on: `back` (default)
+/// paints after the background and before the cast; `front`
+/// paints after the cast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PropLayer {
+    #[default]
+    Back,
+    Front,
+}
+
+/// The nine canonical prop kinds (SPEC-PROPS.md). Serde names are
+/// the authored ids; an unknown kind id fails deserialisation,
+/// which is the Rust form of the "kind known" validation rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PropKind {
+    Tree,
+    House,
+    Rock,
+    Bush,
+    Table,
+    Chair,
+    Lamp,
+    Box,
+    Fence,
+}
+
+impl PropKind {
+    /// The authored id string, e.g. `"tree"`.
+    pub fn id(self) -> &'static str {
+        match self {
+            PropKind::Tree => "tree",
+            PropKind::House => "house",
+            PropKind::Rock => "rock",
+            PropKind::Bush => "bush",
+            PropKind::Table => "table",
+            PropKind::Chair => "chair",
+            PropKind::Lamp => "lamp",
+            PropKind::Box => "box",
+            PropKind::Fence => "fence",
+        }
+    }
+}
+
+/// One LOCAL prop primitive (SPEC-PROPS.md), in the prop box:
+/// origin bottom-centre, x in [-50, 50], y in [0, 100] UP.
+/// `rect`: (x, y) is the BOTTOM-LEFT corner. `circle`: (cx, cy)
+/// is the centre. `poly`: points are [x, y] pairs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum PropPrimitive {
+    #[serde(rename_all = "camelCase")]
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        color: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Circle {
+        cx: f32,
+        cy: f32,
+        r: f32,
+        color: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Poly {
+        points: Vec<(f32, f32)>,
+        color: String,
+    },
+}
+
+/// One placed prop instance (SPEC-PROPS.md): which kind, and
+/// where its ground contact point stands on the stage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PropPlacement {
+    /// Unique among the scene's props (props and cast members
+    /// live in SEPARATE id namespaces).
+    pub id: String,
+    pub kind: PropKind,
+    /// Stage x of the prop's ground contact point.
+    pub x: f32,
+    /// Stage y of the prop's ground contact point (authors
+    /// normally use the scene's ground line).
+    pub y: f32,
+    /// Default 1; authored range 0.25..=4 (range is a validation
+    /// concern — see [`validate_scene_props`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+    /// Default `back`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<PropLayer>,
+}
+
 /// SceneSpec: ONE complete scene — stage, background, cast.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -192,6 +310,11 @@ pub struct SceneSpec {
     pub ground_line_y: f32,
     pub background: BackgroundSpec,
     pub cast: Vec<CastMember>,
+    /// Placed props (SPEC-PROPS.md). Absent = no props, and
+    /// absent stays absent through serde (the example scenes
+    /// author none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<Vec<PropPlacement>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -246,6 +369,46 @@ pub struct PlacedMember {
     pub bbox: BBox,
 }
 
+/// One prop primitive after placement, in STAGE space (+y down).
+/// `rect`: (x, y) is the TOP-LEFT corner (converted from the
+/// local bottom-left / y-up form). `circle`: (cx, cy) centre.
+/// `poly`: stage-space points in authored order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum StagePropPrimitive {
+    #[serde(rename_all = "camelCase")]
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        color: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Circle {
+        cx: f32,
+        cy: f32,
+        r: f32,
+        color: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Poly {
+        points: Vec<(f32, f32)>,
+        color: String,
+    },
+}
+
+/// One prop after placement: its stage-space primitives, in the
+/// registry's authored primitive order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacedProp {
+    pub id: String,
+    pub kind: PropKind,
+    pub layer: PropLayer,
+    pub primitives: Vec<StagePropPrimitive>,
+}
+
 /// The assembled scene: everything a renderer needs, in stage
 /// space.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -258,7 +421,12 @@ pub struct SceneRig {
     pub background: Vec<BackgroundShape>,
     /// Cast members in authored order (later = in front).
     pub members: Vec<PlacedMember>,
-    /// `"background"` first, then member ids in authored order.
+    /// Placed props in AUTHORED order (each carries its layer;
+    /// paint order is [`SceneRig::draw_order`]).
+    pub props: Vec<PlacedProp>,
+    /// `"background"` first, then back props as `"prop:<id>"`,
+    /// then member ids in authored order, then front props as
+    /// `"prop:<id>"`.
     pub draw_order: Vec<String>,
 }
 
@@ -519,6 +687,182 @@ fn background_shapes(spec: &SceneSpec) -> Vec<BackgroundShape> {
     }
 }
 
+/// The canonical prop registry (SPEC-PROPS.md): each kind's
+/// LOCAL primitives, in authored order. This table must stay
+/// identical to the TS registry — the props fixture is a dump of
+/// it, compared canonically.
+pub fn prop_primitives(kind: PropKind) -> Vec<PropPrimitive> {
+    fn rect(x: f32, y: f32, w: f32, h: f32, color: &str) -> PropPrimitive {
+        PropPrimitive::Rect {
+            x,
+            y,
+            w,
+            h,
+            color: color.to_string(),
+        }
+    }
+    fn circle(cx: f32, cy: f32, r: f32, color: &str) -> PropPrimitive {
+        PropPrimitive::Circle {
+            cx,
+            cy,
+            r,
+            color: color.to_string(),
+        }
+    }
+    fn poly(points: &[(f32, f32)], color: &str) -> PropPrimitive {
+        PropPrimitive::Poly {
+            points: points.to_vec(),
+            color: color.to_string(),
+        }
+    }
+
+    match kind {
+        // Trunk + two foliage circles.
+        PropKind::Tree => vec![
+            rect(-6.0, 0.0, 12.0, 45.0, "#8B5A2B"),
+            circle(-16.0, 62.0, 24.0, "#2F9E44"),
+            circle(14.0, 74.0, 28.0, "#37B24D"),
+        ],
+        // Body + roof + door.
+        PropKind::House => vec![
+            rect(-38.0, 0.0, 76.0, 52.0, "#F2E3C6"),
+            poly(&[(-46.0, 52.0), (46.0, 52.0), (0.0, 84.0)], "#C0392B"),
+            rect(-9.0, 0.0, 18.0, 30.0, "#7B4B2A"),
+        ],
+        PropKind::Rock => vec![poly(
+            &[
+                (-40.0, 0.0),
+                (-30.0, 22.0),
+                (-8.0, 34.0),
+                (18.0, 28.0),
+                (38.0, 10.0),
+                (42.0, 0.0),
+            ],
+            "#95A5A6",
+        )],
+        PropKind::Bush => vec![
+            circle(-20.0, 14.0, 16.0, "#2F9E44"),
+            circle(0.0, 22.0, 20.0, "#37B24D"),
+            circle(20.0, 14.0, 16.0, "#2F9E44"),
+        ],
+        // Two legs + top slab.
+        PropKind::Table => vec![
+            rect(-38.0, 0.0, 7.0, 52.0, "#9C6B43"),
+            rect(31.0, 0.0, 7.0, 52.0, "#9C6B43"),
+            rect(-45.0, 52.0, 90.0, 8.0, "#B07D4F"),
+        ],
+        // Two legs + seat + backrest (side view, facing right).
+        PropKind::Chair => vec![
+            rect(-22.0, 0.0, 6.0, 28.0, "#8A5A2B"),
+            rect(14.0, 0.0, 6.0, 28.0, "#8A5A2B"),
+            rect(-24.0, 28.0, 46.0, 6.0, "#A9713F"),
+            rect(-24.0, 34.0, 6.0, 44.0, "#8A5A2B"),
+        ],
+        // Pole + head.
+        PropKind::Lamp => vec![
+            rect(-3.0, 0.0, 6.0, 78.0, "#5D6D7E"),
+            circle(0.0, 86.0, 11.0, "#F9E04B"),
+        ],
+        // Body + lid strip.
+        PropKind::Box => vec![
+            rect(-30.0, 0.0, 60.0, 38.0, "#C68B4E"),
+            rect(-32.0, 38.0, 64.0, 7.0, "#A9713F"),
+        ],
+        // Two rails (drawn first) + three posts.
+        PropKind::Fence => vec![
+            rect(-46.0, 30.0, 92.0, 6.0, "#C09A63"),
+            rect(-46.0, 12.0, 92.0, 6.0, "#C09A63"),
+            rect(-42.0, 0.0, 8.0, 46.0, "#B08954"),
+            rect(-4.0, 0.0, 8.0, 46.0, "#B08954"),
+            rect(34.0, 0.0, 8.0, 46.0, "#B08954"),
+        ],
+    }
+}
+
+/// Validation mirror for a scene's props (SPEC-PROPS.md):
+/// duplicate prop ids, scale outside 0.25..=4 (or non-finite),
+/// and non-finite placement coordinates. Kind and layer validity
+/// are enforced by the [`PropKind`] / [`PropLayer`] serde enums
+/// at parse time, so they cannot appear here. Returns one message
+/// per problem, in authored order; never panics. A scene with no
+/// props is valid.
+pub fn validate_scene_props(spec: &SceneSpec) -> Vec<String> {
+    let mut errors = Vec::new();
+    let Some(props) = &spec.props else {
+        return errors;
+    };
+    for (i, prop) in props.iter().enumerate() {
+        if props[..i].iter().any(|p| p.id == prop.id) {
+            errors.push(format!(
+                "scene '{}': duplicate prop id '{}'",
+                spec.name, prop.id
+            ));
+        }
+        if !prop.x.is_finite() || !prop.y.is_finite() {
+            errors.push(format!(
+                "scene '{}': prop '{}' has a non-finite placement ({}, {})",
+                spec.name, prop.id, prop.x, prop.y
+            ));
+        }
+        if let Some(scale) = prop.scale {
+            if !scale.is_finite() || !(0.25..=4.0).contains(&scale) {
+                errors.push(format!(
+                    "scene '{}': prop '{}' scale {scale} is outside 0.25..=4",
+                    spec.name, prop.id
+                ));
+            }
+        }
+    }
+    errors
+}
+
+/// Place one prop: map every local primitive of its kind into
+/// stage space by `(x + lx * scale, y - ly * scale)`. Rects are
+/// converted from local bottom-left / y-up to stage top-left /
+/// y-down: the stage top edge is the image of the local TOP edge
+/// (`y + h`), so stage y = `py - (y + h) * scale`.
+fn place_prop(placement: &PropPlacement) -> PlacedProp {
+    let scale = placement.scale.unwrap_or(1.0) as f64;
+    let px = placement.x as f64;
+    let py = placement.y as f64;
+    let sx = |lx: f32| (px + lx as f64 * scale) as f32;
+    let sy = |ly: f32| (py - ly as f64 * scale) as f32;
+    let primitives = prop_primitives(placement.kind)
+        .into_iter()
+        .map(|prim| match prim {
+            PropPrimitive::Rect {
+                x,
+                y,
+                w,
+                h,
+                color,
+            } => StagePropPrimitive::Rect {
+                x: sx(x),
+                y: sy(y + h),
+                w: (w as f64 * scale) as f32,
+                h: (h as f64 * scale) as f32,
+                color,
+            },
+            PropPrimitive::Circle { cx, cy, r, color } => StagePropPrimitive::Circle {
+                cx: sx(cx),
+                cy: sy(cy),
+                r: (r as f64 * scale) as f32,
+                color,
+            },
+            PropPrimitive::Poly { points, color } => StagePropPrimitive::Poly {
+                points: points.iter().map(|&(lx, ly)| (sx(lx), sy(ly))).collect(),
+                color,
+            },
+        })
+        .collect();
+    PlacedProp {
+        id: placement.id.clone(),
+        kind: placement.kind,
+        layer: placement.layer.unwrap_or_default(),
+        primitives,
+    }
+}
+
 /// Place one body-space point by the placement law.
 ///
 /// The translation is computed in f64 and only the RESULT is
@@ -659,9 +1003,30 @@ fn place_member(spec: &SceneSpec, member: &CastMember) -> PlacedMember {
 pub fn assemble_scene(spec: &SceneSpec) -> SceneRig {
     let members: Vec<PlacedMember> =
         spec.cast.iter().map(|m| place_member(spec, m)).collect();
+    let props: Vec<PlacedProp> = spec
+        .props
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .map(place_prop)
+        .collect();
 
+    // Draw order (SPEC-PROPS.md): background -> back props ->
+    // cast -> front props, each in authored order.
     let mut draw_order = vec!["background".to_string()];
+    draw_order.extend(
+        props
+            .iter()
+            .filter(|p| p.layer == PropLayer::Back)
+            .map(|p| format!("prop:{}", p.id)),
+    );
     draw_order.extend(spec.cast.iter().map(|m| m.id.clone()));
+    draw_order.extend(
+        props
+            .iter()
+            .filter(|p| p.layer == PropLayer::Front)
+            .map(|p| format!("prop:{}", p.id)),
+    );
 
     SceneRig {
         name: spec.name.clone(),
@@ -669,6 +1034,7 @@ pub fn assemble_scene(spec: &SceneSpec) -> SceneRig {
         ground_line_y: spec.ground_line_y,
         background: background_shapes(spec),
         members,
+        props,
         draw_order,
     }
 }

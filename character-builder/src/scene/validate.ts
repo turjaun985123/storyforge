@@ -13,6 +13,16 @@
 //     be hex (error); for horizon backgrounds horizonY must be finite
 //     and inside the stage (error); a sun, when present, needs finite
 //     x / y and a positive finite radius (error);
+//   - props, when present, must be an array (error); per placement
+//     (SPEC-PROPS):
+//       * id present, non-empty (error) and unique among the scene's
+//         props (error — prop ids are their own namespace, separate
+//         from cast ids);
+//       * kind must name a known prop kind in the props registry
+//         (error);
+//       * x / y finite (error) — the prop's ground contact point;
+//       * scale, when authored, finite and within 0.25..4 (error);
+//       * layer, when authored, 'back' or 'front' (error);
 //   - cast must be an array (error); an empty cast is legal but almost
 //     certainly a mistake (warning);
 //   - per cast member:
@@ -49,6 +59,7 @@ import type { SceneSpec } from './types';
 import { validateCharacter } from '../character/validate';
 import { listPresetIds } from '../character/presets';
 import { hasPose } from '../character/poses';
+import { isPropKind, PROP_KIND_IDS } from '../props/registry';
 
 /** One validation finding. `severity: 'error'` = out of spec, must fix. */
 export interface ValidationIssue {
@@ -77,6 +88,10 @@ export const RESERVED_MEMBER_IDS: ReadonlySet<string> = new Set(['camera']);
 
 export const MIN_SCALE = 0.3;
 export const MAX_SCALE = 3;
+
+/** Scale bounds for a prop placement (SPEC-PROPS placement model). */
+export const MIN_PROP_SCALE = 0.25;
+export const MAX_PROP_SCALE = 4;
 
 /**
  * Estimated character half-width at scale 1, in rig units. Deliberately
@@ -208,6 +223,74 @@ export function validateScene(spec: SceneSpec): ValidationIssue[] {
         'background.kind',
         `Background kind must be 'flat' or 'horizon', got ${typeof bg.kind === 'string' ? `'${bg.kind}'` : typeof bg.kind}.`,
       );
+    }
+
+    // --- Props (SPEC-PROPS) ------------------------------------------------------
+    // Absent = no props (legal, the example scenes author none). When
+    // present it must be an array of placements; prop ids live in
+    // their OWN namespace — a prop may share an id string with a cast
+    // member without colliding.
+    if (s.props !== undefined) {
+      if (!Array.isArray(s.props)) {
+        error('props.missing', 'props', 'SceneSpec.props, when present, must be an array of prop placements.');
+      } else {
+        const seenPropIds = new Set<string>();
+        s.props.forEach((rawProp, index) => {
+          const base = `props[${index}]`;
+          if (!isObject(rawProp)) {
+            error('props.placementInvalid', base, 'Prop placement is not an object.');
+            return;
+          }
+          const p = rawProp;
+
+          // id: present, non-empty, unique among props.
+          if (typeof p.id !== 'string' || p.id.trim().length === 0) {
+            error('props.idEmpty', `${base}.id`, 'Prop placement id is missing or empty — placed primitives are addressed by id in the draw order.');
+          } else if (seenPropIds.has(p.id)) {
+            error(
+              'props.idDuplicate',
+              `${base}.id`,
+              `Prop id '${p.id}' is already used in this scene — prop ids must be unique among props.`,
+            );
+          } else {
+            seenPropIds.add(p.id);
+          }
+
+          // kind: must name a known prop kind in the registry.
+          if (typeof p.kind !== 'string' || !isPropKind(p.kind)) {
+            error(
+              'props.unknownKind',
+              `${base}.kind`,
+              `'${typeof p.kind === 'string' ? p.kind : typeof p.kind}' is not a known prop kind (known: ${PROP_KIND_IDS.join(', ')}).`,
+            );
+          }
+
+          // x / y: the ground contact point, both finite.
+          if (!isFiniteNumber(p.x)) {
+            error('props.xInvalid', `${base}.x`, 'Prop x must be a finite number (the stage x of the prop\'s ground contact point).');
+          }
+          if (!isFiniteNumber(p.y)) {
+            error('props.yInvalid', `${base}.y`, 'Prop y must be a finite number (the stage y of the prop\'s ground contact point).');
+          }
+
+          // scale: default 1; when authored, finite and within range.
+          if (
+            p.scale !== undefined &&
+            (!isFiniteNumber(p.scale) || p.scale < MIN_PROP_SCALE || p.scale > MAX_PROP_SCALE)
+          ) {
+            error(
+              'props.scaleOutOfRange',
+              `${base}.scale`,
+              `Prop scale must be a finite number within ${MIN_PROP_SCALE}..${MAX_PROP_SCALE} (SPEC-PROPS), got ${typeof p.scale === 'number' ? p.scale : typeof p.scale}.`,
+            );
+          }
+
+          // layer: default 'back'; when authored, 'back' or 'front'.
+          if (p.layer !== undefined && p.layer !== 'back' && p.layer !== 'front') {
+            error('props.layerInvalid', `${base}.layer`, `Prop layer must be 'back' or 'front', got ${typeof p.layer === 'string' ? `'${p.layer}'` : typeof p.layer}.`);
+          }
+        });
+      }
     }
 
     // --- Cast ------------------------------------------------------------------
