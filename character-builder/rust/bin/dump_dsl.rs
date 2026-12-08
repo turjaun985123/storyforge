@@ -33,7 +33,7 @@ use storyforge_head::dsl::compile;
 use storyforge_head::scene::{
     BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned, SceneSpec,
 };
-use storyforge_head::story::{DialogueLine, Ease, Keyframe, StorySpec};
+use storyforge_head::story::{CameraKey, DialogueLine, Ease, Keyframe, StorySpec};
 
 fn esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -230,6 +230,38 @@ fn dialogue_json(lines: &[DialogueLine]) -> String {
     format!("[{}]", lines.join(","))
 }
 
+fn camera_json(keys: &[CameraKey]) -> String {
+    // SPEC-CAMERA: the camera array is part of the compiled story's
+    // canonical bytes when authored; the field itself is emitted by
+    // story_json ONLY when the story carries one (absent stays
+    // absent — the TS compiler omits the field for camera-less
+    // scripts, and a backend that emits `camera: []` for them fails
+    // the PARITY-CAMERA section 8 regression gate). `ease` is
+    // emitted only when authored (absence = linear), exactly as on
+    // member keyframes.
+    let keys: Vec<String> = keys
+        .iter()
+        .map(|k| {
+            let mut out = format!(
+                "{{\"t\":{},\"x\":{},\"y\":{},\"zoom\":{}",
+                num64(k.t),
+                num64(k.x),
+                num64(k.y),
+                num64(k.zoom)
+            );
+            if let Some(ease) = k.ease {
+                out.push_str(match ease {
+                    Ease::Linear => ",\"ease\":\"linear\"",
+                    Ease::Smooth => ",\"ease\":\"smooth\"",
+                });
+            }
+            out.push('}');
+            out
+        })
+        .collect();
+    format!("[{}]", keys.join(","))
+}
+
 fn story_json(s: &StorySpec) -> String {
     let tracks: Vec<String> = s
         .tracks
@@ -243,8 +275,15 @@ fn story_json(s: &StorySpec) -> String {
             )
         })
         .collect();
+    // "camera" sorts before "dialogue" in the canonical key order;
+    // emit it first, and only when the story carries a camera track.
+    let camera_field = match &s.camera {
+        Some(keys) => format!("\"camera\":{},", camera_json(keys)),
+        None => String::new(),
+    };
     format!(
-        "{{\"dialogue\":{},\"duration\":{},\"name\":{},\"scene\":{},\"tracks\":[{}]}}",
+        "{{{}\"dialogue\":{},\"duration\":{},\"name\":{},\"scene\":{},\"tracks\":[{}]}}",
+        camera_field,
         dialogue_json(&s.dialogue),
         num(s.duration),
         esc(&s.name),

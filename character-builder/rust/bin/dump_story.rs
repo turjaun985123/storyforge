@@ -143,6 +143,8 @@ fn the_wave() -> StorySpec {
         ],
         // SPEC-DIALOGUE: the-wave predates speech; nobody says anything.
         dialogue: vec![],
+        // SPEC-CAMERA: the-wave predates the camera; absent stays absent.
+        camera: None,
     }
 }
 

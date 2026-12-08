@@ -11,6 +11,13 @@
 // interpolation only). Pure addition: every pre-existing field of
 // the returned rig is exactly as before.
 //
+// CAMERA batch addition (SPEC-CAMERA): the returned frame also
+// carries `camera` — the sampled, centre-clamped CameraState at the
+// (clamped) sample time, from story/camera.ts (sampleCamera). The
+// camera is a VIEW over the frame: it changes no rig field, no
+// joint, no dialogue — players use it only for the stage → screen
+// transform, and captions stay screen-space. Pure addition again.
+//
 // A story is a scene + time (SPEC-STORY): per cast member, a track
 // of keyframes animates pose / x / scale / facing over the story's
 // duration. Sampling is DETERMINISTIC and pure: the same (story, t)
@@ -50,6 +57,8 @@
 import { assembleScene } from '../scene/assembleScene';
 import type { CastMember, SceneRig, SceneSpec } from '../scene/types';
 import type { CharacterPose } from '../character/types';
+import { sampleCamera } from './camera';
+import type { CameraState } from './camera';
 import { resolveTrack, sampleTrack } from './interpolate';
 import type { DialogueLine, StorySpec } from './types';
 
@@ -63,9 +72,10 @@ export interface SampledMemberState {
 
 /**
  * One sampled story frame: the frame's SceneRig plus the dialogue
- * lines active at the sampled time (SPEC-DIALOGUE). Structurally a
- * SceneRig — every rig field is present and unchanged — with the
- * single added `dialogue` field.
+ * lines active at the sampled time (SPEC-DIALOGUE) plus the sampled
+ * camera state (SPEC-CAMERA). Structurally a SceneRig — every rig
+ * field is present and unchanged — with the two added fields
+ * `dialogue` and `camera`.
  */
 export interface StoryFrame extends SceneRig {
   /**
@@ -77,6 +87,16 @@ export interface StoryFrame extends SceneRig {
    * caller can never mutate the authored story through a frame.
    */
   dialogue: DialogueLine[];
+  /**
+   * The camera state at the sampled time (SPEC-CAMERA): frame
+   * centre in stage coordinates and zoom, sampled from the story's
+   * camera keys by story/camera.ts sampleCamera at the CLAMPED
+   * sample time and centre-clamped at sample time. A story with no
+   * camera keys yields the static full-stage camera
+   * { x: 540, y: 960, zoom: 1 }. This is a view over the frame —
+   * players feed it to stageToScreen; it alters no rig field.
+   */
+  camera: CameraState;
 }
 
 /** Alias for StoryFrame — one sampled frame of a story. */
@@ -115,7 +135,9 @@ export function activeDialogue(story: StorySpec, t: number): DialogueLine[] {
 /**
  * Sample the story at time t and return the frame's StoryFrame:
  * the frame's SceneRig plus the dialogue lines active at t
- * (SPEC-DIALOGUE, see StoryFrame.dialogue / activeDialogue).
+ * (SPEC-DIALOGUE, see StoryFrame.dialogue / activeDialogue) plus
+ * the sampled camera state at t (SPEC-CAMERA, see
+ * StoryFrame.camera / camera.ts sampleCamera).
  *
  * t is clamped into [0, duration]. Each tracked member's state at t
  * (pose, x, scale, facing) overrides the base scene's member; the
@@ -184,7 +206,7 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
   };
 
   const rig = assembleScene(sampledScene);
-  return { ...rig, dialogue: activeDialogue(story, time) };
+  return { ...rig, dialogue: activeDialogue(story, time), camera: sampleCamera(story, time) };
 }
 
 /** Alias for sampleStory — one sampled frame of the story. */

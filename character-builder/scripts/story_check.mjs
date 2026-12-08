@@ -37,12 +37,26 @@
 //       NO dialogue line is active at t for ANY member (the member
 //       field must still name a real cast member — the harness
 //       validates it — but the verdict ignores who it names).
+//   { "t": <s>, "field": "camera", "x": <n>, "y": <n>, "zoom": <n>, "tol": <n> }
+//       (Batch 14, SPEC-CAMERA) the sampled camera at t — centre
+//       (x, y) in stage coords and zoom, AFTER the sample-time
+//       centre clamp — equals the given state within tol on every
+//       component (tol defaults to 0.001 when omitted). Camera
+//       checks name NO member: the camera is a view over the
+//       whole stage, not a cast member's state, so the "member"
+//       field is neither required nor validated for this kind.
 //
 // Active dialogue is read from sampleStory's output when it
 // carries a dialogue array (the SPEC-DIALOGUE sampling law);
 // otherwise it is derived from the compiled story's own dialogue
 // array with the same [start, start + duration) rule, so the
-// check means the same thing against either shape.
+// check means the same thing against either shape. The sampled
+// camera is read the same way: sampleStory's camera state when
+// it provides one, otherwise derived from the compiled story's
+// camera keys under SPEC-CAMERA's sampling law (keys sorted by
+// t, hold before the first / after the last, lerp between keys
+// with the STARTING key's ease, centre clamp applied at sample
+// time; no keys = the static { x: 540, y: 960, zoom: 1 }).
 //
 // Sampled member states (x / pose) come from the model layer
 // itself: story/interpolate's resolveTrack + sampleTrack over the
@@ -260,6 +274,60 @@ function activeDialogueAt(t) {
   );
 }
 
+// The camera state at t (SPEC-CAMERA): the sampled, centre-
+// clamped { x, y, zoom }. Prefer the sampled rig's camera field
+// when sampleStory provides one; otherwise derive the same state
+// from the compiled story's camera keys and clamp it here, so
+// the check means the same thing against either shape.
+const STATIC_CAMERA = { x: 540, y: 960, zoom: 1 };
+
+function clampCameraCentre(state) {
+  const fw = 1080 / state.zoom;
+  const fh = 1920 / state.zoom;
+  return {
+    x: fw <= 1080 ? Math.min(Math.max(state.x, fw / 2), 1080 - fw / 2) : 540,
+    y: fh <= 1920 ? Math.min(Math.max(state.y, fh / 2), 1920 - fh / 2) : 960,
+    zoom: state.zoom,
+  };
+}
+
+function deriveCameraAt(time) {
+  const keys = (Array.isArray(story.camera) ? [...story.camera] : []).sort(
+    (a, b) => a.t - b.t,
+  );
+  if (keys.length === 0) return { ...STATIC_CAMERA };
+  if (time <= keys[0].t) return clampCameraCentre(keys[0]);
+  const last = keys[keys.length - 1];
+  if (time >= last.t) return clampCameraCentre(last);
+  for (let i = 0; i + 1 < keys.length; i += 1) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (time >= a.t && time < b.t) {
+      let u = (time - a.t) / (b.t - a.t);
+      if (a.ease === 'smooth') u = u * u * (3 - 2 * u);
+      return clampCameraCentre({
+        x: a.x + (b.x - a.x) * u,
+        y: a.y + (b.y - a.y) * u,
+        zoom: a.zoom + (b.zoom - a.zoom) * u,
+      });
+    }
+  }
+  return clampCameraCentre(last);
+}
+
+function sampledCameraAt(t) {
+  const c = rigAt(t).camera;
+  if (
+    c &&
+    typeof c.x === 'number' &&
+    typeof c.y === 'number' &&
+    typeof c.zoom === 'number'
+  ) {
+    return { x: c.x, y: c.y, zoom: c.zoom };
+  }
+  return deriveCameraAt(clampTime(t));
+}
+
 function describeActiveLines(active) {
   if (active.length === 0) return 'no active line';
   return (
@@ -292,7 +360,10 @@ function poseMismatch(a, b, path) {
 let failures = 0;
 checks.forEach((check, index) => {
   const label = `check ${index + 1}`;
-  const describe = `t=${check.t} member '${check.member}' field '${check.field}'`;
+  const describe =
+    check.field === 'camera'
+      ? `t=${check.t} field 'camera'`
+      : `t=${check.t} member '${check.member}' field '${check.field}'`;
   const report = (ok, detail) => {
     if (!ok) failures += 1;
     process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${label}: ${describe} — ${detail}\n`);
@@ -302,8 +373,11 @@ checks.forEach((check, index) => {
     report(false, 'malformed check (needs a numeric t)');
     return;
   }
-  const member = membersById.get(check.member);
-  if (!member) {
+  // Camera checks are member-less (SPEC-CAMERA): the camera is a
+  // view over the whole stage, not a cast member's state, so the
+  // member lookup/validation is skipped for that kind entirely.
+  const member = check.field === 'camera' ? null : membersById.get(check.member);
+  if (check.field !== 'camera' && !member) {
     report(false, `unknown cast member '${check.member}'`);
     return;
   }
@@ -378,10 +452,30 @@ checks.forEach((check, index) => {
           ? `no dialogue active at t=${check.t}`
           : `expected silence at t=${check.t} but ${describeActiveLines(active)}`,
       );
+    } else if (check.field === 'camera') {
+      if (
+        typeof check.x !== 'number' ||
+        typeof check.y !== 'number' ||
+        typeof check.zoom !== 'number'
+      ) {
+        report(false, 'malformed camera check (needs numeric "x", "y" and "zoom")');
+        return;
+      }
+      const tol = typeof check.tol === 'number' ? check.tol : 0.001;
+      const actual = sampledCameraAt(check.t);
+      const dx = Math.abs(actual.x - check.x);
+      const dy = Math.abs(actual.y - check.y);
+      const dz = Math.abs(actual.zoom - check.zoom);
+      report(
+        dx <= tol && dy <= tol && dz <= tol,
+        `sampled camera = (x ${actual.x}, y ${actual.y}, zoom ${actual.zoom}), ` +
+          `expected (x ${check.x}, y ${check.y}, zoom ${check.zoom}) ± ${tol} ` +
+          `(diffs ${dx}, ${dy}, ${dz})`,
+      );
     } else {
       report(
         false,
-        `unknown field '${check.field}' (known: x, pose, ground, say, nosay)`,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera)`,
       );
     }
   } catch (err) {

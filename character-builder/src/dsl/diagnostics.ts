@@ -56,6 +56,22 @@ export const DSL_VERBS = [
   'say',
 ] as const;
 
+/**
+ * The actions a camera statement may use (Batch 14, SPEC-CAMERA):
+ * `at <t>: camera set|move|reset ...`. Camera statements have no
+ * member — 'camera' in member position is the statement's subject.
+ */
+export const DSL_CAMERA_ACTIONS = ['set', 'move', 'reset'] as const;
+
+/**
+ * The camera subject word. It is a RESERVED word: a cast member named
+ * 'camera' can never be addressed (the parser reads the word as the
+ * camera subject), so scene/story validation must reject a cast
+ * containing it. (Enforcement lives in the validators; this constant
+ * is the diagnostics-side pin of the word.)
+ */
+export const DSL_CAMERA_SUBJECT = 'camera';
+
 /** Construct an error diagnostic. */
 export function errorDiagnostic(
   line: number,
@@ -149,6 +165,19 @@ export function unknownVerbDiagnostic(
   return errorDiagnostic(
     line,
     `unknown verb '${verb}'${knownSuffix(DSL_VERBS)}`,
+    column,
+  );
+}
+
+/** Diagnostic for a camera action outside the DSL grammar (Batch 14). */
+export function unknownCameraActionDiagnostic(
+  line: number,
+  action: string,
+  column?: number,
+): Diagnostic {
+  return errorDiagnostic(
+    line,
+    `unknown camera action '${action}'${knownSuffix(DSL_CAMERA_ACTIONS)}`,
     column,
   );
 }

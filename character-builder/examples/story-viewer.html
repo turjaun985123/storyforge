@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  storyforge / character-builder — STORY viewer ('the-wave' + 'the-wave-talk')
+  storyforge / character-builder — STORY viewer ('the-wave' + 'the-wave-talk' + 'the-wave-zoom')
   UNVERIFIED — CI pending
 
   The human visual gate for SPEC-STORY.md (Batch 9) — the first
@@ -55,12 +55,32 @@
   start wins (tie: later in story order), speaker prefix
   '<memberId>: ' in a muted span, no active line -> no bar.
   Rendering only; sampling/geometry untouched.
+
+  Camera (SPEC-CAMERA, Batch 14): a story may carry camera keys
+  {t, x, y, zoom, ease?} — (x, y) is the frame CENTRE in stage
+  coords, frame size = (1080 / zoom) x (1920 / zoom). Sampling
+  (sampleCamera below): keys sorted by t; before the first key ->
+  first key's state, after the last -> last key's state; between
+  keys x/y/zoom lerp with the STARTING key's ease; no keys ->
+  { x: 540, y: 960, zoom: 1 } (static full stage). The centre is
+  clamped AT SAMPLE TIME: when the frame fits the stage on an
+  axis the centre clamps into [frame/2, stage - frame/2]; when
+  the frame is larger than the stage on an axis (zoom < 1) the
+  centre is the stage centre on that axis. The selectable third
+  built-in story 'the-wave-zoom' is 'the-wave' plus camera keys:
+  set (340, 1100, 1.6) at t 0 on the adult; a smooth move at
+  t 1.5 over 2 s to the kid (700, 1100, 1.6), arriving t 3.5;
+  and a reset move at t 4.5 over 1.5 s back to (540, 960, 1),
+  arriving t 6. Its dialogue is []. Player law: the stage world
+  (background + cast) renders THROUGH the camera transform; the
+  caption bar and UI stay fixed in screen space. Model-layer
+  sampling/geometry is unchanged — the camera is only a view.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>storyforge — Story Viewer (the-wave / the-wave-talk)</title>
+<title>storyforge — Story Viewer (the-wave / the-wave-talk / the-wave-zoom)</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -129,8 +149,8 @@
 </script>
 </head>
 <body>
-<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ (SPEC-STORY + SPEC-DIALOGUE)</h1>
-<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · UNVERIFIED — CI pending</p>
+<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ / ‘the-wave-zoom’ (SPEC-STORY + SPEC-DIALOGUE + SPEC-CAMERA)</h1>
+<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · ‘the-wave-zoom’ adds a keyframed camera (SPEC-CAMERA) · UNVERIFIED — CI pending</p>
 <div class="stage-wrap" id="stageWrap">
   <canvas id="stageCanvas"></canvas>
   <div class="caption-bar" id="captionBar" style="display: none"><span class="cap-speaker" id="capSpeaker"></span><span id="capText"></span></div>
@@ -140,6 +160,7 @@
   <select id="storySelect">
     <option value="the-wave" selected>the-wave (no dialogue)</option>
     <option value="the-wave-talk">the-wave-talk (with captions)</option>
+    <option value="the-wave-zoom">the-wave-zoom (with camera)</option>
   </select>
 </div>
 <div class="controls">
@@ -552,7 +573,78 @@ const THE_WAVE_TALK = {
     { memberId: 'adult', text: "Let's play!", start: 5, duration: 1 },
   ],
 };
-const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK };
+// Third built-in demo story: 'the-wave-zoom' — the SAME scene and
+// tracks as 'the-wave', dialogue [], plus a keyframed camera
+// (SPEC-CAMERA). Authored as DSL-equivalent keys: `camera set
+// 340 1100 zoom 1.6` at t 0; `camera move to 700 1100 zoom 1.6
+// over 2 smooth` at t 1.5 (starting key at 1.5 carries the current
+// state with ease 'smooth', target key at 3.5); reset via
+// `camera move to 540 960 zoom 1 over 1.5` at t 4.5 (starting key
+// at 4.5 carries the current state, linear; target key at 6).
+const THE_WAVE_ZOOM = {
+  ...STORY,
+  name: 'the-wave-zoom',
+  dialogue: [],
+  camera: [
+    { t: 0,   x: 340, y: 1100, zoom: 1.6 },
+    { t: 1.5, x: 340, y: 1100, zoom: 1.6, ease: 'smooth' },
+    { t: 3.5, x: 700, y: 1100, zoom: 1.6 },
+    { t: 4.5, x: 700, y: 1100, zoom: 1.6 },
+    { t: 6,   x: 540, y: 960,  zoom: 1 },
+  ],
+};
+const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK, 'the-wave-zoom': THE_WAVE_ZOOM };
+
+// =====================================================================
+// CAMERA (SPEC-CAMERA): sampleCamera(s, t) -> { x, y, zoom }, the
+// frame centre in stage coords and the zoom factor. Keys sorted by
+// t; before the first key -> first key's state; after the last ->
+// last key's state; between keys x/y/zoom lerp with the STARTING
+// key's ease ('smooth': u*u*(3-2u), else linear). No keys ->
+// { x: 540, y: 960, zoom: 1 }. The centre is clamped at sample
+// time: frame size = (1080 / zoom) x (1920 / zoom); if the frame
+// fits the stage on an axis, the centre clamps into
+// [frame/2, stage - frame/2] on that axis; if the frame is larger
+// than the stage on an axis (zoom < 1), the centre is the stage
+// centre on that axis (540 / 960).
+// =====================================================================
+function clampCameraCentre(state) {
+  const fw = 1080 / state.zoom;
+  const fh = 1920 / state.zoom;
+  return {
+    x: fw <= 1080 ? Math.min(Math.max(state.x, fw / 2), 1080 - fw / 2) : 540,
+    y: fh <= 1920 ? Math.min(Math.max(state.y, fh / 2), 1920 - fh / 2) : 960,
+    zoom: state.zoom,
+  };
+}
+function sampleCamera(s, t) {
+  const keys = [...(s.camera ?? [])].sort((a, b) => a.t - b.t);
+  if (keys.length === 0) return { x: 540, y: 960, zoom: 1 };
+  const tc = Math.min(Math.max(t, 0), s.duration);
+  if (tc <= keys[0].t) return clampCameraCentre(keys[0]);
+  const last = keys[keys.length - 1];
+  if (tc >= last.t) return clampCameraCentre(last);
+  let i = 0;
+  while (i < keys.length - 2 && keys[i + 1].t <= tc) i++;
+  const a = keys[i], b = keys[i + 1];
+  const u = (tc - a.t) / (b.t - a.t);
+  const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
+  return clampCameraCentre({
+    x: lerp(a.x, b.x, e),
+    y: lerp(a.y, b.y, e),
+    zoom: lerp(a.zoom, b.zoom, e),
+  });
+}
+// Stage -> screen transform (SPEC-CAMERA), screen is 1080 x 1920:
+// screen = (stage - centre) * zoom + (540, 960) per axis. Used for
+// the DOM cast labels; the canvas world goes through the same
+// transform via the renderer camera (see renderFrame).
+function stageToScreen(p, camState) {
+  return {
+    x: (p.x - camState.x) * camState.zoom + 540,
+    y: (p.y - camState.y) * camState.zoom + 960,
+  };
+}
 
 // The currently selected story + its tracks, resolved ONCE against
 // the base scene per story (sampling is pure).
@@ -803,9 +895,17 @@ function buildScene(spec) {
 
 // =====================================================================
 // Stage rendering + playback. ONE renderer on the true 1080 x 1920
-// stage; the ortho camera frames stage space exactly (centre
-// (540, -960) in Three space after the v3 flip); the canvas backing
-// store is 540 x 960 and CSS scales it to fit.
+// stage; with no story camera the ortho camera frames stage space
+// exactly (centre (540, -960) in Three space after the v3 flip);
+// the canvas backing store is 540 x 960 and CSS scales it to fit.
+// SPEC-CAMERA: each frame the ortho camera is reframed to the
+// sampled story camera — its frustum becomes the frame window
+// (1080/zoom x 1920/zoom, centred on the clamped centre, in Three
+// space (centre.x, -centre.y)) — which applies exactly the spec
+// transform screen = (stage - centre) * zoom + (540, 960) to
+// everything in the scene (background + cast). The caption bar and
+// the rest of the UI are DOM, outside the canvas, so they stay
+// fixed in screen space, per the player law.
 // Playback: requestAnimationFrame advances the clock while playing
 // (looping at duration); the scrubber seeks (and renders one frame
 // while paused); the readout shows t to centisecond precision.
@@ -841,22 +941,39 @@ function renderFrame(t) {
   const { root, members } = buildScene(spec);
   const next = new THREE.Scene();
   next.add(root);
+  // Apply the story camera (SPEC-CAMERA) to the world: reframe the
+  // renderer camera onto the sampled frame window. For a static
+  // story sampleCamera returns {540, 960, 1}, which reproduces the
+  // original full-stage framing exactly.
+  const camState = sampleCamera(story, t);
+  const fw = 1080 / camState.zoom, fh = 1920 / camState.zoom;
+  camera.left = -fw / 2;
+  camera.right = fw / 2;
+  camera.top = fh / 2;
+  camera.bottom = -fh / 2;
+  camera.position.set(camState.x, -camState.y, 100);
+  camera.lookAt(camState.x, -camState.y, 0);
+  camera.updateProjectionMatrix();
   renderer.render(next, camera);
   if (currentScene) disposeScene(currentScene);
   currentScene = next;
 
   // Cast id labels above each member's head, from the placed bbox.
+  // The bbox is in stage space; the label is DOM, so its position
+  // goes through the SPEC-CAMERA stage -> screen transform (the
+  // labels track the world, unlike the fixed caption bar).
   wrap.querySelectorAll('.cast-label').forEach((el) => el.remove());
   root.updateMatrixWorld(true);
   for (const { id, holder } of members) {
     const box = new THREE.Box3().setFromObject(holder);
     const centreX = (box.min.x + box.max.x) / 2;
     const topStageY = -box.max.y; // Three y back to stage y (down)
+    const screen = stageToScreen({ x: centreX, y: topStageY }, camState);
     const el = document.createElement('div');
     el.className = 'cast-label';
     el.textContent = id;
-    el.style.left = `${(centreX / spec.stage.width) * 100}%`;
-    el.style.top = `${(topStageY / spec.stage.height) * 100}%`;
+    el.style.left = `${(screen.x / spec.stage.width) * 100}%`;
+    el.style.top = `${(screen.y / spec.stage.height) * 100}%`;
     wrap.append(el);
   }
   // Caption bar (SPEC-DIALOGUE player law): show the active line
@@ -904,6 +1021,7 @@ scrubber.addEventListener('input', () => {
 const STORY_CAPTIONS = {
   'the-wave': 'the-wave — ‘adult’ raises into WAVE_RIGHT (smooth, t 0→1.5), holds, and lowers back to REST (smooth, t 4.5→6) · ‘kid’ walks 940 → 700 facing LEFT (2 cycles, t 0.5→3.5), then settles to REST by t 6 · both ground-snapped onto groundLineY 1500 at every instant · this story has no dialogue lines',
   'the-wave-talk': 'the-wave-talk — the same motion as ‘the-wave’, plus dialogue: adult “Hello!” (t 1.5→4.0) · kid “Hi!” (t 4.2→5.7) · adult “Let’s play!” (t 5→6) — where lines overlap the caption bar shows the latest start, so the adult’s second line wins from t 5',
+  'the-wave-zoom': 'the-wave-zoom — the same motion as ‘the-wave’ (no dialogue), seen through a keyframed camera (SPEC-CAMERA): framed on the adult at (340, 1100) zoom 1.6 from t 0 · smooth move to the kid at (700, 1100) zoom 1.6 (t 1.5→3.5) · reset move back to the full stage (540, 960) zoom 1 (t 4.5→6) · the world moves through the camera transform; the UI stays fixed',
 };
 storySelect.addEventListener('change', () => {
   story = STORIES[storySelect.value];

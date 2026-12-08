@@ -733,3 +733,73 @@ jobs:
             character-builder/ts-dialogue-samples.json
             character-builder/rust-dialogue-samples.json
           if-no-files-found: ignore
+
+  camera-parity:
+    name: CAMERA — compile parity (canonical JSON incl. camera) + camera sampling + screen transform + error cases + CLI gate
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate CAMERA gate inputs (canonical, error cases, sampling times, pinned joint)
+        run: python3 scripts/compare_camera.py --fixtures tests/fixtures/camera-golden.json --gen camera-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs camera-inputs > ts-camera.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../camera-inputs > ../rust-camera.json
+
+      - name: Dump TS camera samples (sampled camera + screen transform at the 8 fixture times)
+        run: node scripts/dump_camera.mjs > ts-camera-samples.json
+
+      - name: Dump Rust camera samples (sampled camera + screen transform at the 8 fixture times)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_camera -- ../camera-inputs/canonical.story ../camera-inputs/times.txt ../camera-inputs/joint.txt > ../rust-camera-samples.json
+
+      - name: CLI gate — happy path (compiled story incl. camera on stdout)
+        run: node scripts/compile_story.mjs camera-inputs/canonical.story > cli-camera.json
+
+      - name: Parity comparator (compile + canonical JSON incl. camera + sampling + screen transform + error cases, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_camera.py --fixtures tests/fixtures/camera-golden.json --ts ts-camera.json --rust rust-camera.json --cli-out cli-camera.json --ts-samples ts-camera-samples.json --rust-samples rust-camera-samples.json
+
+      - name: Story checker — the-wave-zoom (camera assertions)
+        run: node scripts/story_check.mjs examples/v02/the-wave-zoom.story examples/v02/the-wave-zoom.assert.json
+
+      - name: Upload camera artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: camera-parity
+          path: |
+            character-builder/ts-camera.json
+            character-builder/rust-camera.json
+            character-builder/cli-camera.json
+            character-builder/ts-camera-samples.json
+            character-builder/rust-camera-samples.json
+          if-no-files-found: ignore

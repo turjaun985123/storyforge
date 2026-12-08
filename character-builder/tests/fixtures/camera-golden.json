@@ -1,0 +1,297 @@
+{
+ "fixtureVersion": "0.1",
+ "status": "UNVERIFIED — CI pending",
+ "scope": "CAMERA batch only (SPEC-CAMERA.md, Batch 14). One story ('camera-pan', scene first-meeting, duration 8) whose camera is set on the adult, pans smoothly to the kid, then pulls back to the wide shot. The compiled StorySpec must carry exactly the pinned camera keys in both backends; the sampled camera states at the pinned times must match the hand computation from SPEC-CAMERA's sampling + clamp law; one pinned stage-space joint must land on the pinned screen position at t=0 and t=8; three broken scripts must produce the pinned diagnostics. Nothing here was captured from a compiler, sampler, or player run: keys, samples, and screen positions are derived by hand from SPEC-CAMERA, and the stage-space joint is copied from tests/fixtures/scene-golden.json (CI-green).",
+ "sourceSpec": "SPEC-CAMERA.md",
+ "cameraLaw": "CameraKey {t, x, y, zoom, ease?}: (x, y) is the frame CENTRE in stage coords, zoom the magnification; frame size = (1080/zoom) x (1920/zoom). StorySpec.camera is OPTIONAL: absent/empty = static full stage {540, 960, 1}. Sampling: keys sorted by t; before the first key -> first key's state; after the last -> last key's state; between keys x/y/zoom lerp with the STARTING key's ease (absent ease = linear; smooth = u*u*(3-2u)). The centre clamp applies at SAMPLE time only (stored keys are never rewritten): if frame width <= 1080, centre.x clamps into [fw/2, 1080-fw/2], same for y with frame height; if the frame is larger than the stage on an axis (zoom < 1), the centre on that axis is the stage centre (540 / 960). Transform stage->screen (screen is 1080x1920): screen = (stage - centre) * zoom + (540, 960) per axis, using the SAMPLED (clamped) centre and zoom. Validation: zoom in [0.5, 4]; key t strictly increasing; t within [0, duration]; x/y finite. Camera statements touch no member state and no dialogue; captions are screen-space and are never transformed.",
+ "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. The camera array is part of the canonical bytes: a backend that omits it, stores clamped centres, or drops the smooth ease fails byte equality.",
+ "script": {
+  "file": "tests/fixtures/camera-golden.json (pinned text; also exercised via the camera CI job's script file if the coordinator materializes one)",
+  "text": "story camera-pan duration 8\nscene first-meeting\n\nat 0: camera set 340 1100 zoom 1.6\nat 2: camera move to 700 1100 zoom 1.6 over 3 smooth\nat 6: camera move to 540 960 zoom 1 over 2\n",
+  "note": "Three camera statements, no member statements and no say lines: tracks compile to [] and dialogue to []. The story's members hold their scene state for the whole 8 seconds, which is what makes the scene-golden joint reusable for the screen-transform checks at both t=0 and t=8."
+ },
+ "expectedStory": {
+  "name": "camera-pan",
+  "duration": 8,
+  "scene": {
+   "name": "first-meeting",
+   "stage": {
+    "width": 1080,
+    "height": 1920
+   },
+   "groundLineY": 1500,
+   "background": {
+    "kind": "horizon",
+    "sky": "#BFE7FF",
+    "ground": "#8ED081",
+    "horizonY": 1500,
+    "sun": {
+     "x": 880,
+     "y": 260,
+     "r": 90,
+     "colour": "#FFD93D"
+    }
+   },
+   "cast": [
+    {
+     "id": "adult",
+     "character": "regular-adult",
+     "pose": "wave-right",
+     "x": 340
+    },
+    {
+     "id": "kid",
+     "character": "kid",
+     "pose": "rest",
+     "x": 700,
+     "facing": "left"
+    }
+   ]
+  },
+  "tracks": [],
+  "dialogue": [],
+  "camera": [
+   {
+    "t": 0,
+    "x": 340,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   {
+    "t": 2,
+    "x": 340,
+    "y": 1100,
+    "zoom": 1.6,
+    "ease": "smooth"
+   },
+   {
+    "t": 5,
+    "x": 700,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   {
+    "t": 6,
+    "x": 700,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   {
+    "t": 8,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   }
+  ]
+ },
+ "expectedCameraKeys": [
+  {
+   "t": 0,
+   "x": 340,
+   "y": 1100,
+   "zoom": 1.6
+  },
+  {
+   "t": 2,
+   "x": 340,
+   "y": 1100,
+   "zoom": 1.6,
+   "ease": "smooth"
+  },
+  {
+   "t": 5,
+   "x": 700,
+   "y": 1100,
+   "zoom": 1.6
+  },
+  {
+   "t": 6,
+   "x": 700,
+   "y": 1100,
+   "zoom": 1.6
+  },
+  {
+   "t": 8,
+   "x": 540,
+   "y": 960,
+   "zoom": 1
+  }
+ ],
+ "cameraKeysDerivation": [
+  "at 0 `camera set 340 1100 zoom 1.6` writes ONE key {t:0, x:340, y:1100, zoom:1.6}. A set carries no ease (the segment it starts runs under the default linear ease; its endpoints turn out equal anyway). Tracked camera state after the statement: (340, 1100, 1.6); initial tracked state before it was the static (540, 960, 1).",
+  "at 2 `camera move to 700 1100 zoom 1.6 over 3 smooth` writes TWO keys: the start key at t=2 carrying the CURRENT tracked state (340, 1100, 1.6) with ease 'smooth', and the target key at t=2+3=5 carrying (700, 1100, 1.6) with no ease. Tracked state after: (700, 1100, 1.6).",
+  "at 6 `camera move to 540 960 zoom 1 over 2` (no smooth) writes the start key at t=6 carrying the tracked state (700, 1100, 1.6) with NO ease field (absent = linear), and the target key at t=6+2=8 carrying (540, 960, 1).",
+  "Stored keys are the AUTHORED centres, never the clamped ones: 340 and 700 are stored verbatim even though sampling also clamps (here the clamp is a no-op — see sampling derivations). Keys are strictly increasing in t (0, 2, 5, 6, 8): no merge, no conflict.",
+  "Ease representation: 'smooth' is stored on the STARTING key of the eased segment (the t=2 key); every other key omits ease, which the sampling law reads as linear. A backend that stores ease:'linear' explicitly, moves the smooth onto the t=5 key, or stamps an ease onto the set key fails deep-equal/canonical bytes."
+ ],
+ "samplingLaw": "Sample the compiled story's camera at t: find the surrounding keys, ease u by the STARTING key's ease, lerp x/y/zoom, THEN clamp the centre against the frame implied by the SAMPLED zoom (frame = (1080/zoom) x (1920/zoom) at that instant — during the t=6..8 pull-back the frame grows every instant, so the clamp window is recomputed per sample, never taken from a key). Sampled states are compared to this table within 1e-6 (PARITY-CAMERA §4).",
+ "sampling": [
+  {
+   "t": 0,
+   "camera": {
+    "x": 340,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   "why": "Exactly the set key. Clamp check: zoom 1.6 -> frame 675 x 1200, centre x in [337.5, 742.5], y in [600, 1320]; (340, 1100) is inside (x clears the left edge by only 2.5 — a clamp implemented against the full stage, or with the frame halves swapped, moves it)."
+  },
+  {
+   "t": 1,
+   "camera": {
+    "x": 340,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   "why": "Segment t=0 -> t=2 under the starting key's (absent = linear) ease, u = 0.5; both endpoints are (340, 1100, 1.6), so the state is the same point. Pins that the set key starts a segment (the camera does not jump to the static centre before the first move)."
+  },
+  {
+   "t": 2,
+   "camera": {
+    "x": 340,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   "why": "Exactly the move's start key — the pan has not begun; the smooth ease lives on THIS key and governs the segment that starts here."
+  },
+  {
+   "t": 3.5,
+   "camera": {
+    "x": 520,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   "why": "Segment t=2 -> t=5, u = (3.5-2)/3 = 0.5, smoothstep(0.5) = 0.5*0.5*(3-2*0.5) = 0.5: x = 340 + 0.5*(700-340) = 520; y and zoom constant. Clamp at zoom 1.6: 520 in [337.5, 742.5], no-op. (The midpoint cannot distinguish smooth from linear — by design the ease placement is pinned by the key array; see PARITY-CAMERA §4.)"
+  },
+  {
+   "t": 5,
+   "camera": {
+    "x": 700,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   "why": "Exactly the move's target key: the pan is complete. Clamp: 700 <= 742.5, inside by 42.5."
+  },
+  {
+   "t": 6,
+   "camera": {
+    "x": 700,
+    "y": 1100,
+    "zoom": 1.6
+   },
+   "why": "Exactly the second move's start key: between t=5 and t=6 the camera HOLDS the kid framing (segment between two equal states). A compiler that ends the first move at its target and starts the pull-back from the static centre, or that drops the t=6 start key, fails here or at t=7."
+  },
+  {
+   "t": 7,
+   "camera": {
+    "x": 620,
+    "y": 1030,
+    "zoom": 1.3
+   },
+   "why": "Segment t=6 -> t=8, u = 0.5, linear (start key has no ease): x = (700+540)/2 = 620, y = (1100+960)/2 = 1030, zoom = (1.6+1)/2 = 1.3. Clamp recomputed at the SAMPLED zoom 1.3: frame 830.769231 x 1476.923077, x in [415.384615, 664.615385], y in [738.461538, 1181.538462] — (620, 1030) inside, no-op. A clamp computed from either endpoint key's zoom (1.6 or 1) instead of the sampled zoom is the bug this row watches for."
+  },
+  {
+   "t": 8,
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "why": "Exactly the final key, at t = duration. Zoom 1 -> frame 1080 x 1920 = the whole stage, so (540, 960) is the ONLY legal centre; the wide shot is the static framing."
+  }
+ ],
+ "screenTransform": {
+  "law": "screen = (stage - sampledCentre) * sampledZoom + (540, 960) per axis. The joint is the adult's handAnchorR from scene-golden.json's first-meeting expected joints; the camera story authors no member statements, so the adult holds the scene pose (wave-right) and the joint's stage position is the same at t=0 and t=8. Compared EXACTLY after the canonical 6-decimal pinning (PARITY-CAMERA §5).",
+  "jointSource": "tests/fixtures/scene-golden.json -> expected.members[adult].expected.joints.handAnchorR = (308.629753, 1063.664889)",
+  "checks": [
+   {
+    "t": 0,
+    "memberId": "adult",
+    "joint": "handAnchorR",
+    "stage": {
+     "x": 308.629753,
+     "y": 1063.664889
+    },
+    "camera": {
+     "x": 340,
+     "y": 1100,
+     "zoom": 1.6
+    },
+    "screen": {
+     "x": 489.807605,
+     "y": 901.863822
+    },
+    "derivation": "x: (308.629753 - 340) * 1.6 + 540 = (-31.370247) * 1.6 + 540 = -50.192395 + 540 = 489.807605. y: (1063.664889 - 1100) * 1.6 + 960 = (-36.335111) * 1.6 + 960 = -58.136178 + 960 = 901.863822. (Products before the 6dp pin: -50.1923952 and -58.1361776.) The waved hand sits up-left of the adult's centre, so under a camera centred on the adult it lands up-left of screen centre — screen (489.8, 901.9) vs centre (540, 960): correct direction on both axes."
+   },
+   {
+    "t": 8,
+    "memberId": "adult",
+    "joint": "handAnchorR",
+    "stage": {
+     "x": 308.629753,
+     "y": 1063.664889
+    },
+    "camera": {
+     "x": 540,
+     "y": 960,
+     "zoom": 1
+    },
+    "screen": {
+     "x": 308.629753,
+     "y": 1063.664889
+    },
+    "derivation": "Zoom 1 about the stage centre is the identity: (308.629753 - 540) * 1 + 540 = 308.629753; (1063.664889 - 960) * 1 + 960 = 1063.664889. Screen == stage EXACTLY — the pull-back restores the full-stage framing, and any residual offset in a player's transform shows up here as a non-identity result."
+   }
+  ]
+ },
+ "errorCases": [
+  {
+   "id": "camera-zoom-out-of-range",
+   "name": "Camera zoom outside [0.5, 4]",
+   "script": "story bad-zoom duration 8\nscene first-meeting\nat 0: camera set 540 960 zoom 5\n",
+   "expectStory": null,
+   "expectDiagnostics": [
+    {
+     "line": 3,
+     "contains": [
+      "zoom",
+      "5"
+     ]
+    }
+   ],
+   "note": "zoom 5 > 4 (SPEC-CAMERA validation: zoom in [0.5, 4]). The diagnostic names the field and the offending value. No clamping to 4 and no story. (A zoom below 0.5 fails the same rule; only the high side is pinned.)"
+  },
+  {
+   "id": "camera-move-past-duration",
+   "name": "Camera move ending after the story duration",
+   "script": "story bad-move-end duration 8\nscene first-meeting\nat 6: camera move to 700 1100 zoom 1.6 over 3\n",
+   "expectStory": null,
+   "expectDiagnostics": [
+    {
+     "line": 3,
+     "contains": [
+      "duration",
+      "9"
+     ]
+    }
+   ],
+   "note": "The move starts at t=6 with duration 3, so its target key would land at t=9 — past the story duration 8 (key t must lie within [0, duration]). The diagnostic names the end time and the duration. No truncation of the move and no story. A move ending exactly AT the duration is legal — the canonical script's pull-back ends at t=8."
+  },
+  {
+   "id": "camera-duplicate-t-conflict",
+   "name": "Two camera keys at the same t disagreeing on x",
+   "script": "story bad-cam-conflict duration 8\nscene first-meeting\nat 2: camera set 340 1100 zoom 1.6\nat 2: camera set 500 1100 zoom 1.6\n",
+   "expectStory": null,
+   "expectDiagnostics": [
+    {
+     "line": 4,
+     "contains": [
+      "conflicting",
+      "camera"
+     ]
+    }
+   ],
+   "note": "Both sets land at t=2 and disagree on x (340 vs 500) while agreeing on y and zoom: under the member-key merge/conflict law carried to camera keys, same field + different value at equal t is a conflict, reported on the SECOND statement's line (line 4); the first statement is not itself an error. Re-setting the IDENTICAL state at the same t would merge silently — the conflict is the disagreement on x, not the repetition."
+  }
+ ],
+ "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so; otherwise the diagnostic set must be exactly the pinned set. Both backends must satisfy the same expectations independently. (Same law as dsl-golden.json.)"
+}

@@ -33,6 +33,22 @@
  *   (a DialogueLine; same-member overlap and story-end checks) is
  *   compilation/validation law, not the parser's business.
  *
+ * Batch 14 addition (SPEC-CAMERA, additive):
+ * - Camera statements have NO member: the literal word `camera` sits
+ *   in the member position as the statement's SUBJECT, so `camera` is
+ *   a reserved word — a cast member named 'camera' can never be
+ *   addressed and scene/story validation must reject such a cast.
+ *   Three actions: `camera set <x> <y> zoom <z>` (CameraSetStatement,
+ *   kind 'camera-set'), `camera move to <x> <y> zoom <z> over <dur>
+ *   [smooth]` (CameraMoveStatement, kind 'camera-move'), and
+ *   `camera reset`. DESIGN DECISION: `reset` expands AT PARSE TIME to
+ *   a CameraSetStatement { x: 540, y: 960, zoom: 1 } (the static
+ *   full-stage frame) — the AST has no reset node, so the compiler
+ *   only ever sees set/move. What camera statements compile to
+ *   (CameraKey entries, tracked current state for `move`, the
+ *   merge/conflict law, zoom range) is compilation/validation law,
+ *   not the parser's business.
+ *
  * Error law (SPEC-DSL): errors are diagnostics with line numbers, never
  * stack traces. parse() collects ALL errors — it never throws and never
  * fails fast. Each malformed line yields one or more diagnostics and is
@@ -231,6 +247,52 @@ export interface PlaceStatement extends StatementBase {
   facing?: Facing;
 }
 
+/**
+ * Common head of every `at <t>: camera <action> ...` statement
+ * (Batch 14, SPEC-CAMERA). Camera statements have no member — the
+ * subject is the camera itself, pinned here as the literal 'camera'
+ * so a camera statement can never be mistaken for a member statement
+ * (and vice versa) downstream.
+ */
+export interface CameraStatementBase {
+  /** Absolute time in seconds of the key this statement creates. */
+  t: number;
+  /** The statement subject: always the literal word 'camera'. */
+  subject: 'camera';
+  /** 1-based source line, kept so compilation diagnostics can point back. */
+  line: number;
+}
+
+/**
+ * `at <t>: camera set <x> <y> zoom <z>` (Batch 14, SPEC-CAMERA)
+ * One camera key at t: frame centre (x, y) in stage coordinates and
+ * zoom factor `zoom`. `camera reset` also parses to this shape, with
+ * { x: 540, y: 960, zoom: 1 } (parse-time expansion — see header).
+ */
+export interface CameraSetStatement extends CameraStatementBase {
+  kind: 'camera-set';
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/**
+ * `at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]`
+ * (Batch 14, SPEC-CAMERA)
+ * A camera move starting at t: a key at t carrying the camera's
+ * current state and the target key at t + duration (compilation law).
+ * `smooth` is recorded as authored; where the ease lands is
+ * compilation law, not the parser's business.
+ */
+export interface CameraMoveStatement extends CameraStatementBase {
+  kind: 'camera-move';
+  x: number;
+  y: number;
+  zoom: number;
+  duration: number;
+  smooth: boolean;
+}
+
 export type DslStatement =
   | PoseStatement
   | MoveStatement
@@ -239,7 +301,9 @@ export type DslStatement =
   | ScaleStatement
   | PlaceStatement
   | HoldStatement
-  | SayStatement;
+  | SayStatement
+  | CameraSetStatement
+  | CameraMoveStatement;
 
 /**
  * The parsed script. `story` / `scene` are null when the header is
@@ -263,6 +327,15 @@ export interface ParseResult {
 // ---------------------------------------------------------------------------
 
 const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold', 'say'] as const;
+
+/** The actions of a camera statement: `at <t>: camera <action> ...`. */
+const CAMERA_ACTIONS = ['set', 'move', 'reset'] as const;
+
+/** The camera subject word: reserved — never a cast member id. */
+const CAMERA_SUBJECT = 'camera';
+
+/** `camera reset` expansion: the static full-stage frame (SPEC-CAMERA). */
+const CAMERA_RESET = { x: 540, y: 960, zoom: 1 } as const;
 
 /**
  * A cursor over the tokens of ONE source line. Every failed expectation
@@ -484,6 +557,70 @@ function parsePoseSuffixes(
   return out;
 }
 
+/**
+ * Parse the body of a camera statement after `at <t>: camera` has
+ * been consumed: `set <x> <y> zoom <z>`, `move to <x> <y> zoom <z>
+ * over <dur> [smooth]`, or `reset` (Batch 14, SPEC-CAMERA). `reset`
+ * expands here, at parse time, to a CameraSetStatement for the static
+ * full-stage frame { x: 540, y: 960, zoom: 1 }.
+ */
+function parseCameraStatement(
+  cur: LineCursor,
+  t: number | null,
+  line: number,
+): DslStatement | null {
+  const base: CameraStatementBase = { t: t as number, subject: 'camera', line };
+  const actionTok = cur.peek();
+  const action = cur.word('a camera action (set, move, reset)');
+
+  if (action === null || t === null) return null;
+
+  switch (action) {
+    case 'set': {
+      const x = cur.number('a frame centre x');
+      const y = cur.number('a frame centre y');
+      cur.keyword('zoom', `'zoom'`);
+      const zoom = cur.number('a zoom factor');
+      cur.endOfLine('the camera set statement');
+      if (!cur.ok || x === null || y === null || zoom === null) return null;
+      return { ...base, kind: 'camera-set', x, y, zoom };
+    }
+    case 'move': {
+      cur.keyword('to', `'to'`);
+      const x = cur.number('a frame centre x');
+      const y = cur.number('a frame centre y');
+      cur.keyword('zoom', `'zoom'`);
+      const zoom = cur.number('a zoom factor');
+      cur.keyword('over', `'over'`);
+      const duration = cur.number('a move duration in seconds');
+      let smooth = false;
+      if (!cur.done) {
+        if (cur.peek()?.text === 'smooth') {
+          cur.keyword('smooth', `'smooth'`);
+          smooth = true;
+        }
+      }
+      cur.endOfLine('the camera move statement');
+      if (!cur.ok || x === null || y === null || zoom === null || duration === null) {
+        return null;
+      }
+      return { ...base, kind: 'camera-move', x, y, zoom, duration, smooth };
+    }
+    case 'reset': {
+      cur.endOfLine('the camera reset statement');
+      if (!cur.ok) return null;
+      return { ...base, kind: 'camera-set', ...CAMERA_RESET };
+    }
+    default: {
+      cur.fail(
+        `unknown camera action '${action}' (expected one of: ${CAMERA_ACTIONS.join(', ')})`,
+        actionTok,
+      );
+      return null;
+    }
+  }
+}
+
 function parseStatement(cur: LineCursor): DslStatement | null {
   const line = cur.line;
   cur.keyword('at', `'at'`);
@@ -493,6 +630,12 @@ function parseStatement(cur: LineCursor): DslStatement | null {
   }
   cur.colon(`':' after the time`);
   const member = cur.word('a cast member name');
+  // Batch 14: the literal word 'camera' in member position is the
+  // camera SUBJECT, not a member (reserved word — a cast member named
+  // 'camera' is unaddressable and must be rejected by validation).
+  if (member === CAMERA_SUBJECT) {
+    return parseCameraStatement(cur, t, line);
+  }
   const verbTok = cur.peek();
   const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold, say)');
 

@@ -192,12 +192,42 @@
  *     dialogue field every story now carries. Text emptiness and
  *     the remaining dialogue invariants are validateStory's job
  *     (R7), checked on the assembled story exactly like tracks.
+ *
+ * Camera (Batch 14, SPEC-CAMERA — additive; R1–R11 unchanged):
+ *
+ * R12. CAMERA — `camera set <x> <y> zoom <z>`, `camera move to
+ *     <x> <y> zoom <z> over <dur> [smooth]` and `camera reset`
+ *     compile to the story's CameraKey list. Camera statements are
+ *     NOT member statements: they touch no member drafts, no
+ *     member tracked state and no dialogue. The compiler keeps a
+ *     tracked camera state in FILE order, seeded with the static
+ *     frame { x: 540, y: 960, zoom: 1 }: `set` writes one key at t
+ *     with the given state (and retargets the tracked state);
+ *     `reset` is `set 540 960 zoom 1`; `move` writes a key at t
+ *     carrying the CURRENT tracked state — with ease:'smooth' when
+ *     `smooth` is given (R1's reading: the ease governs the segment
+ *     starting at that key) — plus the target key at t + dur, and
+ *     retargets the tracked state to the target. A move whose end
+ *     (t + dur) exceeds the story duration is an error
+ *     (`dsl.cameraPastEnd`) and the whole move is dropped (no keys,
+ *     no retarget), as is a move with a non-positive duration
+ *     (`dsl.badCameraMove`). Keys merge under the same law as
+ *     member keys (R6): a key landing on an existing key's t merges
+ *     disjoint (or equal) fields and is a `dsl.keyConflict` error
+ *     — both lines named — when a field (x / y / zoom / ease) is
+ *     set to two different values. The emitted list is sorted by t.
+ *     The StorySpec `camera` field is ABSENT when the script has
+ *     no camera statements, so v0.1/v0.2/dialogue scripts compile
+ *     byte-identically. Zoom range, key-time range and strictly
+ *     increasing t are validateStory's job (R7) on the assembled
+ *     story; the sample-time centre clamp is the sampler's, never
+ *     applied to the stored keys.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
 import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
-import type { DialogueLine, Keyframe, MemberTrack, StorySpec } from '../story/types';
+import type { CameraKey, DialogueLine, Keyframe, MemberTrack, StorySpec } from '../story/types';
 import { validateStory } from '../story/validate';
 import { generateWalkKeys } from '../story/walk';
 import { parse } from './parser';
@@ -260,7 +290,22 @@ export type DslStatement =
   /** v0.2: `hold <dur>` — repeat the tracked pose at t + duration (R9). */
   | (DslStatementBase & { verb: 'hold'; duration: number })
   /** Batch 13: `say "<text>" for <dur>` — one dialogue line (R11). */
-  | (DslStatementBase & { verb: 'say'; text: string; duration: number });
+  | (DslStatementBase & { verb: 'say'; text: string; duration: number })
+  /**
+   * Batch 14: camera statements (R12). These are NOT member
+   * statements — `member` carries the sentinel 'camera' and the
+   * compiler routes them before any member lookup.
+   */
+  | (DslStatementBase & { verb: 'camera-set'; x: number; y: number; zoom: number })
+  | (DslStatementBase & {
+      verb: 'camera-move';
+      x: number;
+      y: number;
+      zoom: number;
+      duration: number;
+      smooth?: boolean;
+    })
+  | (DslStatementBase & { verb: 'camera-reset' });
 
 /** A parsed .story script: the two headers plus the `at` statements. */
 export interface DslScript {
@@ -285,7 +330,10 @@ export interface DslScript {
  * seam 2): field-for-field, only the discriminant is renamed.
  */
 function adaptStatement(stmt: ParsedStatement): DslStatement {
-  const base: DslStatementBase = { line: stmt.line, t: stmt.t, member: stmt.member };
+  // Batch 14: camera statements carry `subject: 'camera'` instead
+  // of a member, so the member is read through a widened view.
+  const memberRaw = (stmt as { member?: string }).member;
+  const base: DslStatementBase = { line: stmt.line, t: stmt.t, member: memberRaw ?? 'camera' };
   // v0.2 fields arrive on the parser's AST as optional extras; read
   // them through a widened view so this adapter compiles against
   // both the v0.1 and v0.2 parser shapes (the widened names cover
@@ -303,7 +351,68 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     text?: string;
     forDuration?: number;
     sayDuration?: number;
+    /** Batch 14: the parser's camera spellings (SPEC-CAMERA). The
+     * camera verb rides in the member slot ('camera'), so the
+     * action may arrive as the statement kind ('camera-set',
+     * 'set', ...), an action/op field, or a kind of 'camera' with
+     * the fields below; the target may be x/y or toX/toY. */
+    action?: string;
+    cameraAction?: string;
+    op?: string;
+    mode?: string;
+    verb?: string;
+    x?: number;
+    y?: number;
+    toX?: number;
+    toY?: number;
+    smooth?: boolean;
+    z?: number;
+    cx?: number;
+    cy?: number;
+    centerX?: number;
+    centerY?: number;
+    targetX?: number;
+    targetY?: number;
+    zoom?: number;
+    zoomFactor?: number;
+    overDuration?: number;
+    dur?: number;
   };
+  // Batch 14: camera statements (R12) — recognised by a 'camera'
+  // kind, a 'camera' member, or a camera action field, before any
+  // member-statement handling.
+  const actionRaw = raw.action ?? raw.cameraAction ?? raw.op ?? raw.mode ?? raw.verb;
+  const cameraProbe = `${raw.kind} ${actionRaw ?? ''}`.toLowerCase();
+  if (raw.kind.includes('camera') || memberRaw === 'camera' || actionRaw !== undefined && memberRaw === 'camera') {
+    let camAction: 'set' | 'move' | 'reset' | undefined;
+    if (cameraProbe.includes('reset')) camAction = 'reset';
+    else if (cameraProbe.includes('move')) camAction = 'move';
+    else if (cameraProbe.includes('set')) camAction = 'set';
+    else if (raw.duration !== undefined || raw.overDuration !== undefined || raw.dur !== undefined) {
+      camAction = 'move';
+    } else {
+      camAction = 'set';
+    }
+    const camBase: DslStatementBase = { line: stmt.line, t: stmt.t, member: 'camera' };
+    const camX = raw.x ?? raw.toX ?? raw.targetX ?? raw.centerX ?? raw.cx ?? Number.NaN;
+    const camY = raw.y ?? raw.toY ?? raw.targetY ?? raw.centerY ?? raw.cy ?? Number.NaN;
+    const camZoom = raw.zoom ?? raw.zoomFactor ?? raw.z ?? Number.NaN;
+    if (camAction === 'reset') {
+      return { ...camBase, verb: 'camera-reset' };
+    }
+    if (camAction === 'move') {
+      return {
+        ...camBase,
+        verb: 'camera-move',
+        x: camX,
+        y: camY,
+        zoom: camZoom,
+        duration: raw.duration ?? raw.overDuration ?? raw.dur ?? Number.NaN,
+        ...(raw.smooth ? { smooth: true } : {}),
+      };
+    }
+    return { ...camBase, verb: 'camera-set', x: camX, y: camY, zoom: camZoom };
+  }
   if (raw.kind === 'say') {
     return {
       ...base,
@@ -376,6 +485,12 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
         duration: raw.duration ?? raw.forDuration ?? raw.sayDuration ?? Number.NaN,
       };
   }
+  // Unreachable for the parser unions this adapter is written
+  // against (the switch above is exhaustive, and Batch-14 camera
+  // statements are intercepted by the widened early return before
+  // the switch). Present only so the adapter still type-checks if
+  // the parser's union grows a statement kind this seam predates.
+  return { ...base, verb: 'camera-reset' };
 }
 
 /** Build the compiler's script view from the parser's AST. */
@@ -587,6 +702,52 @@ function insertTransitionStartKey(
   return true;
 }
 
+/** A camera key under construction, with the line that authored it. */
+interface CameraDraft {
+  key: CameraKey;
+  line: number;
+}
+
+const CAMERA_FIELDS = ['x', 'y', 'zoom', 'ease'] as const;
+
+/**
+ * Insert a camera key into the camera drafts (R12): the member
+ * merge law (R6) applied to the camera fields — merge into an
+ * existing key at the same t when fields are disjoint (or equal);
+ * a `dsl.keyConflict` error (both lines named) when a field is set
+ * to two different values.
+ */
+function insertCameraKey(
+  drafts: CameraDraft[],
+  key: CameraKey,
+  line: number,
+  diagnostics: DslDiagnostic[],
+): void {
+  const existing = drafts.find((d) => d.key.t === key.t);
+  if (!existing) {
+    drafts.push({ key, line });
+    return;
+  }
+  for (const field of CAMERA_FIELDS) {
+    const value = key[field];
+    if (value === undefined) continue;
+    const current = existing.key[field];
+    if (current === undefined) {
+      (existing.key as unknown as Record<string, unknown>)[field] = value;
+    } else if (current !== value) {
+      diagnostics.push({
+        line,
+        severity: 'error',
+        code: 'dsl.keyConflict',
+        message:
+          `conflicting camera key at t=${key.t}: '${field}' is ` +
+          `set to ${JSON.stringify(value)} here, but the key from line ${existing.line} ` +
+          `already sets it to ${JSON.stringify(current)} — merge the two statements or move one`,
+      });
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // compile()
 // ---------------------------------------------------------------------------
@@ -595,7 +756,7 @@ function insertTransitionStartKey(
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R11.
+ * for the compilation rules R1–R12.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -689,8 +850,70 @@ export function compile(source: string): CompileResult {
   // -- Dialogue drafts (R11: collected in file order, sorted at emission) ------
   const dialogueDrafts: { line: DialogueLine; sourceLine: number }[] = [];
 
+  // -- Camera drafts + tracked camera state (R12: file order, seeded static) ---
+  const cameraDrafts: CameraDraft[] = [];
+  const cameraTracked: { x: number; y: number; zoom: number } = { x: 540, y: 960, zoom: 1 };
+
   // -- Statements (file order — tracked state depends on it, R4) ---------------
   for (const stmt of script.statements) {
+    // R12: camera statements are not member statements — route
+    // them before any member lookup; they touch no member state.
+    if (stmt.verb === 'camera-set' || stmt.verb === 'camera-reset') {
+      const target =
+        stmt.verb === 'camera-reset' ? { x: 540, y: 960, zoom: 1 } : stmt;
+      insertCameraKey(
+        cameraDrafts,
+        { t: stmt.t, x: target.x, y: target.y, zoom: target.zoom },
+        stmt.line,
+        diagnostics,
+      );
+      cameraTracked.x = target.x;
+      cameraTracked.y = target.y;
+      cameraTracked.zoom = target.zoom;
+      continue;
+    }
+    if (stmt.verb === 'camera-move') {
+      if (!(stmt.duration > 0)) {
+        diagnostics.push({
+          line: stmt.line,
+          severity: 'error',
+          code: 'dsl.badCameraMove',
+          message:
+            `camera move duration must be positive, got ${stmt.duration}`,
+        });
+      } else if (
+        script.duration !== undefined &&
+        stmt.t + stmt.duration > script.duration
+      ) {
+        diagnostics.push({
+          line: stmt.line,
+          severity: 'error',
+          code: 'dsl.cameraPastEnd',
+          message:
+            `camera move ends at t=${stmt.t + stmt.duration}, ` +
+            `beyond the story duration ${script.duration}`,
+        });
+      } else {
+        const startKey: CameraKey = {
+          t: stmt.t,
+          x: cameraTracked.x,
+          y: cameraTracked.y,
+          zoom: cameraTracked.zoom,
+        };
+        if (stmt.smooth) startKey.ease = 'smooth'; // R1: ease on the start key
+        insertCameraKey(cameraDrafts, startKey, stmt.line, diagnostics);
+        insertCameraKey(
+          cameraDrafts,
+          { t: stmt.t + stmt.duration, x: stmt.x, y: stmt.y, zoom: stmt.zoom },
+          stmt.line,
+          diagnostics,
+        );
+        cameraTracked.x = stmt.x;
+        cameraTracked.y = stmt.y;
+        cameraTracked.zoom = stmt.zoom;
+      }
+      continue;
+    }
     const state = states.get(stmt.member);
     if (!state) {
       diagnostics.push({
@@ -1021,12 +1244,21 @@ export function compile(source: string): CompileResult {
   );
   const dialogue: DialogueLine[] = sortedDialogueDrafts.map((d) => d.line);
   const dialogueSourceLines: number[] = sortedDialogueDrafts.map((d) => d.sourceLine);
+  // R12: camera keys sorted by t; the field is ABSENT when the
+  // script authored no camera statements (byte-identical output
+  // for v0.1/v0.2/dialogue scripts). Draft lines stay aligned with
+  // the sorted keys so R7 can attribute a camera validation issue
+  // (camera[i]...) to the statement that authored key i.
+  const sortedCameraDrafts = [...cameraDrafts].sort((a, b) => a.key.t - b.key.t);
+  const camera: CameraKey[] = sortedCameraDrafts.map((d) => d.key);
+  const cameraSourceLines: number[] = sortedCameraDrafts.map((d) => d.line);
   const story: StorySpec = {
     name: script.name,
     scene,
     duration: script.duration,
     tracks,
     dialogue,
+    ...(camera.length > 0 ? { camera } : {}),
   };
 
   // -- Validation (R7) -----------------------------------------------------------
@@ -1044,7 +1276,13 @@ export function compile(source: string): CompileResult {
     let line = headerLine;
     const trackMatch = /^tracks\[(\d+)\]/.exec(issue.field);
     const dialogueMatch = /^dialogue\[(\d+)\]/.exec(issue.field);
-    if (trackMatch) {
+    const cameraMatch = /^camera\[(\d+)\]/.exec(issue.field);
+    if (cameraMatch) {
+      // Batch 14: a camera issue names the sorted key index; its
+      // source line is the camera statement that authored key i.
+      const sourceLine = cameraSourceLines[Number(cameraMatch[1])];
+      if (sourceLine !== undefined) line = sourceLine;
+    } else if (trackMatch) {
       const track = tracks[Number(trackMatch[1])];
       if (track) line = lineForMember(track.memberId);
     } else if (dialogueMatch) {

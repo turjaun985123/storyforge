@@ -18,6 +18,9 @@
 //   - per cast member:
 //       * id present, non-empty (error) and unique in the scene
 //         (error — ids are how story beats address characters);
+//       * id not a reserved DSL word (error — SPEC-CAMERA: 'camera'
+//         is the DSL's camera subject, so a member with that id could
+//         never be addressed by a story statement);
 //       * x finite (error) and inside the stage horizontally (error);
 //       * ESTIMATED stage-edge overflow (warning): a character's
 //         half-width is estimated as scale x ESTIMATED_HALF_WIDTH
@@ -63,6 +66,15 @@ export type SceneValidationIssue = ValidationIssue;
 const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 /** Scale bounds for a cast member (SPEC-SCENE.md data model). */
+/**
+ * Member ids a cast member may not use: each is a reserved word in
+ * the story DSL (SPEC-CAMERA — `camera` is the camera subject in
+ * `at <t>: camera ...` statements). Canonical list:
+ * src/dsl/grammar.ts DSL_RESERVED_WORDS (mirrored, not imported —
+ * the scene layer sits below the DSL layer).
+ */
+export const RESERVED_MEMBER_IDS: ReadonlySet<string> = new Set(['camera']);
+
 export const MIN_SCALE = 0.3;
 export const MAX_SCALE = 3;
 
@@ -226,6 +238,19 @@ export function validateScene(spec: SceneSpec): ValidationIssue[] {
           'cast.idDuplicate',
           `${base}.id`,
           `Cast member id '${m.id}' is already used in this scene — ids must be unique, or beats cannot address one character unambiguously.`,
+        );
+      } else if (RESERVED_MEMBER_IDS.has(m.id)) {
+        // SPEC-CAMERA: in the story DSL the literal word `camera`
+        // in member position is the camera SUBJECT (`at <t>: camera
+        // set/move/reset`), so a cast member named 'camera' could
+        // never be addressed by any statement. The canonical list
+        // lives in src/dsl/grammar.ts (DSL_RESERVED_WORDS); it is
+        // mirrored here because the scene layer sits BELOW the DSL
+        // layer and must not import it.
+        error(
+          'cast.idReserved',
+          `${base}.id`,
+          `Cast member id '${m.id}' is a reserved word (SPEC-CAMERA: 'camera' is the DSL's camera subject) — rename the member, or no story statement can ever address it.`,
         );
       } else {
         seenIds.add(m.id);

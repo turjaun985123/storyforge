@@ -60,6 +60,20 @@
 //     The canonical (start, memberId) ordering of the array is the
 //     compiler's output law, NOT a validation rule — validation
 //     accepts any order.
+//   - camera (SPEC-CAMERA): the field is OPTIONAL and may be ABSENT
+//     in documents written before the camera existed (absent stays
+//     absent — serialisation never invents it), but when present it
+//     must be an array (error; an empty array is legal — the static
+//     full stage), and per key:
+//       * the key must be an object (error);
+//       * t a finite number (error) and within 0..duration (error);
+//       * keys sorted by t, strictly increasing (error — two keys
+//         at the same t would make a zero-length segment whose
+//         progress divides by zero, the same law as member tracks);
+//       * x and y finite numbers (error — any stage coords are
+//         allowed; the sample-time centre clamp handles edges);
+//       * zoom a finite number within 0.5..4 (error);
+//       * ease, when authored, 'linear' or 'smooth' (error).
 //
 // Contract: this module RETURNS a list of issues and NEVER throws —
 // bad input (including null / non-object stories from untyped
@@ -81,6 +95,10 @@ export type StoryValidationIssue = ValidationIssue;
 
 /** The only easing laws the sampler implements (SPEC-STORY.md). */
 const EASE_VALUES = new Set(['linear', 'smooth']);
+
+/** Camera zoom bounds (SPEC-CAMERA): 1 shows the full stage. */
+export const MIN_CAMERA_ZOOM = 0.5;
+export const MAX_CAMERA_ZOOM = 4;
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
@@ -303,6 +321,84 @@ export function validateStory(spec: StorySpec): ValidationIssue[] {
             }
           }
         }
+      }
+    }
+
+    // --- Camera -------------------------------------------------------------------
+    // Checked BEFORE the tracks section for the same reason as
+    // dialogue: that section returns early when tracks are malformed,
+    // and camera findings must not be lost with it. Absent camera is
+    // legal (pre-camera documents — and the field stays absent);
+    // present-but-malformed is not.
+    if (s.camera !== undefined) {
+      if (!Array.isArray(s.camera)) {
+        error('camera.invalid', 'camera', 'StorySpec.camera must be an array of camera keys (omit the field entirely for a static full-stage camera).');
+      } else {
+        let prevT: number | null = null;
+        s.camera.forEach((rawKey, keyIndex) => {
+          const cBase = `camera[${keyIndex}]`;
+          if (!isObject(rawKey)) {
+            error('camera.keyInvalid', cBase, 'Camera key is not an object.');
+            return;
+          }
+          const key = rawKey;
+
+          // t: finite, within 0..duration, strictly increasing.
+          if (!isFiniteNumber(key.t)) {
+            error('camera.tInvalid', `${cBase}.t`, 'Camera key t must be a finite number (seconds).');
+          } else {
+            if (duration !== null && (key.t < 0 || key.t > duration)) {
+              error(
+                'camera.tOutOfRange',
+                `${cBase}.t`,
+                `Camera key t ${key.t} is outside the story (0..${duration}) — keys beyond the duration are never sampled.`,
+              );
+            }
+            if (prevT !== null) {
+              if (key.t === prevT) {
+                error(
+                  'camera.duplicateTime',
+                  `${cBase}.t`,
+                  `Two camera keys at t = ${key.t} — a zero-length segment has no progress to interpolate over (division by zero in the sampling law). Merge the keys.`,
+                );
+              } else if (key.t < prevT) {
+                error(
+                  'camera.unsorted',
+                  `${cBase}.t`,
+                  `Camera keys must be sorted by t: key at t = ${key.t} comes after a key at t = ${prevT}.`,
+                );
+              }
+            }
+            prevT = key.t;
+          }
+
+          // x / y: finite numbers. Any stage coords are allowed —
+          // the sample-time centre clamp keeps the frame on stage.
+          if (!isFiniteNumber(key.x)) {
+            error('camera.xInvalid', `${cBase}.x`, 'Camera key x must be a finite number (the stage x of the frame centre).');
+          }
+          if (!isFiniteNumber(key.y)) {
+            error('camera.yInvalid', `${cBase}.y`, 'Camera key y must be a finite number (the stage y of the frame centre).');
+          }
+
+          // zoom: finite and within the SPEC-CAMERA bounds.
+          if (!isFiniteNumber(key.zoom) || key.zoom < MIN_CAMERA_ZOOM || key.zoom > MAX_CAMERA_ZOOM) {
+            error(
+              'camera.zoomOutOfRange',
+              `${cBase}.zoom`,
+              `Camera key zoom must be a finite number within ${MIN_CAMERA_ZOOM}..${MAX_CAMERA_ZOOM} (SPEC-CAMERA; 1 shows the full stage), got ${typeof key.zoom === 'number' ? key.zoom : typeof key.zoom}.`,
+            );
+          }
+
+          // ease: when authored, one of the two sampler laws.
+          if (key.ease !== undefined && (typeof key.ease !== 'string' || !EASE_VALUES.has(key.ease))) {
+            error(
+              'camera.easeInvalid',
+              `${cBase}.ease`,
+              `Camera key ease must be 'linear' or 'smooth' (the easing of the segment starting at this key), got ${typeof key.ease === 'string' ? `'${key.ease}'` : typeof key.ease}.`,
+            );
+          }
+        });
       }
     }
 

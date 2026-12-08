@@ -9,12 +9,17 @@
 //! [`sample_story`], which evaluates a story at one instant and
 //! returns the STAGE-SPACE [`SceneRig`] for that instant by
 //! delegating to `scene::assemble_scene`. There is deliberately NO
-//! playback loop, camera, or audio work in the model layer (out of
+//! playback loop or audio work in the model layer (out of
 //! scope for the story batch — the Three.js player is a viewer,
 //! not part of the model). Dialogue IS part of the model since
 //! Batch 13 (SPEC-DIALOGUE): a story carries [`DialogueLine`]s and
 //! sampling reports the lines active at `t` (see DIALOGUE below);
-//! only the caption RENDERING lives in the players.
+//! only the caption RENDERING lives in the players. The CAMERA is
+//! part of the model since Batch 14 (SPEC-CAMERA): a story may
+//! carry a keyframed [`CameraKey`] track, sampled by
+//! [`sample_camera`] into a clamped frame centre + zoom, with
+//! [`stage_to_screen`] mapping stage points to screen points;
+//! only the RENDERING through that transform lives in the players.
 //!
 //! A STORY = a scene + time: a base [`SceneSpec`] plus, per cast
 //! member, at most one keyframe track. Sampling is DETERMINISTIC:
@@ -112,6 +117,31 @@
 //! show the latest-starting active line). Dialogue never touches
 //! member tracks or sampling geometry.
 //!
+//! CAMERA (Batch 14, SPEC-CAMERA): a story may carry a camera
+//! track — a list of [`CameraKey`]s `{ t, x, y, zoom, ease? }`,
+//! where `(x, y)` is the frame CENTRE in stage coordinates and
+//! the frame size is `(1080 / zoom) x (1920 / zoom)`. The field
+//! is OPTIONAL: absent (or an empty list) means the static full
+//! stage, state `{ x: 540, y: 960, zoom: 1 }`, and an absent field
+//! stays absent through a serde round-trip. Sampling mirrors the
+//! member-track law: keys are sorted by `t`; before the first key
+//! the first key's state holds; after the last key the last
+//! key's state holds; between keys `x` / `y` / `zoom` lerp with
+//! the STARTING key's ease. The sampled centre is CLAMPED at
+//! sample time (never stored): on an axis where the frame fits
+//! the stage (`frame <= stage`), the centre clamps into
+//! `[frame/2, stage - frame/2]`; on an axis where the frame is
+//! larger than the stage (`zoom < 1`), the centre is the stage
+//! centre (540 / 960). [`stage_to_screen`] maps a stage point
+//! through a sampled state: `screen = (stage - centre) * zoom +
+//! (540, 960)` per axis. [`validate_camera`] mirrors the TS
+//! validation rules: `zoom` in `[0.5, 4]`; key times finite,
+//! within `[0, duration]`, and strictly increasing (equal `t`
+//! after sorting is an error); `x` / `y` finite (any stage
+//! coordinates are allowed — the sample-time clamp handles the
+//! edges). The camera is a VIEW: it never touches member tracks,
+//! dialogue, or sampled geometry, which stay stage-space.
+//!
 //! No crates beyond `serde`. No local builds/tests were run for
 //! this file (workspace law: CI is the only judge).
 
@@ -204,6 +234,40 @@ pub struct DialogueLine {
     pub duration: f64,
 }
 
+/// One camera keyframe (SPEC-CAMERA): at time `t` the camera
+/// frame's CENTRE sits at stage coordinates `(x, y)` with zoom
+/// factor `zoom` (frame size `(1080 / zoom) x (1920 / zoom)`).
+/// `ease` names the easing of the segment STARTING at this key
+/// (absent = linear), exactly as on a member [`Keyframe`]. All
+/// numeric fields are f64, like keyframe `t` / `x`: authored
+/// camera values sit on the DSL's canonical-compilation surface
+/// (see NUMERICS in the header).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraKey {
+    /// Seconds, `0..=duration` (checked by [`validate_camera`]).
+    pub t: f64,
+    /// Frame centre, stage x (finite; clamped at sample time).
+    pub x: f64,
+    /// Frame centre, stage y (finite; clamped at sample time).
+    pub y: f64,
+    /// Zoom factor, `0.5..=4` (checked by [`validate_camera`]).
+    pub zoom: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease: Option<Ease>,
+}
+
+/// The camera state at one instant: frame centre `(x, y)` in
+/// stage coordinates plus the zoom factor — the output of
+/// [`sample_camera`], with the centre already clamped by the
+/// sample-time clamp law (see CAMERA in the header).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CameraState {
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
+}
+
 impl DialogueLine {
     /// The first instant the line is no longer active.
     pub fn end(&self) -> f64 {
@@ -219,8 +283,10 @@ impl DialogueLine {
 
 /// StorySpec: a scene + time (spec) — the base scene, the total
 /// duration in seconds (`> 0`), at most one track per cast
-/// member, and the story's dialogue lines (SPEC-DIALOGUE),
-/// sorted by `(start, memberId)`; empty when nobody speaks.
+/// member, the story's dialogue lines (SPEC-DIALOGUE), sorted by
+/// `(start, memberId)`; empty when nobody speaks — and an
+/// OPTIONAL camera track (SPEC-CAMERA); absent when the camera
+/// is the static full stage.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorySpec {
@@ -234,6 +300,15 @@ pub struct StorySpec {
     /// with no dialogue.
     #[serde(default)]
     pub dialogue: Vec<DialogueLine>,
+    /// Camera keys in authored order (sampling sorts by `t`).
+    /// `#[serde(default)]` + `skip_serializing_if`: the field is
+    /// OPTIONAL in the TS model (`camera?: CameraKey[]`), so a
+    /// story without a camera deserializes with `None` AND
+    /// serializes back WITHOUT the field — an absent camera
+    /// stays absent through a round-trip (SPEC-CAMERA). A present
+    /// list (even an empty one) round-trips as present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<Vec<CameraKey>>,
 }
 
 /// A member's fully resolved state at one instant: the output of
@@ -752,4 +827,214 @@ pub fn sample_story_with_dialogue(story: &StorySpec, t: f32) -> SampledStory {
         rig: sample_story(story, t),
         dialogue: active_dialogue(story, t),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Camera (Batch 14, SPEC-CAMERA — see the header)
+// ---------------------------------------------------------------------------
+
+/// Stage width in stage units (the screen is the same 1080x1920).
+pub const STAGE_WIDTH: f64 = 1080.0;
+/// Stage height in stage units.
+pub const STAGE_HEIGHT: f64 = 1920.0;
+/// Stage centre x — the static camera's centre, and the centre
+/// used on any axis where the frame is larger than the stage.
+pub const STAGE_CENTER_X: f64 = STAGE_WIDTH / 2.0;
+/// Stage centre y.
+pub const STAGE_CENTER_Y: f64 = STAGE_HEIGHT / 2.0;
+
+/// The static full-stage camera state: centre of the stage,
+/// zoom 1. This is the state of a story with no camera keys.
+pub const STATIC_CAMERA: CameraState = CameraState {
+    x: STAGE_CENTER_X,
+    y: STAGE_CENTER_Y,
+    zoom: 1.0,
+};
+
+/// Clamp one centre coordinate by the SPEC-CAMERA clamp law: the
+/// frame size on the axis is `stage_size / zoom`; if the frame
+/// fits the stage (`frame <= stage_size`), the centre clamps
+/// into `[frame/2, stage_size - frame/2]`; if the frame is
+/// LARGER than the stage (`zoom < 1` on that axis), the centre
+/// is the stage centre.
+fn clamp_centre_axis(centre: f64, stage_size: f64, zoom: f64) -> f64 {
+    let frame = stage_size / zoom;
+    if frame <= stage_size {
+        let half = frame / 2.0;
+        centre.clamp(half, stage_size - half)
+    } else {
+        stage_size / 2.0
+    }
+}
+
+/// Apply the sample-time centre clamp to a raw interpolated
+/// state (see CAMERA in the header). The zoom itself is never
+/// clamped here — range-checking zoom is validation's job.
+fn clamp_camera_state(state: CameraState) -> CameraState {
+    CameraState {
+        x: clamp_centre_axis(state.x, STAGE_WIDTH, state.zoom),
+        y: clamp_centre_axis(state.y, STAGE_HEIGHT, state.zoom),
+        zoom: state.zoom,
+    }
+}
+
+/// The camera's raw (unclamped) state at `t` (already clamped
+/// into `[0, duration]`), before the centre clamp: keys sorted
+/// by `t`; before the first key the first key's state holds;
+/// after the last key the last key's state holds; between keys
+/// `x` / `y` / `zoom` lerp with the STARTING key's ease.
+fn sample_camera_raw(keys: &[CameraKey], t: f64) -> CameraState {
+    debug_assert!(!keys.is_empty());
+    let mut sorted: Vec<CameraKey> = keys.to_vec();
+    sorted.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
+
+    let state_of = |k: &CameraKey| CameraState {
+        x: k.x,
+        y: k.y,
+        zoom: k.zoom,
+    };
+    let first = &sorted[0];
+    if t <= first.t {
+        return state_of(first);
+    }
+    let last = &sorted[sorted.len() - 1];
+    if t >= last.t {
+        return state_of(last);
+    }
+    // The segment starting at the LAST key whose time is <= t.
+    let i = sorted
+        .iter()
+        .rposition(|k| k.t <= t)
+        .unwrap_or(0)
+        .min(sorted.len() - 2);
+    let (a, b) = (&sorted[i], &sorted[i + 1]);
+    let span = b.t - a.t;
+    let u = if span > 0.0 { (t - a.t) / span } else { 0.0 };
+    let eased = a.ease.unwrap_or_default().apply(u);
+    CameraState {
+        x: lerp(a.x, b.x, eased),
+        y: lerp(a.y, b.y, eased),
+        zoom: lerp(a.zoom, b.zoom, eased),
+    }
+}
+
+/// Sample the story's camera at time `t` (clamped into
+/// `[0, duration]` exactly as for track sampling), returning the
+/// frame centre + zoom with the centre already clamped by the
+/// sample-time clamp law. A story with no camera (absent field
+/// or an empty list) samples to [`STATIC_CAMERA`] at every `t`.
+/// The story is never mutated.
+pub fn sample_camera(story: &StorySpec, t: f32) -> CameraState {
+    let keys: &[CameraKey] = story.camera.as_deref().unwrap_or(&[]);
+    if keys.is_empty() {
+        return STATIC_CAMERA;
+    }
+    let t = clamp_t(story, t) as f64;
+    clamp_camera_state(sample_camera_raw(keys, t))
+}
+
+/// Map a stage point to a screen point through a sampled camera
+/// state (SPEC-CAMERA): `screen = (stage - centre) * zoom +
+/// (540, 960)` per axis, the screen being 1080x1920 like the
+/// stage. `camera` is expected to be a SAMPLED state (its centre
+/// already clamped by [`sample_camera`]); this function applies
+/// the transform only and clamps nothing.
+pub fn stage_to_screen(camera: &CameraState, stage_x: f64, stage_y: f64) -> (f64, f64) {
+    (
+        (stage_x - camera.x) * camera.zoom + STAGE_CENTER_X,
+        (stage_y - camera.y) * camera.zoom + STAGE_CENTER_Y,
+    )
+}
+
+/// Member ids a cast member may not use (SPEC-CAMERA): in the
+/// story DSL the literal word `camera` in member position is the
+/// camera SUBJECT (`at <t>: camera set/move/reset`), so a cast
+/// member named `camera` could never be addressed by any
+/// statement. Mirrors the TS list — the canonical list lives in
+/// `src/dsl/grammar.ts` (`DSL_RESERVED_WORDS`), enforced on the
+/// TS side by `validateScene` (`cast.idReserved`); this crate has
+/// no scene validator, so the check lives with the story-level
+/// `validate_*` family here, over the story's embedded scene cast.
+pub const RESERVED_MEMBER_IDS: [&str; 1] = ["camera"];
+
+/// Validate that no member of the story's scene cast uses a
+/// reserved member id (see [`RESERVED_MEMBER_IDS`]). Returns one
+/// human-readable message per problem found (empty = valid); it
+/// NEVER panics.
+pub fn validate_reserved_member_ids(story: &StorySpec) -> Vec<String> {
+    let mut issues: Vec<String> = Vec::new();
+    for member in &story.scene.cast {
+        if RESERVED_MEMBER_IDS.contains(&member.id.as_str()) {
+            issues.push(format!(
+                "scene.cast: member id '{}' is a reserved word (SPEC-CAMERA: 'camera' is the DSL's camera subject) — rename the member, or no story statement can ever address it",
+                member.id
+            ));
+        }
+    }
+    issues
+}
+
+/// Validate a story's camera track against the SPEC-CAMERA
+/// rules, mirroring the TS validation checks. Returns one
+/// human-readable message per problem found (empty = valid); it
+/// NEVER panics. An absent camera (or an empty list) is valid —
+/// it is the static full stage.
+///
+/// Rules, per key (index `i` in `story.camera`):
+///   * `t` is finite and within `[0, story.duration]`;
+///   * `x` and `y` are finite (any stage coordinates are allowed
+///     — the sample-time clamp handles the edges);
+///   * `zoom` is finite and within `[0.5, 4]`;
+/// and across keys: times are strictly increasing — after
+/// sorting by `t`, two keys sharing a `t` are an error.
+pub fn validate_camera(story: &StorySpec) -> Vec<String> {
+    let mut issues: Vec<String> = Vec::new();
+    let Some(keys) = story.camera.as_deref() else {
+        return issues;
+    };
+    let story_duration = story.duration as f64;
+
+    for (i, key) in keys.iter().enumerate() {
+        let base = format!("camera[{i}]");
+        if !key.t.is_finite() || key.t < 0.0 || key.t > story_duration {
+            issues.push(format!(
+                "{base}.t: camera key time must be a finite number within the story (0..={story_duration}s), got {}.",
+                key.t,
+            ));
+        }
+        if !key.x.is_finite() {
+            issues.push(format!(
+                "{base}.x: camera centre x must be a finite number, got {}.",
+                key.x,
+            ));
+        }
+        if !key.y.is_finite() {
+            issues.push(format!(
+                "{base}.y: camera centre y must be a finite number, got {}.",
+                key.y,
+            ));
+        }
+        if !key.zoom.is_finite() || !(0.5..=4.0).contains(&key.zoom) {
+            issues.push(format!(
+                "{base}.zoom: camera zoom must be a finite number in [0.5, 4], got {}.",
+                key.zoom,
+            ));
+        }
+    }
+
+    // Strictly increasing times: after sorting by `t`, equal
+    // neighbours are an error. Keys with non-finite times were
+    // already flagged above and are skipped here.
+    let mut times: Vec<f64> = keys.iter().map(|k| k.t).filter(|t| t.is_finite()).collect();
+    times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    for pair in times.windows(2) {
+        if pair[0] == pair[1] {
+            issues.push(format!(
+                "camera: two camera keys share t={}s — camera key times must be strictly increasing; merge them into one key.",
+                pair[0],
+            ));
+        }
+    }
+
+    issues
 }

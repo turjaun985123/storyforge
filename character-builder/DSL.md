@@ -1,8 +1,10 @@
 # StoryForge `.story` DSL — Agent Authoring Guide
 
-Status: v0.2, plus dialogue (Batch 13). Normative sources: `SPEC-DSL.md`
-(v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions) and `SPEC-DIALOGUE.md`
-(the `say` verb, §3.9). If this guide and a spec
+Status: v0.2, plus dialogue (Batch 13) and camera (Batch 14). Normative
+sources: `SPEC-DSL.md`
+(v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
+(the `say` verb, §3.9) and `SPEC-CAMERA.md` (the `camera` verbs, §3.10).
+If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
 
@@ -31,9 +33,11 @@ Hard limits (unchanged in v0.2):
 
 - Scenes: only the two built-in example scenes (§6). No custom scenes,
   no custom characters, no inline poses.
-- No camera, no props, no verbs beyond §3 and §11. Dialogue is the
+- No props, no verbs beyond §3 and §11. Dialogue is the
   `say` verb only (§3.9): timed caption text — no lip sync, no
-  volume, no styling. If a story needs something beyond that, it
+  volume, no styling. The camera is the `camera` verbs only
+  (§3.10): a keyframed centre + zoom — no follow, no rotation, no
+  shake. If a story needs something beyond that, it
   cannot be expressed — say so instead of improvising syntax.
   Invented syntax is a compile error, not a feature.
 
@@ -354,6 +358,103 @@ not hide yours from the *model* — both stay active — but the newer
 line takes the caption. If two characters must be read one after the
 other, stagger their starts; if one must not be interrupted, do not
 start the other member's line until the first has ended.
+
+### 3.10 `camera` — frame and move the view (Batch 14)
+
+```
+at <t>: camera set <x> <y> zoom <z>
+at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
+at <t>: camera reset
+```
+
+Example:
+
+```
+at 0: camera set 340 1100 zoom 1.6
+at 2: camera move to 700 1100 zoom 1.6 over 3 smooth
+at 6: camera reset
+```
+
+Note there is no member id: `camera` is the one statement family
+that is not about a cast member. Every story has one camera. Its
+state is a **centre** — the stage point `(x, y)` that sits in the
+middle of the screen — and a **zoom**. The visible frame is
+`(1080 / zoom) × (1920 / zoom)` stage units centred on that point:
+zoom 1 shows the whole stage, zoom 2 shows a 540×960 close-up,
+zoom 0.5 shows an area twice the stage's size. With no camera
+statements at all, the camera is static at `{540, 960, zoom 1}` —
+the full stage, exactly as in every earlier batch.
+
+The camera has its own keyframe track, and it samples like a
+member track (§5.1): keys are sorted by `t`; before the first key
+the first key's state already holds (a lone `set` at t = 2 frames
+the *whole* story that way, not just the part after t = 2); after
+the last key the state holds; between two keys, centre and zoom
+**lerp**, shaped by the ease of the key that *starts* the segment
+(§4). So two `set`s are not a cut — they are the endpoints of a
+linear pan across the gap between them. Use `move` when the
+travel time and its shaping are the point.
+
+The three forms:
+
+- **`set`** writes one key at `t` carrying centre `(x, y)` and
+  `zoom`. It carries no ease, so a segment starting at a `set`
+  key travels linearly.
+- **`move`** writes a key at `t` carrying the camera's
+  **current** state — tracked in file order exactly like a
+  member's tracked x (§5.2), starting from the static
+  `{540, 960, 1}` if no camera statement came before — with
+  `ease: 'smooth'` if you wrote `smooth`, plus the target key at
+  `t + dur`. The travel happens over `[t, t + dur]`; an end past
+  the story `duration` is an error, as with a member `move`.
+- **`reset`** is exactly `set 540 960 zoom 1` — back to the full
+  stage.
+
+Keys at the same `t` merge and conflict under the same law as
+member keys (§5.1): two camera statements at the same `t` setting
+the same field to different values (two `set`s at t = 2 with
+different x) are a conflict error. Camera statements touch
+nothing else: no member state, no dialogue — and no member
+statement ever touches the camera.
+
+Zoom must lie in **[0.5, 4]**; outside that range is a
+validation error. Centre coordinates may be any numbers — but
+read the clamp rule before aiming at an edge.
+
+**The edge clamp — what you ask vs what you get.** Keys store
+exactly what you wrote, but at sampling time the centre is
+clamped so the frame does not hang off the stage (on any axis
+where the frame fits inside the stage). At zoom `z`, the centre
+you actually get is:
+
+- `x` clamped into `[540 / z, 1080 − 540 / z]`
+- `y` clamped into `[960 / z, 1920 − 960 / z]`
+
+At zoom 2 (frame 540×960) that means x ∈ [270, 810] and
+y ∈ [480, 1440]: `camera set 100 100 zoom 2` compiles fine but
+**shows** centre (270, 480) — the closest legal framing to the
+corner you asked for. At zoom 1 the ranges collapse to the
+single point (540, 960): any centre you write at zoom 1 shows
+the full stage. Below zoom 1 the frame is larger than the
+stage, so the centre is forced to the stage centre (540, 960)
+and the view includes space beyond the stage edges. Practical
+rule: choose the centre *for the zoom you are at*. To frame a
+member standing at `(mx, my)` with zoom `z`, ask for the
+clamped point, not the member's exact position, when the member
+stands near an edge. Example: framing the `first-meeting` adult
+(ground point x 340) at zoom 1.6 — frame 675×1200, x ∈
+[337.5, 742.5], y ∈ [600, 1320] — centre (340, 1100) is just
+inside the legal range, so you get exactly what you asked.
+
+**Captions ignore the camera.** The camera transforms only the
+world — background and cast. The caption bar (§3.9) and all
+player UI are screen-space: a line's text, position and timing
+on screen are the same at every zoom. Sampling is likewise
+unaffected: members' positions, ground contact (§5.4) and
+dialogue activity are all computed in stage space. The camera
+is only the window the finished frame is viewed through — it
+never changes what the story *is*, only what of it is on
+screen.
 
 ## 4. The ease rule (`smooth`) — two patterns
 
@@ -778,7 +879,7 @@ the compiler prints, not the table below.)
 | Unknown scene id | `scene park` | the `scene` line: unknown scene (only `first-meeting`, `worker-at-dawn` exist) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
-| Unknown verb | `at 1: adult jump` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`) |
+| Unknown verb | `at 1: adult jump` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`) |
 | Overlapping speech | two `say` lines for the same member whose intervals intersect | the second statement's line: dialogue overlap, naming both lines (§3.9) |
 | Speech past the end | `at 5: adult say "Too late" for 2` in a 6-second story | the statement's line: the line ends after the story duration (§3.9) |
 | Empty speech | `say ""` (or only spaces) | the statement's line: dialogue text is empty |
@@ -795,6 +896,9 @@ the compiler prints, not the table below.)
 | `hold` with nothing to hold | `hold` as a member's first statement | the statement's line: no tracked state to hold (§3.8) |
 | `hold` runs past the end | `at 5: adult hold 2` in a 6-second story | the statement's line: hold end (t + dur) outside `[0, duration]` |
 | Scale out of range | `scale 5` | validation **error**: scale outside 0.3..3 — blocks output like any other error |
+| Camera zoom out of range | `camera set 340 1100 zoom 5` | validation **error**: zoom outside 0.5..4 (§3.10) |
+| Camera move past the end | `at 5: camera move to 700 1100 zoom 2 over 2` in a 6-second story | the statement's line: move end (t + dur) outside `[0, duration]` |
+| Conflicting camera keys | `at 2: camera set 340 1100 zoom 2` and `at 2: camera set 500 1100 zoom 2` | the second statement's line: both set the camera's `x` at t = 2 (same value would have merged) |
 | Member of the wrong scene | using `worker` in `first-meeting` | unknown member — member ids belong to the chosen scene only |
 
 Two authoring traps that are **not** errors — the script compiles and
@@ -860,6 +964,9 @@ at <t>: <member> scale <s>
 at <t>: <member> place <x> [facing left|right]
 at <t>: <member> hold <dur>                                             (v0.2)
 at <t>: <member> say "<text>" for <dur>                                 (dialogue)
+at <t>: camera set <x> <y> zoom <z>                                     (camera)
+at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
+at <t>: camera reset                                                    (camera)
 ```
 
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`.

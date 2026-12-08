@@ -4,8 +4,9 @@
  * UNVERIFIED — CI pending.
  *
  * Source of truth: SPEC-DSL.md (v0.1 grammar + compilation law),
- * SPEC-DSL-V02.md (v0.2 additive syntax) and SPEC-DIALOGUE.md (Batch 13:
- * the `say` verb), with ONE pinned
+ * SPEC-DSL-V02.md (v0.2 additive syntax), SPEC-DIALOGUE.md (Batch 13:
+ * the `say` verb) and SPEC-CAMERA.md (Batch 14: camera statements),
+ * with ONE pinned
  * resolution where the spec text and the canonical fixture disagree — see
  * "Ease semantics" below. This module is the SINGLE SOURCE for verb shapes:
  * the lexer/parser, the compiler, diagnostics and the agent-facing docs
@@ -13,7 +14,8 @@
  * them, so a verb's shape can only drift in one place.
  *
  * The language (SPEC-DSL v0.1 + SPEC-DSL-V02 additive extensions +
- * SPEC-DIALOGUE `say` — no camera): line-based; `#` starts a comment; blank lines are
+ * SPEC-DIALOGUE `say` + SPEC-CAMERA camera statements): line-based; `#`
+ * starts a comment; blank lines are
  * ignored; indentation is insignificant; tokens are separated by
  * whitespace. v0.2 changes are ADDITIVE only: every v0.1 pattern below is
  * unchanged, and v0.1 scripts compile to identical output.
@@ -29,6 +31,18 @@
  *   at <t>: <member> place <x> [facing <dir>]
  *   at <t>: <member> hold <dur>
  *   at <t>: <member> say "<text>" for <dur>
+ *   at <t>: camera set <x> <y> zoom <z>
+ *   at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
+ *   at <t>: camera reset
+ *
+ * Batch 14 additions (SPEC-CAMERA, additive): camera statements have NO
+ * member — the literal word `camera` sits in the member position as the
+ * statement's SUBJECT (see DSL_CAMERA_SUBJECT / DSL_CAMERA_VERBS below).
+ * `camera` is therefore a RESERVED word: a cast member may not be named
+ * 'camera' (scene/story validation must reject such a cast — a member
+ * named 'camera' would be unreachable, since the parser always reads
+ * the word as the camera subject). `reset` is parser sugar: it expands
+ * at parse time to `set 540 960 zoom 1` and has no AST node of its own.
  *
  * v0.2 additions (SPEC-DSL-V02, from AGENT-TEST-REPORT proposals):
  * - P1/P2 transition sugar: `pose ... in <dur>` ARRIVES at the pose at t;
@@ -270,6 +284,87 @@ export const DSL_AT_PREFIX: readonly DslArgPattern[] = [
   { name: 'member', kind: 'member-id', source: 'scene-cast' },
 ];
 
+/**
+ * The camera subject word (Batch 14, SPEC-CAMERA). Camera statements
+ * replace the <member> slot of DSL_AT_PREFIX with this literal:
+ * `at <t>: camera <action> ...`. See DSL_AT_CAMERA_PREFIX.
+ */
+export const DSL_CAMERA_SUBJECT = 'camera';
+
+/**
+ * Reserved words that may not be used as cast member ids. Currently
+ * just 'camera': the parser reads it in member position as the camera
+ * subject, so a member named 'camera' could never be addressed.
+ * Scene/story validation should reject a cast containing one of these
+ * ids (enforcement lives in the validators, not this table).
+ */
+export const DSL_RESERVED_WORDS: readonly string[] = [DSL_CAMERA_SUBJECT];
+
+/** True when `word` is a reserved word (may not name a cast member). */
+export function isReservedWord(word: string): boolean {
+  return DSL_RESERVED_WORDS.includes(word);
+}
+
+/** The prefix of every camera statement: `at <t>: camera`. */
+export const DSL_AT_CAMERA_PREFIX: readonly DslArgPattern[] = [
+  { name: 'at', kind: 'keyword', literal: 'at' },
+  { name: 't', kind: 'number' },
+  { name: 'camera', kind: 'keyword', literal: 'camera' },
+];
+
+/**
+ * The camera actions (Batch 14, SPEC-CAMERA): the verbs of a camera
+ * statement, `at <t>: camera <action> ...`. Same pattern shape as
+ * DSL_VERBS, but the subject is the camera, not a cast member, and the
+ * patterns compile to CameraKey entries on the story's camera track —
+ * they touch no member state and no dialogue. Zoom's legal range
+ * (0.5..4) is validation law, not grammar; x/y are any finite stage
+ * coordinates (the sample-time centre clamp handles edges).
+ */
+export const DSL_CAMERA_VERBS: readonly DslVerbPattern[] = [
+  {
+    verb: 'set',
+    syntax: 'set <x> <y> zoom <z>',
+    summary:
+      'Writes one camera key at t: frame centre (x, y) in stage ' +
+      'coordinates and zoom factor z (frame size = stage / z).',
+    args: [
+      { name: 'x', kind: 'number' },
+      { name: 'y', kind: 'number' },
+      { name: 'zoom', kind: 'keyword', literal: 'zoom' },
+      { name: 'z', kind: 'number' },
+    ],
+  },
+  {
+    verb: 'move',
+    syntax: 'move to <x> <y> zoom <z> over <dur> [smooth]',
+    summary:
+      "Writes a key at t carrying the camera's current state (tracked " +
+      'in file order; initial { x: 540, y: 960, zoom: 1 }) and the ' +
+      "target key at t + dur. 'smooth' eases the segment starting at " +
+      'the t key. Same merge/conflict law as member keys.',
+    args: [
+      { name: 'to', kind: 'keyword', literal: 'to' },
+      { name: 'x', kind: 'number' },
+      { name: 'y', kind: 'number' },
+      { name: 'zoom', kind: 'keyword', literal: 'zoom' },
+      { name: 'z', kind: 'number' },
+      { name: 'over', kind: 'keyword', literal: 'over' },
+      { name: 'seconds', kind: 'number' },
+      SMOOTH_SUFFIX,
+    ],
+  },
+  {
+    verb: 'reset',
+    syntax: 'reset',
+    summary:
+      'Parser sugar for `set 540 960 zoom 1` (the static full-stage ' +
+      'frame): expands at parse time, so the AST and the compiled ' +
+      'camera track see only a set key.',
+    args: [],
+  },
+];
+
 /** Legal facing literals, in authored order. */
 export const DSL_FACINGS: readonly string[] = ['left', 'right'];
 
@@ -291,6 +386,21 @@ export function listVerbs(): string[] {
 /** True when `word` is a known verb token. */
 export function isVerb(word: string): boolean {
   return getVerbPattern(word) !== undefined;
+}
+
+/** Look up a camera action pattern by token; undefined for unknown actions. */
+export function getCameraVerbPattern(verb: string): DslVerbPattern | undefined {
+  return DSL_CAMERA_VERBS.find((v) => v.verb === verb);
+}
+
+/** All camera action tokens, in grammar order. */
+export function listCameraVerbs(): string[] {
+  return DSL_CAMERA_VERBS.map((v) => v.verb);
+}
+
+/** True when `word` is a known camera action token. */
+export function isCameraVerb(word: string): boolean {
+  return getCameraVerbPattern(word) !== undefined;
 }
 
 /**

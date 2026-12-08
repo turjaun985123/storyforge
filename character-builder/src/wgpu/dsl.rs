@@ -36,6 +36,10 @@
 //! at <t>: <member> face left|right
 //! at <t>: <member> scale <s>
 //! at <t>: <member> say "<text>" for <dur>
+//!
+//! at <t>: camera set <x> <y> zoom <z>
+//! at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
+//! at <t>: camera reset
 //! ```
 //!
 //! v0.2 (SPEC-DSL-V02) adds the `pose ... in <dur>` transition
@@ -48,6 +52,11 @@
 //! rule 16 below. It is likewise additive: scripts without
 //! `say` compile to the same story as before, with an empty
 //! `dialogue` list.
+//!
+//! The CAMERA batch (SPEC-CAMERA) adds camera statements —
+//! rule 17 below. They are likewise additive: a script with no
+//! camera statement compiles with NO camera track (the story's
+//! `camera` field stays absent), exactly as before.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -237,6 +246,39 @@
 //!     by (start, memberId) regardless of file order (canonical
 //!     output); a script with no `say` compiles with
 //!     `dialogue: []`.
+//! 17. CAMERA (Batch 14, SPEC-CAMERA). A camera statement has
+//!     NO member: the literal word `camera` sits in the member
+//!     position as the statement's SUBJECT, so `camera` is a
+//!     RESERVED word — the parser always reads it as the camera
+//!     subject, and a cast member named `camera` could never be
+//!     addressed (the example scenes have none). Three actions:
+//!     `set <x> <y> zoom <z>` authors ONE camera key at t;
+//!     `reset` is parse-time sugar for `set 540 960 zoom 1`
+//!     (the static full-stage frame — the parser expands it, so
+//!     compilation only ever sees set/move, mirroring the TS
+//!     parser); `move to <x> <y> zoom <z> over <dur> [smooth]`
+//!     authors TWO keys — one at t carrying the camera's
+//!     CURRENT state, and the target key at t + dur — with
+//!     `smooth` easing the segment starting at the t key. The
+//!     current state is TRACKED IN FILE ORDER (like member
+//!     tracked x, rule 3), seeded at the static frame
+//!     { x: 540, y: 960, zoom: 1 } and updated by every set
+//!     (to its frame) and every move (to its target). Keys at
+//!     the same t merge under the SAME law as member keys
+//!     (rule 9): a field set to the same value merges, a field
+//!     set to a DIFFERENT value is a diagnostic naming both
+//!     lines (camera keys always carry x, y, and zoom; ease is
+//!     the one partial field). Zoom must lie in 0.5..=4 (the
+//!     story model's validation range, mirrored here as a
+//!     diagnostic, like rule 8's scale range); a move's span
+//!     is checked exactly like a member move's (rule 12 via
+//!     check_span). The emitted track is sorted by t, and the
+//!     story's `camera` field is `Some(keys)` ONLY when at
+//!     least one camera key was authored — absent stays absent
+//!     (SPEC-CAMERA's round-trip law). No t=0 key is ever
+//!     inserted: camera sampling holds the first key's state
+//!     before it (SPEC-CAMERA). Camera statements touch no
+//!     member state and no dialogue.
 //! NUMERICS: times and values are parsed as f32 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f32
@@ -255,7 +297,8 @@ use crate::scene::{
     StageSpec, SunSpec,
 };
 use crate::story::{
-    generate_walk_keys, DialogueLine, Ease, Keyframe, MemberTrack, StorySpec, WalkKeyParams,
+    generate_walk_keys, CameraKey, DialogueLine, Ease, Keyframe, MemberTrack, StorySpec,
+    WalkKeyParams,
 };
 
 // ---------------------------------------------------------------------------
@@ -386,6 +429,24 @@ enum Action {
     Say {
         text: String,
         dur: f32,
+    },
+    /// CAMERA batch `camera set <x> <y> zoom <z>` (rule 17):
+    /// one camera key at t with frame centre (x, y) and zoom.
+    /// `camera reset` also parses to this shape (540, 960, 1).
+    CameraSet {
+        x: f32,
+        y: f32,
+        zoom: f32,
+    },
+    /// CAMERA batch `camera move to <x> <y> zoom <z> over
+    /// <dur> [smooth]` (rule 17): a move to frame centre
+    /// (x, y) and zoom over `dur` seconds.
+    CameraMove {
+        x: f32,
+        y: f32,
+        zoom: f32,
+        dur: f32,
+        smooth: bool,
     },
 }
 
@@ -624,6 +685,18 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
     }
     let verb = toks[i].text();
     let rest = &toks[i + 1..];
+    // The reserved subject `camera` (rule 17): the verb slot
+    // holds a camera ACTION (set / move / reset), not a member
+    // verb, and the statement is parsed by the camera parser.
+    if member == "camera" {
+        let action = parse_camera_action(verb, rest, line, errors)?;
+        return Some(Stmt::At {
+            line,
+            t,
+            member,
+            action,
+        });
+    }
     let action = match verb {
         "pose" => parse_pose(rest, line, &member, errors)?,
         "hold" => {
@@ -835,6 +908,126 @@ fn parse_say(
             errors.push(format!(
                 "line {line}: invalid say duration '{}' (expected a finite number)",
                 rest[2].text()
+            ));
+            None
+        }
+    }
+}
+
+/// The shared frame tail of the camera actions:
+/// `<x> <y> zoom <z>` starting at `toks[0]`. Returns the frame
+/// and the number of tokens consumed (4).
+fn parse_camera_frame(
+    toks: &[Tok],
+    line: usize,
+    action: &str,
+    errors: &mut Vec<String>,
+) -> Option<(f32, f32, f32, usize)> {
+    if toks.len() < 4 || toks[2].text() != "zoom" {
+        errors.push(format!(
+            "line {line}: malformed 'camera {action}' (expected '<x> <y> zoom <z>')"
+        ));
+        return None;
+    }
+    let mut nums = [0.0f32; 3];
+    for (slot, idx) in [(0usize, 0usize), (1, 1), (2, 3)] {
+        match parse_num(toks[idx].text()) {
+            Some(v) => nums[slot] = v,
+            None => {
+                errors.push(format!(
+                    "line {line}: invalid number '{}' in 'camera {action}' (expected a finite number)",
+                    toks[idx].text()
+                ));
+                return None;
+            }
+        }
+    }
+    Some((nums[0], nums[1], nums[2], 4))
+}
+
+/// The actions of a camera statement (rule 17), parsed when
+/// the member slot holds the reserved word `camera`:
+/// `set <x> <y> zoom <z>`, `move to <x> <y> zoom <z> over
+/// <dur> [smooth]`, and `reset` — which expands HERE, at parse
+/// time (mirroring the TS parser), to the equivalent `set`
+/// (540, 960, zoom 1), so compilation only ever sees set/move.
+fn parse_camera_action(
+    verb: &str,
+    rest: &[Tok],
+    line: usize,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    match verb {
+        "set" => {
+            let (x, y, zoom, used) = parse_camera_frame(rest, line, "set", errors)?;
+            if rest.len() != used {
+                errors.push(format!(
+                    "line {line}: malformed 'camera set' (expected 'camera set <x> <y> zoom <z>')"
+                ));
+                return None;
+            }
+            Some(Action::CameraSet { x, y, zoom })
+        }
+        "reset" => {
+            if !rest.is_empty() {
+                errors.push(format!(
+                    "line {line}: malformed 'camera reset' (expected no arguments; reset is the static frame 540 960 zoom 1)"
+                ));
+                return None;
+            }
+            Some(Action::CameraSet {
+                x: 540.0,
+                y: 960.0,
+                zoom: 1.0,
+            })
+        }
+        "move" => {
+            // rest: ["to", "<x>", "<y>", "zoom", "<z>", "over", "<dur>", ["smooth"]]
+            if rest.is_empty() || rest[0].text() != "to" {
+                errors.push(format!(
+                    "line {line}: malformed 'camera move' (expected 'camera move to <x> <y> zoom <z> over <dur> [smooth]')"
+                ));
+                return None;
+            }
+            let (x, y, zoom, used) = parse_camera_frame(&rest[1..], line, "move", errors)?;
+            let tail = &rest[1 + used..];
+            if tail.len() < 2 || tail[0].text() != "over" {
+                errors.push(format!(
+                    "line {line}: malformed 'camera move' (expected 'over <dur>' after the zoom)"
+                ));
+                return None;
+            }
+            let dur = match parse_num(tail[1].text()) {
+                Some(dur) => dur,
+                None => {
+                    errors.push(format!(
+                        "line {line}: invalid camera move duration '{}' (expected a finite number)",
+                        tail[1].text()
+                    ));
+                    return None;
+                }
+            };
+            let smooth = match &tail[2..] {
+                [] => false,
+                [only] if only.text() == "smooth" => true,
+                _ => {
+                    errors.push(format!(
+                        "line {line}: malformed 'camera move' (only an optional 'smooth' may follow the duration)"
+                    ));
+                    return None;
+                }
+            };
+            Some(Action::CameraMove {
+                x,
+                y,
+                zoom,
+                dur,
+                smooth,
+            })
+        }
+        other => {
+            errors.push(format!(
+                "line {line}: unknown camera action '{other}' for subject 'camera' (expected 'set', 'move', or 'reset')"
             ));
             None
         }
@@ -1133,6 +1326,81 @@ fn merge_key(
     }
 }
 
+/// A camera key under construction, with the line that
+/// created it (for merge-conflict diagnostics, rule 17).
+struct CameraKeyBuilder {
+    key: CameraKey,
+    line: usize,
+}
+
+fn blank_camera_key(t: f32) -> CameraKey {
+    CameraKey {
+        t: t as f64,
+        x: 0.0,
+        y: 0.0,
+        zoom: 1.0,
+        ease: None,
+    }
+}
+
+/// Merge `new_key` into the camera key list (rule 17): the
+/// member merge law (rule 9) applied to camera keys. Camera
+/// keys always carry x, y, and zoom, so an equal-t key merges
+/// only when those fields agree; a field set to a different
+/// value is a diagnostic naming both lines. `ease` is the one
+/// partial field: it fills in when absent, and conflicts when
+/// two different eases meet.
+fn merge_camera_key(
+    keys: &mut Vec<CameraKeyBuilder>,
+    new_key: CameraKey,
+    line: usize,
+    errors: &mut Vec<String>,
+) {
+    let t = new_key.t;
+    let existing = match keys.iter_mut().find(|kb| kb.key.t == t) {
+        Some(e) => e,
+        None => {
+            keys.push(CameraKeyBuilder {
+                key: new_key,
+                line,
+            });
+            return;
+        }
+    };
+    let first_line = existing.line;
+    let ek = &mut existing.key;
+    if ek.x != new_key.x {
+        errors.push(format!(
+            "line {line}: conflicting x for camera at t={} (already set on line {first_line})",
+            fmt_num(t as f32)
+        ));
+    }
+    if ek.y != new_key.y {
+        errors.push(format!(
+            "line {line}: conflicting y for camera at t={} (already set on line {first_line})",
+            fmt_num(t as f32)
+        ));
+    }
+    if ek.zoom != new_key.zoom {
+        errors.push(format!(
+            "line {line}: conflicting zoom for camera at t={} (already set on line {first_line})",
+            fmt_num(t as f32)
+        ));
+    }
+    if let Some(ease) = new_key.ease {
+        match ek.ease {
+            Some(ee) if ee != ease => {
+                errors.push(format!(
+                    "line {line}: conflicting ease for camera at t={} (already set on line {first_line})",
+                    fmt_num(t as f32)
+                ));
+            }
+            Some(_) => {}
+            None => ek.ease = Some(ease),
+        }
+    }
+}
+
 /// The member's scene pose as a key pose field: the pose id when
 /// the scene authors a plain id, else `None` (rules 5 + 10).
 fn scene_pose_ref(member: &CastMember) -> Option<PoseRefOwned> {
@@ -1325,6 +1593,12 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     // names both lines); sorted canonically at finalisation.
     let mut dialogue: Vec<(usize, DialogueLine)> = Vec::new();
 
+    // Camera track (rule 17): keys under construction, plus the
+    // tracked current frame (file order), seeded at the static
+    // full-stage frame { x: 540, y: 960, zoom: 1 }.
+    let mut cam_keys: Vec<CameraKeyBuilder> = Vec::new();
+    let mut cam_tracked: (f32, f32, f32) = (540.0, 960.0, 1.0);
+
     for stmt in &stmts {
         let (line, t, member_id, action) = match stmt {
             Stmt::At {
@@ -1339,6 +1613,72 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
             errors.push(format!(
                 "line {line}: 'at' statement appears before the 'scene' declaration"
             ));
+            continue;
+        }
+        // Camera statements (rule 17): the subject is the
+        // reserved word `camera`, never a cast member, so they
+        // compile here, before the member lookup. They touch
+        // no member state and no dialogue.
+        if member_id == "camera" {
+            if t < 0.0 || t > duration {
+                errors.push(format!(
+                    "line {line}: time {} is outside the story duration [0, {}]",
+                    fmt_num(t),
+                    fmt_num(duration)
+                ));
+                continue;
+            }
+            match action {
+                Action::CameraSet { x, y, zoom } => {
+                    if !check_camera_zoom(line, zoom, &mut errors) {
+                        continue;
+                    }
+                    let mut key = blank_camera_key(t);
+                    key.x = x as f64;
+                    key.y = y as f64;
+                    key.zoom = zoom as f64;
+                    merge_camera_key(&mut cam_keys, key, line, &mut errors);
+                    cam_tracked = (x, y, zoom);
+                }
+                Action::CameraMove {
+                    x,
+                    y,
+                    zoom,
+                    dur,
+                    smooth,
+                } => {
+                    if !check_camera_zoom(line, zoom, &mut errors) {
+                        continue;
+                    }
+                    if !check_span(line, t, dur, duration, "camera move", &mut errors) {
+                        continue;
+                    }
+                    // Start key: the tracked current frame,
+                    // easing the segment it starts when
+                    // `smooth` is authored (rule 17).
+                    let mut start = blank_camera_key(t);
+                    start.x = cam_tracked.0 as f64;
+                    start.y = cam_tracked.1 as f64;
+                    start.zoom = cam_tracked.2 as f64;
+                    if smooth {
+                        start.ease = Some(Ease::Smooth);
+                    }
+                    merge_camera_key(&mut cam_keys, start, line, &mut errors);
+                    // Target key at t + dur (no ease: no
+                    // segment is authored to start there).
+                    let mut end = blank_camera_key(t + dur);
+                    end.x = x as f64;
+                    end.y = y as f64;
+                    end.zoom = zoom as f64;
+                    merge_camera_key(&mut cam_keys, end, line, &mut errors);
+                    cam_tracked = (x, y, zoom);
+                }
+                _ => {
+                    // The parser only ever pairs the `camera`
+                    // subject with camera actions (set / move,
+                    // with reset pre-expanded to set).
+                }
+            }
             continue;
         }
         let member = match scene.cast.iter().find(|m| m.id == member_id) {
@@ -1794,13 +2134,47 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
             .then_with(|| a.member_id.cmp(&b.member_id))
     });
 
+    // Rule 17: the camera track is emitted sorted by t, and
+    // ONLY when at least one camera key was authored — a
+    // script with no camera statement keeps the story's
+    // `camera` field absent (SPEC-CAMERA's round-trip law).
+    cam_keys.sort_by(|a, b| {
+        a.key
+            .t
+            .partial_cmp(&b.key.t)
+            .expect("camera key times are finite (parse-checked)")
+    });
+    let camera = if cam_keys.is_empty() {
+        None
+    } else {
+        Some(cam_keys.into_iter().map(|kb| kb.key).collect())
+    };
+
     Ok(StorySpec {
         name: story_name,
         scene,
         duration,
         tracks,
         dialogue,
+        camera,
     })
+}
+
+/// The camera zoom range check (rule 17): zoom must lie in
+/// 0.5..=4 — the story model's validation range (SPEC-CAMERA),
+/// mirrored here as a compile diagnostic, like rule 8's scale
+/// range. Returns false (after pushing exactly one diagnostic)
+/// when the zoom is unusable; the whole camera statement is
+/// then dropped (no key, no tracked-state change).
+fn check_camera_zoom(line: usize, zoom: f32, errors: &mut Vec<String>) -> bool {
+    if !(0.5..=4.0).contains(&zoom) {
+        errors.push(format!(
+            "line {line}: camera zoom {} is outside the range 0.5..=4",
+            fmt_num(zoom)
+        ));
+        return false;
+    }
+    true
 }
 
 /// Shared span check for `move` / `walk`: duration positive and

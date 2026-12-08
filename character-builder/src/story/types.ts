@@ -10,9 +10,17 @@
  * is a scene plus time — the animation core the story agent authors.
  *
  * Scope law (SPEC-STORY): TIMELINE SAMPLING ONLY in the model layer.
- * No renderer playback loop, no camera, no audio. Playback (the
- * Three.js player) is a viewer over sampled frames, never part of
- * this data model.
+ * No renderer playback loop, no audio. Playback (the Three.js player)
+ * is a viewer over sampled frames, never part of this data model.
+ *
+ * Camera (SPEC-CAMERA, Batch 14): a story may also carry authored
+ * camera KEYS (CameraKey below) — the keyframed frame centre + zoom
+ * over the same timeline. The keys are plain authored data in this
+ * model, validated and serialised with the story; the sampled camera
+ * STATE at a time t (interpolation, centre clamp, stage→screen
+ * transform) is derived view law, and RENDERING through the camera
+ * stays a viewer concern, exactly like playback. Dialogue captions
+ * are screen-space and are never camera-transformed.
  *
  * Dialogue (SPEC-DIALOGUE, Batch 13): a story also carries authored
  * dialogue LINES (DialogueLine below) — who says what, when, for how
@@ -142,6 +150,37 @@ export interface DialogueLine {
 }
 
 /**
+ * One authored camera keyframe (SPEC-CAMERA): at time `t` the camera
+ * frame is centred on the stage point (x, y) at the given `zoom`.
+ * The frame size is (1080 / zoom) × (1920 / zoom) stage units.
+ * Between keys, x / y / zoom lerp with the STARTING key's ease — the
+ * same segment law as member tracks. The centre is clamped at SAMPLE
+ * time so the frame stays on stage; the authored values are stored
+ * exactly as written.
+ */
+export interface CameraKey {
+  /** Time in seconds, 0..story duration. Keys are authored sorted by t. */
+  t: number;
+  /**
+   * Stage-space x of the frame centre. Any finite value is legal —
+   * the sample-time centre clamp handles edges.
+   */
+  x: number;
+  /**
+   * Stage-space y of the frame centre. Any finite value is legal —
+   * the sample-time centre clamp handles edges.
+   */
+  y: number;
+  /** Zoom factor, 0.5..4. 1 shows the full stage; frame size is (1080 / zoom) × (1920 / zoom). */
+  zoom: number;
+  /**
+   * Easing of the segment STARTING at this key; default 'linear'.
+   * Inert on the last key (no segment starts there).
+   */
+  ease?: Ease;
+}
+
+/**
  * A complete, authorable story: a base scene plus a duration plus
  * per-member keyframe tracks. This is the unit the story agent writes
  * per episode segment and the unit both backends sample identically.
@@ -164,6 +203,14 @@ export interface StorySpec {
    * (see storyFromJSON in serialize.ts).
    */
   dialogue: DialogueLine[];
+  /**
+   * The story's camera keys (SPEC-CAMERA), sorted by t. OPTIONAL —
+   * unlike `dialogue`, this field may be absent, and absent stays
+   * absent through serialisation (see serialize.ts). A story with
+   * no camera field, or an empty array, shows the static full
+   * stage: frame centre (540, 960) at zoom 1.
+   */
+  camera?: CameraKey[];
 }
 
 /**

@@ -6,7 +6,10 @@
   SPEC-DSL-V02 features and the selector gained the v0.2 fixture
   story; updated in Batch 13 (DIALOGUE), Agent 8/10: inline
   compiler gained `say` and the player gained the caption bar
-  (SPEC-DIALOGUE).
+  (SPEC-DIALOGUE); updated in Batch 14 (CAMERA), Agent 8/10:
+  inline compiler gained camera statements (`camera set`,
+  `camera move`, `camera reset`) and the player renders the
+  world through the sampled camera (SPEC-CAMERA).
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -155,7 +158,7 @@
 </head>
 <body>
 <h1>Agent stories — the agent test, playing</h1>
-<p class="sub">storyforge character-builder · Batch 11 (SPEC-AGENT-TEST) + Batch 12 (DSL v0.2) · four stories written by fresh agents from DSL.md alone, plus the v0.2 fixture story · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
+<p class="sub">storyforge character-builder · Batch 11 (SPEC-AGENT-TEST) + Batch 12 (DSL v0.2) + Batch 14 (SPEC-CAMERA) · four stories written by fresh agents from DSL.md alone, plus the v0.2 fixture story · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
 
 <div class="layout">
   <div class="editor-pane">
@@ -202,7 +205,7 @@
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>), compiled by the inline compiler (DSL v0.2 + dialogue), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>), compiled by the inline compiler (DSL v0.2 + dialogue), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera; the caption bar stays fixed. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -688,6 +691,33 @@ function compileStoryScript(text) {
   // member track or tracked state.
   const dialogue = [];
 
+  // Camera keys (SPEC-CAMERA): a separate key list (fields x, y,
+  // zoom, ease) under the same merge/conflict law as member keys.
+  // trackedCamera is the camera's current state in FILE order,
+  // starting from the static full-stage state {540, 960, 1}; a
+  // `move` starts from it. The compiled story carries `camera`
+  // ONLY when at least one camera statement was authored (absent
+  // = static full stage). Camera touches no member state/dialogue.
+  const CAM_FIELDS = ['x', 'y', 'zoom', 'ease'];
+  const cameraKeys = [];
+  let trackedCamera = { x: 540, y: 960, zoom: 1 };
+  function addCameraKeyFields(t, fields, line) {
+    let key = cameraKeys.find((k) => Math.abs(k.t - t) < 1e-9);
+    if (!key) {
+      key = { t, _lines: {} };
+      cameraKeys.push(key);
+    }
+    for (const f of CAM_FIELDS) {
+      if (fields[f] === undefined) continue;
+      if (key[f] !== undefined) {
+        err(line, `camera: field '${f}' is set twice at t=${t} (first on line ${key._lines[f]}, again here) — merge conflict`);
+      } else {
+        key[f] = fields[f];
+        key._lines[f] = line;
+      }
+    }
+  }
+
   // Per-member compilation state: keys (with the line each field came
   // from, for merge-conflict diagnostics) + tracked x/facing/pose,
   // which update in FILE order and feed walk's fromX/facing defaults
@@ -847,6 +877,74 @@ function compileStoryScript(text) {
       if (scene === null) { err(line, `'at' statement before any 'scene' — the members are not known yet`); return; }
       if (duration !== null && (t < 0 || t > duration)) {
         err(line, `time ${t} is outside the story duration 0..${duration}`);
+        return;
+      }
+      if (memberId === 'camera') {
+        // Batch 14 (SPEC-CAMERA): 'camera' occupies the member slot.
+        //   camera set <x> <y> zoom <z>                    (one key)
+        //   camera move to <x> <y> zoom <z> over <dur> [smooth]
+        //   camera reset                                   (= set 540 960 zoom 1)
+        const cverb = rest[0];
+        const cargs = rest.slice(1);
+        const parseZoom = (tok) => {
+          const z = parseNum(tok, line, 'camera zoom');
+          if (z === null) return null;
+          if (z < 0.5 || z > 4) {
+            err(line, `camera zoom ${z} is outside the allowed range 0.5..4`);
+            return null;
+          }
+          return z;
+        };
+        if (cverb === 'reset') {
+          if (cargs.length) { err(line, `unexpected token(s) after camera reset: ${cargs.join(' ')}`); return; }
+          addCameraKeyFields(t, { x: 540, y: 960, zoom: 1 }, line);
+          trackedCamera = { x: 540, y: 960, zoom: 1 };
+          return;
+        }
+        if (cverb === 'set') {
+          if (cargs.length !== 4 || cargs[2] !== 'zoom') {
+            err(line, `malformed 'camera set' — expected: camera set <x> <y> zoom <z>`);
+            return;
+          }
+          const x = parseNum(cargs[0], line, 'camera x');
+          const y = parseNum(cargs[1], line, 'camera y');
+          const z = parseZoom(cargs[3]);
+          if (x === null || y === null || z === null) return;
+          addCameraKeyFields(t, { x, y, zoom: z }, line);
+          trackedCamera = { x, y, zoom: z };
+          return;
+        }
+        if (cverb === 'move') {
+          if (cargs[0] !== 'to' || cargs[3] !== 'zoom' || cargs[5] !== 'over') {
+            err(line, `malformed 'camera move' — expected: camera move to <x> <y> zoom <z> over <dur> [smooth]`);
+            return;
+          }
+          const x = parseNum(cargs[1], line, 'camera x');
+          const y = parseNum(cargs[2], line, 'camera y');
+          const z = parseZoom(cargs[4]);
+          const dur = parseNum(cargs[6], line, 'camera move duration');
+          if (x === null || y === null || z === null || dur === null) return;
+          if (dur <= 0) { err(line, `'camera move' duration must be > 0, got ${dur}`); return; }
+          if (duration !== null && t + dur > duration + 1e-9) {
+            err(line, `'camera move' ends at t=${t + dur}, past the story duration ${duration}`);
+            return;
+          }
+          const tail = cargs.slice(7);
+          let smooth = false;
+          if (tail.length === 1 && tail[0] === 'smooth') smooth = true;
+          else if (tail.length) { err(line, `unexpected token(s) after camera move statement: ${tail.join(' ')}`); return; }
+          // Start key carries the CURRENT tracked state; the ease
+          // lives on it (starting key of the segment, as for move).
+          const startFields = { ...trackedCamera };
+          if (smooth) startFields.ease = 'smooth';
+          addCameraKeyFields(t, startFields, line);
+          addCameraKeyFields(t + dur, { x, y, zoom: z }, line);
+          trackedCamera = { x, y, zoom: z };
+          return;
+        }
+        err(line, cverb === undefined
+          ? `missing camera statement after 'camera' (camera verbs: set, move, reset)`
+          : `unknown camera statement '${cverb}' (camera verbs: set, move, reset)`);
         return;
       }
       const member = scene.cast.find((c) => c.id === memberId);
@@ -1107,10 +1205,45 @@ function compileStoryScript(text) {
       || (a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0))
     .map(({ _line, ...k }) => k);
 
-  return {
-    story: { name: storyName, duration, scene, tracks, dialogue: dialogueOut },
-    errors,
+  // Camera keys sorted by t; the story carries `camera` ONLY when
+  // a camera statement was authored (absent = static full stage).
+  const cameraOut = cameraKeys
+    .map(({ _lines, ...k }) => k)
+    .sort((a, b) => a.t - b.t);
+  const story = { name: storyName, duration, scene, tracks, dialogue: dialogueOut };
+  if (cameraOut.length) story.camera = cameraOut;
+
+  return { story, errors };
+}
+
+// Camera sampling (SPEC-CAMERA): keys sorted by t; before the
+// first key its state holds, after the last key its state holds;
+// between keys x/y/zoom lerp with the STARTING key's ease. The
+// returned centre is CLAMPED at sample time: the frame is
+// (1080/zoom) x (1920/zoom); when it fits the stage on an axis the
+// centre clamps into [f/2, stage - f/2] on that axis, and when the
+// frame is larger than the stage (zoom < 1) the centre is the
+// stage centre on that axis. No keys -> the static full-stage
+// state {540, 960, 1}.
+function sampleCameraState(keys, t) {
+  const clampCentre = (s) => {
+    const fw = 1080 / s.zoom, fh = 1920 / s.zoom;
+    return {
+      x: fw <= 1080 ? Math.min(Math.max(s.x, fw / 2), 1080 - fw / 2) : 540,
+      y: fh <= 1920 ? Math.min(Math.max(s.y, fh / 2), 1920 - fh / 2) : 960,
+      zoom: s.zoom,
+    };
   };
+  if (!keys || keys.length === 0) return { x: 540, y: 960, zoom: 1 };
+  if (t <= keys[0].t) return clampCentre(keys[0]);
+  const last = keys[keys.length - 1];
+  if (t >= last.t) return clampCentre(last);
+  let i = 0;
+  while (i < keys.length - 2 && keys[i + 1].t <= t) i++;
+  const a = keys[i], b = keys[i + 1];
+  const u = (t - a.t) / (b.t - a.t);
+  const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
+  return clampCentre({ x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), zoom: lerp(a.zoom, b.zoom, e) });
 }
 
 // sampleStory(story, t): clamp t, sample each tracked member, apply
@@ -1135,7 +1268,10 @@ function makeSampler(story) {
     // duration, in story order. Rendering only — geometry untouched.
     const active = (story.dialogue ?? []).filter(
       (d) => tc >= d.start && tc < d.start + d.duration);
-    return { ...story.scene, cast, dialogue: active };
+    // Sampled camera state (SPEC-CAMERA): stage-space centre +
+    // zoom, centre already clamped. A VIEW only — the cast above
+    // stays in stage space; the renderer applies the transform.
+    return { ...story.scene, cast, dialogue: active, camera: sampleCameraState(story.camera, tc) };
   };
 }
 
@@ -1404,13 +1540,24 @@ function renderFrame(t) {
   const spec = sampleCurrent(t);
   const { root, members } = buildScene(spec);
   const next = new THREE.Scene();
-  next.add(root);
+  // Camera (SPEC-CAMERA player law): the WORLD (background + cast)
+  // renders through the stage->screen transform
+  // screen = (stage - centre) * zoom + (540, 960). In Three space
+  // (stage y negated by v3) that is scale (z, z, 1) with position
+  // (540 - z*cx, z*cy - 960, 0). The caption bar and the controls
+  // are DOM — never transformed (screen-space).
+  const camState = spec.camera ?? { x: 540, y: 960, zoom: 1 };
+  const world = new THREE.Group();
+  world.scale.set(camState.zoom, camState.zoom, 1);
+  world.position.set(540 - camState.zoom * camState.x, camState.zoom * camState.y - 960, 0);
+  world.add(root);
+  next.add(world);
   renderer.render(next, camera);
   if (currentScene) disposeScene(currentScene);
   currentScene = next;
 
   wrap.querySelectorAll('.cast-label').forEach((el) => el.remove());
-  root.updateMatrixWorld(true);
+  next.updateMatrixWorld(true);
   for (const { id, holder } of members) {
     const box = new THREE.Box3().setFromObject(holder);
     const centreX = (box.min.x + box.max.x) / 2;
@@ -1473,8 +1620,10 @@ function compileAndPlay() {
     .join(', ') || 'no tracks (static scene)';
   const dialogueSummary = story.dialogue && story.dialogue.length
     ? `, dialogue: ${story.dialogue.length} line(s)` : '';
+  const cameraSummary = story.camera && story.camera.length
+    ? `, camera: ${story.camera.length} key(s)` : '';
   diagBox.innerHTML =
-    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}.</span>`;
+    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}${cameraSummary}.</span>`;
   renderFrame(0);
 }
 compileBtn.addEventListener('click', compileAndPlay);
