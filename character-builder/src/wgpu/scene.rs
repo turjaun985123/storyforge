@@ -372,28 +372,30 @@ pub struct PlacedMember {
 /// One prop primitive after placement, in STAGE space (+y down).
 /// `rect`: (x, y) is the TOP-LEFT corner (converted from the
 /// local bottom-left / y-up form). `circle`: (cx, cy) centre.
-/// `poly`: stage-space points in authored order.
+/// `poly`: stage-space points in authored order. Coordinates are
+/// f64: an f32 round-trip cannot represent e.g. 216.4 to the
+/// canonical 6 decimal places the cross-backend dumps pin at.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum StagePropPrimitive {
     #[serde(rename_all = "camelCase")]
     Rect {
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
         color: String,
     },
     #[serde(rename_all = "camelCase")]
     Circle {
-        cx: f32,
-        cy: f32,
-        r: f32,
+        cx: f64,
+        cy: f64,
+        r: f64,
         color: String,
     },
     #[serde(rename_all = "camelCase")]
     Poly {
-        points: Vec<(f32, f32)>,
+        points: Vec<(f64, f64)>,
         color: String,
     },
 }
@@ -831,8 +833,13 @@ fn place_prop(placement: &PropPlacement) -> PlacedProp {
     let scale = pin6(placement.scale.unwrap_or(1.0));
     let px = pin6(placement.x);
     let py = pin6(placement.y);
-    let sx = |lx: f32| (px + lx as f64 * scale) as f32;
-    let sy = |ly: f32| (py - ly as f64 * scale) as f32;
+    // Stage coordinates stay in f64 (StagePropPrimitive fields):
+    // an f32 round-trip cannot represent e.g. 216.4 to the
+    // canonical 6 decimal places the cross-backend dumps pin at
+    // (216.4f32 = 216.39999389648…), the same reason the DSL
+    // compiler's keyframe numbers are f64.
+    let sx = |lx: f32| px + lx as f64 * scale;
+    let sy = |ly: f32| py - ly as f64 * scale;
     let primitives = prop_primitives(placement.kind)
         .into_iter()
         .map(|prim| match prim {
@@ -845,14 +852,14 @@ fn place_prop(placement: &PropPlacement) -> PlacedProp {
             } => StagePropPrimitive::Rect {
                 x: sx(x),
                 y: sy(y + h),
-                w: (w as f64 * scale) as f32,
-                h: (h as f64 * scale) as f32,
+                w: w as f64 * scale,
+                h: h as f64 * scale,
                 color,
             },
             PropPrimitive::Circle { cx, cy, r, color } => StagePropPrimitive::Circle {
                 cx: sx(cx),
                 cy: sy(cy),
-                r: (r as f64 * scale) as f32,
+                r: r as f64 * scale,
                 color,
             },
             PropPrimitive::Poly { points, color } => StagePropPrimitive::Poly {

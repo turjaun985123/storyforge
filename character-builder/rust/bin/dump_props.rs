@@ -128,6 +128,23 @@ fn prop_prim_json(prim: &prop::PropPrimitive) -> String {
     }
 }
 
+fn num64(v: f64) -> String {
+    let r = (v * 1e6).round() / 1e6;
+    if r == r.trunc() {
+        format!("{}", r as i64)
+    } else {
+        format!("{r}")
+    }
+}
+
+fn points_json_f64(points: &[(f64, f64)]) -> String {
+    let inner: Vec<String> = points
+        .iter()
+        .map(|(x, y)| format!("[{},{}]", num64(*x), num64(*y)))
+        .collect();
+    format!("[{}]", inner.join(","))
+}
+
 fn stage_prim_json(prim: &StagePropPrimitive) -> String {
     match prim {
         StagePropPrimitive::Rect {
@@ -139,22 +156,22 @@ fn stage_prim_json(prim: &StagePropPrimitive) -> String {
         } => format!(
             "{{\"color\":{},\"h\":{},\"type\":\"rect\",\"w\":{},\"x\":{},\"y\":{}}}",
             esc(color),
-            num(*h),
-            num(*w),
-            num(*x),
-            num(*y)
+            num64(*h),
+            num64(*w),
+            num64(*x),
+            num64(*y)
         ),
         StagePropPrimitive::Circle { cx, cy, r, color } => format!(
             "{{\"color\":{},\"cx\":{},\"cy\":{},\"r\":{},\"type\":\"circle\"}}",
             esc(color),
-            num(*cx),
-            num(*cy),
-            num(*r)
+            num64(*cx),
+            num64(*cy),
+            num64(*r)
         ),
         StagePropPrimitive::Poly { points, color } => format!(
             "{{\"color\":{},\"points\":{},\"type\":\"poly\"}}",
             esc(color),
-            points_json(points)
+            points_json_f64(points)
         ),
     }
 }
