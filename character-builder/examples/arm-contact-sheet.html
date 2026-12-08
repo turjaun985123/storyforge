@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — ARM contact sheet (visual review)
+  UNVERIFIED — CI pending
+
+  Shows all 6 arm types from SPEC-ARMS.md in a grid at ONE canonical bent
+  pose (shoulderAngle = 25, elbowBend = 35, right arm), PLUS one full
+  upper-body cell: round head + regular torso + BOTH arms attached at the
+  torso shoulder anchors. FK, taper and outline sampling follow
+  SPEC-ARMS.md: dirUpper = (sin A, cos A), dirFore = (sin(A+B), cos(A+B)),
+  elbow = upperLength along dirUpper, wrist = foreLength along dirFore
+  from the elbow, handAnchor = wrist + dirFore * 6. halfWidth(s) =
+  thickness * taper(s), taper piecewise-linear in arc length: 1.0 at the
+  shoulder, 0.88 at the elbow, 0.62 at the wrist. Outline = n =
+  segments/2 points per side at s_i = i/(n-1) over the whole path, left
+  points = path + perpLeft * halfWidth with perpLeft = (dy, -dx), then
+  the wrist cap point, right points reversed, then the shoulder cap
+  point (2n + 2 points total). The canonical sampling lives in
+  src/parts/arm/ (parity contract with the wgpu backend); the inline
+  copy here is for visual review only. Arms are flat 2D tapered shapes
+  facing the camera — never 3D-modelled. No hands: this batch ends at
+  the wrist plus a hand anchor (marked with a blue dot in the type
+  cells).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>storyforge — Arm Contact Sheet (6 types + upper body)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #14171c; color: #e8ebf0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: #9aa3b2; font-size: 13px; }
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    max-width: 1080px;
+  }
+  figure {
+    margin: 0; padding: 12px;
+    background: #20242c; border: 1px solid #333a46; border-radius: 10px;
+    text-align: center;
+  }
+  figure.wide { grid-column: span 2; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+  figcaption { margin-top: 10px; font-size: 15px; font-weight: 600; }
+  figcaption small { display: block; margin-top: 2px; font-weight: 400; color: #9aa3b2; font-size: 12px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<h1>Arm contact sheet — 6 types at a bent pose + full upper body</h1>
+<p class="sub">storyforge character-builder · SPEC-ARMS pose: shoulderAngle 25°, elbowBend 35° · blue dot = hand anchor (hands are a later batch) · UNVERIFIED — CI pending</p>
+<div class="grid" id="grid"></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const INK = '#1a1d24';
+const POSE = { shoulderAngle: 25, elbowBend: 35 };
+
+// --- Arm types (EFFECTIVE values, INTEGRATION-ARMS ruling 1: multipliers
+//     applied at creation time only — the sampler below consumes these directly) ---
+// kid's absolute lengths are pinned by the registry (upper 54, fore 46).
+const TYPES = [
+  { id: 'slim',       note: 'thickness ×0.75',            upper: 78,    fore: 70,   thickness: 6.75, fill: '#4a7fb5' },
+  { id: 'regular',    note: 'the default arm',            upper: 78,    fore: 70,   thickness: 9,        fill: '#5b8c5a' },
+  { id: 'long',       note: 'length ×1.18 / ×1.15',       upper: 92.04, fore: 80.5, thickness: 8.1,  fill: '#8c5a4a' },
+  { id: 'muscular',   note: 'thickness ×1.45',            upper: 76.44, fore: 66.5, thickness: 13.05, fill: '#b5894a' },
+  { id: 'kid',        note: 'pinned upper 54, fore 46',   upper: 54,    fore: 46,   thickness: 7.65, fill: '#4ab5a5' },
+  { id: 'elder-thin', note: 'thickness ×0.65',            upper: 75.66, fore: 66.5, thickness: 5.85, fill: '#9a7fb5' },
+];
+
+function armSpec(type, side = 'right') {
+  return {
+    type: type.id, side,
+    upperLength: type.upper, foreLength: type.fore, thickness: type.thickness,
+    shoulderAngle: POSE.shoulderAngle, elbowBend: POSE.elbowBend,
+    fill: type.fill, outline: INK, outlineWidth: 5,
+  };
+}
+
+const rad = (deg) => (deg * Math.PI) / 180;
+const dirFromDown = (deg) => ({ x: Math.sin(rad(deg)), y: Math.cos(rad(deg)) });
+
+// Canonical FK (SPEC-ARMS.md). Shoulder = arm-local origin (0,0).
+function armJoints(spec) {
+  const dirUpper = dirFromDown(spec.shoulderAngle);
+  const dirFore = dirFromDown(spec.shoulderAngle + spec.elbowBend);
+  const shoulder = { x: 0, y: 0 };
+  const elbow = { x: shoulder.x + dirUpper.x * spec.upperLength, y: shoulder.y + dirUpper.y * spec.upperLength };
+  const wrist = { x: elbow.x + dirFore.x * spec.foreLength, y: elbow.y + dirFore.y * spec.foreLength };
+  const handAnchor = { x: wrist.x + dirFore.x * 6, y: wrist.y + dirFore.y * 6 };
+  return { shoulder, elbow, wrist, handAnchor, dirUpper, dirFore };
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Taper is piecewise-linear in ARC LENGTH: 1.0 shoulder, 0.88 elbow, 0.62 wrist.
+function taperAt(spec, s) {
+  const sElbow = spec.upperLength / (spec.upperLength + spec.foreLength);
+  return s <= sElbow ? lerp(1.0, 0.88, s / sElbow) : lerp(0.88, 0.62, (s - sElbow) / (1 - sElbow));
+}
+
+// Path point + bone direction at arc-length fraction s over both bones.
+function pathPoint(spec, joints, s) {
+  const Lt = spec.upperLength + spec.foreLength;
+  const d = s * Lt;
+  if (d <= spec.upperLength) {
+    return { p: { x: joints.shoulder.x + joints.dirUpper.x * d, y: joints.shoulder.y + joints.dirUpper.y * d }, dir: joints.dirUpper };
+  }
+  const rest = d - spec.upperLength;
+  return { p: { x: joints.elbow.x + joints.dirFore.x * rest, y: joints.elbow.y + joints.dirFore.y * rest }, dir: joints.dirFore };
+}
+
+// Canonical outline sampling (see header): perpLeft = (dy, -dx).
+function sampleArmOutline(spec, segments = 64) {
+  const joints = armJoints(spec);
+  const n = segments / 2;
+  const left = [], right = [];
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1);
+    const { p, dir } = pathPoint(spec, joints, s);
+    const hw = spec.thickness * taperAt(spec, s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwWrist = spec.thickness * taperAt(spec, 1);
+  const wristCap = { x: joints.wrist.x + joints.dirFore.x * hwWrist, y: joints.wrist.y + joints.dirFore.y * hwWrist };
+  const shoulderCap = { x: joints.shoulder.x - joints.dirUpper.x * spec.thickness, y: joints.shoulder.y - joints.dirUpper.y * spec.thickness };
+  return [...left, wristCap, ...right.reverse(), shoulderCap];
+}
+
+// Rig point (+y down) -> Three.js Vector3 (+y up).
+const v3 = (x, yDown, z = 0) => new THREE.Vector3(x, -yDown, z);
+
+// Filled shape + outline loop from rig-space points; `map` optionally
+// transforms rig points first (used to mirror/attach arms in body space).
+function shapeFromOutline(outline, fill, outlineColour, map = (p) => p) {
+  const group = new THREE.Group();
+  const shape = new THREE.Shape();
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y);
+    if (i === 0) shape.moveTo(v.x, v.y); else shape.lineTo(v.x, v.y);
+  });
+  shape.closePath();
+  group.add(new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(fill), side: THREE.DoubleSide }),
+  ));
+  const pos = new Float32Array(outline.length * 3);
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y, 0.2);
+    pos.set([v.x, v.y, v.z], i * 3);
+  });
+  const loopGeo = new THREE.BufferGeometry();
+  loopGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  group.add(new THREE.LineLoop(loopGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(outlineColour) })));
+  return group;
+}
+
+function dot(x, yDown, colour, r = 4) {
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(r, 16),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(colour), side: THREE.DoubleSide }),
+  );
+  m.position.copy(v3(x, yDown, 0.4));
+  return m;
+}
+
+function buildArmCellGroup(type) {
+  const spec = armSpec(type);
+  const joints = armJoints(spec);
+  const group = shapeFromOutline(sampleArmOutline(spec), spec.fill, spec.outline);
+  group.add(dot(joints.handAnchor.x, joints.handAnchor.y, '#5cc8ff'));
+  group.add(dot(joints.elbow.x, joints.elbow.y, '#ffcf5c', 3));
+  return group;
+}
+
+// --- Torso + head for the upper-body cell (SPEC-TORSO / SPEC-HEAD) --------
+function spinePoint(L, bend, lean, t) {
+  const cx = bend * L + (lean * L) / 2, cy = L / 2, u = 1 - t;
+  return { x: 2 * u * t * cx + t * t * lean * L, y: 2 * u * t * cy + t * t * L };
+}
+function sampleTorsoOutline(L = 130, widthTop = 0.42, widthBottom = 0.34, segments = 64) {
+  const half = segments / 2, pts = [];
+  const hw = (t) => (lerp(widthTop, widthBottom, t) * L) / 2;
+  for (let i = 0; i < half; i++) { const t = i / (half - 1), s = spinePoint(L, 0, 0, t); pts.push({ x: s.x - hw(t), y: s.y }); }
+  for (let i = 0; i < half; i++) { const t = 1 - i / (half - 1), s = spinePoint(L, 0, 0, t); pts.push({ x: s.x + hw(t), y: s.y }); }
+  return pts;
+}
+const FACE = { eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11, mouthY: 0.34, mouthHalfW: 0.21, browY: -0.36, browLen: 0.30 };
+function buildHead(radius = 60) {
+  const pts = [];
+  for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2; pts.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius }); }
+  const group = shapeFromOutline(pts, '#FFFFFF', INK);
+  const r = radius, F = FACE, face = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(r * F.eyeR, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }));
+    eye.position.copy(v3((side * F.eyeSpacing * r) / 2, F.eyeY * r, 0.4));
+    face.add(eye);
+    const browGeo = new THREE.BufferGeometry().setFromPoints([
+      v3((side * F.eyeSpacing * r) / 2 - (F.browLen * r) / 2, F.browY * r, 0.4),
+      v3((side * F.eyeSpacing * r) / 2 + (F.browLen * r) / 2, F.browY * r, 0.4),
+    ]);
+    face.add(new THREE.Line(browGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(INK) })));
+  }
+  const arcPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = THREE.MathUtils.degToRad(30 + (120 * i) / 16);
+    arcPts.push(v3(Math.cos(a) * F.mouthHalfW * r, F.mouthY * r - F.mouthHalfW * r * 0.35 + Math.sin(a) * F.mouthHalfW * r, 0.4));
+  }
+  face.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),
+    new THREE.LineBasicMaterial({ color: new THREE.Color(INK) })));
+  group.add(face);
+  return group;
+}
+
+// Full upper body: regular torso, round head on the neck anchor, and both
+// regular arms attached at the torso shoulder anchors. Torso shoulders at
+// t=0 are spine(0) -/+ halfWidth(0) = (0,0) -/+ (0.42*130/2) = -/+27.3.
+// Arm local +x is OUTWARD, so the left arm is mirrored into torso space:
+// torsoPoint = shoulder + (sign * local.x, local.y), sign = -1 left / +1 right.
+function buildUpperBody() {
+  const upper = new THREE.Group();
+  const L = 130, shoulderX = (0.42 * L) / 2;
+  upper.add(shapeFromOutline(sampleTorsoOutline(L), '#5b8c5a', INK));
+  const regular = TYPES[1];
+  for (const side of ['left', 'right']) {
+    const spec = armSpec(regular, side);
+    const shoulder = { x: side === 'left' ? -shoulderX : shoulderX, y: 0 };
+    const sign = side === 'left' ? -1 : 1;
+    const joints = armJoints(spec);
+    const armGroup = shapeFromOutline(sampleArmOutline(spec), '#7a9e46', spec.outline,
+      (p) => ({ x: shoulder.x + sign * p.x, y: shoulder.y + p.y }));
+    armGroup.add(dot(shoulder.x + sign * joints.handAnchor.x, shoulder.y + joints.handAnchor.y, '#5cc8ff'));
+    upper.add(armGroup);
+  }
+  const head = buildHead(60);
+  head.position.copy(v3(0, -60)); // head neck anchor (0,+60) -> torso neck (0,0)
+  upper.add(head);
+  return upper;
+}
+
+// --- Grid rendering ---------------------------------------------------------
+const grid = document.getElementById('grid');
+
+function renderCell(fig, draw, viewH) {
+  const canvas = document.createElement('canvas');
+  fig.append(canvas);
+  const CELL_W = 360, CELL_H = 480;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2b3038');
+  const aspect = CELL_W / CELL_H;
+  const camera = new THREE.OrthographicCamera(
+    (-viewH * aspect) / 2, (viewH * aspect) / 2, viewH / 2, -viewH / 2, 0.1, 1000,
+  );
+  camera.position.set(0, 0, 100);
+  camera.lookAt(0, 0, 0);
+  const content = draw();
+  content.quaternion.copy(camera.quaternion); // camera-facing law
+  scene.add(content);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(CELL_W, CELL_H, false);
+  renderer.setPixelRatio(1);
+  renderer.render(scene, camera);
+}
+
+for (const type of TYPES) {
+  const fig = document.createElement('figure');
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `${type.id}<small>${type.note} · shoulder 25°, elbow 35°</small>`;
+  renderCell(fig, () => {
+    const g = buildArmCellGroup(type);
+    g.position.copy(v3(-42, -72)); // shoulder up-left, arm hangs into frame
+    return g;
+  }, 270);
+  fig.append(cap);
+  grid.append(fig);
+}
+
+{
+  const fig = document.createElement('figure');
+  fig.className = 'wide';
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `full upper body<small>round head + regular torso + both regular arms at the shoulder anchors</small>`;
+  renderCell(fig, () => {
+    const g = buildUpperBody();
+    g.position.y = -55; // centre head-top..hip in the taller view
+    return g;
+  }, 430);
+  fig.append(cap);
+  grid.append(fig);
+}
+</script>
+</body>
+</html>

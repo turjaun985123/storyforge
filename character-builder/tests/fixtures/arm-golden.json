@@ -1,0 +1,4275 @@
+{
+  "fixtureVersion": "0.1",
+  "status": "UNVERIFIED \u2014 CI pending",
+  "scope": "ARMS batch (Batch 3), SPEC-ARMS.md Shared Contract v0.1. Expected points and joints were computed from the formulas stated here and in each fixture's `formula` field, never captured from a renderer.",
+  "toleranceRigUnits": 0.5,
+  "coordinateLaw": "Arm local space: origin = shoulder point (0,0), +x = outward (away from body; local space always uses +x outward, the attach step mirrors for side='left'), +y DOWN (screen space), rig units. Angles in degrees, rad = deg * PI/180. All fixtures use side='right'; local-space geometry is identical for 'left' before the attach mirror, so side does not change any expected point.",
+  "fkLaw": "dirUpper = (sin(shoulderAngle), cos(shoulderAngle)); elbow = shoulder + dirUpper*upperLength. dirFore = (sin(shoulderAngle+elbowBend), cos(shoulderAngle+elbowBend)); wrist = elbow + dirFore*foreLength. handAnchor = wrist + dirFore*6.",
+  "taperLaw": "halfWidth(s) = thickness * taper(s), s = arc-length fraction over the whole path Lt = upperLength+foreLength. taper is piecewise-linear in arc length: 1.0 at s=0, 0.88 at the elbow (s = upperLength/Lt), 0.62 at the wrist (s=1). The `thickness` in each input is already the type-adjusted value (see typeLaw); the formula consumes input.thickness directly, no second multiplier.",
+  "perpLeftPin": "PINNED: perpLeft = (dy, -dx) for a bone direction (dx, dy), exactly as stated in SPEC-ARMS.md. AMBIGUITY FLAG: the spec calls this 'rotated -90 degrees in screen space'; in a +y-down screen space the geometric handedness of that phrase can be read either way, and the spec itself instructed the fixture to pin the formula rather than the phrase. The FORMULA (dy, -dx) is what is pinned and what these numbers use: for pose A (dir=(0,1)) perpLeft = (1, 0), so the 'left' outline points lie on the +x (outward) side. If a future spec amendment flips the pin to (-dy, dx), every fixture's left/right point order mirrors (indices 0..31 swap with 64..33) and the fixtures must be recomputed in the same PR \u2014 implementations must not silently choose the other reading.",
+  "samplingLaw": "sampleArmOutline(spec, segments=64): n = segments/2 = 32 path fractions s_i = i/(n-1) = i/31, i=0..31, mapped by arc length over the two bones (upper bone while s_i*Lt <= upperLength, forearm after; the bone of the path point also supplies its perpLeft). Points 0..31: left points (pathPoint + perpLeft*halfWidth) shoulder->wrist. Point 32: wrist cap = wrist + dirFore*halfWidth(wrist) where halfWidth(wrist) = thickness*0.62. Points 33..64: right points (pathPoint - perpLeft*halfWidth) in REVERSED path order (wrist->shoulder). Point 65: shoulder cap = shoulder - dirUpper*halfWidth(0) = -dirUpper*thickness. Total = 66 points (segments + 2 caps). Closed implicitly, no duplicate closing point.",
+  "defaultsLaw": "Base defaults: upperLength 78, foreLength 70, thickness 9, outlineWidth 5. Pose A: shoulderAngle=0, elbowBend=0 (fully pinned by FK: all joints on the +y axis). Pose B: shoulderAngle=25, elbowBend=35 (forearm direction at 60 degrees). fill #4472C4 / outline #111111 are authored paint values matching the torso fixtures and do not affect geometry.",
+  "typeLaw": "Per-type input values (multipliers on the base defaults): slim upper 78, fore 70, thickness 6.75 (x0.75); regular 78/70/9 (x1.0); long 92.04/80.5/8.1 (x1.18/x1.15/x0.9); muscular 76.44/66.5/13.05 (x0.98/x0.95/x1.45); kid upper 54, fore 46 (registry-pinned ABSOLUTE values per spec, overriding 78*0.68=53.04 / 70*0.65=45.5), thickness 7.65 (x0.85); elder-thin 75.66/66.5/5.85 (x0.97/x0.95/x0.65).",
+  "fixtures": [
+    {
+      "type": "slim",
+      "pose": "A",
+      "formula": "FK: dirUpper=(sin(0), cos(0)), dirFore=(sin(0), cos(0)) (degrees->rad); elbow=dirUpper*78, wrist=elbow+dirFore*70, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=6.75*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.527027), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: multipliers upper 1.0 / fore 1.0 / thickness 0.75 on defaults 78/70/9.",
+      "input": {
+        "type": "slim",
+        "side": "right",
+        "upperLength": 78.0,
+        "foreLength": 70.0,
+        "thickness": 6.75,
+        "shoulderAngle": 0.0,
+        "elbowBend": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 0.0,
+            "y": 78.0
+          },
+          "wrist": {
+            "x": 0.0,
+            "y": 148.0
+          },
+          "handAnchor": {
+            "x": 0.0,
+            "y": 154.0
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 6.75,
+            "y": 0.0
+          },
+          {
+            "x": 6.700422,
+            "y": 4.774194
+          },
+          {
+            "x": 6.650844,
+            "y": 9.548387
+          },
+          {
+            "x": 6.601266,
+            "y": 14.322581
+          },
+          {
+            "x": 6.551687,
+            "y": 19.096774
+          },
+          {
+            "x": 6.502109,
+            "y": 23.870968
+          },
+          {
+            "x": 6.452531,
+            "y": 28.645161
+          },
+          {
+            "x": 6.402953,
+            "y": 33.419355
+          }
+        ],
+        "last": {
+          "x": 0.0,
+          "y": -6.75
+        },
+        "points66": [
+          {
+            "x": 6.75,
+            "y": 0.0
+          },
+          {
+            "x": 6.700422,
+            "y": 4.774194
+          },
+          {
+            "x": 6.650844,
+            "y": 9.548387
+          },
+          {
+            "x": 6.601266,
+            "y": 14.322581
+          },
+          {
+            "x": 6.551687,
+            "y": 19.096774
+          },
+          {
+            "x": 6.502109,
+            "y": 23.870968
+          },
+          {
+            "x": 6.452531,
+            "y": 28.645161
+          },
+          {
+            "x": 6.402953,
+            "y": 33.419355
+          },
+          {
+            "x": 6.353375,
+            "y": 38.193548
+          },
+          {
+            "x": 6.303797,
+            "y": 42.967742
+          },
+          {
+            "x": 6.254218,
+            "y": 47.741935
+          },
+          {
+            "x": 6.20464,
+            "y": 52.516129
+          },
+          {
+            "x": 6.155062,
+            "y": 57.290323
+          },
+          {
+            "x": 6.105484,
+            "y": 62.064516
+          },
+          {
+            "x": 6.055906,
+            "y": 66.83871
+          },
+          {
+            "x": 6.006328,
+            "y": 71.612903
+          },
+          {
+            "x": 5.956749,
+            "y": 76.387097
+          },
+          {
+            "x": 5.860742,
+            "y": 81.16129
+          },
+          {
+            "x": 5.741046,
+            "y": 85.935484
+          },
+          {
+            "x": 5.62135,
+            "y": 90.709677
+          },
+          {
+            "x": 5.501654,
+            "y": 95.483871
+          },
+          {
+            "x": 5.381959,
+            "y": 100.258065
+          },
+          {
+            "x": 5.262263,
+            "y": 105.032258
+          },
+          {
+            "x": 5.142567,
+            "y": 109.806452
+          },
+          {
+            "x": 5.022871,
+            "y": 114.580645
+          },
+          {
+            "x": 4.903175,
+            "y": 119.354839
+          },
+          {
+            "x": 4.783479,
+            "y": 124.129032
+          },
+          {
+            "x": 4.663783,
+            "y": 128.903226
+          },
+          {
+            "x": 4.544088,
+            "y": 133.677419
+          },
+          {
+            "x": 4.424392,
+            "y": 138.451613
+          },
+          {
+            "x": 4.304696,
+            "y": 143.225806
+          },
+          {
+            "x": 4.185,
+            "y": 148.0
+          },
+          {
+            "x": 0.0,
+            "y": 152.185
+          },
+          {
+            "x": -4.185,
+            "y": 148.0
+          },
+          {
+            "x": -4.304696,
+            "y": 143.225806
+          },
+          {
+            "x": -4.424392,
+            "y": 138.451613
+          },
+          {
+            "x": -4.544088,
+            "y": 133.677419
+          },
+          {
+            "x": -4.663783,
+            "y": 128.903226
+          },
+          {
+            "x": -4.783479,
+            "y": 124.129032
+          },
+          {
+            "x": -4.903175,
+            "y": 119.354839
+          },
+          {
+            "x": -5.022871,
+            "y": 114.580645
+          },
+          {
+            "x": -5.142567,
+            "y": 109.806452
+          },
+          {
+            "x": -5.262263,
+            "y": 105.032258
+          },
+          {
+            "x": -5.381959,
+            "y": 100.258065
+          },
+          {
+            "x": -5.501654,
+            "y": 95.483871
+          },
+          {
+            "x": -5.62135,
+            "y": 90.709677
+          },
+          {
+            "x": -5.741046,
+            "y": 85.935484
+          },
+          {
+            "x": -5.860742,
+            "y": 81.16129
+          },
+          {
+            "x": -5.956749,
+            "y": 76.387097
+          },
+          {
+            "x": -6.006328,
+            "y": 71.612903
+          },
+          {
+            "x": -6.055906,
+            "y": 66.83871
+          },
+          {
+            "x": -6.105484,
+            "y": 62.064516
+          },
+          {
+            "x": -6.155062,
+            "y": 57.290323
+          },
+          {
+            "x": -6.20464,
+            "y": 52.516129
+          },
+          {
+            "x": -6.254218,
+            "y": 47.741935
+          },
+          {
+            "x": -6.303797,
+            "y": 42.967742
+          },
+          {
+            "x": -6.353375,
+            "y": 38.193548
+          },
+          {
+            "x": -6.402953,
+            "y": 33.419355
+          },
+          {
+            "x": -6.452531,
+            "y": 28.645161
+          },
+          {
+            "x": -6.502109,
+            "y": 23.870968
+          },
+          {
+            "x": -6.551687,
+            "y": 19.096774
+          },
+          {
+            "x": -6.601266,
+            "y": 14.322581
+          },
+          {
+            "x": -6.650844,
+            "y": 9.548387
+          },
+          {
+            "x": -6.700422,
+            "y": 4.774194
+          },
+          {
+            "x": -6.75,
+            "y": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": -6.75
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -6.75,
+          "minY": -6.75,
+          "maxX": 6.75,
+          "maxY": 152.185
+        }
+      }
+    },
+    {
+      "type": "slim",
+      "pose": "B",
+      "formula": "FK: dirUpper=(sin(25), cos(25)), dirFore=(sin(60), cos(60)) (degrees->rad); elbow=dirUpper*78, wrist=elbow+dirFore*70, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=6.75*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.527027), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: multipliers upper 1.0 / fore 1.0 / thickness 0.75 on defaults 78/70/9.",
+      "input": {
+        "type": "slim",
+        "side": "right",
+        "upperLength": 78.0,
+        "foreLength": 70.0,
+        "thickness": 6.75,
+        "shoulderAngle": 25.0,
+        "elbowBend": 35.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 32.964224,
+            "y": 70.692007
+          },
+          "wrist": {
+            "x": 93.586003,
+            "y": 105.692007
+          },
+          "handAnchor": {
+            "x": 98.782155,
+            "y": 108.692007
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 6.117578,
+            "y": -2.852673
+          },
+          {
+            "x": 8.090306,
+            "y": 1.495168
+          },
+          {
+            "x": 10.063034,
+            "y": 5.84301
+          },
+          {
+            "x": 12.035762,
+            "y": 10.190851
+          },
+          {
+            "x": 14.008491,
+            "y": 14.538692
+          },
+          {
+            "x": 15.981219,
+            "y": 18.886534
+          },
+          {
+            "x": 17.953947,
+            "y": 23.234375
+          },
+          {
+            "x": 19.926676,
+            "y": 27.582217
+          }
+        ],
+        "last": {
+          "x": -2.852673,
+          "y": -6.117578
+        },
+        "points66": [
+          {
+            "x": 6.117578,
+            "y": -2.852673
+          },
+          {
+            "x": 8.090306,
+            "y": 1.495168
+          },
+          {
+            "x": 10.063034,
+            "y": 5.84301
+          },
+          {
+            "x": 12.035762,
+            "y": 10.190851
+          },
+          {
+            "x": 14.008491,
+            "y": 14.538692
+          },
+          {
+            "x": 15.981219,
+            "y": 18.886534
+          },
+          {
+            "x": 17.953947,
+            "y": 23.234375
+          },
+          {
+            "x": 19.926676,
+            "y": 27.582217
+          },
+          {
+            "x": 21.899404,
+            "y": 31.930058
+          },
+          {
+            "x": 23.872132,
+            "y": 36.2779
+          },
+          {
+            "x": 25.844861,
+            "y": 40.625741
+          },
+          {
+            "x": 27.817589,
+            "y": 44.973582
+          },
+          {
+            "x": 29.790317,
+            "y": 49.321424
+          },
+          {
+            "x": 31.763045,
+            "y": 53.669265
+          },
+          {
+            "x": 33.735774,
+            "y": 58.017107
+          },
+          {
+            "x": 35.708502,
+            "y": 62.364948
+          },
+          {
+            "x": 37.68123,
+            "y": 66.71279
+          },
+          {
+            "x": 38.632353,
+            "y": 67.197101
+          },
+          {
+            "x": 42.707078,
+            "y": 69.687858
+          },
+          {
+            "x": 46.781803,
+            "y": 72.178614
+          },
+          {
+            "x": 50.856528,
+            "y": 74.66937
+          },
+          {
+            "x": 54.931253,
+            "y": 77.160127
+          },
+          {
+            "x": 59.005978,
+            "y": 79.650883
+          },
+          {
+            "x": 63.080703,
+            "y": 82.14164
+          },
+          {
+            "x": 67.155428,
+            "y": 84.632396
+          },
+          {
+            "x": 71.230153,
+            "y": 87.123153
+          },
+          {
+            "x": 75.304878,
+            "y": 89.613909
+          },
+          {
+            "x": 79.379603,
+            "y": 92.104665
+          },
+          {
+            "x": 83.454328,
+            "y": 94.595422
+          },
+          {
+            "x": 87.529053,
+            "y": 97.086178
+          },
+          {
+            "x": 91.603778,
+            "y": 99.576935
+          },
+          {
+            "x": 95.678503,
+            "y": 102.067691
+          },
+          {
+            "x": 97.210319,
+            "y": 107.784507
+          },
+          {
+            "x": 91.493503,
+            "y": 109.316324
+          },
+          {
+            "x": 87.299082,
+            "y": 107.032887
+          },
+          {
+            "x": 83.104661,
+            "y": 104.749449
+          },
+          {
+            "x": 78.91024,
+            "y": 102.466012
+          },
+          {
+            "x": 74.715819,
+            "y": 100.182575
+          },
+          {
+            "x": 70.521399,
+            "y": 97.899138
+          },
+          {
+            "x": 66.326978,
+            "y": 95.615701
+          },
+          {
+            "x": 62.132557,
+            "y": 93.332264
+          },
+          {
+            "x": 57.938136,
+            "y": 91.048827
+          },
+          {
+            "x": 53.743715,
+            "y": 88.76539
+          },
+          {
+            "x": 49.549294,
+            "y": 86.481952
+          },
+          {
+            "x": 45.354874,
+            "y": 84.198515
+          },
+          {
+            "x": 41.160453,
+            "y": 81.915078
+          },
+          {
+            "x": 36.966032,
+            "y": 79.631641
+          },
+          {
+            "x": 32.771611,
+            "y": 77.348204
+          },
+          {
+            "x": 26.883934,
+            "y": 71.747652
+          },
+          {
+            "x": 24.821339,
+            "y": 67.441716
+          },
+          {
+            "x": 22.758745,
+            "y": 63.135779
+          },
+          {
+            "x": 20.69615,
+            "y": 58.829843
+          },
+          {
+            "x": 18.633556,
+            "y": 54.523907
+          },
+          {
+            "x": 16.570961,
+            "y": 50.217971
+          },
+          {
+            "x": 14.508367,
+            "y": 45.912035
+          },
+          {
+            "x": 12.445773,
+            "y": 41.606099
+          },
+          {
+            "x": 10.383178,
+            "y": 37.300162
+          },
+          {
+            "x": 8.320584,
+            "y": 32.994226
+          },
+          {
+            "x": 6.257989,
+            "y": 28.68829
+          },
+          {
+            "x": 4.195395,
+            "y": 24.382354
+          },
+          {
+            "x": 2.1328,
+            "y": 20.076418
+          },
+          {
+            "x": 0.070206,
+            "y": 15.770482
+          },
+          {
+            "x": -1.992389,
+            "y": 11.464546
+          },
+          {
+            "x": -4.054983,
+            "y": 7.158609
+          },
+          {
+            "x": -6.117578,
+            "y": 2.852673
+          },
+          {
+            "x": -2.852673,
+            "y": -6.117578
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -6.117578,
+          "minY": -6.117578,
+          "maxX": 97.210319,
+          "maxY": 109.316324
+        }
+      }
+    },
+    {
+      "type": "regular",
+      "pose": "A",
+      "formula": "FK: dirUpper=(sin(0), cos(0)), dirFore=(sin(0), cos(0)) (degrees->rad); elbow=dirUpper*78, wrist=elbow+dirFore*70, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=9*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.527027), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: defaults 78/70/9, multipliers 1.0/1.0/1.0.",
+      "input": {
+        "type": "regular",
+        "side": "right",
+        "upperLength": 78.0,
+        "foreLength": 70.0,
+        "thickness": 9.0,
+        "shoulderAngle": 0.0,
+        "elbowBend": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 0.0,
+            "y": 78.0
+          },
+          "wrist": {
+            "x": 0.0,
+            "y": 148.0
+          },
+          "handAnchor": {
+            "x": 0.0,
+            "y": 154.0
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 9.0,
+            "y": 0.0
+          },
+          {
+            "x": 8.933896,
+            "y": 4.774194
+          },
+          {
+            "x": 8.867792,
+            "y": 9.548387
+          },
+          {
+            "x": 8.801687,
+            "y": 14.322581
+          },
+          {
+            "x": 8.735583,
+            "y": 19.096774
+          },
+          {
+            "x": 8.669479,
+            "y": 23.870968
+          },
+          {
+            "x": 8.603375,
+            "y": 28.645161
+          },
+          {
+            "x": 8.53727,
+            "y": 33.419355
+          }
+        ],
+        "last": {
+          "x": 0.0,
+          "y": -9.0
+        },
+        "points66": [
+          {
+            "x": 9.0,
+            "y": 0.0
+          },
+          {
+            "x": 8.933896,
+            "y": 4.774194
+          },
+          {
+            "x": 8.867792,
+            "y": 9.548387
+          },
+          {
+            "x": 8.801687,
+            "y": 14.322581
+          },
+          {
+            "x": 8.735583,
+            "y": 19.096774
+          },
+          {
+            "x": 8.669479,
+            "y": 23.870968
+          },
+          {
+            "x": 8.603375,
+            "y": 28.645161
+          },
+          {
+            "x": 8.53727,
+            "y": 33.419355
+          },
+          {
+            "x": 8.471166,
+            "y": 38.193548
+          },
+          {
+            "x": 8.405062,
+            "y": 42.967742
+          },
+          {
+            "x": 8.338958,
+            "y": 47.741935
+          },
+          {
+            "x": 8.272854,
+            "y": 52.516129
+          },
+          {
+            "x": 8.206749,
+            "y": 57.290323
+          },
+          {
+            "x": 8.140645,
+            "y": 62.064516
+          },
+          {
+            "x": 8.074541,
+            "y": 66.83871
+          },
+          {
+            "x": 8.008437,
+            "y": 71.612903
+          },
+          {
+            "x": 7.942333,
+            "y": 76.387097
+          },
+          {
+            "x": 7.814323,
+            "y": 81.16129
+          },
+          {
+            "x": 7.654728,
+            "y": 85.935484
+          },
+          {
+            "x": 7.495134,
+            "y": 90.709677
+          },
+          {
+            "x": 7.335539,
+            "y": 95.483871
+          },
+          {
+            "x": 7.175945,
+            "y": 100.258065
+          },
+          {
+            "x": 7.01635,
+            "y": 105.032258
+          },
+          {
+            "x": 6.856756,
+            "y": 109.806452
+          },
+          {
+            "x": 6.697161,
+            "y": 114.580645
+          },
+          {
+            "x": 6.537567,
+            "y": 119.354839
+          },
+          {
+            "x": 6.377972,
+            "y": 124.129032
+          },
+          {
+            "x": 6.218378,
+            "y": 128.903226
+          },
+          {
+            "x": 6.058783,
+            "y": 133.677419
+          },
+          {
+            "x": 5.899189,
+            "y": 138.451613
+          },
+          {
+            "x": 5.739594,
+            "y": 143.225806
+          },
+          {
+            "x": 5.58,
+            "y": 148.0
+          },
+          {
+            "x": 0.0,
+            "y": 153.58
+          },
+          {
+            "x": -5.58,
+            "y": 148.0
+          },
+          {
+            "x": -5.739594,
+            "y": 143.225806
+          },
+          {
+            "x": -5.899189,
+            "y": 138.451613
+          },
+          {
+            "x": -6.058783,
+            "y": 133.677419
+          },
+          {
+            "x": -6.218378,
+            "y": 128.903226
+          },
+          {
+            "x": -6.377972,
+            "y": 124.129032
+          },
+          {
+            "x": -6.537567,
+            "y": 119.354839
+          },
+          {
+            "x": -6.697161,
+            "y": 114.580645
+          },
+          {
+            "x": -6.856756,
+            "y": 109.806452
+          },
+          {
+            "x": -7.01635,
+            "y": 105.032258
+          },
+          {
+            "x": -7.175945,
+            "y": 100.258065
+          },
+          {
+            "x": -7.335539,
+            "y": 95.483871
+          },
+          {
+            "x": -7.495134,
+            "y": 90.709677
+          },
+          {
+            "x": -7.654728,
+            "y": 85.935484
+          },
+          {
+            "x": -7.814323,
+            "y": 81.16129
+          },
+          {
+            "x": -7.942333,
+            "y": 76.387097
+          },
+          {
+            "x": -8.008437,
+            "y": 71.612903
+          },
+          {
+            "x": -8.074541,
+            "y": 66.83871
+          },
+          {
+            "x": -8.140645,
+            "y": 62.064516
+          },
+          {
+            "x": -8.206749,
+            "y": 57.290323
+          },
+          {
+            "x": -8.272854,
+            "y": 52.516129
+          },
+          {
+            "x": -8.338958,
+            "y": 47.741935
+          },
+          {
+            "x": -8.405062,
+            "y": 42.967742
+          },
+          {
+            "x": -8.471166,
+            "y": 38.193548
+          },
+          {
+            "x": -8.53727,
+            "y": 33.419355
+          },
+          {
+            "x": -8.603375,
+            "y": 28.645161
+          },
+          {
+            "x": -8.669479,
+            "y": 23.870968
+          },
+          {
+            "x": -8.735583,
+            "y": 19.096774
+          },
+          {
+            "x": -8.801687,
+            "y": 14.322581
+          },
+          {
+            "x": -8.867792,
+            "y": 9.548387
+          },
+          {
+            "x": -8.933896,
+            "y": 4.774194
+          },
+          {
+            "x": -9.0,
+            "y": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": -9.0
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -9.0,
+          "minY": -9.0,
+          "maxX": 9.0,
+          "maxY": 153.58
+        }
+      }
+    },
+    {
+      "type": "regular",
+      "pose": "B",
+      "formula": "FK: dirUpper=(sin(25), cos(25)), dirFore=(sin(60), cos(60)) (degrees->rad); elbow=dirUpper*78, wrist=elbow+dirFore*70, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=9*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.527027), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: defaults 78/70/9, multipliers 1.0/1.0/1.0.",
+      "input": {
+        "type": "regular",
+        "side": "right",
+        "upperLength": 78.0,
+        "foreLength": 70.0,
+        "thickness": 9.0,
+        "shoulderAngle": 25.0,
+        "elbowBend": 35.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 32.964224,
+            "y": 70.692007
+          },
+          "wrist": {
+            "x": 93.586003,
+            "y": 105.692007
+          },
+          "handAnchor": {
+            "x": 98.782155,
+            "y": 108.692007
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 8.15677,
+            "y": -3.803564
+          },
+          {
+            "x": 10.114521,
+            "y": 0.551261
+          },
+          {
+            "x": 12.072271,
+            "y": 4.906087
+          },
+          {
+            "x": 14.030022,
+            "y": 9.260913
+          },
+          {
+            "x": 15.987773,
+            "y": 13.615738
+          },
+          {
+            "x": 17.945523,
+            "y": 17.970564
+          },
+          {
+            "x": 19.903274,
+            "y": 22.325389
+          },
+          {
+            "x": 21.861024,
+            "y": 26.680215
+          }
+        ],
+        "last": {
+          "x": -3.803564,
+          "y": -8.15677
+        },
+        "points66": [
+          {
+            "x": 8.15677,
+            "y": -3.803564
+          },
+          {
+            "x": 10.114521,
+            "y": 0.551261
+          },
+          {
+            "x": 12.072271,
+            "y": 4.906087
+          },
+          {
+            "x": 14.030022,
+            "y": 9.260913
+          },
+          {
+            "x": 15.987773,
+            "y": 13.615738
+          },
+          {
+            "x": 17.945523,
+            "y": 17.970564
+          },
+          {
+            "x": 19.903274,
+            "y": 22.325389
+          },
+          {
+            "x": 21.861024,
+            "y": 26.680215
+          },
+          {
+            "x": 23.818775,
+            "y": 31.035041
+          },
+          {
+            "x": 25.776526,
+            "y": 35.389866
+          },
+          {
+            "x": 27.734276,
+            "y": 39.744692
+          },
+          {
+            "x": 29.692027,
+            "y": 44.099518
+          },
+          {
+            "x": 31.649777,
+            "y": 48.454343
+          },
+          {
+            "x": 33.607528,
+            "y": 52.809169
+          },
+          {
+            "x": 35.565279,
+            "y": 57.163995
+          },
+          {
+            "x": 37.523029,
+            "y": 61.51882
+          },
+          {
+            "x": 39.48078,
+            "y": 65.873646
+          },
+          {
+            "x": 39.609143,
+            "y": 65.505251
+          },
+          {
+            "x": 43.663919,
+            "y": 68.03056
+          },
+          {
+            "x": 47.718695,
+            "y": 70.55587
+          },
+          {
+            "x": 51.77347,
+            "y": 73.08118
+          },
+          {
+            "x": 55.828246,
+            "y": 75.606489
+          },
+          {
+            "x": 59.883022,
+            "y": 78.131799
+          },
+          {
+            "x": 63.937797,
+            "y": 80.657109
+          },
+          {
+            "x": 67.992573,
+            "y": 83.182418
+          },
+          {
+            "x": 72.047349,
+            "y": 85.707728
+          },
+          {
+            "x": 76.102124,
+            "y": 88.233037
+          },
+          {
+            "x": 80.1569,
+            "y": 90.758347
+          },
+          {
+            "x": 84.211676,
+            "y": 93.283657
+          },
+          {
+            "x": 88.266451,
+            "y": 95.808966
+          },
+          {
+            "x": 92.321227,
+            "y": 98.334276
+          },
+          {
+            "x": 96.376003,
+            "y": 100.859586
+          },
+          {
+            "x": 98.418424,
+            "y": 108.482007
+          },
+          {
+            "x": 90.796003,
+            "y": 110.524429
+          },
+          {
+            "x": 86.581633,
+            "y": 108.275545
+          },
+          {
+            "x": 82.367262,
+            "y": 106.026661
+          },
+          {
+            "x": 78.152892,
+            "y": 103.777777
+          },
+          {
+            "x": 73.938522,
+            "y": 101.528894
+          },
+          {
+            "x": 69.724152,
+            "y": 99.28001
+          },
+          {
+            "x": 65.509782,
+            "y": 97.031126
+          },
+          {
+            "x": 61.295412,
+            "y": 94.782242
+          },
+          {
+            "x": 57.081042,
+            "y": 92.533358
+          },
+          {
+            "x": 52.866672,
+            "y": 90.284474
+          },
+          {
+            "x": 48.652301,
+            "y": 88.03559
+          },
+          {
+            "x": 44.437931,
+            "y": 85.786706
+          },
+          {
+            "x": 40.223561,
+            "y": 83.537822
+          },
+          {
+            "x": 36.009191,
+            "y": 81.288938
+          },
+          {
+            "x": 31.794821,
+            "y": 79.040054
+          },
+          {
+            "x": 25.084384,
+            "y": 72.586795
+          },
+          {
+            "x": 23.006812,
+            "y": 68.287843
+          },
+          {
+            "x": 20.92924,
+            "y": 63.988892
+          },
+          {
+            "x": 18.851668,
+            "y": 59.68994
+          },
+          {
+            "x": 16.774096,
+            "y": 55.390988
+          },
+          {
+            "x": 14.696524,
+            "y": 51.092036
+          },
+          {
+            "x": 12.618951,
+            "y": 46.793084
+          },
+          {
+            "x": 10.541379,
+            "y": 42.494132
+          },
+          {
+            "x": 8.463807,
+            "y": 38.19518
+          },
+          {
+            "x": 6.386235,
+            "y": 33.896228
+          },
+          {
+            "x": 4.308663,
+            "y": 29.597276
+          },
+          {
+            "x": 2.231091,
+            "y": 25.298324
+          },
+          {
+            "x": 0.153519,
+            "y": 20.999372
+          },
+          {
+            "x": -1.924054,
+            "y": 16.70042
+          },
+          {
+            "x": -4.001626,
+            "y": 12.401468
+          },
+          {
+            "x": -6.079198,
+            "y": 8.102516
+          },
+          {
+            "x": -8.15677,
+            "y": 3.803564
+          },
+          {
+            "x": -3.803564,
+            "y": -8.15677
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -8.15677,
+          "minY": -8.15677,
+          "maxX": 98.418424,
+          "maxY": 110.524429
+        }
+      }
+    },
+    {
+      "type": "long",
+      "pose": "A",
+      "formula": "FK: dirUpper=(sin(0), cos(0)), dirFore=(sin(0), cos(0)) (degrees->rad); elbow=dirUpper*92.04, wrist=elbow+dirFore*80.5, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=8.1*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.533442), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: 78*1.18=92.04, 70*1.15=80.5, 9*0.9=8.1.",
+      "input": {
+        "type": "long",
+        "side": "right",
+        "upperLength": 92.04,
+        "foreLength": 80.5,
+        "thickness": 8.1,
+        "shoulderAngle": 0.0,
+        "elbowBend": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 0.0,
+            "y": 92.04
+          },
+          "wrist": {
+            "x": 0.0,
+            "y": 172.54
+          },
+          "handAnchor": {
+            "x": 0.0,
+            "y": 178.54
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 8.1,
+            "y": 0.0
+          },
+          {
+            "x": 8.041222,
+            "y": 5.565806
+          },
+          {
+            "x": 7.982443,
+            "y": 11.131613
+          },
+          {
+            "x": 7.923665,
+            "y": 16.697419
+          },
+          {
+            "x": 7.864886,
+            "y": 22.263226
+          },
+          {
+            "x": 7.806108,
+            "y": 27.829032
+          },
+          {
+            "x": 7.74733,
+            "y": 33.394839
+          },
+          {
+            "x": 7.688551,
+            "y": 38.960645
+          }
+        ],
+        "last": {
+          "x": 0.0,
+          "y": -8.1
+        },
+        "points66": [
+          {
+            "x": 8.1,
+            "y": 0.0
+          },
+          {
+            "x": 8.041222,
+            "y": 5.565806
+          },
+          {
+            "x": 7.982443,
+            "y": 11.131613
+          },
+          {
+            "x": 7.923665,
+            "y": 16.697419
+          },
+          {
+            "x": 7.864886,
+            "y": 22.263226
+          },
+          {
+            "x": 7.806108,
+            "y": 27.829032
+          },
+          {
+            "x": 7.74733,
+            "y": 33.394839
+          },
+          {
+            "x": 7.688551,
+            "y": 38.960645
+          },
+          {
+            "x": 7.629773,
+            "y": 44.526452
+          },
+          {
+            "x": 7.570994,
+            "y": 50.092258
+          },
+          {
+            "x": 7.512216,
+            "y": 55.658065
+          },
+          {
+            "x": 7.453438,
+            "y": 61.223871
+          },
+          {
+            "x": 7.394659,
+            "y": 66.789677
+          },
+          {
+            "x": 7.335881,
+            "y": 72.355484
+          },
+          {
+            "x": 7.277102,
+            "y": 77.92129
+          },
+          {
+            "x": 7.218324,
+            "y": 83.487097
+          },
+          {
+            "x": 7.159546,
+            "y": 89.052903
+          },
+          {
+            "x": 7.060537,
+            "y": 94.61871
+          },
+          {
+            "x": 6.914927,
+            "y": 100.184516
+          },
+          {
+            "x": 6.769318,
+            "y": 105.750323
+          },
+          {
+            "x": 6.623708,
+            "y": 111.316129
+          },
+          {
+            "x": 6.478098,
+            "y": 116.881935
+          },
+          {
+            "x": 6.332488,
+            "y": 122.447742
+          },
+          {
+            "x": 6.186878,
+            "y": 128.013548
+          },
+          {
+            "x": 6.041269,
+            "y": 133.579355
+          },
+          {
+            "x": 5.895659,
+            "y": 139.145161
+          },
+          {
+            "x": 5.750049,
+            "y": 144.710968
+          },
+          {
+            "x": 5.604439,
+            "y": 150.276774
+          },
+          {
+            "x": 5.458829,
+            "y": 155.842581
+          },
+          {
+            "x": 5.31322,
+            "y": 161.408387
+          },
+          {
+            "x": 5.16761,
+            "y": 166.974194
+          },
+          {
+            "x": 5.022,
+            "y": 172.54
+          },
+          {
+            "x": 0.0,
+            "y": 177.562
+          },
+          {
+            "x": -5.022,
+            "y": 172.54
+          },
+          {
+            "x": -5.16761,
+            "y": 166.974194
+          },
+          {
+            "x": -5.31322,
+            "y": 161.408387
+          },
+          {
+            "x": -5.458829,
+            "y": 155.842581
+          },
+          {
+            "x": -5.604439,
+            "y": 150.276774
+          },
+          {
+            "x": -5.750049,
+            "y": 144.710968
+          },
+          {
+            "x": -5.895659,
+            "y": 139.145161
+          },
+          {
+            "x": -6.041269,
+            "y": 133.579355
+          },
+          {
+            "x": -6.186878,
+            "y": 128.013548
+          },
+          {
+            "x": -6.332488,
+            "y": 122.447742
+          },
+          {
+            "x": -6.478098,
+            "y": 116.881935
+          },
+          {
+            "x": -6.623708,
+            "y": 111.316129
+          },
+          {
+            "x": -6.769318,
+            "y": 105.750323
+          },
+          {
+            "x": -6.914927,
+            "y": 100.184516
+          },
+          {
+            "x": -7.060537,
+            "y": 94.61871
+          },
+          {
+            "x": -7.159546,
+            "y": 89.052903
+          },
+          {
+            "x": -7.218324,
+            "y": 83.487097
+          },
+          {
+            "x": -7.277102,
+            "y": 77.92129
+          },
+          {
+            "x": -7.335881,
+            "y": 72.355484
+          },
+          {
+            "x": -7.394659,
+            "y": 66.789677
+          },
+          {
+            "x": -7.453438,
+            "y": 61.223871
+          },
+          {
+            "x": -7.512216,
+            "y": 55.658065
+          },
+          {
+            "x": -7.570994,
+            "y": 50.092258
+          },
+          {
+            "x": -7.629773,
+            "y": 44.526452
+          },
+          {
+            "x": -7.688551,
+            "y": 38.960645
+          },
+          {
+            "x": -7.74733,
+            "y": 33.394839
+          },
+          {
+            "x": -7.806108,
+            "y": 27.829032
+          },
+          {
+            "x": -7.864886,
+            "y": 22.263226
+          },
+          {
+            "x": -7.923665,
+            "y": 16.697419
+          },
+          {
+            "x": -7.982443,
+            "y": 11.131613
+          },
+          {
+            "x": -8.041222,
+            "y": 5.565806
+          },
+          {
+            "x": -8.1,
+            "y": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": -8.1
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -8.1,
+          "minY": -8.1,
+          "maxX": 8.1,
+          "maxY": 177.562
+        }
+      }
+    },
+    {
+      "type": "long",
+      "pose": "B",
+      "formula": "FK: dirUpper=(sin(25), cos(25)), dirFore=(sin(60), cos(60)) (degrees->rad); elbow=dirUpper*92.04, wrist=elbow+dirFore*80.5, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=8.1*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.533442), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: 78*1.18=92.04, 70*1.15=80.5, 9*0.9=8.1.",
+      "input": {
+        "type": "long",
+        "side": "right",
+        "upperLength": 92.04,
+        "foreLength": 80.5,
+        "thickness": 8.1,
+        "shoulderAngle": 25.0,
+        "elbowBend": 35.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 38.897785,
+            "y": 83.416569
+          },
+          "wrist": {
+            "x": 108.61283,
+            "y": 123.666569
+          },
+          "handAnchor": {
+            "x": 113.808982,
+            "y": 126.666569
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 7.341093,
+            "y": -3.423208
+          },
+          {
+            "x": 9.640033,
+            "y": 1.645967
+          },
+          {
+            "x": 11.938973,
+            "y": 6.715141
+          },
+          {
+            "x": 14.237913,
+            "y": 11.784316
+          },
+          {
+            "x": 16.536854,
+            "y": 16.85349
+          },
+          {
+            "x": 18.835794,
+            "y": 21.922665
+          },
+          {
+            "x": 21.134734,
+            "y": 26.991839
+          },
+          {
+            "x": 23.433674,
+            "y": 32.061014
+          }
+        ],
+        "last": {
+          "x": -3.423208,
+          "y": -7.341093
+        },
+        "points66": [
+          {
+            "x": 7.341093,
+            "y": -3.423208
+          },
+          {
+            "x": 9.640033,
+            "y": 1.645967
+          },
+          {
+            "x": 11.938973,
+            "y": 6.715141
+          },
+          {
+            "x": 14.237913,
+            "y": 11.784316
+          },
+          {
+            "x": 16.536854,
+            "y": 16.85349
+          },
+          {
+            "x": 18.835794,
+            "y": 21.922665
+          },
+          {
+            "x": 21.134734,
+            "y": 26.991839
+          },
+          {
+            "x": 23.433674,
+            "y": 32.061014
+          },
+          {
+            "x": 25.732614,
+            "y": 37.130189
+          },
+          {
+            "x": 28.031554,
+            "y": 42.199363
+          },
+          {
+            "x": 30.330494,
+            "y": 47.268538
+          },
+          {
+            "x": 32.629434,
+            "y": 52.337712
+          },
+          {
+            "x": 34.928375,
+            "y": 57.406887
+          },
+          {
+            "x": 37.227315,
+            "y": 62.476061
+          },
+          {
+            "x": 39.526255,
+            "y": 67.545236
+          },
+          {
+            "x": 41.825195,
+            "y": 72.61441
+          },
+          {
+            "x": 44.124135,
+            "y": 77.683585
+          },
+          {
+            "x": 44.661281,
+            "y": 78.591319
+          },
+          {
+            "x": 49.408606,
+            "y": 81.500324
+          },
+          {
+            "x": 54.155931,
+            "y": 84.409329
+          },
+          {
+            "x": 58.903256,
+            "y": 87.318334
+          },
+          {
+            "x": 63.650581,
+            "y": 90.227339
+          },
+          {
+            "x": 68.397906,
+            "y": 93.136344
+          },
+          {
+            "x": 73.145231,
+            "y": 96.045349
+          },
+          {
+            "x": 77.892556,
+            "y": 98.954354
+          },
+          {
+            "x": 82.639881,
+            "y": 101.863359
+          },
+          {
+            "x": 87.387205,
+            "y": 104.772364
+          },
+          {
+            "x": 92.13453,
+            "y": 107.681369
+          },
+          {
+            "x": 96.881855,
+            "y": 110.590374
+          },
+          {
+            "x": 101.62918,
+            "y": 113.499379
+          },
+          {
+            "x": 106.376505,
+            "y": 116.408384
+          },
+          {
+            "x": 111.12383,
+            "y": 119.317389
+          },
+          {
+            "x": 112.962009,
+            "y": 126.177569
+          },
+          {
+            "x": 106.10183,
+            "y": 128.015748
+          },
+          {
+            "x": 101.208895,
+            "y": 125.358947
+          },
+          {
+            "x": 96.31596,
+            "y": 122.702145
+          },
+          {
+            "x": 91.423026,
+            "y": 120.045344
+          },
+          {
+            "x": 86.530091,
+            "y": 117.388543
+          },
+          {
+            "x": 81.637156,
+            "y": 114.731741
+          },
+          {
+            "x": 76.744222,
+            "y": 112.07494
+          },
+          {
+            "x": 71.851287,
+            "y": 109.418138
+          },
+          {
+            "x": 66.958352,
+            "y": 106.761337
+          },
+          {
+            "x": 62.065418,
+            "y": 104.104535
+          },
+          {
+            "x": 57.172483,
+            "y": 101.447734
+          },
+          {
+            "x": 52.279548,
+            "y": 98.790932
+          },
+          {
+            "x": 47.386614,
+            "y": 96.134131
+          },
+          {
+            "x": 42.493679,
+            "y": 93.47733
+          },
+          {
+            "x": 37.600744,
+            "y": 90.820528
+          },
+          {
+            "x": 31.146631,
+            "y": 83.735094
+          },
+          {
+            "x": 28.741148,
+            "y": 78.715601
+          },
+          {
+            "x": 26.335666,
+            "y": 73.696109
+          },
+          {
+            "x": 23.930183,
+            "y": 68.676616
+          },
+          {
+            "x": 21.5247,
+            "y": 63.657123
+          },
+          {
+            "x": 19.119217,
+            "y": 58.63763
+          },
+          {
+            "x": 16.713735,
+            "y": 53.618137
+          },
+          {
+            "x": 14.308252,
+            "y": 48.598644
+          },
+          {
+            "x": 11.902769,
+            "y": 43.579151
+          },
+          {
+            "x": 9.497286,
+            "y": 38.559658
+          },
+          {
+            "x": 7.091804,
+            "y": 33.540165
+          },
+          {
+            "x": 4.686321,
+            "y": 28.520672
+          },
+          {
+            "x": 2.280838,
+            "y": 23.50118
+          },
+          {
+            "x": -0.124645,
+            "y": 18.481687
+          },
+          {
+            "x": -2.530128,
+            "y": 13.462194
+          },
+          {
+            "x": -4.93561,
+            "y": 8.442701
+          },
+          {
+            "x": -7.341093,
+            "y": 3.423208
+          },
+          {
+            "x": -3.423208,
+            "y": -7.341093
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -7.341093,
+          "minY": -7.341093,
+          "maxX": 112.962009,
+          "maxY": 128.015748
+        }
+      }
+    },
+    {
+      "type": "muscular",
+      "pose": "A",
+      "formula": "FK: dirUpper=(sin(0), cos(0)), dirFore=(sin(0), cos(0)) (degrees->rad); elbow=dirUpper*76.44, wrist=elbow+dirFore*66.5, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=13.05*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.53477), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: 78*0.98=76.44, 70*0.95=66.5, 9*1.45=13.05.",
+      "input": {
+        "type": "muscular",
+        "side": "right",
+        "upperLength": 76.44,
+        "foreLength": 66.5,
+        "thickness": 13.05,
+        "shoulderAngle": 0.0,
+        "elbowBend": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 0.0,
+            "y": 76.44
+          },
+          "wrist": {
+            "x": 0.0,
+            "y": 142.94
+          },
+          "handAnchor": {
+            "x": 0.0,
+            "y": 148.94
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 13.05,
+            "y": 0.0
+          },
+          {
+            "x": 12.955537,
+            "y": 4.610968
+          },
+          {
+            "x": 12.861073,
+            "y": 9.221935
+          },
+          {
+            "x": 12.76661,
+            "y": 13.832903
+          },
+          {
+            "x": 12.672147,
+            "y": 18.443871
+          },
+          {
+            "x": 12.577683,
+            "y": 23.054839
+          },
+          {
+            "x": 12.48322,
+            "y": 27.665806
+          },
+          {
+            "x": 12.388757,
+            "y": 32.276774
+          }
+        ],
+        "last": {
+          "x": 0.0,
+          "y": -13.05
+        },
+        "points66": [
+          {
+            "x": 13.05,
+            "y": 0.0
+          },
+          {
+            "x": 12.955537,
+            "y": 4.610968
+          },
+          {
+            "x": 12.861073,
+            "y": 9.221935
+          },
+          {
+            "x": 12.76661,
+            "y": 13.832903
+          },
+          {
+            "x": 12.672147,
+            "y": 18.443871
+          },
+          {
+            "x": 12.577683,
+            "y": 23.054839
+          },
+          {
+            "x": 12.48322,
+            "y": 27.665806
+          },
+          {
+            "x": 12.388757,
+            "y": 32.276774
+          },
+          {
+            "x": 12.294294,
+            "y": 36.887742
+          },
+          {
+            "x": 12.19983,
+            "y": 41.49871
+          },
+          {
+            "x": 12.105367,
+            "y": 46.109677
+          },
+          {
+            "x": 12.010904,
+            "y": 50.720645
+          },
+          {
+            "x": 11.91644,
+            "y": 55.331613
+          },
+          {
+            "x": 11.821977,
+            "y": 59.942581
+          },
+          {
+            "x": 11.727514,
+            "y": 64.553548
+          },
+          {
+            "x": 11.63305,
+            "y": 69.164516
+          },
+          {
+            "x": 11.538587,
+            "y": 73.775484
+          },
+          {
+            "x": 11.384687,
+            "y": 78.386452
+          },
+          {
+            "x": 11.149424,
+            "y": 82.997419
+          },
+          {
+            "x": 10.91416,
+            "y": 87.608387
+          },
+          {
+            "x": 10.678897,
+            "y": 92.219355
+          },
+          {
+            "x": 10.443634,
+            "y": 96.830323
+          },
+          {
+            "x": 10.20837,
+            "y": 101.44129
+          },
+          {
+            "x": 9.973107,
+            "y": 106.052258
+          },
+          {
+            "x": 9.737844,
+            "y": 110.663226
+          },
+          {
+            "x": 9.50258,
+            "y": 115.274194
+          },
+          {
+            "x": 9.267317,
+            "y": 119.885161
+          },
+          {
+            "x": 9.032053,
+            "y": 124.496129
+          },
+          {
+            "x": 8.79679,
+            "y": 129.107097
+          },
+          {
+            "x": 8.561527,
+            "y": 133.718065
+          },
+          {
+            "x": 8.326263,
+            "y": 138.329032
+          },
+          {
+            "x": 8.091,
+            "y": 142.94
+          },
+          {
+            "x": 0.0,
+            "y": 151.031
+          },
+          {
+            "x": -8.091,
+            "y": 142.94
+          },
+          {
+            "x": -8.326263,
+            "y": 138.329032
+          },
+          {
+            "x": -8.561527,
+            "y": 133.718065
+          },
+          {
+            "x": -8.79679,
+            "y": 129.107097
+          },
+          {
+            "x": -9.032053,
+            "y": 124.496129
+          },
+          {
+            "x": -9.267317,
+            "y": 119.885161
+          },
+          {
+            "x": -9.50258,
+            "y": 115.274194
+          },
+          {
+            "x": -9.737844,
+            "y": 110.663226
+          },
+          {
+            "x": -9.973107,
+            "y": 106.052258
+          },
+          {
+            "x": -10.20837,
+            "y": 101.44129
+          },
+          {
+            "x": -10.443634,
+            "y": 96.830323
+          },
+          {
+            "x": -10.678897,
+            "y": 92.219355
+          },
+          {
+            "x": -10.91416,
+            "y": 87.608387
+          },
+          {
+            "x": -11.149424,
+            "y": 82.997419
+          },
+          {
+            "x": -11.384687,
+            "y": 78.386452
+          },
+          {
+            "x": -11.538587,
+            "y": 73.775484
+          },
+          {
+            "x": -11.63305,
+            "y": 69.164516
+          },
+          {
+            "x": -11.727514,
+            "y": 64.553548
+          },
+          {
+            "x": -11.821977,
+            "y": 59.942581
+          },
+          {
+            "x": -11.91644,
+            "y": 55.331613
+          },
+          {
+            "x": -12.010904,
+            "y": 50.720645
+          },
+          {
+            "x": -12.105367,
+            "y": 46.109677
+          },
+          {
+            "x": -12.19983,
+            "y": 41.49871
+          },
+          {
+            "x": -12.294294,
+            "y": 36.887742
+          },
+          {
+            "x": -12.388757,
+            "y": 32.276774
+          },
+          {
+            "x": -12.48322,
+            "y": 27.665806
+          },
+          {
+            "x": -12.577683,
+            "y": 23.054839
+          },
+          {
+            "x": -12.672147,
+            "y": 18.443871
+          },
+          {
+            "x": -12.76661,
+            "y": 13.832903
+          },
+          {
+            "x": -12.861073,
+            "y": 9.221935
+          },
+          {
+            "x": -12.955537,
+            "y": 4.610968
+          },
+          {
+            "x": -13.05,
+            "y": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": -13.05
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -13.05,
+          "minY": -13.05,
+          "maxX": 13.05,
+          "maxY": 151.031
+        }
+      }
+    },
+    {
+      "type": "muscular",
+      "pose": "B",
+      "formula": "FK: dirUpper=(sin(25), cos(25)), dirFore=(sin(60), cos(60)) (degrees->rad); elbow=dirUpper*76.44, wrist=elbow+dirFore*66.5, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=13.05*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.53477), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: 78*0.98=76.44, 70*0.95=66.5, 9*1.45=13.05.",
+      "input": {
+        "type": "muscular",
+        "side": "right",
+        "upperLength": 76.44,
+        "foreLength": 66.5,
+        "thickness": 13.05,
+        "shoulderAngle": 25.0,
+        "elbowBend": 35.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 32.30494,
+            "y": 69.278167
+          },
+          "wrist": {
+            "x": 89.895629,
+            "y": 102.528167
+          },
+          "handAnchor": {
+            "x": 95.091782,
+            "y": 105.528167
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 11.827317,
+            "y": -5.515168
+          },
+          {
+            "x": 13.690383,
+            "y": -1.29629
+          },
+          {
+            "x": 15.553449,
+            "y": 2.922587
+          },
+          {
+            "x": 17.416516,
+            "y": 7.141465
+          },
+          {
+            "x": 19.279582,
+            "y": 11.360343
+          },
+          {
+            "x": 21.142648,
+            "y": 15.579221
+          },
+          {
+            "x": 23.005715,
+            "y": 19.798099
+          },
+          {
+            "x": 24.868781,
+            "y": 24.016977
+          }
+        ],
+        "last": {
+          "x": -5.515168,
+          "y": -11.827317
+        },
+        "points66": [
+          {
+            "x": 11.827317,
+            "y": -5.515168
+          },
+          {
+            "x": 13.690383,
+            "y": -1.29629
+          },
+          {
+            "x": 15.553449,
+            "y": 2.922587
+          },
+          {
+            "x": 17.416516,
+            "y": 7.141465
+          },
+          {
+            "x": 19.279582,
+            "y": 11.360343
+          },
+          {
+            "x": 21.142648,
+            "y": 15.579221
+          },
+          {
+            "x": 23.005715,
+            "y": 19.798099
+          },
+          {
+            "x": 24.868781,
+            "y": 24.016977
+          },
+          {
+            "x": 26.731847,
+            "y": 28.235855
+          },
+          {
+            "x": 28.594914,
+            "y": 32.454733
+          },
+          {
+            "x": 30.45798,
+            "y": 36.673611
+          },
+          {
+            "x": 32.321046,
+            "y": 40.892488
+          },
+          {
+            "x": 34.184113,
+            "y": 45.111366
+          },
+          {
+            "x": 36.047179,
+            "y": 49.330244
+          },
+          {
+            "x": 37.910245,
+            "y": 53.549122
+          },
+          {
+            "x": 39.773312,
+            "y": 57.768
+          },
+          {
+            "x": 41.636378,
+            "y": 61.986878
+          },
+          {
+            "x": 39.68296,
+            "y": 60.391965
+          },
+          {
+            "x": 43.558544,
+            "y": 62.901193
+          },
+          {
+            "x": 47.434127,
+            "y": 65.410421
+          },
+          {
+            "x": 51.309711,
+            "y": 67.919649
+          },
+          {
+            "x": 55.185294,
+            "y": 70.428877
+          },
+          {
+            "x": 59.060878,
+            "y": 72.938104
+          },
+          {
+            "x": 62.936461,
+            "y": 75.447332
+          },
+          {
+            "x": 66.812045,
+            "y": 77.95656
+          },
+          {
+            "x": 70.687628,
+            "y": 80.465788
+          },
+          {
+            "x": 74.563212,
+            "y": 82.975016
+          },
+          {
+            "x": 78.438795,
+            "y": 85.484244
+          },
+          {
+            "x": 82.314379,
+            "y": 87.993472
+          },
+          {
+            "x": 86.189962,
+            "y": 90.5027
+          },
+          {
+            "x": 90.065546,
+            "y": 93.011928
+          },
+          {
+            "x": 93.941129,
+            "y": 95.521156
+          },
+          {
+            "x": 96.902641,
+            "y": 106.573667
+          },
+          {
+            "x": 85.850129,
+            "y": 109.535179
+          },
+          {
+            "x": 81.739282,
+            "y": 107.433439
+          },
+          {
+            "x": 77.628436,
+            "y": 105.331699
+          },
+          {
+            "x": 73.517589,
+            "y": 103.229959
+          },
+          {
+            "x": 69.406742,
+            "y": 101.128219
+          },
+          {
+            "x": 65.295895,
+            "y": 99.02648
+          },
+          {
+            "x": 61.185048,
+            "y": 96.92474
+          },
+          {
+            "x": 57.074201,
+            "y": 94.823
+          },
+          {
+            "x": 52.963354,
+            "y": 92.72126
+          },
+          {
+            "x": 48.852507,
+            "y": 90.61952
+          },
+          {
+            "x": 44.74166,
+            "y": 88.517781
+          },
+          {
+            "x": 40.630814,
+            "y": 86.416041
+          },
+          {
+            "x": 36.519967,
+            "y": 84.314301
+          },
+          {
+            "x": 32.40912,
+            "y": 82.212561
+          },
+          {
+            "x": 28.298273,
+            "y": 80.110821
+          },
+          {
+            "x": 20.721355,
+            "y": 71.739713
+          },
+          {
+            "x": 18.687063,
+            "y": 67.600679
+          },
+          {
+            "x": 16.652771,
+            "y": 63.461645
+          },
+          {
+            "x": 14.618479,
+            "y": 59.322611
+          },
+          {
+            "x": 12.584187,
+            "y": 55.183577
+          },
+          {
+            "x": 10.549895,
+            "y": 51.044543
+          },
+          {
+            "x": 8.515603,
+            "y": 46.905509
+          },
+          {
+            "x": 6.481311,
+            "y": 42.766475
+          },
+          {
+            "x": 4.447019,
+            "y": 38.627441
+          },
+          {
+            "x": 2.412727,
+            "y": 34.488407
+          },
+          {
+            "x": 0.378435,
+            "y": 30.349373
+          },
+          {
+            "x": -1.655857,
+            "y": 26.210339
+          },
+          {
+            "x": -3.690149,
+            "y": 22.071305
+          },
+          {
+            "x": -5.724441,
+            "y": 17.93227
+          },
+          {
+            "x": -7.758733,
+            "y": 13.793236
+          },
+          {
+            "x": -9.793025,
+            "y": 9.654202
+          },
+          {
+            "x": -11.827317,
+            "y": 5.515168
+          },
+          {
+            "x": -5.515168,
+            "y": -11.827317
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -11.827317,
+          "minY": -11.827317,
+          "maxX": 96.902641,
+          "maxY": 109.535179
+        }
+      }
+    },
+    {
+      "type": "kid",
+      "pose": "A",
+      "formula": "FK: dirUpper=(sin(0), cos(0)), dirFore=(sin(0), cos(0)) (degrees->rad); elbow=dirUpper*54, wrist=elbow+dirFore*46, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=7.65*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.54), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: registry-pinned absolute upper 54 / fore 46 (not 78*0.68 / 70*0.65); thickness 9*0.85=7.65.",
+      "input": {
+        "type": "kid",
+        "side": "right",
+        "upperLength": 54.0,
+        "foreLength": 46.0,
+        "thickness": 7.65,
+        "shoulderAngle": 0.0,
+        "elbowBend": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 0.0,
+            "y": 54.0
+          },
+          "wrist": {
+            "x": 0.0,
+            "y": 100.0
+          },
+          "handAnchor": {
+            "x": 0.0,
+            "y": 106.0
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 7.65,
+            "y": 0.0
+          },
+          {
+            "x": 7.595161,
+            "y": 3.225806
+          },
+          {
+            "x": 7.540323,
+            "y": 6.451613
+          },
+          {
+            "x": 7.485484,
+            "y": 9.677419
+          },
+          {
+            "x": 7.430645,
+            "y": 12.903226
+          },
+          {
+            "x": 7.375806,
+            "y": 16.129032
+          },
+          {
+            "x": 7.320968,
+            "y": 19.354839
+          },
+          {
+            "x": 7.266129,
+            "y": 22.580645
+          }
+        ],
+        "last": {
+          "x": 0.0,
+          "y": -7.65
+        },
+        "points66": [
+          {
+            "x": 7.65,
+            "y": 0.0
+          },
+          {
+            "x": 7.595161,
+            "y": 3.225806
+          },
+          {
+            "x": 7.540323,
+            "y": 6.451613
+          },
+          {
+            "x": 7.485484,
+            "y": 9.677419
+          },
+          {
+            "x": 7.430645,
+            "y": 12.903226
+          },
+          {
+            "x": 7.375806,
+            "y": 16.129032
+          },
+          {
+            "x": 7.320968,
+            "y": 19.354839
+          },
+          {
+            "x": 7.266129,
+            "y": 22.580645
+          },
+          {
+            "x": 7.21129,
+            "y": 25.806452
+          },
+          {
+            "x": 7.156452,
+            "y": 29.032258
+          },
+          {
+            "x": 7.101613,
+            "y": 32.258065
+          },
+          {
+            "x": 7.046774,
+            "y": 35.483871
+          },
+          {
+            "x": 6.991935,
+            "y": 38.709677
+          },
+          {
+            "x": 6.937097,
+            "y": 41.935484
+          },
+          {
+            "x": 6.882258,
+            "y": 45.16129
+          },
+          {
+            "x": 6.827419,
+            "y": 48.387097
+          },
+          {
+            "x": 6.772581,
+            "y": 51.612903
+          },
+          {
+            "x": 6.695735,
+            "y": 54.83871
+          },
+          {
+            "x": 6.556254,
+            "y": 58.064516
+          },
+          {
+            "x": 6.416773,
+            "y": 61.290323
+          },
+          {
+            "x": 6.277292,
+            "y": 64.516129
+          },
+          {
+            "x": 6.137811,
+            "y": 67.741935
+          },
+          {
+            "x": 5.99833,
+            "y": 70.967742
+          },
+          {
+            "x": 5.858849,
+            "y": 74.193548
+          },
+          {
+            "x": 5.719367,
+            "y": 77.419355
+          },
+          {
+            "x": 5.579886,
+            "y": 80.645161
+          },
+          {
+            "x": 5.440405,
+            "y": 83.870968
+          },
+          {
+            "x": 5.300924,
+            "y": 87.096774
+          },
+          {
+            "x": 5.161443,
+            "y": 90.322581
+          },
+          {
+            "x": 5.021962,
+            "y": 93.548387
+          },
+          {
+            "x": 4.882481,
+            "y": 96.774194
+          },
+          {
+            "x": 4.743,
+            "y": 100.0
+          },
+          {
+            "x": 0.0,
+            "y": 104.743
+          },
+          {
+            "x": -4.743,
+            "y": 100.0
+          },
+          {
+            "x": -4.882481,
+            "y": 96.774194
+          },
+          {
+            "x": -5.021962,
+            "y": 93.548387
+          },
+          {
+            "x": -5.161443,
+            "y": 90.322581
+          },
+          {
+            "x": -5.300924,
+            "y": 87.096774
+          },
+          {
+            "x": -5.440405,
+            "y": 83.870968
+          },
+          {
+            "x": -5.579886,
+            "y": 80.645161
+          },
+          {
+            "x": -5.719367,
+            "y": 77.419355
+          },
+          {
+            "x": -5.858849,
+            "y": 74.193548
+          },
+          {
+            "x": -5.99833,
+            "y": 70.967742
+          },
+          {
+            "x": -6.137811,
+            "y": 67.741935
+          },
+          {
+            "x": -6.277292,
+            "y": 64.516129
+          },
+          {
+            "x": -6.416773,
+            "y": 61.290323
+          },
+          {
+            "x": -6.556254,
+            "y": 58.064516
+          },
+          {
+            "x": -6.695735,
+            "y": 54.83871
+          },
+          {
+            "x": -6.772581,
+            "y": 51.612903
+          },
+          {
+            "x": -6.827419,
+            "y": 48.387097
+          },
+          {
+            "x": -6.882258,
+            "y": 45.16129
+          },
+          {
+            "x": -6.937097,
+            "y": 41.935484
+          },
+          {
+            "x": -6.991935,
+            "y": 38.709677
+          },
+          {
+            "x": -7.046774,
+            "y": 35.483871
+          },
+          {
+            "x": -7.101613,
+            "y": 32.258065
+          },
+          {
+            "x": -7.156452,
+            "y": 29.032258
+          },
+          {
+            "x": -7.21129,
+            "y": 25.806452
+          },
+          {
+            "x": -7.266129,
+            "y": 22.580645
+          },
+          {
+            "x": -7.320968,
+            "y": 19.354839
+          },
+          {
+            "x": -7.375806,
+            "y": 16.129032
+          },
+          {
+            "x": -7.430645,
+            "y": 12.903226
+          },
+          {
+            "x": -7.485484,
+            "y": 9.677419
+          },
+          {
+            "x": -7.540323,
+            "y": 6.451613
+          },
+          {
+            "x": -7.595161,
+            "y": 3.225806
+          },
+          {
+            "x": -7.65,
+            "y": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": -7.65
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -7.65,
+          "minY": -7.65,
+          "maxX": 7.65,
+          "maxY": 104.743
+        }
+      }
+    },
+    {
+      "type": "kid",
+      "pose": "B",
+      "formula": "FK: dirUpper=(sin(25), cos(25)), dirFore=(sin(60), cos(60)) (degrees->rad); elbow=dirUpper*54, wrist=elbow+dirFore*46, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=7.65*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.54), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: registry-pinned absolute upper 54 / fore 46 (not 78*0.68 / 70*0.65); thickness 9*0.85=7.65.",
+      "input": {
+        "type": "kid",
+        "side": "right",
+        "upperLength": 54.0,
+        "foreLength": 46.0,
+        "thickness": 7.65,
+        "shoulderAngle": 25.0,
+        "elbowBend": 35.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 22.821386,
+            "y": 48.94062
+          },
+          "wrist": {
+            "x": 62.658555,
+            "y": 71.94062
+          },
+          "handAnchor": {
+            "x": 67.854707,
+            "y": 74.94062
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 6.933255,
+            "y": -3.23303
+          },
+          {
+            "x": 8.246839,
+            "y": -0.28628
+          },
+          {
+            "x": 9.560423,
+            "y": 2.660469
+          },
+          {
+            "x": 10.874006,
+            "y": 5.607218
+          },
+          {
+            "x": 12.18759,
+            "y": 8.553968
+          },
+          {
+            "x": 13.501174,
+            "y": 11.500717
+          },
+          {
+            "x": 14.814758,
+            "y": 14.447466
+          },
+          {
+            "x": 16.128342,
+            "y": 17.394216
+          }
+        ],
+        "last": {
+          "x": -3.23303,
+          "y": -6.933255
+        },
+        "points66": [
+          {
+            "x": 6.933255,
+            "y": -3.23303
+          },
+          {
+            "x": 8.246839,
+            "y": -0.28628
+          },
+          {
+            "x": 9.560423,
+            "y": 2.660469
+          },
+          {
+            "x": 10.874006,
+            "y": 5.607218
+          },
+          {
+            "x": 12.18759,
+            "y": 8.553968
+          },
+          {
+            "x": 13.501174,
+            "y": 11.500717
+          },
+          {
+            "x": 14.814758,
+            "y": 14.447466
+          },
+          {
+            "x": 16.128342,
+            "y": 17.394216
+          },
+          {
+            "x": 17.441926,
+            "y": 20.340965
+          },
+          {
+            "x": 18.75551,
+            "y": 23.287714
+          },
+          {
+            "x": 20.069094,
+            "y": 26.234464
+          },
+          {
+            "x": 21.382678,
+            "y": 29.181213
+          },
+          {
+            "x": 22.696262,
+            "y": 32.127962
+          },
+          {
+            "x": 24.009846,
+            "y": 35.074712
+          },
+          {
+            "x": 25.32343,
+            "y": 38.021461
+          },
+          {
+            "x": 26.637014,
+            "y": 40.96821
+          },
+          {
+            "x": 27.950598,
+            "y": 43.91496
+          },
+          {
+            "x": 26.895597,
+            "y": 43.561299
+          },
+          {
+            "x": 29.619487,
+            "y": 45.294996
+          },
+          {
+            "x": 32.343377,
+            "y": 47.028694
+          },
+          {
+            "x": 35.067267,
+            "y": 48.762391
+          },
+          {
+            "x": 37.791157,
+            "y": 50.496088
+          },
+          {
+            "x": 40.515046,
+            "y": 52.229786
+          },
+          {
+            "x": 43.238936,
+            "y": 53.963483
+          },
+          {
+            "x": 45.962826,
+            "y": 55.69718
+          },
+          {
+            "x": 48.686716,
+            "y": 57.430878
+          },
+          {
+            "x": 51.410606,
+            "y": 59.164575
+          },
+          {
+            "x": 54.134496,
+            "y": 60.898273
+          },
+          {
+            "x": 56.858385,
+            "y": 62.63197
+          },
+          {
+            "x": 59.582275,
+            "y": 64.365667
+          },
+          {
+            "x": 62.306165,
+            "y": 66.099365
+          },
+          {
+            "x": 65.030055,
+            "y": 67.833062
+          },
+          {
+            "x": 66.766113,
+            "y": 74.31212
+          },
+          {
+            "x": 60.287055,
+            "y": 76.048179
+          },
+          {
+            "x": 57.423684,
+            "y": 74.55607
+          },
+          {
+            "x": 54.560313,
+            "y": 73.063961
+          },
+          {
+            "x": 51.696942,
+            "y": 71.571852
+          },
+          {
+            "x": 48.833571,
+            "y": 70.079743
+          },
+          {
+            "x": 45.9702,
+            "y": 68.587634
+          },
+          {
+            "x": 43.10683,
+            "y": 67.095525
+          },
+          {
+            "x": 40.243459,
+            "y": 65.603415
+          },
+          {
+            "x": 37.380088,
+            "y": 64.111306
+          },
+          {
+            "x": 34.516717,
+            "y": 62.619197
+          },
+          {
+            "x": 31.653346,
+            "y": 61.127088
+          },
+          {
+            "x": 28.789975,
+            "y": 59.634979
+          },
+          {
+            "x": 25.926604,
+            "y": 58.14287
+          },
+          {
+            "x": 23.063233,
+            "y": 56.650761
+          },
+          {
+            "x": 20.199863,
+            "y": 55.158652
+          },
+          {
+            "x": 15.674513,
+            "y": 49.639392
+          },
+          {
+            "x": 14.261527,
+            "y": 46.738995
+          },
+          {
+            "x": 12.848542,
+            "y": 43.838597
+          },
+          {
+            "x": 11.435556,
+            "y": 40.938199
+          },
+          {
+            "x": 10.022571,
+            "y": 38.037802
+          },
+          {
+            "x": 8.609586,
+            "y": 35.137404
+          },
+          {
+            "x": 7.1966,
+            "y": 32.237006
+          },
+          {
+            "x": 5.783615,
+            "y": 29.336609
+          },
+          {
+            "x": 4.370629,
+            "y": 26.436211
+          },
+          {
+            "x": 2.957644,
+            "y": 23.535813
+          },
+          {
+            "x": 1.544658,
+            "y": 20.635416
+          },
+          {
+            "x": 0.131673,
+            "y": 17.735018
+          },
+          {
+            "x": -1.281313,
+            "y": 14.83462
+          },
+          {
+            "x": -2.694298,
+            "y": 11.934223
+          },
+          {
+            "x": -4.107284,
+            "y": 9.033825
+          },
+          {
+            "x": -5.520269,
+            "y": 6.133427
+          },
+          {
+            "x": -6.933255,
+            "y": 3.23303
+          },
+          {
+            "x": -3.23303,
+            "y": -6.933255
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -6.933255,
+          "minY": -6.933255,
+          "maxX": 66.766113,
+          "maxY": 76.048179
+        }
+      }
+    },
+    {
+      "type": "elder-thin",
+      "pose": "A",
+      "formula": "FK: dirUpper=(sin(0), cos(0)), dirFore=(sin(0), cos(0)) (degrees->rad); elbow=dirUpper*75.66, wrist=elbow+dirFore*66.5, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=5.85*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.532217), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: 78*0.97=75.66, 70*0.95=66.5, 9*0.65=5.85.",
+      "input": {
+        "type": "elder-thin",
+        "side": "right",
+        "upperLength": 75.66,
+        "foreLength": 66.5,
+        "thickness": 5.85,
+        "shoulderAngle": 0.0,
+        "elbowBend": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 0.0,
+            "y": 75.66
+          },
+          "wrist": {
+            "x": 0.0,
+            "y": 142.16
+          },
+          "handAnchor": {
+            "x": 0.0,
+            "y": 148.16
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 5.85,
+            "y": 0.0
+          },
+          {
+            "x": 5.807451,
+            "y": 4.585806
+          },
+          {
+            "x": 5.764903,
+            "y": 9.171613
+          },
+          {
+            "x": 5.722354,
+            "y": 13.757419
+          },
+          {
+            "x": 5.679805,
+            "y": 18.343226
+          },
+          {
+            "x": 5.637256,
+            "y": 22.929032
+          },
+          {
+            "x": 5.594708,
+            "y": 27.514839
+          },
+          {
+            "x": 5.552159,
+            "y": 32.100645
+          }
+        ],
+        "last": {
+          "x": 0.0,
+          "y": -5.85
+        },
+        "points66": [
+          {
+            "x": 5.85,
+            "y": 0.0
+          },
+          {
+            "x": 5.807451,
+            "y": 4.585806
+          },
+          {
+            "x": 5.764903,
+            "y": 9.171613
+          },
+          {
+            "x": 5.722354,
+            "y": 13.757419
+          },
+          {
+            "x": 5.679805,
+            "y": 18.343226
+          },
+          {
+            "x": 5.637256,
+            "y": 22.929032
+          },
+          {
+            "x": 5.594708,
+            "y": 27.514839
+          },
+          {
+            "x": 5.552159,
+            "y": 32.100645
+          },
+          {
+            "x": 5.50961,
+            "y": 36.686452
+          },
+          {
+            "x": 5.467062,
+            "y": 41.272258
+          },
+          {
+            "x": 5.424513,
+            "y": 45.858065
+          },
+          {
+            "x": 5.381964,
+            "y": 50.443871
+          },
+          {
+            "x": 5.339415,
+            "y": 55.029677
+          },
+          {
+            "x": 5.296867,
+            "y": 59.615484
+          },
+          {
+            "x": 5.254318,
+            "y": 64.20129
+          },
+          {
+            "x": 5.211769,
+            "y": 68.787097
+          },
+          {
+            "x": 5.16922,
+            "y": 73.372903
+          },
+          {
+            "x": 5.095423,
+            "y": 77.95871
+          },
+          {
+            "x": 4.990536,
+            "y": 82.544516
+          },
+          {
+            "x": 4.885649,
+            "y": 87.130323
+          },
+          {
+            "x": 4.780761,
+            "y": 91.716129
+          },
+          {
+            "x": 4.675874,
+            "y": 96.301935
+          },
+          {
+            "x": 4.570987,
+            "y": 100.887742
+          },
+          {
+            "x": 4.466099,
+            "y": 105.473548
+          },
+          {
+            "x": 4.361212,
+            "y": 110.059355
+          },
+          {
+            "x": 4.256324,
+            "y": 114.645161
+          },
+          {
+            "x": 4.151437,
+            "y": 119.230968
+          },
+          {
+            "x": 4.04655,
+            "y": 123.816774
+          },
+          {
+            "x": 3.941662,
+            "y": 128.402581
+          },
+          {
+            "x": 3.836775,
+            "y": 132.988387
+          },
+          {
+            "x": 3.731887,
+            "y": 137.574194
+          },
+          {
+            "x": 3.627,
+            "y": 142.16
+          },
+          {
+            "x": 0.0,
+            "y": 145.787
+          },
+          {
+            "x": -3.627,
+            "y": 142.16
+          },
+          {
+            "x": -3.731887,
+            "y": 137.574194
+          },
+          {
+            "x": -3.836775,
+            "y": 132.988387
+          },
+          {
+            "x": -3.941662,
+            "y": 128.402581
+          },
+          {
+            "x": -4.04655,
+            "y": 123.816774
+          },
+          {
+            "x": -4.151437,
+            "y": 119.230968
+          },
+          {
+            "x": -4.256324,
+            "y": 114.645161
+          },
+          {
+            "x": -4.361212,
+            "y": 110.059355
+          },
+          {
+            "x": -4.466099,
+            "y": 105.473548
+          },
+          {
+            "x": -4.570987,
+            "y": 100.887742
+          },
+          {
+            "x": -4.675874,
+            "y": 96.301935
+          },
+          {
+            "x": -4.780761,
+            "y": 91.716129
+          },
+          {
+            "x": -4.885649,
+            "y": 87.130323
+          },
+          {
+            "x": -4.990536,
+            "y": 82.544516
+          },
+          {
+            "x": -5.095423,
+            "y": 77.95871
+          },
+          {
+            "x": -5.16922,
+            "y": 73.372903
+          },
+          {
+            "x": -5.211769,
+            "y": 68.787097
+          },
+          {
+            "x": -5.254318,
+            "y": 64.20129
+          },
+          {
+            "x": -5.296867,
+            "y": 59.615484
+          },
+          {
+            "x": -5.339415,
+            "y": 55.029677
+          },
+          {
+            "x": -5.381964,
+            "y": 50.443871
+          },
+          {
+            "x": -5.424513,
+            "y": 45.858065
+          },
+          {
+            "x": -5.467062,
+            "y": 41.272258
+          },
+          {
+            "x": -5.50961,
+            "y": 36.686452
+          },
+          {
+            "x": -5.552159,
+            "y": 32.100645
+          },
+          {
+            "x": -5.594708,
+            "y": 27.514839
+          },
+          {
+            "x": -5.637256,
+            "y": 22.929032
+          },
+          {
+            "x": -5.679805,
+            "y": 18.343226
+          },
+          {
+            "x": -5.722354,
+            "y": 13.757419
+          },
+          {
+            "x": -5.764903,
+            "y": 9.171613
+          },
+          {
+            "x": -5.807451,
+            "y": 4.585806
+          },
+          {
+            "x": -5.85,
+            "y": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": -5.85
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -5.85,
+          "minY": -5.85,
+          "maxX": 5.85,
+          "maxY": 145.787
+        }
+      }
+    },
+    {
+      "type": "elder-thin",
+      "pose": "B",
+      "formula": "FK: dirUpper=(sin(25), cos(25)), dirFore=(sin(60), cos(60)) (degrees->rad); elbow=dirUpper*75.66, wrist=elbow+dirFore*66.5, handAnchor=wrist+dirFore*6. Taper: halfWidth(s)=5.85*taper(s), taper piecewise-linear in arc length: 1.0 at s=0, 0.88 at elbow (s=0.532217), 0.62 at wrist (s=1). perpLeft=(dy,-dx) PINNED (see top-level perpLeftPin). Outline: 32 left points (s=i/31, shoulder->wrist), wrist cap, 32 right points reversed, shoulder cap = 66 points. Type lengths/thickness: 78*0.97=75.66, 70*0.95=66.5, 9*0.65=5.85.",
+      "input": {
+        "type": "elder-thin",
+        "side": "right",
+        "upperLength": 75.66,
+        "foreLength": 66.5,
+        "thickness": 5.85,
+        "shoulderAngle": 25.0,
+        "elbowBend": 35.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5
+      },
+      "expected": {
+        "joints": {
+          "shoulder": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "elbow": {
+            "x": 31.975298,
+            "y": 68.571247
+          },
+          "wrist": {
+            "x": 89.565987,
+            "y": 101.821247
+          },
+          "handAnchor": {
+            "x": 94.762139,
+            "y": 104.821247
+          }
+        },
+        "keyOutlineIndices": {
+          "leftShoulder": 0,
+          "leftWrist": 31,
+          "wristCap": 32,
+          "rightWrist": 33,
+          "rightShoulder": 64,
+          "shoulderCap": 65
+        },
+        "first8": [
+          {
+            "x": 5.301901,
+            "y": -2.472317
+          },
+          {
+            "x": 7.201384,
+            "y": 1.701817
+          },
+          {
+            "x": 9.100867,
+            "y": 5.875951
+          },
+          {
+            "x": 11.000351,
+            "y": 10.050085
+          },
+          {
+            "x": 12.899834,
+            "y": 14.224219
+          },
+          {
+            "x": 14.799317,
+            "y": 18.398353
+          },
+          {
+            "x": 16.6988,
+            "y": 22.572487
+          },
+          {
+            "x": 18.598284,
+            "y": 26.746621
+          }
+        ],
+        "last": {
+          "x": -2.472317,
+          "y": -5.301901
+        },
+        "points66": [
+          {
+            "x": 5.301901,
+            "y": -2.472317
+          },
+          {
+            "x": 7.201384,
+            "y": 1.701817
+          },
+          {
+            "x": 9.100867,
+            "y": 5.875951
+          },
+          {
+            "x": 11.000351,
+            "y": 10.050085
+          },
+          {
+            "x": 12.899834,
+            "y": 14.224219
+          },
+          {
+            "x": 14.799317,
+            "y": 18.398353
+          },
+          {
+            "x": 16.6988,
+            "y": 22.572487
+          },
+          {
+            "x": 18.598284,
+            "y": 26.746621
+          },
+          {
+            "x": 20.497767,
+            "y": 30.920755
+          },
+          {
+            "x": 22.39725,
+            "y": 35.094889
+          },
+          {
+            "x": 24.296734,
+            "y": 39.269023
+          },
+          {
+            "x": 26.196217,
+            "y": 43.443157
+          },
+          {
+            "x": 28.0957,
+            "y": 47.617291
+          },
+          {
+            "x": 29.995184,
+            "y": 51.791425
+          },
+          {
+            "x": 31.894667,
+            "y": 55.965559
+          },
+          {
+            "x": 33.79415,
+            "y": 60.139693
+          },
+          {
+            "x": 35.693634,
+            "y": 64.313827
+          },
+          {
+            "x": 36.51375,
+            "y": 65.307836
+          },
+          {
+            "x": 40.432732,
+            "y": 67.691574
+          },
+          {
+            "x": 44.351713,
+            "y": 70.075313
+          },
+          {
+            "x": 48.270694,
+            "y": 72.459051
+          },
+          {
+            "x": 52.189675,
+            "y": 74.842789
+          },
+          {
+            "x": 56.108656,
+            "y": 77.226528
+          },
+          {
+            "x": 60.027638,
+            "y": 79.610266
+          },
+          {
+            "x": 63.946619,
+            "y": 81.994004
+          },
+          {
+            "x": 67.8656,
+            "y": 84.377743
+          },
+          {
+            "x": 71.784581,
+            "y": 86.761481
+          },
+          {
+            "x": 75.703562,
+            "y": 89.14522
+          },
+          {
+            "x": 79.622543,
+            "y": 91.528958
+          },
+          {
+            "x": 83.541525,
+            "y": 93.912696
+          },
+          {
+            "x": 87.460506,
+            "y": 96.296435
+          },
+          {
+            "x": 91.379487,
+            "y": 98.680173
+          },
+          {
+            "x": 92.707061,
+            "y": 103.634747
+          },
+          {
+            "x": 87.752487,
+            "y": 104.962321
+          },
+          {
+            "x": 83.728618,
+            "y": 102.760253
+          },
+          {
+            "x": 79.70475,
+            "y": 100.558185
+          },
+          {
+            "x": 75.680881,
+            "y": 98.356117
+          },
+          {
+            "x": 71.657013,
+            "y": 96.154049
+          },
+          {
+            "x": 67.633144,
+            "y": 93.951981
+          },
+          {
+            "x": 63.609276,
+            "y": 91.749913
+          },
+          {
+            "x": 59.585407,
+            "y": 89.547845
+          },
+          {
+            "x": 55.561538,
+            "y": 87.345777
+          },
+          {
+            "x": 51.53767,
+            "y": 85.143709
+          },
+          {
+            "x": 47.513801,
+            "y": 82.941641
+          },
+          {
+            "x": 43.489933,
+            "y": 80.739572
+          },
+          {
+            "x": 39.466064,
+            "y": 78.537504
+          },
+          {
+            "x": 35.442195,
+            "y": 76.335436
+          },
+          {
+            "x": 31.418327,
+            "y": 74.133368
+          },
+          {
+            "x": 26.323824,
+            "y": 68.683041
+          },
+          {
+            "x": 24.347216,
+            "y": 64.54487
+          },
+          {
+            "x": 22.370608,
+            "y": 60.4067
+          },
+          {
+            "x": 20.394001,
+            "y": 56.26853
+          },
+          {
+            "x": 18.417393,
+            "y": 52.13036
+          },
+          {
+            "x": 16.440785,
+            "y": 47.992189
+          },
+          {
+            "x": 14.464177,
+            "y": 43.854019
+          },
+          {
+            "x": 12.48757,
+            "y": 39.715849
+          },
+          {
+            "x": 10.510962,
+            "y": 35.577679
+          },
+          {
+            "x": 8.534354,
+            "y": 31.439508
+          },
+          {
+            "x": 6.557746,
+            "y": 27.301338
+          },
+          {
+            "x": 4.581138,
+            "y": 23.163168
+          },
+          {
+            "x": 2.604531,
+            "y": 19.024998
+          },
+          {
+            "x": 0.627923,
+            "y": 14.886828
+          },
+          {
+            "x": -1.348685,
+            "y": 10.748657
+          },
+          {
+            "x": -3.325293,
+            "y": 6.610487
+          },
+          {
+            "x": -5.301901,
+            "y": 2.472317
+          },
+          {
+            "x": -2.472317,
+            "y": -5.301901
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -5.301901,
+          "minY": -5.301901,
+          "maxX": 92.707061,
+          "maxY": 104.962321
+        }
+      }
+    }
+  ]
+}
