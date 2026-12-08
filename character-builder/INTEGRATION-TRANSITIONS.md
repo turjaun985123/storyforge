@@ -1,8 +1,9 @@
 # Integration — Batch 30: TRANSITIONS
 
 Status: **CI-GREEN — 29/29 jobs** (final green run `48051641760` on
-commit `e8f9cef`, step-verified; close-out confirming run recorded
-in the README batch table). Spec: `SPEC-TRANSITIONS.md`. Gate:
+commit `e8f9cef`, step-verified; close-out confirming run
+`48052082934` on `9846eba`, 29/29 — the adopted frame byte-gated
+in full mode). Spec: `SPEC-TRANSITIONS.md`. Gate:
 `tests/PARITY-TRANSITIONS.md`; fixture:
 `tests/fixtures/transitions-golden.json` (hand-derived).
 
