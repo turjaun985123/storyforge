@@ -325,6 +325,11 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       return { ...base, verb: 'face', facing: stmt.facing };
     case 'scale':
       return { ...base, verb: 'scale', scale: stmt.scale };
+    case 'hold':
+      // Unreachable in practice (the widened early return above
+      // handles 'hold' first); present so the switch is exhaustive
+      // over the parser's v0.2 statement union.
+      return { ...base, verb: 'hold', duration: stmt.duration };
   }
 }
 
