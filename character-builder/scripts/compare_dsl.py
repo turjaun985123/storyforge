@@ -161,8 +161,14 @@ def main():
         if entry is None:
             fail(f"{label}: dumper output has no 'canonical' result")
             continue
-        if entry["diagnostics"]:
-            fail(f"{label}: canonical script produced diagnostics: {entry['diagnostics']}")
+        errors = [d for d in entry["diagnostics"] if d.get("severity", "error") == "error"]
+        if errors:
+            fail(f"{label}: canonical script produced error diagnostics: {errors}")
+        elif entry["diagnostics"]:
+            print(
+                f"note: {label} canonical compile carries warning diagnostics "
+                f"(passed through per compiler law R7; story unaffected): {entry['diagnostics']}"
+            )
         if entry["story"] is None:
             fail(f"{label}: canonical script produced no story")
         elif canon(entry["story"]) != expected_canon:

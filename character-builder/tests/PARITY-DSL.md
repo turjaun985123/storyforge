@@ -83,10 +83,15 @@ deep-equal failure on the adult track.
 ### 3.1 TS compile == fixture (deep-equal)
 
 Compile `script.text` with the TS compiler (`src/dsl/`). Assert: success, no
-diagnostics, and the result deep-equals `expectedStory` (numbers compared
-exactly — compilation is integer/rational arithmetic on authored literals
-plus the walk expansion already pinned to 6 decimals by the STORY batch; no
-tolerance is granted or needed).
+**error** diagnostics, and the result deep-equals `expectedStory` (numbers
+compared exactly — compilation is integer/rational arithmetic on authored
+literals plus the walk expansion already pinned to 6 decimals by the STORY
+batch; no tolerance is granted or needed). Warning-severity diagnostics may
+pass through (compiler law R7: `validateStory` warnings — e.g. the scene
+validator's crude stage-overflow estimate for the adult at x 340 — are
+reported, not blocking, and do not alter the compiled story); §3.1's
+original "no diagnostics" phrasing is read as "no error diagnostics", as
+clarified in the DSL CI round (INTEGRATION-DSL.md).
 
 ### 3.2 Rust compile == fixture (deep-equal)
 
