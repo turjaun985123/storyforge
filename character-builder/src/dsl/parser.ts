@@ -43,10 +43,12 @@
  *   [facing <dir>]` — until the first `at` statement. The block lands
  *   in DslAst.sceneBlock (a SceneBlock); the example form keeps
  *   landing in DslAst.scene, and the two forms are mutually
- *   exclusive (a second `scene` line of either form is an error, and
- *   mixing the forms is diagnosed as such; the parser never lets
- *   both forms into the AST, so the compiler's own both-forms check
- *   stays silent). A scene-block line after the first `at`
+ *   exclusive (mixing the forms in one script is diagnosed as such;
+ *   the parser never lets both forms into the AST, so the
+ *   compiler's own both-forms check stays silent). Batch 20 note:
+ *   a second `scene` line of the SAME form is no longer an error —
+ *   it opens a further scene selection (see the Batch 20 paragraph
+ *   above); only mixing forms stays an error. A scene-block line after the first `at`
  *   statement, or outside a block, is a diagnostic. `ground` is
  *   REQUIRED by the spec, but its absence is diagnosed by the
  *   COMPILER (`dsl.missingGround`, R13), not here: the compiler
@@ -61,6 +63,29 @@
  *   colour-vs-comment rule); a malformed colour (`#FFF`, `#GGGGGG`)
  *   lexes as a comment, so the line simply ends early and the colour
  *   expectation reports end-of-line.
+ *
+ * Batch 20 addition (SPEC-SCENES, additive):
+ * - MULTIPLE scene selections: a script may carry several scene
+ *   blocks before its statements — each is either a `scene
+ *   <example-scene-id>` header or a `scene new <name>` block — and
+ *   the FIRST selection is the opening scene. All selections in one
+ *   script share ONE form: mixing an example header with a `scene
+ *   new` block stays the both-forms diagnostic (the props-golden
+ *   both-scene-forms case pins it — fixture wins over the spec's
+ *   looser prose), and the rejected block's lines are consumed
+ *   silently exactly as before. Each `scene new` block owns its
+ *   scalar-line set (a second block may author its own `ground`).
+ *   The selections land in DslAst.scenes in file order; the legacy
+ *   DslAst.scene / DslAst.sceneBlock fields keep carrying the FIRST
+ *   selection of their form for older consumers.
+ * - `at <t>: cut to <scene-name>`: a new CutStatement (kind 'cut')
+ *   — a story-level statement with NO member; the word `cut` sits
+ *   in the member position like `camera` does, so `cut` is likewise
+ *   a reserved word (a cast member named 'cut' can never be
+ *   addressed). The parser records t + target name verbatim; what a
+ *   cut compiles to (the StorySpec.scenes cut list, the t > 0 /
+ *   unknown-name / same-t-conflict law) is compilation law in
+ *   compiler.ts (R16), not the parser's business.
  *
  * Batch 19 addition (SPEC-POSES-PLUS, additive):
  * - `jump for <dur> [height <n>]`: a new JumpStatement (kind 'jump')
@@ -189,12 +214,26 @@ export interface StoryHeader {
   line: number;
 }
 
-/** `scene <example-scene-id>` — exactly one (v0.1: example scenes only). */
+/**
+ * `scene <example-scene-id>` — one scene selection (v0.1: exactly
+ * one, example scenes only; Batch 20: one of possibly several
+ * selections, all of the same form — see SceneSelection).
+ */
 export interface SceneHeader {
   kind: 'scene';
   sceneId: string;
   line: number;
 }
+
+/**
+ * One scene selection of a script (Batch 20, SPEC-SCENES): either
+ * an example-scene header or a custom-scene block. A script's
+ * selections all share one form (mixing forms is the both-forms
+ * diagnostic); the FIRST selection is the opening scene.
+ */
+export type SceneSelection =
+  | { form: 'example'; sceneId: string; line: number }
+  | { form: 'block'; block: SceneBlock };
 
 /**
  * `sun <x> <y> <r> <#hex>` — the sun disc of a custom scene's horizon
@@ -472,6 +511,26 @@ export interface CameraMoveStatement extends CameraStatementBase {
   smooth: boolean;
 }
 
+/**
+ * `at <t>: cut to <scene-name>` (Batch 20, SPEC-SCENES)
+ * A story-level statement: at time t the story hard-cuts to the
+ * named scene (one of the script's scene selections). There is NO
+ * member — the word `cut` sits in the member position as the
+ * statement's marker, so `cut` is a reserved word like `camera`.
+ * The parser records the target name verbatim; whether the name is
+ * defined, t is legal (> 0) and no other cut shares the t is
+ * compilation law (compiler.ts R16).
+ */
+export interface CutStatement {
+  kind: 'cut';
+  /** Absolute time in seconds of the cut. */
+  t: number;
+  /** Name of the scene to cut to, as authored. */
+  sceneName: string;
+  /** 1-based source line, kept so compilation diagnostics can point back. */
+  line: number;
+}
+
 export type DslStatement =
   | PoseStatement
   | MoveStatement
@@ -485,20 +544,25 @@ export type DslStatement =
   | SayStatement
   | JumpStatement
   | CameraSetStatement
-  | CameraMoveStatement;
+  | CameraMoveStatement
+  | CutStatement;
 
 /**
  * The parsed script. `story` / `scene` are null when the header is
  * missing or too malformed to recover (a diagnostic always accompanies
  * a null). `sceneBlock` is the Batch-15 custom-scene alternative to
- * `scene`: exactly one of the two is non-null in a clean script.
- * `statements` preserves FILE order — sorting keys by time is
- * compilation law, not parse order.
+ * `scene`: in a single-scene script exactly one of the two is
+ * non-null. Batch 20: `scenes` carries ALL scene selections in file
+ * order (the first is the opening scene); `scene` / `sceneBlock`
+ * keep carrying the first selection of their form for older
+ * consumers. `statements` preserves FILE order — sorting keys by
+ * time is compilation law, not parse order.
  */
 export interface DslAst {
   story: StoryHeader | null;
   scene: SceneHeader | null;
   sceneBlock: SceneBlock | null;
+  scenes: SceneSelection[];
   statements: DslStatement[];
 }
 
@@ -518,6 +582,9 @@ const CAMERA_ACTIONS = ['set', 'move', 'reset'] as const;
 
 /** The camera subject word: reserved — never a cast member id. */
 const CAMERA_SUBJECT = 'camera';
+
+/** The cut marker word (Batch 20): reserved — never a cast member id. */
+const CUT_SUBJECT = 'cut';
 
 /** `camera reset` expansion: the static full-stage frame (SPEC-CAMERA). */
 const CAMERA_RESET = { x: 540, y: 960, zoom: 1 } as const;
@@ -1079,6 +1146,24 @@ function parseFaceStatement(cur: LineCursor, base: StatementBase): DslStatement 
   return null;
 }
 
+/**
+ * Parse a cut statement after `at <t>: cut` has been consumed
+ * (Batch 20, SPEC-SCENES): `to <scene-name>` and nothing else. The
+ * t > 0 / known-name / same-t-conflict law is compilation law
+ * (compiler.ts R16); the parser only records the target name.
+ */
+function parseCutStatement(
+  cur: LineCursor,
+  t: number | null,
+  line: number,
+): DslStatement | null {
+  cur.keyword('to', `'to'`);
+  const sceneName = cur.word('a scene name');
+  cur.endOfLine('the cut statement');
+  if (!cur.ok || t === null || sceneName === null) return null;
+  return { kind: 'cut', t, sceneName, line };
+}
+
 function parseStatement(cur: LineCursor): DslStatement | null {
   const line = cur.line;
   cur.keyword('at', `'at'`);
@@ -1093,6 +1178,12 @@ function parseStatement(cur: LineCursor): DslStatement | null {
   // 'camera' is unaddressable and must be rejected by validation).
   if (member === CAMERA_SUBJECT) {
     return parseCameraStatement(cur, t, line);
+  }
+  // Batch 20: the literal word 'cut' in member position opens a
+  // story-level cut statement, not a member statement (reserved
+  // word — a cast member named 'cut' is unaddressable).
+  if (member === CUT_SUBJECT) {
+    return parseCutStatement(cur, t, line);
   }
   const verbTok = cur.peek();
   const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold, say, jump)');
@@ -1241,12 +1332,15 @@ function parseStatement(cur: LineCursor): DslStatement | null {
  *
  * Header law enforced here (structure only, per SPEC-DSL):
  * - exactly one `story` header, and it must be the first statement;
- * - exactly one scene selection, after the story header: EITHER the
- *   `scene <example-scene-id>` header OR a `scene new <name>` block
- *   (Batch 15) — never both, never twice;
+ * - one or more scene selections, after the story header and before
+ *   all statements (Batch 20): each is EITHER a `scene
+ *   <example-scene-id>` header OR a `scene new <name>` block, and
+ *   all selections in one script share ONE form — mixing forms is
+ *   the both-forms diagnostic (Batch 15, pinned by props-golden);
  * - scene-block lines are valid only inside an open block, and a
- *   block closes at the first `at` statement: a scene-block line
- *   after any `at` statement is a diagnostic;
+ *   block closes at the first `at` statement (or the next `scene`
+ *   line): a scene-block line after any `at` statement is a
+ *   diagnostic;
  * - no `at` statement before both headers have appeared.
  * (A block with no `ground` line is NOT diagnosed here — that is
  * the compiler's `dsl.missingGround`; see the Batch 15 note above.)
@@ -1256,7 +1350,7 @@ function parseStatement(cur: LineCursor): DslStatement | null {
  */
 export function parse(script: string): ParseResult {
   const diagnostics: DslDiagnostic[] = [];
-  const ast: DslAst = { story: null, scene: null, sceneBlock: null, statements: [] };
+  const ast: DslAst = { story: null, scene: null, sceneBlock: null, scenes: [], statements: [] };
 
   const lexed = tokenize(script);
   for (const d of lexed.diagnostics) {
@@ -1264,9 +1358,16 @@ export function parse(script: string): ParseResult {
   }
   const lines: Token[][] = lexed.lines.map((l) => l.tokens);
   let seenStory = false;
-  let seenScene = false;
+  let seenSceneLine = false;
+  // The form fixed by the script's FIRST scene selection (Batch 20):
+  // every later selection must share it — a selection of the other
+  // form is the both-forms diagnostic.
   let seenSceneForm: 'example' | 'block' | null = null;
-  let inSceneBlock = false;
+  // The currently open scene block (the latest `scene new` selection)
+  // and ITS scalar-line set: block lines land in this block only,
+  // and each block may author its own ground/sky/... lines.
+  let currentBlock: SceneBlock | null = null;
+  let currentScalars = new Set<string>();
   // A `scene new` line rejected as the second scene form (both-forms
   // error): its block lines are consumed silently below — the one
   // diagnostic on the `scene new` line is the whole report for the
@@ -1274,10 +1375,9 @@ export function parse(script: string): ParseResult {
   // one diagnostic).
   let rejectedSceneBlock = false;
   let seenAt = false;
-  const sceneScalars = new Set<string>();
 
   /**
-   * Close an open scene block (at the first `at` statement or at
+   * Close the open scene block (at the first `at` statement or at
    * end of script). A missing `ground` is NOT diagnosed here: the
    * compiler folds parse diagnostics in and keeps compiling, so a
    * parser-side missing-ground diagnostic would duplicate the
@@ -1285,7 +1385,7 @@ export function parse(script: string): ParseResult {
    * The parser leaves `groundLineY` absent and the compiler owns it.
    */
   const closeSceneBlock = (): void => {
-    inSceneBlock = false;
+    currentBlock = null;
   };
 
   for (const lineTokens of lines) {
@@ -1297,7 +1397,7 @@ export function parse(script: string): ParseResult {
         cur.fail(`duplicate 'story' header (exactly one is allowed)`, first);
         continue;
       }
-      if (seenScene || ast.statements.length > 0) {
+      if (seenSceneLine || ast.statements.length > 0) {
         cur.fail(`'story' header must be the first statement in the script`, first);
       }
       seenStory = true;
@@ -1309,37 +1409,49 @@ export function parse(script: string): ParseResult {
     if (first.kind === 'word' && first.text === 'scene') {
       const second = lineTokens[1];
       const isNewForm = second !== undefined && second.kind === 'word' && second.text === 'new';
-      if (seenScene) {
-        if (seenSceneForm !== null && isNewForm !== (seenSceneForm === 'block')) {
-          cur.fail(
-            `script uses both scene forms: a 'scene <example-scene-id>' header and a ` +
-              `'scene new' block — use exactly one`,
-            first,
-          );
-          if (isNewForm) rejectedSceneBlock = true;
-        } else {
-          cur.fail(`duplicate 'scene' header (exactly one is allowed)`, first);
-        }
-        continue;
-      }
       if (!seenStory) {
         cur.fail(`'scene' header appears before the 'story' header`, first);
       }
       if (ast.statements.length > 0) {
         cur.fail(`'scene' header must come before all statements`, first);
       }
-      seenScene = true;
+      seenSceneLine = true;
+      // Batch 20: a further selection of the OTHER form is the
+      // both-forms diagnostic (the script's form was fixed by its
+      // first selection); a selection of the SAME form opens a
+      // further scene. A rejected block's lines are consumed
+      // silently (see rejectedSceneBlock above).
+      const form: 'example' | 'block' = isNewForm ? 'block' : 'example';
+      if (seenSceneForm !== null && form !== seenSceneForm) {
+        cur.fail(
+          `script uses both scene forms: a 'scene <example-scene-id>' header and a ` +
+            `'scene new' block — use exactly one`,
+          first,
+        );
+        if (isNewForm) {
+          rejectedSceneBlock = true;
+          currentBlock = null;
+        }
+        continue;
+      }
+      seenSceneForm = form;
+      rejectedSceneBlock = false;
       if (isNewForm) {
-        seenSceneForm = 'block';
         const block = parseSceneNewHeader(cur);
-        if (block && !ast.sceneBlock) {
-          ast.sceneBlock = block;
-          inSceneBlock = true;
+        currentBlock = null;
+        if (block) {
+          ast.scenes.push({ form: 'block', block });
+          if (!ast.sceneBlock) ast.sceneBlock = block;
+          currentBlock = block;
+          currentScalars = new Set<string>();
         }
       } else {
-        seenSceneForm = 'example';
+        currentBlock = null;
         const header = parseSceneHeader(cur);
-        if (header && !ast.scene) ast.scene = header;
+        if (header) {
+          ast.scenes.push({ form: 'example', sceneId: header.sceneId, line: header.line });
+          if (!ast.scene) ast.scene = header;
+        }
       }
       continue;
     }
@@ -1354,7 +1466,7 @@ export function parse(script: string): ParseResult {
             `(the scene block must come before all statements)`,
           first,
         );
-      } else if (!inSceneBlock || !ast.sceneBlock) {
+      } else if (!currentBlock) {
         // Lines of a both-forms-rejected block are consumed silently:
         // the `scene new` line already carries the one diagnostic.
         if (!rejectedSceneBlock) {
@@ -1365,7 +1477,7 @@ export function parse(script: string): ParseResult {
           );
         }
       } else {
-        parseSceneBlockLine(cur, ast.sceneBlock, sceneScalars);
+        parseSceneBlockLine(cur, currentBlock, currentScalars);
       }
       continue;
     }
@@ -1375,7 +1487,7 @@ export function parse(script: string): ParseResult {
       seenAt = true;
       if (!seenStory) {
         cur.fail(`statement before the 'story' header`, first);
-      } else if (!seenScene) {
+      } else if (!seenSceneLine) {
         cur.fail(`statement before the 'scene' header`, first);
       }
       const statement = parseStatement(cur);
@@ -1395,7 +1507,7 @@ export function parse(script: string): ParseResult {
   if (!seenStory) {
     diagnostics.push({ line: 1, message: `missing 'story' header` });
   }
-  if (!seenScene) {
+  if (!seenSceneLine) {
     diagnostics.push({ line: 1, message: `missing 'scene' header` });
   }
 

@@ -10,13 +10,35 @@
 //   - the embedded scene must itself be valid: validateScene runs on
 //     spec.scene and its issues are re-emitted under the 'scene.'
 //     field prefix, codes and severities unchanged;
+//   - scenes (SPEC-SCENES): the field is OPTIONAL and may be ABSENT
+//     in single-scene stories (absent stays absent — serialisation
+//     never invents it), but when present it must be an array of at
+//     least two cuts (error — the field exists only for multi-scene
+//     stories), and per cut:
+//       * the cut must be an object (error);
+//       * t a finite number (error), within 0..duration (error),
+//         strictly increasing across cuts (error — two cuts at the
+//         same t would fight over which scene is active), and the
+//         FIRST cut must sit at t = 0 (error — the opening scene is
+//         in effect from the story's first instant);
+//       * the cut's scene must itself be valid: validateScene runs
+//         on it and its issues are re-emitted under the
+//         'scenes[<i>].scene.' field prefix;
+//       * the FIRST cut's scene must deep-equal spec.scene (error —
+//         the opening scene lives in both fields and the two copies
+//         must never disagree).
+//     Cast membership for tracks and dialogue is checked against the
+//     UNION of every scene's cast (the base scene plus every cut
+//     scene): tracks and lines are global across cuts, so a member
+//     who appears in any one scene is a legal target;
 //   - tracks must be an array (error); an empty track list is legal
 //     (a static scene held for the duration) but almost certainly not
 //     the intent (warning);
 //   - per track:
 //       * memberId present and non-empty (error), must name a member
-//         of the scene's cast (error — a track for a character who is
-//         not in the scene can never be sampled), and at most one
+//         of SOME scene's cast in the story (error — a track for a
+//         character who is in no scene can never be sampled; the
+//         union over all scenes, per SPEC-SCENES), and at most one
 //         track per member (error — two tracks for one member would
 //         fight over the same pose/position);
 //       * keys must be a non-empty array (error);
@@ -44,8 +66,8 @@
 //     written before dialogue existed (storyFromJSON defaults it to
 //     []), but when present it must be an array (error), and per line:
 //       * memberId present and non-empty (error) and naming a member
-//         of the scene's cast (error — a line for a character who is
-//         not in the scene can never be captioned);
+//         of some scene's cast in the story (error — a line for a
+//         character who is in no scene can never be captioned);
 //       * text a string that is non-empty after trimming (error — an
 //         empty caption is a broken line, not a pause);
 //       * start a finite number >= 0 (error);
@@ -106,6 +128,35 @@ function isFiniteNumber(v: unknown): v is number {
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null;
+}
+
+/**
+ * Structural deep equality over plain JSON data: arrays compare
+ * element-wise in order, objects compare by key set (order-free,
+ * keys whose value is `undefined` treated as absent — the JSON
+ * semantics the rest of the builder uses), primitives by ===.
+ * Used for the SPEC-SCENES opening-scene law: the first cut's scene
+ * must equal StorySpec.scene.
+ */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    return a.every((value, index) => deepEqual(value, b[index]));
+  }
+  if (isObject(a) && isObject(b)) {
+    const aKeys = Object.keys(a).filter((k) => a[k] !== undefined);
+    const bKeys = Object.keys(b).filter((k) => b[k] !== undefined);
+    if (aKeys.length !== bKeys.length) {
+      return false;
+    }
+    return aKeys.every((k) => deepEqual(a[k], b[k]));
+  }
+  return false;
 }
 
 /**
@@ -219,6 +270,112 @@ export function validateStory(spec: StorySpec): ValidationIssue[] {
       }
     }
 
+    // --- Scenes (cuts) ------------------------------------------------------------
+    // Checked right after the base scene (and BEFORE dialogue /
+    // tracks): the cut scenes contribute their cast ids to the
+    // union those sections check membership against. Absent scenes
+    // is legal (single-scene stories — the field stays absent);
+    // present-but-malformed is not.
+    if (s.scenes !== undefined) {
+      if (!Array.isArray(s.scenes)) {
+        error('scenes.invalid', 'scenes', 'StorySpec.scenes must be an array of scene cuts (omit the field entirely for a single-scene story).');
+      } else {
+        if (s.scenes.length < 2) {
+          error(
+            'scenes.tooFew',
+            'scenes',
+            `StorySpec.scenes has ${s.scenes.length} cut${s.scenes.length === 1 ? '' : 's'} — the field is present only when a story has 2 or more scenes (SPEC-SCENES); a single-scene story omits it and just uses StorySpec.scene.`,
+          );
+        }
+        let prevCutT: number | null = null;
+        s.scenes.forEach((rawCut, cutIndex) => {
+          const sBase = `scenes[${cutIndex}]`;
+          if (!isObject(rawCut)) {
+            error('scenes.cutInvalid', sBase, 'Scene cut is not an object.');
+            return;
+          }
+          const cut = rawCut;
+
+          // t: finite, in range, first cut pinned to 0, strictly
+          // increasing (same law as camera keys).
+          if (!isFiniteNumber(cut.t)) {
+            error('scenes.tInvalid', `${sBase}.t`, 'Scene cut t must be a finite number (seconds).');
+          } else {
+            if (duration !== null && (cut.t < 0 || cut.t > duration)) {
+              error(
+                'scenes.tOutOfRange',
+                `${sBase}.t`,
+                `Scene cut t ${cut.t} is outside the story (0..${duration}) — a cut beyond the duration never takes effect.`,
+              );
+            }
+            if (cutIndex === 0 && cut.t !== 0) {
+              error(
+                'scenes.firstCutNotZero',
+                `${sBase}.t`,
+                `The first scene cut must sit at t = 0, got t = ${cut.t} — the opening scene is in effect from the story's first instant.`,
+              );
+            }
+            if (prevCutT !== null) {
+              if (cut.t === prevCutT) {
+                error(
+                  'scenes.duplicateTime',
+                  `${sBase}.t`,
+                  `Two scene cuts at t = ${cut.t} — only one scene can take effect at an instant. Merge the cuts.`,
+                );
+              } else if (cut.t < prevCutT) {
+                error(
+                  'scenes.unsorted',
+                  `${sBase}.t`,
+                  `Scene cuts must be sorted by t: cut at t = ${cut.t} comes after a cut at t = ${prevCutT}.`,
+                );
+              }
+            }
+            prevCutT = cut.t;
+          }
+
+          // scene: must be present and itself valid; its cast joins
+          // the membership union, and its issues are re-emitted
+          // under the 'scenes[<i>].scene.' prefix.
+          if (!isObject(cut.scene)) {
+            error('scenes.sceneMissing', `${sBase}.scene`, 'Scene cut scene is missing or not an object.');
+            return;
+          }
+          const cutScene = cut.scene as Record<string, unknown>;
+          if (Array.isArray(cutScene.cast)) {
+            castKnown = true;
+            for (const rawMember of cutScene.cast) {
+              if (isObject(rawMember) && typeof rawMember.id === 'string' && rawMember.id.trim().length > 0) {
+                castIds.add(rawMember.id);
+              }
+            }
+          }
+          try {
+            const cutIssues = validateScene(cut.scene as never);
+            for (const issue of cutIssues) {
+              issues.push({
+                code: issue.code,
+                severity: issue.severity,
+                field: issue.field === 'spec' ? `${sBase}.scene` : `${sBase}.scene.${issue.field}`,
+                message: issue.message,
+              });
+            }
+          } catch {
+            error('scenes.validatorFailed', `${sBase}.scene`, 'The scene validator threw unexpectedly on the cut SceneSpec.');
+          }
+
+          // Opening law: the first cut repeats StorySpec.scene —
+          // the two copies of the opening scene must agree exactly.
+          if (cutIndex === 0 && isObject(s.scene) && !deepEqual(cut.scene, s.scene)) {
+            error(
+              'scenes.openingMismatch',
+              `${sBase}.scene`,
+              'The first scene cut (t = 0) must carry the same scene as StorySpec.scene — the opening scene lives in both fields (SPEC-SCENES) and the two copies disagree. Make them identical.',
+            );
+          }
+        });
+      }
+    }
+
     // --- Dialogue ---------------------------------------------------------------
     // Checked BEFORE the tracks section: that section returns early
     // when tracks are malformed, and dialogue findings must not be
@@ -248,7 +405,7 @@ export function validateStory(spec: StorySpec): ValidationIssue[] {
               error(
                 'dialogue.unknownMember',
                 `${dBase}.memberId`,
-                `Dialogue line memberId '${line.memberId}' does not match any cast member in the scene (cast: ${[...castIds].join(', ') || '(empty)'}). A line for a character who is not in the scene can never be captioned.`,
+                `Dialogue line memberId '${line.memberId}' does not match any cast member in any of the story's scenes (cast: ${[...castIds].join(', ') || '(empty)'}). A line for a character who is not in the story can never be captioned.`,
               );
             }
           }
@@ -429,7 +586,7 @@ export function validateStory(spec: StorySpec): ValidationIssue[] {
           error(
             'tracks.unknownMember',
             `${tBase}.memberId`,
-            `Track memberId '${track.memberId}' does not match any cast member in the scene (cast: ${[...castIds].join(', ') || '(empty)'}). A track for a character who is not in the scene can never be sampled.`,
+            `Track memberId '${track.memberId}' does not match any cast member in any of the story's scenes (cast: ${[...castIds].join(', ') || '(empty)'}). A track for a character who is not in the story can never be sampled.`,
           );
         }
         if (seenMembers.has(track.memberId)) {

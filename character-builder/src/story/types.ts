@@ -30,6 +30,15 @@
  * Caption RENDERING (the bar, the speaker prefix) stays a viewer
  * concern, exactly like playback.
  *
+ * Multi-scene (SPEC-SCENES, Batch 20): a story may carry authored
+ * scene CUTS (SceneCut below) — the story plays in one scene, then
+ * hard-cuts to another at a cut time. The cuts are plain authored
+ * data in this model, validated and serialised with the story; WHICH
+ * scene is active at a sample time is derived from them (the last
+ * cut with cut.t <= t). The opening scene stays in the legacy
+ * `scene` field (and is repeated as the first cut), so single-scene
+ * stories — which carry no `scenes` field at all — are untouched.
+ *
  * Sampling law (canonical, SPEC-STORY — the interpolator implements it,
  * these types pin its inputs and outputs):
  *
@@ -70,6 +79,16 @@
  * - The sampled member states override the base scene's members
  *   (pose / x / scale / facing) and the modified scene is assembled via
  *   assembleScene. Sampling NEVER mutates the story.
+ * - Multi-scene (SPEC-SCENES): when `scenes` is present, the ACTIVE
+ *   scene at t is the last cut with cut.t <= t, and only that scene's
+ *   cast is sampled and drawn. Member tracks are GLOBAL and
+ *   absolute-time: a member's state at t comes from their track at t
+ *   regardless of cuts (state carries across a cut), resolved against
+ *   the ACTIVE scene's authored member (the seed for carry-forward).
+ *   A member absent from the active scene is not drawn; their track
+ *   still resolves when they return in a later scene. Dialogue and
+ *   camera stay global. A story with no `scenes` samples exactly as
+ *   before this batch.
  */
 
 import type { CharacterPose } from '../character/types';
@@ -158,10 +177,12 @@ export interface Keyframe {
 /**
  * The keyframe track of ONE cast member. At most one track per member
  * id in a story (a second track for the same member is an error, never
- * merged). The member id must exist in the base scene's cast.
+ * merged). The member id must exist in the cast of SOME scene of the
+ * story (SPEC-SCENES: tracks are global across cuts — for a
+ * single-scene story, simply the base scene's cast).
  */
 export interface MemberTrack {
-  /** Cast member id this track animates (CastMember.id in the base scene). */
+  /** Cast member id this track animates (CastMember.id in some scene of the story). */
   memberId: string;
   /**
    * Keyframes sorted by t. The FIRST key must be at t = 0 — this is
@@ -222,6 +243,21 @@ export interface CameraKey {
 }
 
 /**
+ * One authored scene cut (SPEC-SCENES): at time `t` the story
+ * hard-cuts to `scene` — the previous scene's cast, background and
+ * props stop being drawn and the new scene's take over, in the same
+ * instant. There is no transition or blend: a cut is a step, like
+ * facing. Member tracks, dialogue and camera are NOT cut — they are
+ * global over the whole story (see StorySpec.scenes).
+ */
+export interface SceneCut {
+  /** Cut time in seconds, 0..story duration. Cuts are authored sorted by t, strictly increasing. */
+  t: number;
+  /** The scene the story cuts TO at time t. The first cut (t = 0) carries the opening scene. */
+  scene: SceneSpec;
+}
+
+/**
  * A complete, authorable story: a base scene plus a duration plus
  * per-member keyframe tracks. This is the unit the story agent writes
  * per episode segment and the unit both backends sample identically.
@@ -233,6 +269,19 @@ export interface StorySpec {
   name: string;
   /** The base scene (stage, background, cast) the tracks animate. */
   scene: SceneSpec;
+  /**
+   * The story's scene cuts (SPEC-SCENES), sorted by t and strictly
+   * increasing, the first at t = 0. OPTIONAL — present only when the
+   * story has 2+ scenes; a single-scene story omits the field and
+   * serialisation never invents it (absent stays absent, like
+   * `camera`). When present, the first entry's scene EQUALS `scene`
+   * (the opening scene lives in both places: `scene` stays the
+   * legacy home every pre-cuts consumer reads, `scenes` is the full
+   * cut list). In canonical JSON the field is emitted after `scene`.
+   * The active scene at sample time t is the last cut with
+   * cut.t <= t; only its cast is drawn.
+   */
+  scenes?: SceneCut[];
   /** Total duration in seconds; must be > 0. Sample times clamp to [0, duration]. */
   duration: number;
   /** At most one track per cast member id; may be empty (a still scene). */

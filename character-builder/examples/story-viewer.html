@@ -88,12 +88,29 @@
   an example-scene id): house + tree as back props, a lamp in
   front, the adult waiting by the house while the kid walks home
   to a wave and a "Welcome home!".
+
+  Multi-scene (SPEC-SCENES, Batch 20): a story may carry
+  'scenes' — a list of {t, scene} cuts starting at t = 0 (whose
+  scene is also the story's 'scene'). The frame at t is built
+  from the ACTIVE scene (the last cut with cut.t <= t): its
+  background, props and cast. Member tracks, dialogue and
+  camera stay global and absolute-time, so a tracked member's
+  pose/x/face carries across a cut; a member absent from the
+  active scene is not drawn, and an untracked member simply
+  holds the active scene's authored state. Track resolution
+  seeds from the member's state in the FIRST scene that casts
+  them. The selectable fifth built-in story 'the-outing' is a
+  two-scene story: a custom 'home' scene (house behind the
+  cast) that CUTS at t 6 to a custom 'park' scene (greens, tree
+  and bush), where the kid — already happy-faced from t 3 —
+  walks on to x 700. Stories without 'scenes' play exactly as
+  before.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>storyforge — Story Viewer (the-wave / the-wave-talk / the-wave-zoom / homecoming)</title>
+<title>storyforge — Story Viewer (the-wave / the-wave-talk / the-wave-zoom / homecoming / the-outing)</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -162,8 +179,8 @@
 </script>
 </head>
 <body>
-<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ / ‘the-wave-zoom’ / ‘homecoming’ (SPEC-STORY + SPEC-DIALOGUE + SPEC-CAMERA + SPEC-PROPS)</h1>
-<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · ‘the-wave-zoom’ adds a keyframed camera (SPEC-CAMERA) · ‘homecoming’ is a custom scene with props (SPEC-PROPS) · UNVERIFIED — CI pending</p>
+<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ / ‘the-wave-zoom’ / ‘homecoming’ / ‘the-outing’ (SPEC-STORY + SPEC-DIALOGUE + SPEC-CAMERA + SPEC-PROPS + SPEC-SCENES)</h1>
+<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · ‘the-wave-zoom’ adds a keyframed camera (SPEC-CAMERA) · ‘homecoming’ is a custom scene with props (SPEC-PROPS) · ‘the-outing’ cuts between two scenes (SPEC-SCENES) · UNVERIFIED — CI pending</p>
 <div class="stage-wrap" id="stageWrap">
   <canvas id="stageCanvas"></canvas>
   <div class="caption-bar" id="captionBar" style="display: none"><span class="cap-speaker" id="capSpeaker"></span><span id="capText"></span></div>
@@ -175,6 +192,7 @@
     <option value="the-wave-talk">the-wave-talk (with captions)</option>
     <option value="the-wave-zoom">the-wave-zoom (with camera)</option>
     <option value="homecoming">homecoming (custom scene + props)</option>
+    <option value="the-outing">the-outing (two scenes, cut at t 6)</option>
   </select>
 </div>
 <div class="controls">
@@ -703,7 +721,70 @@ const HOMECOMING = {
     { memberId: 'adult', text: 'Welcome home!', start: 4.5, duration: 2.5 },
   ],
 };
-const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK, 'the-wave-zoom': THE_WAVE_ZOOM, 'homecoming': HOMECOMING };
+// Fifth built-in demo story: 'the-outing' — a MULTI-SCENE story
+// (SPEC-SCENES, Batch 20), authored in compiled form. Two custom
+// scenes: 'home' (ground 1500, house behind the cast, adult at
+// 400, kid at 620) and 'park' (ground 1450, greener sky/ground,
+// tree + bush, adult at 300, kid at 480). The story CUTS to the
+// park at t 6 ('scenes' list; the first entry's scene is also
+// story.scene). Tracks are global: the kid's happy face (set at
+// t 3, in the home scene) is still on in the park, and the walk
+// at t 7 starts from the kid's tracked x (620) — the park cast
+// entry's x 480 only seeds members with no track, like the
+// adult, who simply stands at each scene's authored x.
+const HAPPY_FACE_ROUND = {
+  eyes: { style: 'happy-arc', openness: 1, gazeX: 0, gazeY: 0, spacing: 0.38, y: -0.10 },
+  mouth: { style: 'grin', openness: 0.5, width: 0.42, y: 0.38 },
+  brows: { style: 'raised', raise: 0.5, y: -0.38 },
+};
+const OUTING_HOME = {
+  name: 'home',
+  stage: { width: 1080, height: 1920 },
+  groundLineY: 1500,
+  background: { kind: 'horizon', sky: '#BFE7FF', ground: '#8ED081', horizonY: 1500 },
+  props: [
+    { id: 'house', kind: 'house', x: 270, y: 1500, scale: 3.5, layer: 'back' },
+  ],
+  cast: [
+    { id: 'adult', character: 'regular-adult', pose: 'rest', x: 400 },
+    { id: 'kid', character: 'kid', pose: 'rest', x: 620, facing: 'left' },
+  ],
+};
+const OUTING_PARK = {
+  name: 'park',
+  stage: { width: 1080, height: 1920 },
+  groundLineY: 1450,
+  background: { kind: 'horizon', sky: '#A5DCF9', ground: '#6FBF5E', horizonY: 1450 },
+  props: [
+    { id: 'tree', kind: 'tree', x: 880, y: 1450, scale: 2.4, layer: 'back' },
+    { id: 'bush', kind: 'bush', x: 170, y: 1450, scale: 1.4, layer: 'back' },
+  ],
+  cast: [
+    { id: 'adult', character: 'regular-adult', pose: 'rest', x: 300 },
+    { id: 'kid', character: 'kid', pose: 'rest', x: 480, facing: 'left' },
+  ],
+};
+const THE_OUTING = {
+  name: 'the-outing',
+  duration: 12,
+  scene: OUTING_HOME,
+  scenes: [
+    { t: 0, scene: OUTING_HOME },
+    { t: 6, scene: OUTING_PARK },
+  ],
+  tracks: [
+    { memberId: 'kid', keys: [
+      { t: 0, pose: 'rest', x: 620, facing: 'left' },
+      { t: 3, face: HAPPY_FACE_ROUND },
+      ...generateWalkKeys({ fromX: 620, toX: 700, startT: 7, duration: 3, cycles: 2, facing: 'right' }),
+    ] },
+  ],
+  dialogue: [
+    { memberId: 'adult', text: "Let's go to the park!", start: 1, duration: 2 },
+    { memberId: 'adult', text: 'Lovely day!', start: 10, duration: 1.5 },
+  ],
+};
+const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK, 'the-wave-zoom': THE_WAVE_ZOOM, 'homecoming': HOMECOMING, 'the-outing': THE_OUTING };
 
 // =====================================================================
 // CAMERA (SPEC-CAMERA): sampleCamera(s, t) -> { x, y, zoom }, the
@@ -756,14 +837,40 @@ function stageToScreen(p, camState) {
   };
 }
 
-// The currently selected story + its tracks, resolved ONCE against
-// the base scene per story (sampling is pure).
+// MULTI-SCENE (SPEC-SCENES, Batch 20): the active scene at t is
+// the last cut with cut.t <= t (cuts are sorted by t and start
+// at t = 0); without a 'scenes' list the story's single 'scene'
+// is always active. Track resolution seeds from the member's
+// authored state in the FIRST scene that casts them (the
+// opening scene first) — tracks are global and absolute-time.
+function storyScenes(s) {
+  return s.scenes && s.scenes.length ? s.scenes.map((c) => c.scene) : [s.scene];
+}
+function activeSceneAt(s, t) {
+  if (!s.scenes || s.scenes.length === 0) return s.scene;
+  let active = s.scenes[0].scene;
+  for (const cut of s.scenes) {
+    if (cut.t <= t) active = cut.scene;
+    else break;
+  }
+  return active;
+}
+function findSceneMember(s, id) {
+  for (const sc of storyScenes(s)) {
+    const m = sc.cast.find((c) => c.id === id);
+    if (m) return m;
+  }
+  return undefined;
+}
+
+// The currently selected story + its tracks, resolved ONCE per
+// story (sampling is pure).
 let story = STORY;
 function resolveTracksFor(s) {
   return new Map(
     s.tracks.map((track) => [
       track.memberId,
-      resolveTrack(track, s.scene.cast.find((m) => m.id === track.memberId)),
+      resolveTrack(track, findSceneMember(s, track.memberId)),
     ]),
   );
 }
@@ -786,11 +893,14 @@ function captionLineAt(s, t) {
 }
 
 // sampleStory(t): clamp t, sample each tracked member, apply the
-// states over the base scene (untracked members hold scene state).
-// The sampled story also carries the dialogue lines active at t.
+// states over the ACTIVE scene (SPEC-SCENES: untracked members
+// hold the active scene's state; members absent from it are not
+// drawn). The sampled frame also carries the active scene's
+// name and the dialogue lines active at t.
 function sampleStory(t) {
   const tc = Math.min(Math.max(t, 0), story.duration);
-  const cast = story.scene.cast.map((member) => {
+  const scene = activeSceneAt(story, tc);
+  const cast = scene.cast.map((member) => {
     const resolved = resolvedTracks.get(member.id);
     if (!resolved) return member;
     const s = sampleTrack(resolved, tc);
@@ -801,7 +911,7 @@ function sampleStory(t) {
     if (s.face !== undefined) sampled.face = s.face;
     return sampled;
   });
-  return { ...story.scene, cast, dialogue: activeDialogue(story, tc) };
+  return { ...scene, cast, dialogue: activeDialogue(story, tc), sceneName: scene.name };
 }
 
 // =====================================================================
@@ -1499,6 +1609,7 @@ const STORY_CAPTIONS = {
   'the-wave-talk': 'the-wave-talk — the same motion as ‘the-wave’, plus dialogue: adult “Hello!” (t 1.5→4.0) · kid “Hi!” (t 4.2→5.7) · adult “Let’s play!” (t 5→6) — where lines overlap the caption bar shows the latest start, so the adult’s second line wins from t 5',
   'the-wave-zoom': 'the-wave-zoom — the same motion as ‘the-wave’ (no dialogue), seen through a keyframed camera (SPEC-CAMERA): framed on the adult at (340, 1100) zoom 1.6 from t 0 · smooth move to the kid at (700, 1100) zoom 1.6 (t 1.5→3.5) · reset move back to the full stage (540, 960) zoom 1 (t 4.5→6) · the world moves through the camera transform; the UI stays fixed',
   'homecoming': 'homecoming — a CUSTOM scene (SPEC-PROPS): house (back, ×3.5) and tree (back, ×2.2) behind the cast, a lamp (front, ×1.6) in front of it · the adult waits by the door at x 430 · the kid walks home 900 → 660 facing LEFT (2 cycles, t 1→4), the adult says “Welcome home!” (t 4.5→7) and waves (smooth in t 5, smooth out t 6.5→8) · both ground-snapped onto groundLineY 1500 at every instant',
+  'the-outing': 'the-outing — a MULTI-SCENE story (SPEC-SCENES): the custom ‘home’ scene (house behind the cast, ground 1500) opens · the adult says “Let’s go to the park!” (t 1→3) and the kid turns happy (t 3) · at t 6 the story CUTS to the ‘park’ scene (greens, tree + bush, ground 1450) — the kid’s happy face and tracked state carry across the cut, the untracked adult simply stands at the park’s authored x 300 · the kid walks 620 → 700 facing RIGHT (2 cycles, t 7→10) and the adult says “Lovely day!” (t 10→11.5)',
 };
 storySelect.addEventListener('change', () => {
   story = STORIES[storySelect.value];

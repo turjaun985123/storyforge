@@ -27,7 +27,11 @@
 //! is part of the model since Batch 19 (SPEC-POSES-PLUS): a
 //! keyframe may carry a `yOff` — a vertical offset in stage
 //! pixels (see VERTICAL MOTION below) — so a member can leave
-//! the ground (the DSL's `jump` sugar authors it).
+//! the ground (the DSL's `jump` sugar authors it). MULTI-SCENE
+//! stories are part of the model since Batch 20 (SPEC-SCENES):
+//! a story may carry a list of scene cuts (see MULTI-SCENE
+//! below); sampling assembles the ACTIVE scene at `t` while
+//! member tracks stay global and absolute-time.
 //!
 //! A STORY = a scene + time: a base [`SceneSpec`] plus, per cast
 //! member, at most one keyframe track. Sampling is DETERMINISTIC:
@@ -198,6 +202,35 @@
 //! yOff`, and its placed `ground_y` becomes `ground_line_y +
 //! yOff` — where its ground point actually landed.
 //!
+//! MULTI-SCENE (Batch 20, SPEC-SCENES): a story may carry
+//! [`SceneCut`]s in its optional `scenes` field — present only
+//! when the story has 2+ scenes, sorted by `t`, starting at
+//! `t = 0`, with the first cut's scene EQUAL to the legacy
+//! `scene` field (the opening scene lives in both places; the
+//! field is the back-compat home). Single-scene stories keep
+//! `scenes` absent and serialize/sample byte-identically. The
+//! ACTIVE scene at time `t` is the last cut with `cut.t <= t`
+//! ([`active_scene`]); sampling assembles THAT scene, and only
+//! its cast is drawn. Member tracks stay GLOBAL and
+//! absolute-time: a member's state at `t` comes from their
+//! track at `t` regardless of cuts, so state (pose / x / face /
+//! facing / yOff) carries across a cut naturally — but track
+//! RESOLUTION seeds from the ACTIVE scene's member entry (its
+//! authored pose / x / scale / facing), because that is the
+//! member the frame actually draws. A member absent from the
+//! active scene is not drawn (their track still resolves if
+//! they return in a later scene). Dialogue and camera remain
+//! global, exactly as before. The active scene's name — every
+//! scene has one: custom scenes their authored name, example
+//! scenes their example id, both carried by `SceneSpec.name` —
+//! surfaces as the sampled rig's `name` and as
+//! [`SampledStory::scene_name`] / [`active_scene_name`] for
+//! checkers. [`validate_scenes`] mirrors the structural rules
+//! (present-only-for-2+-scenes is an authoring contract the
+//! validator can only partially see: it checks the sorted /
+//! starts-at-0 / first-cut-equals-`scene` / within-duration
+//! laws on a present list).
+//!
 //! No crates beyond `serde`. No local builds/tests were run for
 //! this file (workspace law: CI is the only judge).
 
@@ -363,6 +396,22 @@ impl DialogueLine {
     }
 }
 
+/// One scene cut (Batch 20, SPEC-SCENES): from time `t` on, the
+/// story's active scene is `scene`, until the next cut. Cuts are
+/// HARD — there is no transition between scenes. The first cut
+/// sits at `t = 0` and its scene equals the story's legacy
+/// `scene` field (see [`StorySpec::scenes`]). `t` is f64, like
+/// keyframe `t`: it is an authored time on the DSL's
+/// canonical-compilation surface (see NUMERICS in the header).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneCut {
+    /// Seconds from the story start, `0..=duration`.
+    pub t: f64,
+    /// The scene that becomes active at `t`.
+    pub scene: SceneSpec,
+}
+
 /// StorySpec: a scene + time (spec) — the base scene, the total
 /// duration in seconds (`> 0`), at most one track per cast
 /// member, the story's dialogue lines (SPEC-DIALOGUE), sorted by
@@ -374,6 +423,18 @@ impl DialogueLine {
 pub struct StorySpec {
     pub name: String,
     pub scene: SceneSpec,
+    /// Scene cuts (Batch 20, SPEC-SCENES): present ONLY when the
+    /// story has 2+ scenes — sorted by `t`, starting at `t = 0`,
+    /// and the first cut's scene EQUALS `scene` above (the
+    /// opening scene stays in the legacy field for back-compat).
+    /// `#[serde(default)]` + `skip_serializing_if`: a
+    /// single-scene story deserializes with `None` AND
+    /// serializes back WITHOUT the field — absent stays absent,
+    /// so every pre-Batch-20 story is byte-identical. In the
+    /// canonical (sorted-key) JSON the field sorts immediately
+    /// after `scene`, as SPEC-SCENES pins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scenes: Option<Vec<SceneCut>>,
     pub duration: f64,
     pub tracks: Vec<MemberTrack>,
     /// Dialogue lines in canonical `(start, memberId)` order.
@@ -644,12 +705,52 @@ fn resolve_member_character(scene_name: &str, member: &CastMember) -> CharacterS
     }
 }
 
+/// The story's scene cuts as a slice: the authored list when
+/// `scenes` is present, empty otherwise (a single-scene story
+/// has no cuts — its `scene` is active throughout).
+pub fn scene_cuts(story: &StorySpec) -> &[SceneCut] {
+    story.scenes.as_deref().unwrap_or(&[])
+}
+
+/// The ACTIVE scene of `story` at time `t` (Batch 20,
+/// SPEC-SCENES): the scene of the LAST cut with `cut.t <= t`,
+/// scanning the cuts in authored order (the data model requires
+/// them sorted by `t`, so the last match is the latest cut).
+/// `t` is clamped into `[0, duration]` exactly as for track
+/// sampling. A story with no cuts — and, defensively, a time
+/// before the first cut of a malformed list — yields the legacy
+/// `scene` field, which for a well-formed multi-scene story IS
+/// the first cut's scene, so the two readings agree at `t = 0`.
+pub fn active_scene(story: &StorySpec, t: f64) -> &SceneSpec {
+    let t = clamp_t(story, t);
+    let mut active: Option<&SceneSpec> = None;
+    for cut in scene_cuts(story) {
+        if cut.t <= t {
+            active = Some(&cut.scene);
+        }
+    }
+    active.unwrap_or(&story.scene)
+}
+
+/// The NAME of the active scene at time `t` (see
+/// [`active_scene`]): custom scenes carry their authored name,
+/// example scenes their example id — both are the scene's
+/// `SceneSpec.name`. This is the value the story checker's
+/// `scene` check kind compares against, and the same name the
+/// sampled rig carries in its `name` field.
+pub fn active_scene_name(story: &StorySpec, t: f64) -> &str {
+    &active_scene(story, t).name
+}
+
 /// Sample one cast member's state at time `t` (clamped into
 /// `[0, duration]`): its track state when it has a non-empty
 /// track, else its authored scene state. Returns `None` when no
-/// cast member carries `member_id`.
+/// cast member carries `member_id` IN THE ACTIVE SCENE at `t`
+/// (Batch 20: a member who exists only in another scene is not
+/// sampled into this frame — their global track still resolves
+/// when a later cut brings their scene back).
 pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f64) -> Option<MemberState> {
-    let member = story.scene.cast.iter().find(|m| m.id == member_id)?;
+    let member = active_scene(story, t).cast.iter().find(|m| m.id == member_id)?;
     let base = member_base_state(&story.name, member);
     let t = clamp_t(story, t) as f64;
     match story.tracks.iter().find(|tr| tr.member_id == member_id) {
@@ -700,7 +801,7 @@ pub struct SegmentInfo {
 /// not exist or has no (non-empty) track. See [`SegmentInfo`] for
 /// the reporting convention.
 pub fn sample_segment(story: &StorySpec, member_id: &str, t: f64) -> Option<SegmentInfo> {
-    let member = story.scene.cast.iter().find(|m| m.id == member_id)?;
+    let member = active_scene(story, t).cast.iter().find(|m| m.id == member_id)?;
     let track = story.tracks.iter().find(|tr| tr.member_id == member_id)?;
     if track.keys.is_empty() {
         return None;
@@ -915,7 +1016,14 @@ fn shift_placed_member_y(member: &mut PlacedMember, dy: f64) {
 
 pub fn sample_story(story: &StorySpec, t: f64) -> SceneRig {
     let t = clamp_t(story, t);
-    let mut scene: SceneSpec = story.scene.clone();
+    // Batch 20 (SPEC-SCENES): the frame assembles the ACTIVE
+    // scene at `t` — the last cut at or before `t` — not always
+    // the legacy `scene` field (they are the same scene whenever
+    // the story has no cuts, and at any `t` before the first
+    // authored cut, so single-scene stories are byte-identical).
+    // Only the active scene's cast is drawn; member tracks stay
+    // global and absolute-time.
+    let mut scene: SceneSpec = active_scene(story, t).clone();
     // Sampled vertical offsets of tracked members (Batch 19),
     // applied over the assembled rig below — placement itself
     // lives in the scene module and knows nothing of stories.
@@ -941,7 +1049,7 @@ pub fn sample_story(story: &StorySpec, t: f64) -> SceneRig {
                 // reference stands untouched.
                 if let Some(face) = &state.face {
                     let mut character =
-                        resolve_member_character(&story.scene.name, member);
+                        resolve_member_character(&scene.name, member);
                     character.head.face = face.clone();
                     member.character = CharacterRef::Inline(Box::new(character));
                 }
@@ -980,7 +1088,18 @@ pub fn sample_story(story: &StorySpec, t: f64) -> SceneRig {
 /// members may overlap freely.
 pub fn validate_dialogue(story: &StorySpec) -> Vec<String> {
     let mut issues: Vec<String> = Vec::new();
-    let cast_ids: Vec<&str> = story.scene.cast.iter().map(|m| m.id.as_str()).collect();
+    // Dialogue is GLOBAL (SPEC-SCENES): a line's member must
+    // exist in SOME scene of the story — the opening scene's
+    // cast for a single-scene story (identical behaviour to
+    // before Batch 20), the union of all cuts' casts otherwise.
+    let mut cast_ids: Vec<&str> = Vec::new();
+    for scene in std::iter::once(&story.scene).chain(scene_cuts(story).iter().map(|c| &c.scene)) {
+        for member in &scene.cast {
+            if !cast_ids.contains(&member.id.as_str()) {
+                cast_ids.push(member.id.as_str());
+            }
+        }
+    }
     let story_duration = story.duration as f64;
 
     for (i, line) in story.dialogue.iter().enumerate() {
@@ -1078,6 +1197,13 @@ pub fn active_dialogue(story: &StorySpec, t: f64) -> Vec<DialogueLine> {
 pub struct SampledStory {
     pub rig: SceneRig,
     pub dialogue: Vec<DialogueLine>,
+    /// The name of the ACTIVE scene at the sampled time
+    /// (Batch 20, SPEC-SCENES): the same string the rig carries
+    /// in its `name` field, surfaced here so checkers (the
+    /// `scene` check kind) can read it without reaching through
+    /// the rig. For a single-scene story it is always the one
+    /// scene's name.
+    pub scene_name: String,
 }
 
 /// Sample the story at time `t`, returning the scene rig AND the
@@ -1086,6 +1212,7 @@ pub struct SampledStory {
 /// attached. The story is never mutated.
 pub fn sample_story_with_dialogue(story: &StorySpec, t: f64) -> SampledStory {
     SampledStory {
+        scene_name: active_scene_name(story, t).to_string(),
         rig: sample_story(story, t),
         dialogue: active_dialogue(story, t),
     }
@@ -1225,12 +1352,17 @@ pub const RESERVED_MEMBER_IDS: [&str; 1] = ["camera"];
 /// NEVER panics.
 pub fn validate_reserved_member_ids(story: &StorySpec) -> Vec<String> {
     let mut issues: Vec<String> = Vec::new();
-    for member in &story.scene.cast {
-        if RESERVED_MEMBER_IDS.contains(&member.id.as_str()) {
-            issues.push(format!(
-                "scene.cast: member id '{}' is a reserved word (SPEC-CAMERA: 'camera' is the DSL's camera subject) — rename the member, or no story statement can ever address it",
-                member.id
-            ));
+    // Every scene's cast is checked (Batch 20): the opening
+    // scene first, then each cut's scene in order — a reserved
+    // id is unaddressable wherever it is cast.
+    for scene in std::iter::once(&story.scene).chain(scene_cuts(story).iter().map(|c| &c.scene)) {
+        for member in &scene.cast {
+            if RESERVED_MEMBER_IDS.contains(&member.id.as_str()) {
+                issues.push(format!(
+                    "scene.cast: member id '{}' is a reserved word (SPEC-CAMERA: 'camera' is the DSL's camera subject) — rename the member, or no story statement can ever address it",
+                    member.id
+                ));
+            }
         }
     }
     issues
@@ -1294,6 +1426,73 @@ pub fn validate_camera(story: &StorySpec) -> Vec<String> {
             issues.push(format!(
                 "camera: two camera keys share t={}s — camera key times must be strictly increasing; merge them into one key.",
                 pair[0],
+            ));
+        }
+    }
+
+    issues
+}
+
+/// Validate a story's scene cuts against the SPEC-SCENES
+/// structural rules. Returns one human-readable message per
+/// problem found (empty = valid); it NEVER panics. An absent
+/// `scenes` field is valid — it is the single-scene story.
+///
+/// Rules, on a present list (index `i` in `story.scenes`):
+///   * the list carries at least 2 cuts (a present list IS the
+///     multi-scene form; a 0/1-entry list should have been the
+///     absent field);
+///   * every cut `t` is finite and within `[0, story.duration]`;
+///   * the first cut sits at `t = 0` (the opening scene);
+///   * cut times are strictly increasing in authored order
+///     (the list is stored sorted; two cuts at the same `t`
+///     would make the active scene ambiguous);
+///   * the first cut's scene EQUALS the story's legacy `scene`
+///     field (the opening scene lives in both places — a
+///     divergence would fork the backends, since single-scene
+///     consumers read only `scene`).
+pub fn validate_scenes(story: &StorySpec) -> Vec<String> {
+    let mut issues: Vec<String> = Vec::new();
+    let Some(cuts) = story.scenes.as_deref() else {
+        return issues;
+    };
+    let story_duration = story.duration as f64;
+
+    if cuts.len() < 2 {
+        issues.push(format!(
+            "scenes: a present scenes list must carry at least 2 cuts (the opening scene plus one cut), got {} — a single-scene story omits the field entirely.",
+            cuts.len(),
+        ));
+    }
+    for (i, cut) in cuts.iter().enumerate() {
+        let base = format!("scenes[{i}]");
+        if !cut.t.is_finite() || cut.t < 0.0 || cut.t > story_duration {
+            issues.push(format!(
+                "{base}.t: scene cut time must be a finite number within the story (0..={story_duration}s), got {}.",
+                cut.t,
+            ));
+        }
+    }
+    if let Some(first) = cuts.first() {
+        if first.t != 0.0 {
+            issues.push(format!(
+                "scenes[0].t: the first scene cut must sit at t=0 (it IS the opening scene), got {}.",
+                first.t,
+            ));
+        }
+        if first.scene != story.scene {
+            issues.push(
+                "scenes[0].scene: the first cut's scene must equal the story's scene field (the opening scene lives in both places) — the two disagree, so single-scene and multi-scene consumers would sample different openings."
+                    .to_string(),
+            );
+        }
+    }
+    for pair in cuts.windows(2) {
+        if pair[1].t <= pair[0].t {
+            issues.push(format!(
+                "scenes: cut times must be strictly increasing (sorted, no two cuts at the same t), got {}s followed by {}s — the active scene between them would be ambiguous.",
+                pair[0].t,
+                pair[1].t,
             ));
         }
     }

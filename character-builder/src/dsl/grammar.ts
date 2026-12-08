@@ -6,8 +6,9 @@
  * Source of truth: SPEC-DSL.md (v0.1 grammar + compilation law),
  * SPEC-DSL-V02.md (v0.2 additive syntax), SPEC-DIALOGUE.md (Batch 13:
  * the `say` verb), SPEC-CAMERA.md (Batch 14: camera statements),
- * SPEC-PROPS.md (Batch 15: props + the custom-scene block) and
- * SPEC-POSES-PLUS.md (Batch 19: the `jump` verb),
+ * SPEC-PROPS.md (Batch 15: props + the custom-scene block),
+ * SPEC-POSES-PLUS.md (Batch 19: the `jump` verb) and SPEC-SCENES.md
+ * (Batch 20: multiple scene blocks + the `cut` statement),
  * with ONE pinned
  * resolution where the spec text and the canonical fixture disagree — see
  * "Ease semantics" below. This module is the SINGLE SOURCE for verb shapes:
@@ -23,16 +24,16 @@
  * unchanged, and v0.1 scripts compile to identical output.
  *
  *   story <name> duration <seconds>          exactly one, first statement
- *   scene <example-scene-id>                 exactly one (v0.1: example
- *                                             scenes only)
- *   scene new <scene-name>                   Batch 15 alternative to the
- *     ground <groundLineY>                     line above: a custom-scene
- *     sky <#hex>                               BLOCK (DSL_SCENE_BLOCK_LINES
- *     groundcolor <#hex>                       below) — the two forms are
- *     horizon <y>                              mutually exclusive
- *     sun <x> <y> <r> <#hex>
+ *   scene <example-scene-id>                 one or more selections
+ *   scene new <scene-name>                   (Batch 20), all of ONE form:
+ *     ground <groundLineY>                     example headers OR custom-
+ *     sky <#hex>                               scene BLOCKS (Batch 15,
+ *     groundcolor <#hex>                       DSL_SCENE_BLOCK_LINES
+ *     horizon <y>                              below) — mixing forms is
+ *     sun <x> <y> <r> <#hex>                   an error; the first
  *     prop <kind> as <id> at <x> <y> [scale <s>] [front]
  *     cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
+ *                                             selection opens the story
  *   at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
  *   at <t>: <member> move to <x> over <dur> [smooth]
  *   at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
@@ -48,6 +49,7 @@
  *   at <t>: camera set <x> <y> zoom <z>
  *   at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
  *   at <t>: camera reset
+ *   at <t>: cut to <scene-name>
  *
  * Batch 15 additions (SPEC-PROPS, additive): a story selects its scene
  * EITHER with the v0.1 `scene <example-scene-id>` line OR with a
@@ -61,6 +63,21 @@
  * horizon / sun are at most one each; prop / cast lines repeat freely.
  * Colours are `#RRGGBB` COLOR tokens — the lexer's colour-vs-comment
  * rule is pinned in lexer.ts.
+ *
+ * Batch 20 additions (SPEC-SCENES, additive): a script may carry
+ * SEVERAL scene selections before its statements — repeated `scene
+ * <example-scene-id>` headers or repeated `scene new <name>` blocks —
+ * and the first selection opens the story. All selections share ONE
+ * form: mixing an example header with a scene block stays the
+ * both-forms error (props-golden pins it; see DSL_HEADERS' scene
+ * entry). Scene names are unique across a script. The story-level
+ * statement `at <t>: cut to <scene-name>` (DSL_STORY_VERBS below —
+ * no member; `cut` sits in the member position like `camera`, and
+ * is likewise a reserved word) hard-cuts the story to a defined
+ * scene: t must be > 0, the name must be defined, and two cuts may
+ * not share a t (compiler law, compiler.ts R16). The compiled
+ * StorySpec carries a `scenes` cut list only when a cut was
+ * authored; single-scene scripts are byte-identical to before.
  *
  * Batch 19 additions (SPEC-POSES-PLUS, additive): the `jump` verb —
  * `jump for <dur> [height <n>]` is compiler sugar (compiler.ts R15)
@@ -183,7 +200,7 @@ export interface DslHeaderPattern {
   syntax: string;
   summary: string;
   /** Occurrence law, e.g. 'exactly-one-first'. */
-  occurrence: 'exactly-one-first' | 'exactly-one';
+  occurrence: 'exactly-one-first' | 'exactly-one' | 'one-or-more';
 }
 
 const SMOOTH_SUFFIX: DslArgPattern = {
@@ -213,12 +230,16 @@ export const DSL_HEADERS: readonly DslHeaderPattern[] = [
   },
   {
     keyword: 'scene',
-    occurrence: 'exactly-one',
+    occurrence: 'one-or-more',
     syntax: 'scene <scene-id>',
     summary:
-      'Selects the base scene by example-scene id (v0.1: example scenes only). ' +
-      'Batch 15 alternative: `scene new <scene-name>` opens a custom-scene ' +
-      'block (DSL_SCENE_BLOCK_LINES) instead — exactly one of the two forms.',
+      'Selects a scene by example-scene id. Batch 15 alternative: ' +
+      '`scene new <scene-name>` opens a custom-scene block ' +
+      '(DSL_SCENE_BLOCK_LINES) instead. Batch 20: several selections ' +
+      'may appear before the statements — the first opens the story ' +
+      'and later ones are the targets of `cut` statements — but all ' +
+      'selections in one script share ONE form (example headers or ' +
+      'scene blocks, never mixed). Scene names must be unique.',
     args: [{ name: 'scene', kind: 'scene-id', source: 'example-scenes' }],
   },
 ];
@@ -495,14 +516,18 @@ export const DSL_AT_PREFIX: readonly DslArgPattern[] = [
  */
 export const DSL_CAMERA_SUBJECT = 'camera';
 
+/** The cut marker word (Batch 20, SPEC-SCENES): `at <t>: cut to <scene-name>`. */
+export const DSL_CUT_SUBJECT = 'cut';
+
 /**
- * Reserved words that may not be used as cast member ids. Currently
- * just 'camera': the parser reads it in member position as the camera
- * subject, so a member named 'camera' could never be addressed.
+ * Reserved words that may not be used as cast member ids: 'camera'
+ * (Batch 14 — the parser reads it in member position as the camera
+ * subject) and 'cut' (Batch 20 — it opens a scene cut in member
+ * position). A member with either name could never be addressed.
  * Scene/story validation should reject a cast containing one of these
  * ids (enforcement lives in the validators, not this table).
  */
-export const DSL_RESERVED_WORDS: readonly string[] = [DSL_CAMERA_SUBJECT];
+export const DSL_RESERVED_WORDS: readonly string[] = [DSL_CAMERA_SUBJECT, DSL_CUT_SUBJECT];
 
 /** True when `word` is a reserved word (may not name a cast member). */
 export function isReservedWord(word: string): boolean {
@@ -620,6 +645,57 @@ export function listCameraVerbs(): string[] {
 /** True when `word` is a known camera action token. */
 export function isCameraVerb(word: string): boolean {
   return getCameraVerbPattern(word) !== undefined;
+}
+
+/** The prefix of every cut statement: `at <t>: cut`. */
+export const DSL_AT_CUT_PREFIX: readonly DslArgPattern[] = [
+  { name: 'at', kind: 'keyword', literal: 'at' },
+  { name: 't', kind: 'number' },
+  { name: 'cut', kind: 'keyword', literal: 'cut' },
+];
+
+/**
+ * The story-level statements (Batch 20, SPEC-SCENES): statements
+ * whose member slot carries a marker word instead of a cast member
+ * (like camera statements, but acting on the STORY, not the
+ * camera). Currently just `cut`. Same pattern shape as DSL_VERBS;
+ * the patterns compile to entries in the story's `scenes` cut list
+ * and touch no member track, dialogue or camera state. The target
+ * name resolves against the script's own scene selections (not a
+ * global registry), so it carries no known-id source here.
+ */
+export const DSL_STORY_VERBS: readonly DslVerbPattern[] = [
+  {
+    verb: 'cut',
+    syntax: 'cut to <scene-name>',
+    summary:
+      'Hard cut: at t the story switches to the named scene (one of ' +
+      "the script's scene selections). t must be > 0 — the first " +
+      'selection already opens the story at t=0; the name must be a ' +
+      'defined scene; two cuts may not share a t. Cutting to the ' +
+      'currently active scene is legal (a re-cut). Member tracks are ' +
+      'global and absolute-time, so member state carries across the ' +
+      'cut unchanged.',
+    args: [
+      { name: 'to', kind: 'keyword', literal: 'to' },
+      { name: 'scene', kind: 'name' },
+    ],
+  },
+];
+
+/** Look up a story-level verb pattern by token; undefined otherwise. */
+export function getStoryVerbPattern(verb: string): DslVerbPattern | undefined {
+  return DSL_STORY_VERBS.find((v) => v.verb === verb);
+}
+
+/** All story-level verb tokens, in grammar order. */
+export function listStoryVerbs(): string[] {
+  return DSL_STORY_VERBS.map((v) => v.verb);
+}
+
+/** True when `word` is a known story-level verb token. */
+export function isStoryVerb(word: string): boolean {
+  return getStoryVerbPattern(word) !== undefined;
 }
 
 /**

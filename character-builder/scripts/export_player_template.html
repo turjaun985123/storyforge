@@ -45,6 +45,14 @@
   face is a step track (carry-forward, never interpolated), so
   the drawn face at time t is the latest face key's face, or the
   character's own face before the first face key.
+  SPEC-SCENES (Batch 20): a story may carry `scenes` — a list of
+  {t, scene} cuts beginning at t = 0 (whose scene is also the
+  story's `scene`). The frame at t is drawn from the ACTIVE
+  scene (the last cut with cut.t <= t): its background, props
+  and cast. Member tracks, dialogue and camera stay global and
+  absolute-time, so a tracked member's state carries across a
+  cut; a member absent from the active scene is not drawn.
+  Stories without `scenes` play exactly as before.
   Visual review only; the parity contract lives in src/.
 -->
 <html lang="en">
@@ -1044,18 +1052,46 @@ function sampleCameraState(keys, t) {
   return clampCentre({ x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), zoom: lerp(a.zoom, b.zoom, e) });
 }
 
+// MULTI-SCENE (SPEC-SCENES, Batch 20): the active scene at t is
+// the last cut with cut.t <= t (cuts are sorted by t and start
+// at t = 0); without a `scenes` list the story's single `scene`
+// is always active. Track resolution seeds from the member's
+// authored state in the FIRST scene that casts them (the
+// opening scene first) — tracks are global and absolute-time.
+function storyScenes(s) {
+  return s.scenes && s.scenes.length ? s.scenes.map((c) => c.scene) : [s.scene];
+}
+function activeSceneAt(s, t) {
+  if (!s.scenes || s.scenes.length === 0) return s.scene;
+  let active = s.scenes[0].scene;
+  for (const cut of s.scenes) {
+    if (cut.t <= t) active = cut.scene;
+    else break;
+  }
+  return active;
+}
+function findStoryMember(s, id) {
+  for (const sc of storyScenes(s)) {
+    const m = sc.cast.find((c) => c.id === id);
+    if (m) return m;
+  }
+  return undefined;
+}
+
 // sampleStory frame: clamp t, sample each tracked member over
-// the base scene (untracked members hold scene state), collect
-// the active dialogue lines and the sampled camera state.
+// the ACTIVE scene (untracked members hold that scene's state;
+// members absent from it are not drawn), collect the active
+// dialogue lines and the sampled camera state.
 const RESOLVED_TRACKS = new Map(
   STORY.tracks.map((track) => [
     track.memberId,
-    resolveTrack(track, STORY.scene.cast.find((m) => m.id === track.memberId)),
+    resolveTrack(track, findStoryMember(STORY, track.memberId)),
   ]),
 );
 function sampleStoryFrame(t) {
   const tc = Math.min(Math.max(t, 0), STORY.duration);
-  const cast = STORY.scene.cast.map((member) => {
+  const scene = activeSceneAt(STORY, tc);
+  const cast = scene.cast.map((member) => {
     const keys = RESOLVED_TRACKS.get(member.id);
     if (!keys) return member;
     const s = sampleTrack(keys, tc);
@@ -1069,7 +1105,7 @@ function sampleStoryFrame(t) {
   });
   const dialogue = (STORY.dialogue ?? []).filter(
     (d) => tc >= d.start && tc < d.start + d.duration);
-  return { cast, dialogue, camera: sampleCameraState(STORY.camera, tc) };
+  return { scene, sceneName: scene.name, cast, dialogue, camera: sampleCameraState(STORY.camera, tc) };
 }
 
 // =====================================================================
@@ -1187,8 +1223,8 @@ function drawMember(scene, member) {
   }
 }
 function renderFrame(t) {
-  const scene = STORY.scene;
   const frame = sampleStoryFrame(t);
+  const scene = frame.scene; // SPEC-SCENES: the ACTIVE scene at t
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   // World through the camera: screen = (stage - centre) * zoom

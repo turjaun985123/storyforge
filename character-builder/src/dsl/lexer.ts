@@ -137,6 +137,7 @@ export const DSL_KEYWORDS: readonly string[] = [
   'front',
   'camera',
   'zoom',
+  'cut',
   'at',
   'pose',
   'move',

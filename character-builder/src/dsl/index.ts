@@ -33,7 +33,13 @@ export { tokenize } from './lexer';
 export type { LexToken as Token, LexTokenKind as TokenKind } from './lexer';
 
 export { parse } from './parser';
-export type { ParseResult, DslStatement as Statement, DslAst as StoryAst } from './parser';
+export type {
+  ParseResult,
+  DslStatement as Statement,
+  DslAst as StoryAst,
+  CutStatement,
+  SceneSelection,
+} from './parser';
 
 export { compile } from './compiler';
 export type { CompileResult } from './compiler';
@@ -42,14 +48,22 @@ export { formatDiagnostics } from './diagnostics';
 export type { Diagnostic, DiagnosticSeverity } from './diagnostics';
 
 export {
+  DSL_AT_CUT_PREFIX,
   DSL_AT_PREFIX,
+  DSL_CUT_SUBJECT,
   DSL_FACINGS,
   DSL_HEADERS,
+  DSL_RESERVED_WORDS,
+  DSL_STORY_VERBS,
   DSL_VERBS,
   getHeaderPattern,
+  getStoryVerbPattern,
   getVerbPattern,
+  isReservedWord,
+  isStoryVerb,
   isVerb,
   listKnownIds,
+  listStoryVerbs,
   listVerbs,
 } from './grammar';
 export type {

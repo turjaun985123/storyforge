@@ -32,6 +32,26 @@
 // FullMemberState) for the story checker. Pure addition: a story
 // whose keys carry no yOff samples byte-identically to before.
 //
+// MULTI-SCENE batch addition (SPEC-SCENES): a story may carry
+// scene CUTS (StorySpec.scenes — a sorted list of {t, scene}, the
+// first at t = 0 repeating the opening scene). Sampling picks the
+// ACTIVE scene — the last cut with cut.t <= t — and assembles THAT
+// scene instead of always assembling story.scene; only the active
+// scene's cast is drawn. Member tracks are GLOBAL and
+// absolute-time: a tracked member in the active scene is sampled
+// from their track at t exactly as before (the track is resolved
+// against the ACTIVE scene's authored member, so state carries
+// across a cut), a tracked member absent from the active scene is
+// simply not sampled this frame (no error — they may return in a
+// later scene), and a track naming a member in NO scene of the
+// story still fails loud. Dialogue and camera stay global. The
+// returned frame also carries `sceneName` — the active scene's
+// name (SceneSpec.name: the authored name of a custom scene, the
+// example id of an example scene), which is also the rig's own
+// `name`. Pure addition: a story whose `scenes` is absent samples
+// byte-identically to before — its active scene is story.scene at
+// every t.
+//
 // EXPRESSIONS batch addition (SPEC-EXPRESSIONS): a keyframe may
 // carry a full `face` (Keyframe.face, a FaceSpec). Face is a STEP
 // track like facing, but it steps at its OWN keys, independent of
@@ -95,7 +115,7 @@ import type { FaceSpec } from '../parts/head/types';
 import { sampleCamera } from './camera';
 import type { CameraState } from './camera';
 import { resolveTrack, sampleTrack } from './interpolate';
-import type { DialogueLine, MemberTrack, StorySpec } from './types';
+import type { DialogueLine, MemberTrack, SceneCut, StorySpec } from './types';
 
 /** A member's fully sampled state at one instant. */
 export interface SampledMemberState {
@@ -126,11 +146,25 @@ export interface SampledMemberState {
 /**
  * One sampled story frame: the frame's SceneRig plus the dialogue
  * lines active at the sampled time (SPEC-DIALOGUE) plus the sampled
- * camera state (SPEC-CAMERA). Structurally a SceneRig — every rig
- * field is present and unchanged — with the two added fields
- * `dialogue` and `camera`.
+ * camera state (SPEC-CAMERA) plus the active scene's name
+ * (SPEC-SCENES). Structurally a SceneRig — every rig field is
+ * present and unchanged — with the added fields `dialogue`,
+ * `camera` and `sceneName`. The rig is assembled from the ACTIVE
+ * scene (see the module header), so the rig's own `name`, stage,
+ * background, props and cast are the active scene's too.
  */
 export interface StoryFrame extends SceneRig {
+  /**
+   * The name of the scene active at the sampled time
+   * (SPEC-SCENES): the SceneSpec.name of the scene the frame was
+   * assembled from — the authored name of a custom scene, the
+   * example id of an example scene. Identical to the rig's `name`;
+   * exposed under its own field so checkers and players can read
+   * WHICH scene a frame belongs to without knowing the rig carries
+   * it. For a single-scene story this is story.scene.name at
+   * every t.
+   */
+  sceneName: string;
   /**
    * Dialogue lines active at the sampled time, in story order
    * (the order of StorySpec.dialogue, which is sorted by
@@ -163,6 +197,40 @@ export function storyDuration(story: StorySpec): number {
 /** Clamp a sample time into the story's [0, duration] range. */
 export function clampStoryTime(story: StorySpec, t: number): number {
   return Math.min(Math.max(t, 0), story.duration);
+}
+
+/**
+ * The scene cut in effect at time t (SPEC-SCENES): the LAST cut in
+ * StorySpec.scenes with cut.t <= t, where t is clamped into
+ * [0, duration] first, exactly as sampleStory clamps it. Cuts are
+ * consumed in authored order (the data model requires them sorted
+ * by t), so the last match wins. A story with no `scenes` field —
+ * and one whose field is an empty array at runtime — has a single
+ * implicit cut: { t: 0, scene: story.scene }. The returned cut is a
+ * fresh wrapper; its `scene` is the story's own SceneSpec object
+ * (sampling never mutates it — sampleStory assembles a copy).
+ */
+export function activeSceneCutAt(story: StorySpec, t: number): SceneCut {
+  const time = clampStoryTime(story, t);
+  const cuts = story.scenes ?? [];
+  let active: SceneCut = { t: 0, scene: story.scene };
+  for (const cut of cuts) {
+    if (cut.t <= time) {
+      active = cut;
+    }
+  }
+  return active;
+}
+
+/**
+ * The name of the scene active at time t (SPEC-SCENES): the
+ * SceneSpec.name of activeSceneCutAt's scene — the authored name of
+ * a custom scene, the example id of an example scene. This is the
+ * value a sampled frame exposes as `sceneName`, so this helper and
+ * the frame field always agree.
+ */
+export function activeSceneNameAt(story: StorySpec, t: number): string {
+  return activeSceneCutAt(story, t).scene.name;
 }
 
 /**
@@ -240,41 +308,67 @@ function characterWithFace(member: CastMember, face: FaceSpec): CharacterSpec {
  * StoryFrame.camera / camera.ts sampleCamera).
  *
  * t is clamped into [0, duration]. Each tracked member's state at t
- * (pose, x, yOff, scale, facing) overrides the base scene's member; the
- * overridden scene — a copy; the story is never mutated — is then
- * assembled by scene/assembleScene, so a frame is realised by
- * exactly the still-scene pipeline. A member with an active face
- * key at t (SPEC-EXPRESSIONS, see activeFaceAt) additionally has
- * its character replaced by a face-overridden copy, so the active
- * face lands in the frame at cast[i].character.head.face.
+ * (pose, x, yOff, scale, facing) overrides the ACTIVE scene's member
+ * (SPEC-SCENES: the scene of the last cut at or before t — for a
+ * single-scene story, always the base scene); the overridden scene
+ * — a copy; the story is never mutated — is then assembled by
+ * scene/assembleScene, so a frame is realised by exactly the
+ * still-scene pipeline. A member with an active face key at t
+ * (SPEC-EXPRESSIONS, see activeFaceAt) additionally has its
+ * character replaced by a face-overridden copy, so the active face
+ * lands in the frame at cast[i].character.head.face.
  *
- * Throws on a track naming a cast member the scene does not have, or
- * on two tracks for the same member (SPEC-STORY: at most one track
- * per member): a broken story must fail loud, never sample silently
- * with a track dropped. Errors from pose resolution and scene
- * assembly propagate unchanged.
+ * Throws on a track naming a cast member NO scene of the story has,
+ * or on two tracks for the same member (SPEC-STORY: at most one
+ * track per member): a broken story must fail loud, never sample
+ * silently with a track dropped. A track for a member who exists in
+ * some other scene but not the active one is NOT an error — that
+ * member is simply off-stage at t. Errors from pose resolution and
+ * scene assembly propagate unchanged.
  */
 export function sampleStory(story: StorySpec, t: number): StoryFrame {
   const time = clampStoryTime(story, t);
-  const scene: SceneSpec = story.scene;
+  const scene: SceneSpec = activeSceneCutAt(story, time).scene;
 
   const membersById = new Map<string, CastMember>();
   for (const member of scene.cast) {
     membersById.set(member.id, member);
   }
 
+  // Every member id appearing in ANY scene of the story (the base
+  // scene plus every cut scene): a track may name any of them
+  // (SPEC-SCENES — tracks are global), but a track naming an id in
+  // NO scene is still a broken story and fails loud below.
+  const allMemberIds = new Set<string>();
+  for (const member of story.scene.cast) {
+    allMemberIds.add(member.id);
+  }
+  for (const cut of story.scenes ?? []) {
+    for (const member of cut.scene.cast) {
+      allMemberIds.add(member.id);
+    }
+  }
+
+  const seenTrackIds = new Set<string>();
   const sampledById = new Map<string, SampledMemberState>();
   for (const track of story.tracks) {
-    const member = membersById.get(track.memberId);
-    if (member === undefined) {
-      throw new Error(
-        `sampleStory: track for unknown cast member '${track.memberId}' in story '${story.name}'`,
-      );
-    }
-    if (sampledById.has(track.memberId)) {
+    if (seenTrackIds.has(track.memberId)) {
       throw new Error(
         `sampleStory: duplicate track for cast member '${track.memberId}' in story '${story.name}'`,
       );
+    }
+    seenTrackIds.add(track.memberId);
+    const member = membersById.get(track.memberId);
+    if (member === undefined) {
+      if (!allMemberIds.has(track.memberId)) {
+        throw new Error(
+          `sampleStory: track for unknown cast member '${track.memberId}' in story '${story.name}'`,
+        );
+      }
+      // Known to the story but not in the ACTIVE scene: off-stage
+      // at t — not sampled, not drawn; the track resolves again
+      // when a later cut brings the member's scene back.
+      continue;
     }
     const sampled = sampleTrack(resolveTrack(track, member), time, track.memberId);
     const face = activeFaceAt(track, time);
@@ -322,7 +416,12 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
   };
 
   const rig = assembleScene(sampledScene);
-  return { ...rig, dialogue: activeDialogue(story, time), camera: sampleCamera(story, time) };
+  return {
+    ...rig,
+    sceneName: scene.name,
+    dialogue: activeDialogue(story, time),
+    camera: sampleCamera(story, time),
+  };
 }
 
 /** Alias for sampleStory — one sampled frame of the story. */

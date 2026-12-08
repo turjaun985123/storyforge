@@ -86,3 +86,7 @@ path = "bin/dump_pose.rs"
 [[bin]]
 name = "dump_poses_plus"
 path = "bin/dump_poses_plus.rs"
+
+[[bin]]
+name = "dump_scenes"
+path = "bin/dump_scenes.rs"

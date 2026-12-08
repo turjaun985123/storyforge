@@ -67,6 +67,15 @@
 //       the STARTING key's ease, a key without yOff
 //       contributing 0), so a member mid-jump reads its
 //       airborne offset and a grounded member reads 0.
+//   { "t": <s>, "field": "scene", "value": "<scene-name>" }
+//       (Batch 20, SPEC-SCENES) the ACTIVE scene at t — the
+//       scene of the last cut with cut.t <= t, or the opening
+//       scene before any cut — has the given name, exactly.
+//       Scene checks name NO member: the active scene is a
+//       property of the whole story at t, not of one cast
+//       member, so the "member" field is neither required
+//       nor validated for this kind (same treatment as the
+//       camera kind).
 //
 // Active dialogue is read from sampleStory's output when it
 // carries a dialogue array (the SPEC-DIALOGUE sampling law);
@@ -107,6 +116,15 @@
 // starting key's ease, a key without yOff contributing 0).
 // Untracked members and members whose keys never carry yOff
 // read 0.
+//
+// The active scene (Batch 20) is read with the same prefer-
+// the-sampler, derive-if-absent pattern: the sampled frame's
+// scene name when sampleStory exposes one (a sceneName field,
+// the rig's own name, or the rig scene's name), otherwise
+// derived from the compiled story under SPEC-SCENES' cut law
+// (the last entry of story.scenes with cut.t <= t wins; a
+// story with no scenes list is in its opening scene,
+// story.scene, for its whole duration).
 //
 // One PASS/FAIL line is printed per check, then a summary. The
 // exit code is 0 only when compilation is clean and every check
@@ -444,6 +462,31 @@ function sampledYOffAt(member, t) {
   return yOffOf(last);
 }
 
+// The active scene's name at t (SPEC-SCENES): the scene of
+// the last cut at or before t. Prefer the sampled frame's own
+// scene name when sampleStory exposes one; otherwise derive
+// the same name from the compiled story's scenes list (or its
+// lone opening scene). Returns null when no source names a
+// scene — a scene check then fails loud.
+function sampledSceneNameAt(t) {
+  const rig = rigAt(t);
+  if (typeof rig.sceneName === 'string') return rig.sceneName;
+  if (typeof rig.name === 'string') return rig.name;
+  if (typeof rig.scene?.name === 'string') return rig.scene.name;
+
+  const time = clampTime(t);
+  let name = typeof story.scene?.name === 'string' ? story.scene.name : null;
+  const cuts = (Array.isArray(story.scenes) ? [...story.scenes] : []).sort(
+    (a, b) => a.t - b.t,
+  );
+  for (const cut of cuts) {
+    if (cut && typeof cut.t === 'number' && cut.t <= time) {
+      if (typeof cut.scene?.name === 'string') name = cut.scene.name;
+    }
+  }
+  return name;
+}
+
 function describeActiveLines(active) {
   if (active.length === 0) return 'no active line';
   return (
@@ -477,8 +520,8 @@ let failures = 0;
 checks.forEach((check, index) => {
   const label = `check ${index + 1}`;
   const describe =
-    check.field === 'camera'
-      ? `t=${check.t} field 'camera'`
+    check.field === 'camera' || check.field === 'scene'
+      ? `t=${check.t} field '${check.field}'`
       : `t=${check.t} member '${check.member}' field '${check.field}'`;
   const report = (ok, detail) => {
     if (!ok) failures += 1;
@@ -492,8 +535,11 @@ checks.forEach((check, index) => {
   // Camera checks are member-less (SPEC-CAMERA): the camera is a
   // view over the whole stage, not a cast member's state, so the
   // member lookup/validation is skipped for that kind entirely.
-  const member = check.field === 'camera' ? null : membersById.get(check.member);
-  if (check.field !== 'camera' && !member) {
+  // Scene checks are member-less the same way (SPEC-SCENES): the
+  // active scene belongs to the whole story at t.
+  const memberless = check.field === 'camera' || check.field === 'scene';
+  const member = memberless ? null : membersById.get(check.member);
+  if (!memberless && !member) {
     report(false, `unknown cast member '${check.member}'`);
     return;
   }
@@ -633,10 +679,26 @@ checks.forEach((check, index) => {
         diff <= tol,
         `sampled yOff = ${actual}, expected ${check.value} ± ${tol} (diff ${diff})`,
       );
+    } else if (check.field === 'scene') {
+      if (typeof check.value !== 'string') {
+        report(false, 'malformed scene check (needs a string "value")');
+        return;
+      }
+      const actual = sampledSceneNameAt(check.t);
+      if (actual === null) {
+        report(false, `no sampled scene name available at t=${check.t}`);
+        return;
+      }
+      report(
+        actual === check.value,
+        actual === check.value
+          ? `active scene at t=${check.t} is '${actual}'`
+          : `active scene at t=${check.t} is '${actual}', expected '${check.value}'`,
+      );
     } else {
       report(
         false,
-        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff)`,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff, scene)`,
       );
     }
   } catch (err) {

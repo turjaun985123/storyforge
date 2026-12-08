@@ -26,11 +26,14 @@
 //!
 //! ```text
 //! story <name> duration <seconds>     exactly one, first statement
-//! scene <example-scene-id>            exactly one, before any `at`
+//! scene <example-scene-id>            one or more scene blocks,
+//! scene new <scene-name>              all before any `at`
 //!
-//! — OR a custom scene block (v0.3, SPEC-PROPS), which replaces
-//! the `scene <example-scene-id>` line; its lines all come
-//! before the first `at`:
+//! A custom scene block (v0.3, SPEC-PROPS) is opened by a
+//! `scene new <scene-name>` line instead of naming an example
+//! scene; its lines all come before the first `at`. Batch 20
+//! (SPEC-SCENES) allows SEVERAL scene blocks — each block is
+//! one of the two forms — with cuts between them:
 //!
 //! scene new <scene-name>
 //! ground <groundLineY>                required, exactly one
@@ -56,6 +59,8 @@
 //! at <t>: camera set <x> <y> zoom <z>
 //! at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
 //! at <t>: camera reset
+//!
+//! at <t>: cut to <scene-name>
 //! ```
 //!
 //! v0.2 (SPEC-DSL-V02) adds the `pose ... in <dur>` transition
@@ -92,6 +97,21 @@
 //! `jump` statement compiles byte-identically to before — its
 //! keys gain NO `yOff` field.
 //!
+//! The MULTI-SCENE batch (SPEC-SCENES, Batch 20) allows
+//! several scene blocks per story and adds the `cut to`
+//! statement — rule 21 below. It is likewise additive for
+//! single-scene scripts: one scene block and no `cut`
+//! compiles byte-identically to before, and the story's
+//! `scenes` field stays absent. (One Batch-20 consequence
+//! is NOT invisible to multi-block scripts: the
+//! duplicate-scene prohibition is superseded — a repeated
+//! scene statement opens another block, and only duplicate
+//! scene NAMES are errors. The both-scene-forms prohibition
+//! is NOT superseded: the TS compiler's R16 holds it,
+//! because the canonical props-golden both-scene-forms case
+//! pins mixing as an error and fixtures win over
+//! SPEC-SCENES' per-block-form prose.)
+//!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
 //! the ground truth wherever SPEC-DSL's prose is ambiguous, and
@@ -108,8 +128,9 @@
 //!     field for field (ids, colours, cast, poses, facings).
 //!     An unknown id is a diagnostic, never a fallback scene.
 //!     v0.3 (rule 18) alternatively BUILDS the scene from a
-//!     scene block; a story uses one form or the other, never
-//!     both.
+//!     scene block. Batch 20 (rule 21) allows several blocks
+//!     per story, each block in either form; the FIRST block
+//!     is the opening scene.
 //!  3. TRACKED STATE (file order). Compilation walks statements
 //!     in FILE order (not time order) maintaining, per member,
 //!     a tracked `x` (seeded from the member's scene `x`) and a
@@ -322,13 +343,15 @@
 //!     `horizon`, `sun`, `prop`, and `cast` — in any order —
 //!     build the [`SceneSpec`] directly, and every one of them
 //!     must precede the first `at` (a block line after an `at`,
-//!     or before the `scene new` line, is a diagnostic). A
-//!     story uses EITHER `scene <example-id>` OR the block,
-//!     never both: the two header forms together earn exactly
-//!     one diagnostic, on the `scene new` line, naming both
-//!     forms (the props fixture's both-scene-forms case), and
-//!     a repeat of the SAME form is the usual duplicate-scene
-//!     diagnostic. The stage
+//!     or before the `scene new` line, is a diagnostic). Block
+//!     lines that appear under an EXAMPLE scene (no `scene
+//!     new` opens a block for them) are diagnosed one by one,
+//!     as they always were. A story uses EITHER form, never
+//!     both — the two header forms together earn one
+//!     diagnostic on the `scene new` line (the props
+//!     fixture's both-scene-forms case), and Batch 20 keeps
+//!     that law for multi-block stories too (rule 21): all
+//!     blocks share the first block's form family. The stage
 //!     is always 1080x1920 in v0.3. `ground <y>` is REQUIRED
 //!     (missing = a diagnostic on the `scene new` line) and
 //!     sets `ground_line_y`; the background is always a horizon
@@ -438,6 +461,55 @@
 //!     ordinary pose statement naming the pose library's
 //!     `jump` pose, with no `yOff` — authors pair them
 //!     explicitly when they want the tucked silhouette.
+//! 21. MULTI-SCENE (Batch 20, SPEC-SCENES; the TS
+//!     compiler's R16). A story may declare SEVERAL scene
+//!     blocks before the statements — each block is `scene
+//!     <example-id>` or a `scene new <name>` block (rule
+//!     18) — and cut between them with `at <t>: cut to
+//!     <scene-name>`. ALL blocks share ONE form: a script
+//!     mixing an example header with a scene block is the
+//!     rule 18 both-forms error (one diagnostic on the first
+//!     `scene new` line, naming the first example header),
+//!     and the custom blocks are then never built — the
+//!     semantic phase runs against the example blocks only,
+//!     exactly as the pre-Batch-20 compiler ran it against
+//!     the example scene. (SPEC-SCENES' prose allows each
+//!     block either form; the props-golden both-scene-forms
+//!     case pins mixing as an error, and fixtures win.) The
+//!     first block is the opening scene and lands in
+//!     `StorySpec.scene` exactly as before. Block names must
+//!     be UNIQUE (an example block's name is its id; a repeat
+//!     is a diagnostic on the reusing block's header line,
+//!     listing the names defined so far). Block lines belong
+//!     to the block they follow: lines grouped under a
+//!     `scene new` header build THAT block's scene; lines
+//!     under an example header (or before any header, when
+//!     the first block is an example scene) keep the
+//!     pre-Batch-20 per-line diagnostic. `cut` in the member
+//!     position is a reserved
+//!     subject, like `camera` (rule 17): the parser always
+//!     reads it as the cut subject, and `cast` rejects it as
+//!     a member id. A cut's checks, in order: the generic
+//!     time-range check; t == 0 is a diagnostic (the first
+//!     block already opens the story — a cut must be at
+//!     t > 0); an unknown scene name is a diagnostic listing
+//!     the defined scenes; a second cut at the same t is a
+//!     conflict diagnostic naming both lines. Cutting to the
+//!     currently active scene is legal (a re-cut). Member
+//!     statements resolve against the UNION of all blocks'
+//!     casts: a member's tracked state (rules 3, 13, 14, 19)
+//!     seeds from the FIRST block whose cast contains them,
+//!     tracks are emitted in first-appearance order across
+//!     blocks, and the unknown-member diagnostic names the
+//!     single scene when the story has one block (the
+//!     pre-Batch-20 wording) or the union cast when it has
+//!     several. The story's `scenes` list is emitted ONLY
+//!     when at least one cut was authored: the opening entry
+//!     `{ t: 0, scene: <first block> }` (the same scene as
+//!     `StorySpec.scene`) followed by one entry per cut,
+//!     sorted by t. A story with no cut — however many blocks
+//!     it declares — keeps `scenes` absent and compiles
+//!     byte-identically to its single-scene reading.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -458,7 +530,7 @@ use crate::scene::{
     PropKind, PropLayer, PropPlacement, SceneSpec, StageSpec, SunSpec,
 };
 use crate::story::{
-    generate_walk_keys, CameraKey, DialogueLine, Ease, Keyframe, MemberTrack, StorySpec,
+    generate_walk_keys, CameraKey, DialogueLine, Ease, Keyframe, MemberTrack, SceneCut, StorySpec,
     WalkKeyParams,
 };
 
@@ -634,6 +706,14 @@ enum Action {
         zoom: f64,
         dur: f64,
         smooth: bool,
+    },
+    /// MULTI-SCENE batch `cut to <scene-name>` (rule 21): a
+    /// story-level statement with NO member — the literal word
+    /// `cut` sits in the member position as the statement's
+    /// subject, like `camera` (rule 17). The target scene name
+    /// is recorded verbatim; its existence is compilation law.
+    Cut {
+        scene_name: String,
     },
 }
 
@@ -1307,6 +1387,18 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
             action,
         });
     }
+    // The reserved subject `cut` (rule 21): the verb slot
+    // holds the literal `to`, not a member verb, and the
+    // statement is parsed by the cut parser.
+    if member == "cut" {
+        let action = parse_cut_action(verb, rest, line, errors)?;
+        return Some(Stmt::At {
+            line,
+            t,
+            member,
+            action,
+        });
+    }
     let action = match verb {
         "pose" => parse_pose(rest, line, &member, errors)?,
         "hold" => {
@@ -1466,6 +1558,38 @@ fn parse_face(
             Some(Action::FaceExpr {
                 expression: rest[0].text().to_string(),
             })
+        }
+    }
+}
+
+/// The action of a cut statement (rule 21), parsed when the
+/// member slot holds the reserved word `cut`: exactly
+/// `to <scene-name>` — one target name and nothing else. The
+/// name's existence, the t > 0 law, and the same-t conflict
+/// law are semantic and live in the compilation phase.
+fn parse_cut_action(
+    verb: &str,
+    rest: &[Tok],
+    line: usize,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    match verb {
+        "to" => {
+            if rest.len() != 1 {
+                errors.push(format!(
+                    "line {line}: malformed 'cut' statement (expected 'cut to <scene-name>')"
+                ));
+                return None;
+            }
+            Some(Action::Cut {
+                scene_name: rest[0].text().to_string(),
+            })
+        }
+        other => {
+            errors.push(format!(
+                "line {line}: unknown cut action '{other}' for subject 'cut' (expected 'to')"
+            ));
+            None
         }
     }
 }
@@ -2367,15 +2491,19 @@ fn push_face_key(
     }
 }
 
-/// Build the [`SceneSpec`] for a `scene new` block (rule 18),
-/// consuming the block statements in file order and pushing a
-/// diagnostic for every violation (duplicates, unknown kinds /
-/// presets / poses, order violations, a missing `ground`).
-/// Entries that fail a check are skipped (or, for `ground`,
-/// placeholdered) so the semantic phase can still run and
-/// collect further diagnostics — the compile returns `Err`
-/// whenever any diagnostic exists, so the built scene is only
-/// ever returned for a fully valid block.
+/// Build the [`SceneSpec`] for ONE `scene new` block (rule
+/// 18), consuming THAT BLOCK's statements in file order (the
+/// caller groups block lines under the header they follow —
+/// rule 21 — and passes only this block's slice, plus, for
+/// the first block, any block lines that precede the first
+/// scene header) and pushing a diagnostic for every violation
+/// (duplicates, unknown kinds / presets / poses, order
+/// violations, a missing `ground`). Entries that fail a check
+/// are skipped (or, for `ground`, placeholdered) so the
+/// semantic phase can still run and collect further
+/// diagnostics — the compile returns `Err` whenever any
+/// diagnostic exists, so the built scene is only ever
+/// returned for a fully valid block.
 fn build_custom_scene(
     name: &str,
     scene_line: usize,
@@ -2540,6 +2668,12 @@ fn build_custom_scene(
                     ));
                     continue;
                 }
+                if id == "cut" {
+                    errors.push(format!(
+                        "line {line}: member id 'cut' is reserved (it names the scene-cut subject, not a cast member)"
+                    ));
+                    continue;
+                }
                 if cast.iter().any(|m| m.id == *id) {
                     errors.push(format!(
                         "line {line}: duplicate member id '{id}' in 'cast' (member ids must be unique within the scene)"
@@ -2627,50 +2761,25 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     let (stmts, mut errors) = parse_script(script);
 
     // --- Headers (rule 1) --------------------------------------
+    // Only the story header is collected here; scene statements
+    // are grouped into blocks and resolved below (rules 2, 18,
+    // 21 — Batch 20 allows several, so a repeated scene
+    // statement is another block, not a duplicate).
     let mut story_hdr: Option<(usize, String, f64)> = None;
-    let mut scene_hdr: Option<(usize, String)> = None;
-    // PROPS batch (rule 18): the custom-scene form of the
-    // scene statement. Either form may appear at most once,
-    // and the two forms are mutually exclusive.
-    let mut scene_new_hdr: Option<(usize, String)> = None;
     for stmt in &stmts {
-        match stmt {
-            Stmt::Story {
-                line,
-                name,
-                duration,
-            } => {
-                if story_hdr.is_some() {
-                    errors.push(format!(
-                        "line {line}: duplicate 'story' header (exactly one is allowed)"
-                    ));
-                } else {
-                    story_hdr = Some((*line, name.clone(), *duration));
-                }
+        if let Stmt::Story {
+            line,
+            name,
+            duration,
+        } = stmt
+        {
+            if story_hdr.is_some() {
+                errors.push(format!(
+                    "line {line}: duplicate 'story' header (exactly one is allowed)"
+                ));
+            } else {
+                story_hdr = Some((*line, name.clone(), *duration));
             }
-            Stmt::Scene { line, id } => {
-                // A repeat of the SAME form is a duplicate; a
-                // following `scene new` is the both-forms case,
-                // diagnosed once at resolution (rule 18).
-                if scene_hdr.is_some() {
-                    errors.push(format!(
-                        "line {line}: duplicate 'scene' statement (exactly one is allowed)"
-                    ));
-                } else {
-                    scene_hdr = Some((*line, id.clone()));
-                }
-            }
-            Stmt::SceneNew { line, name } => {
-                if scene_new_hdr.is_some() {
-                    errors.push(format!(
-                        "line {line}: duplicate 'scene' statement (exactly one is allowed)"
-                    ));
-                } else {
-                    scene_new_hdr = Some((*line, name.clone()));
-                }
-            }
-            Stmt::At { .. } => {}
-            _ => {}
         }
     }
 
@@ -2723,63 +2832,285 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
         })
         .min();
 
-    let (scene, scene_line) = if let (Some((eline, eid)), Some((nline, _))) =
-        (&scene_hdr, &scene_new_hdr)
-    {
-        // BOTH forms in one script (rule 18; the props
-        // fixture's both-scene-forms case): exactly one
-        // diagnostic, on the `scene new` line, naming both
-        // forms. The story is withheld (the diagnostic is an
-        // error); the semantic phase still runs, against the
-        // example scene, so unrelated statements are checked.
-        errors.push(format!(
-            "line {nline}: both scene forms in one script — 'scene {eid}' (line {eline}) and 'scene new' here; a story uses either 'scene <example-scene-id>' or a 'scene new' block, never both"
-        ));
-        match resolve_example_scene(eid) {
-            Some(scene) => (scene, *eline),
-            None => {
-                errors.push(format!(
-                    "line {eline}: unknown scene '{eid}' (example scenes only; known: {})",
-                    example_scene_ids().join(", ")
-                ));
-                return Err(errors);
-            }
+    // --- Scene blocks (rules 2, 18, 21) -------------------------
+    // Group the scene declarations and their block lines: each
+    // `scene` / `scene new` statement opens a block, and block
+    // lines belong to the block they FOLLOW. Block lines before
+    // the first header are orphans, resolved with the first
+    // block below.
+    struct SceneBlock {
+        /// The header's physical line.
+        line: usize,
+        /// The block's name: the example id, or the authored
+        /// `scene new` name (rule 21: names must be unique).
+        name: String,
+        /// True for the `scene new` (custom block) form.
+        custom: bool,
+        /// A custom block's own block lines, in file order.
+        lines: Vec<Stmt>,
+        /// Block lines that landed under an EXAMPLE block —
+        /// they belong to no custom block and are diagnosed at
+        /// resolution (the pre-Batch-20 orphan law).
+        stray_lines: Vec<Stmt>,
+        /// True for a custom block in a FORM-MIXED script
+        /// (rule 21): the block is never built and is excluded
+        /// from the union cast, the name lookup, and the
+        /// duplicate-name check — the both-forms diagnostic
+        /// already fails the compile.
+        excluded: bool,
+        /// The resolved scene, filled in at resolution.
+        scene: Option<SceneSpec>,
+    }
+    let mut blocks: Vec<SceneBlock> = Vec::new();
+    let mut orphans: Vec<Stmt> = Vec::new();
+    for stmt in &stmts {
+        match stmt {
+            Stmt::Scene { line, id } => blocks.push(SceneBlock {
+                line: *line,
+                name: id.clone(),
+                custom: false,
+                lines: Vec::new(),
+                stray_lines: Vec::new(),
+                excluded: false,
+                scene: None,
+            }),
+            Stmt::SceneNew { line, name } => blocks.push(SceneBlock {
+                line: *line,
+                name: name.clone(),
+                custom: true,
+                lines: Vec::new(),
+                stray_lines: Vec::new(),
+                excluded: false,
+                scene: None,
+            }),
+            s if is_block_stmt(s) => match blocks.last_mut() {
+                None => orphans.push(s.clone()),
+                Some(b) if b.custom => b.lines.push(s.clone()),
+                Some(b) => b.stray_lines.push(s.clone()),
+            },
+            _ => {}
         }
-    } else if let Some((line, id)) = &scene_hdr {
-        // Example-scene form alone: a scene-block line with
-        // no `scene new` opening it is an orphan block line
-        // (rule 18 — the block form was never declared).
-        for stmt in stmts.iter().filter(|s| is_block_stmt(s)) {
-            let bline = stmt_line(stmt);
-            errors.push(format!(
-                "line {bline}: '{}' belongs to a custom scene block, but the scene was declared as the example scene '{id}' (a story uses either 'scene <example-scene-id>' or a 'scene new' block, never both)",
-                block_stmt_keyword(stmt)
-            ));
-        }
-        match resolve_example_scene(id) {
-            Some(scene) => (scene, *line),
-            None => {
-                errors.push(format!(
-                    "line {line}: unknown scene '{id}' (example scenes only; known: {})",
-                    example_scene_ids().join(", ")
-                ));
-                return Err(errors);
-            }
-        }
-    } else if let Some((line, name)) = &scene_new_hdr {
-        let scene = build_custom_scene(name, *line, &stmts, first_at_line, &mut errors);
-        (scene, *line)
-    } else {
+    }
+
+    if blocks.is_empty() {
         errors.push(
             "line 1: missing 'scene' statement (expected 'scene <example-scene-id>')"
                 .to_string(),
         );
         return Err(errors);
+    }
+    let single_block = blocks.len() == 1;
+
+    // Form mixing (rule 18's both-forms law, held by Batch
+    // 20): when both header forms appear, exactly one
+    // diagnostic lands on the first `scene new` line, naming
+    // the first example header (the props fixture's
+    // both-scene-forms case), and the custom blocks are
+    // excluded — never built, their lines ignored, exactly
+    // as the pre-Batch-20 compiler ignored them.
+    let first_example_info: Option<(usize, String)> = blocks
+        .iter()
+        .find(|b| !b.custom)
+        .map(|b| (b.line, b.name.clone()));
+    let first_custom_line: Option<usize> = blocks.iter().find(|b| b.custom).map(|b| b.line);
+    let mixed_forms = first_example_info.is_some() && first_custom_line.is_some();
+    if mixed_forms {
+        let (eline, eid) = first_example_info.clone().expect("checked above");
+        let nline = first_custom_line.expect("checked above");
+        errors.push(format!(
+            "line {nline}: both scene forms in one script — 'scene {eid}' (line {eline}) and 'scene new' here; a story uses either 'scene <example-scene-id>' or a 'scene new' block, never both"
+        ));
+        for block in &mut blocks {
+            if block.custom {
+                block.excluded = true;
+            }
+        }
+    }
+
+    // Resolve each block in order. Stray block lines (under an
+    // example block, or before the first header when the first
+    // block is an example scene) are diagnosed first, per
+    // block: a single-block story keeps the pre-Batch-20
+    // wording verbatim; a multi-block story names the block
+    // the lines actually follow.
+    for idx in 0..blocks.len() {
+        let (line, name, custom) = {
+            let b = &blocks[idx];
+            (b.line, b.name.clone(), b.custom)
+        };
+        let mut strays: Vec<Stmt> = Vec::new();
+        if !mixed_forms {
+            if idx == 0 && !custom {
+                strays.append(&mut orphans);
+            }
+            strays.append(&mut blocks[idx].stray_lines);
+        }
+        for stmt in &strays {
+            let bline = stmt_line(stmt);
+            if single_block {
+                errors.push(format!(
+                    "line {bline}: '{}' belongs to a custom scene block, but the scene was declared as the example scene '{name}' (a story uses either 'scene <example-scene-id>' or a 'scene new' block, never both)",
+                    block_stmt_keyword(stmt)
+                ));
+            } else {
+                errors.push(format!(
+                    "line {bline}: '{}' belongs to a custom scene block, but it follows the example scene '{name}' (block lines belong to the 'scene new' block they follow)",
+                    block_stmt_keyword(stmt)
+                ));
+            }
+        }
+        if custom && mixed_forms {
+            // An excluded block (form-mixed script) is never
+            // built: a placeholder keeps the resolution
+            // invariants, and the exclusion flag keeps it out
+            // of the union cast and the name lookup.
+            blocks[idx].scene = Some(SceneSpec {
+                name: name.clone(),
+                stage: StageSpec {
+                    width: 1080.0,
+                    height: 1920.0,
+                },
+                ground_line_y: 1500.0,
+                background: BackgroundSpec::Horizon {
+                    sky: "#BFE7FF".to_string(),
+                    ground: "#8ED081".to_string(),
+                    horizon_y: 1500.0,
+                    sun: None,
+                },
+                cast: Vec::new(),
+                props: None,
+            });
+        } else if custom {
+            // Orphan block lines before the first header join
+            // the first block's slice (still in file order —
+            // they precede the header), so build_custom_scene's
+            // order law diagnoses them against the header line.
+            let mut lines: Vec<Stmt> = Vec::new();
+            if idx == 0 && !mixed_forms {
+                lines.append(&mut orphans);
+            }
+            lines.append(&mut blocks[idx].lines);
+            let scene = build_custom_scene(&name, line, &lines, first_at_line, &mut errors);
+            blocks[idx].scene = Some(scene);
+        } else {
+            match resolve_example_scene(&name) {
+                Some(scene) => blocks[idx].scene = Some(scene),
+                None => {
+                    errors.push(format!(
+                        "line {line}: unknown scene '{name}' (example scenes only; known: {})",
+                        example_scene_ids().join(", ")
+                    ));
+                    if idx == 0 || mixed_forms {
+                        // The opening scene is unresolvable —
+                        // or, in a form-mixed script, THE example
+                        // scene the semantic phase runs against
+                        // is: it has nothing to run against (the
+                        // pre-Batch-20 behaviour).
+                        return Err(errors);
+                    }
+                    // A later block: placeholder bookkeeping
+                    // (the diagnostic already fails the compile)
+                    // so the remaining blocks still resolve.
+                    blocks[idx].scene = Some(SceneSpec {
+                        name: name.clone(),
+                        stage: StageSpec {
+                            width: 1080.0,
+                            height: 1920.0,
+                        },
+                        ground_line_y: 1500.0,
+                        background: BackgroundSpec::Horizon {
+                            sky: "#BFE7FF".to_string(),
+                            ground: "#8ED081".to_string(),
+                            horizon_y: 1500.0,
+                            sun: None,
+                        },
+                        cast: Vec::new(),
+                        props: None,
+                    });
+                }
+            }
+        }
+    }
+
+    // Duplicate block names (rule 21): cuts address scenes by
+    // name, so a repeat is ambiguous. The first definition
+    // wins for lookup; every repeat is a diagnostic on the
+    // reusing block's header line, listing the names defined
+    // so far (the TS compiler's wording). Excluded blocks
+    // (form-mixed scripts) never register a name.
+    for idx in 1..blocks.len() {
+        if blocks[idx].excluded {
+            continue;
+        }
+        let mut defined_so_far: Vec<&str> = Vec::new();
+        for b in &blocks[..idx] {
+            if !b.excluded && !defined_so_far.contains(&b.name.as_str()) {
+                defined_so_far.push(b.name.as_str());
+            }
+        }
+        if defined_so_far.contains(&blocks[idx].name.as_str()) {
+            errors.push(format!(
+                "line {}: duplicate scene name '{}' — scene names must be unique in a story (defined so far: {}); rename one of the scenes",
+                blocks[idx].line,
+                blocks[idx].name,
+                defined_so_far.join(", ")
+            ));
+        }
+    }
+
+    let scene = blocks[0]
+        .scene
+        .clone()
+        .expect("the opening block was resolved above");
+    // The `at`-before-scene check runs against the LAST block
+    // header: the blocks are a preamble, so every `at` must
+    // follow all of them. (Single-block: the header's own line,
+    // exactly as before.) In a form-mixed script it runs
+    // against the first EXAMPLE header instead — the
+    // pre-Batch-20 check, since the semantic phase runs
+    // against the example blocks only.
+    let scene_line = if mixed_forms {
+        first_example_info
+            .as_ref()
+            .expect("a mixed script has an example block")
+            .0
+    } else {
+        blocks
+            .last()
+            .expect("at least one block exists")
+            .line
+    };
+
+    // The union cast (rule 21): every member of every block,
+    // in first-appearance order across blocks. A member's
+    // tracked state seeds from the FIRST block whose cast
+    // contains them, and tracks emit in this order (rule 11
+    // generalised across blocks; single-block: the scene's
+    // cast order, exactly as before).
+    let mut union_cast: Vec<CastMember> = Vec::new();
+    for block in &blocks {
+        if block.excluded {
+            continue;
+        }
+        let block_scene = block.scene.as_ref().expect("every block was resolved");
+        for member in &block_scene.cast {
+            if !union_cast.iter().any(|m| m.id == member.id) {
+                union_cast.push(member.clone());
+            }
+        }
+    }
+    // Scene lookup by name for `cut` (first definition wins;
+    // excluded blocks never register).
+    let find_scene = |name: &str| -> Option<SceneSpec> {
+        blocks
+            .iter()
+            .find(|b| !b.excluded && b.name == name)
+            .and_then(|b| b.scene.clone())
     };
 
     // --- Semantic phase (file order, rule 3) -------------------
     let mut work: HashMap<String, MemberWork> = HashMap::new();
-    for member in &scene.cast {
+    for member in &union_cast {
         work.insert(
             member.id.clone(),
             MemberWork {
@@ -2801,6 +3132,10 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     // names both lines); sorted canonically at finalisation.
     let mut dialogue: Vec<(usize, DialogueLine)> = Vec::new();
 
+    // Scene cuts (rule 21), collected in file order as
+    // (t, line, target scene); sorted by t at finalisation.
+    let mut cuts: Vec<(f64, usize, SceneSpec)> = Vec::new();
+
     // Camera track (rule 17): keys under construction, plus the
     // tracked current frame (file order), seeded at the static
     // full-stage frame { x: 540, y: 960, zoom: 1 }.
@@ -2821,6 +3156,63 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
             errors.push(format!(
                 "line {line}: 'at' statement appears before the 'scene' declaration"
             ));
+            continue;
+        }
+        // Cut statements (rule 21): the subject is the
+        // reserved word `cut`, never a cast member, so they
+        // compile here, before the member lookup. They touch
+        // no member state and no dialogue — only the cut list.
+        if member_id == "cut" {
+            if t < 0.0 || t > duration {
+                errors.push(format!(
+                    "line {line}: time {} is outside the story duration [0, {}]",
+                    fmt_num(t),
+                    fmt_num(duration)
+                ));
+                continue;
+            }
+            match action {
+                Action::Cut { scene_name } => {
+                    if t == 0.0 {
+                        errors.push(format!(
+                            "line {line}: cut at t={} is not allowed: the first scene block already opens the story at t=0 — a cut must be later than 0",
+                            fmt_num(t)
+                        ));
+                        continue;
+                    }
+                    let target = match find_scene(&scene_name) {
+                        Some(scene) => scene,
+                        None => {
+                            let mut defined: Vec<&str> = Vec::new();
+                            for b in &blocks {
+                                if !b.excluded && !defined.contains(&b.name.as_str()) {
+                                    defined.push(b.name.as_str());
+                                }
+                            }
+                            errors.push(format!(
+                                "line {line}: unknown scene '{scene_name}' in cut (defined scenes: {})",
+                                defined.join(", ")
+                            ));
+                            continue;
+                        }
+                    };
+                    if let Some((_, first_line, first_scene)) =
+                        cuts.iter().find(|(ct, _, _)| *ct == t)
+                    {
+                        errors.push(format!(
+                            "line {line}: conflicting cut at t={}: the cut from line {first_line} already cuts to '{}' at this t — a story can cut to only one scene at a time; move one of the cuts",
+                            fmt_num(t),
+                            first_scene.name
+                        ));
+                        continue;
+                    }
+                    cuts.push((t, line, target));
+                }
+                _ => {
+                    // The parser only ever pairs the `cut`
+                    // subject with the Cut action.
+                }
+            }
             continue;
         }
         // Camera statements (rule 17): the subject is the
@@ -2889,15 +3281,25 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
             }
             continue;
         }
-        let member = match scene.cast.iter().find(|m| m.id == member_id) {
+        let member = match union_cast.iter().find(|m| m.id == member_id) {
             Some(m) => m.clone(),
             None => {
-                let known: Vec<&str> = scene.cast.iter().map(|m| m.id.as_str()).collect();
-                errors.push(format!(
-                    "line {line}: unknown member '{member_id}' (not a cast member of scene '{}'; cast: {})",
-                    scene.name,
-                    known.join(", ")
-                ));
+                if single_block {
+                    let known: Vec<&str> =
+                        scene.cast.iter().map(|m| m.id.as_str()).collect();
+                    errors.push(format!(
+                        "line {line}: unknown member '{member_id}' (not a cast member of scene '{}'; cast: {})",
+                        scene.name,
+                        known.join(", ")
+                    ));
+                } else {
+                    let known: Vec<&str> =
+                        union_cast.iter().map(|m| m.id.as_str()).collect();
+                    errors.push(format!(
+                        "line {line}: unknown member '{member_id}' (not a cast member of any scene in this story; cast: {})",
+                        known.join(", ")
+                    ));
+                }
                 continue;
             }
         };
@@ -3409,6 +3811,16 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 ));
                 continue;
             }
+            Action::Cut { .. } => {
+                // Unreachable, like the camera arm above: cut
+                // actions are compiled in the
+                // `member_id == "cut"` branch, and the parser
+                // only ever pairs them with the `cut` subject.
+                errors.push(format!(
+                    "line {line}: cut action with member subject '{member_id}' (cut statements use the reserved 'cut' subject)"
+                ));
+                continue;
+            }
         }
     }
 
@@ -3418,7 +3830,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
 
     // --- Finalise tracks (rules 9–11) --------------------------
     let mut tracks: Vec<MemberTrack> = Vec::new();
-    for member in &scene.cast {
+    for member in &union_cast {
         let w = work.remove(&member.id).expect("work seeded for every cast member");
         if w.keys.is_empty() {
             continue;
@@ -3484,9 +3896,36 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
         Some(cam_keys.into_iter().map(|kb| kb.key).collect())
     };
 
+    // Rule 21: the `scenes` list exists ONLY when at least one
+    // cut was authored — the opening entry at t=0 (the same
+    // scene as `scene`) followed by one entry per cut, sorted
+    // by t. A story with no cut keeps `scenes` absent, however
+    // many blocks it declares, and compiles byte-identically
+    // to its single-scene reading.
+    let scenes = if cuts.is_empty() {
+        None
+    } else {
+        let mut sorted = cuts;
+        sorted.sort_by(|a, b| {
+            a.0.partial_cmp(&b.0)
+                .expect("cut times are finite (parse-checked)")
+        });
+        let mut list = vec![SceneCut {
+            t: 0.0,
+            scene: scene.clone(),
+        }];
+        list.extend(
+            sorted
+                .into_iter()
+                .map(|(t, _, target)| SceneCut { t, scene: target }),
+        );
+        Some(list)
+    };
+
     Ok(StorySpec {
         name: story_name,
         scene,
+        scenes,
         duration,
         tracks,
         dialogue,

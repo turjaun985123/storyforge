@@ -346,13 +346,29 @@ fn story_json(s: &StorySpec) -> String {
         Some(keys) => format!("\"camera\":{},", camera_json(keys)),
         None => String::new(),
     };
+    // "scenes" (Batch 20, SPEC-SCENES) sorts after "scene" and
+    // before "tracks" in the canonical key order; emit it only when
+    // the story carries a cut list — a single-scene story keeps the
+    // field absent, byte-identical to before this batch. Each cut
+    // reuses scene_json for its SceneSpec.
+    let scenes_field = match &s.scenes {
+        Some(cuts) => {
+            let entries: Vec<String> = cuts
+                .iter()
+                .map(|c| format!("{{\"scene\":{},\"t\":{}}}", scene_json(&c.scene), num64(c.t)))
+                .collect();
+            format!(",\"scenes\":[{}]", entries.join(","))
+        }
+        None => String::new(),
+    };
     format!(
-        "{{{}\"dialogue\":{},\"duration\":{},\"name\":{},\"scene\":{},\"tracks\":[{}]}}",
+        "{{{}\"dialogue\":{},\"duration\":{},\"name\":{},\"scene\":{}{},\"tracks\":[{}]}}",
         camera_field,
         dialogue_json(&s.dialogue),
         num(s.duration),
         esc(&s.name),
         scene_json(&s.scene),
+        scenes_field,
         tracks.join(",")
     )
 }

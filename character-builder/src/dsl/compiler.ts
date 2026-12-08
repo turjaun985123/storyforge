@@ -337,6 +337,50 @@
  *     jump` is a separate, ordinary pose statement the author
  *     pairs with it explicitly. Scripts without jump statements
  *     compile byte-identically (no key gains a yOff field).
+ *
+ * Multi-scene stories (Batch 20, SPEC-SCENES — additive; R1–R15
+ * unchanged, and single-scene scripts compile byte-identically):
+ *
+ * R16. SCENE SELECTIONS + CUTS — a script may carry SEVERAL scene
+ *     selections before its statements (each a `scene
+ *     <example-id>` header or a `scene new <name>` block); the
+ *     FIRST is the opening scene and lands in StorySpec.scene
+ *     exactly as before. All selections share ONE form: a script
+ *     mixing an example header with a scene block is still
+ *     `dsl.sceneBothForms` (R13) — SPEC-SCENES' prose allows each
+ *     block either form, but the canonical props-golden
+ *     both-scene-forms case pins mixing as an error, and fixtures
+ *     win. Scene NAMES must be unique across the selections
+ *     (`dsl.duplicateSceneName`; a custom scene's name is its
+ *     authored name, an example scene's name is its example id).
+ *     `at <t>: cut to <scene-name>` is a story-level statement —
+ *     no member, no track, no tracked state. Its law: t must be
+ *     > 0 (`dsl.badCut` — the first block already opens the story
+ *     at t=0); the name must be one of the defined scenes
+ *     (`dsl.unknownCutScene`, listing them); two cuts at the same
+ *     t are `dsl.cutConflict` (both lines named). Cutting to the
+ *     currently active scene is legal (a re-cut). The compiled
+ *     StorySpec gains `scenes` ONLY when at least one cut
+ *     compiled: [{ t: 0, scene: <opening> }, ...cuts sorted by t],
+ *     each entry's scene the named selection's built SceneSpec —
+ *     so the first entry's scene always equals StorySpec.scene.
+ *     A defined scene that is never cut to is inert (built and
+ *     validated like any block, but absent from `scenes`).
+ *     MEMBER UNIVERSE: statements may address any member of ANY
+ *     selection's cast. Per-member compiler state (tracked
+ *     x/facing/pose/face, hold keys) is seeded from the member's
+ *     FIRST appearance in selection order (the opening scene's
+ *     cast first) — tracks are global and absolute-time, so a
+ *     member's keys mean the same thing on both sides of a cut;
+ *     which scene's member record SAMPLING seeds from at a given
+ *     t is the sampler's law (the active scene's), not the
+ *     compiler's. Tracks are emitted in first-appearance order.
+ *     The unknown-member diagnostic lists the union cast when the
+ *     story has several scenes (the single-scene wording is
+ *     unchanged). `cut` joins `camera` as a reserved member id in
+ *     scene blocks (`dsl.reservedMemberId`): the word opens a cut
+ *     in member position, so such a member could never be
+ *     addressed.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -351,7 +395,14 @@ import type { PropKind } from '../props/types';
 import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
 import { getExpression, hasExpression, listExpressionIds } from '../story/expressions';
 import type { ExpressionId } from '../story/expressions';
-import type { CameraKey, DialogueLine, Keyframe, MemberTrack, StorySpec } from '../story/types';
+import type {
+  CameraKey,
+  DialogueLine,
+  Keyframe,
+  MemberTrack,
+  SceneCut,
+  StorySpec,
+} from '../story/types';
 import { validateStory } from '../story/validate';
 import { generateWalkKeys } from '../story/walk';
 import { parse } from './parser';
@@ -440,6 +491,12 @@ export type DslStatement =
    * statements — `member` carries the sentinel 'camera' and the
    * compiler routes them before any member lookup.
    */
+  /**
+   * Batch 20: `cut to <scene-name>` — a story-level cut (R16).
+   * NOT a member statement — `member` carries the sentinel 'cut'
+   * and the compiler routes it before any member lookup.
+   */
+  | (DslStatementBase & { verb: 'cut'; sceneName: string })
   | (DslStatementBase & { verb: 'camera-set'; x: number; y: number; zoom: number })
   | (DslStatementBase & {
       verb: 'camera-move';
@@ -496,9 +553,11 @@ export interface DslCastLine {
 /**
  * A parsed scene block (Batch 15, SPEC-PROPS): `scene new <name>`
  * plus its ground/sky/groundcolor/horizon/sun/prop/cast lines, in
- * the compiler's internal shape. Exactly one of `sceneId` (example
- * scene) and `sceneBlock` (custom scene) may be present in a
- * script — both is `dsl.sceneBothForms` (R13).
+ * the compiler's internal shape. In a single-scene script exactly
+ * one of `sceneId` (example scene) and `sceneBlock` (custom scene)
+ * is present; Batch 20 scripts carry several selections of ONE
+ * form in `sceneSelections` — mixing forms is `dsl.sceneBothForms`
+ * (R13/R16).
  */
 export interface DslSceneBlock {
   /** Scene name from `scene new <name>`. */
@@ -535,6 +594,13 @@ export interface DslScript {
   headerLine?: number;
   /** 1-based line of the scene header (for diagnostics). */
   sceneLine?: number;
+  /**
+   * Batch 20: ALL scene selections in file order (the first is
+   * the opening scene). `sceneId` / `sceneBlock` above carry the
+   * first selection of their form, as before; this list is what
+   * compile() builds scenes from.
+   */
+  sceneSelections?: DslSceneSelection[];
   /** The `at` statements, in file order. */
   statements: DslStatement[];
 }
@@ -575,6 +641,8 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     eyes?: string;
     mouth?: string;
     brows?: string;
+    /** Batch 20: the parser's cut target scene name. */
+    sceneName?: string;
     /** Batch 14: the parser's camera spellings (SPEC-CAMERA). The
      * camera verb rides in the member slot ('camera'), so the
      * action may arrive as the statement kind ('camera-set',
@@ -602,6 +670,18 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     overDuration?: number;
     dur?: number;
   };
+  // Batch 20: cut statements (R16) — kind 'cut', no member; the
+  // base member is the 'cut' sentinel and the compiler routes the
+  // verb before any member lookup.
+  if (raw.kind === 'cut') {
+    return {
+      line: stmt.line,
+      t: stmt.t,
+      member: 'cut',
+      verb: 'cut',
+      sceneName: raw.sceneName ?? '',
+    };
+  }
   // Batch 14: camera statements (R12) — recognised by a 'camera'
   // kind, a 'camera' member, or a camera action field, before any
   // member-statement handling.
@@ -906,6 +986,55 @@ function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean }
   return { block, folded };
 }
 
+/**
+ * One scene selection of a script (Batch 20, R16), in the
+ * compiler's internal shape: an example-scene header or a custom
+ * scene block. A script's selections are in file order; the first
+ * is the opening scene.
+ */
+export type DslSceneSelection =
+  | { form: 'example'; sceneId: string; line: number }
+  | { form: 'block'; block: DslSceneBlock; line: number };
+
+/**
+ * Adapt the parser's scene selections (Batch 20: `ast.scenes`) to
+ * the compiler's DslSceneSelection list. Block entries are adapted
+ * by re-running the Batch-15 block adapter over the entry's block
+ * (the same widened-view seam, one conversion for both paths).
+ * Returns [] when the AST carries no selections list — adaptAst
+ * then falls back to the legacy header/block fields.
+ */
+function adaptSceneSelections(ast: DslAst): DslSceneSelection[] {
+  type RawSelection = {
+    form?: string;
+    kind?: string;
+    sceneId?: string;
+    id?: string;
+    line?: number;
+    block?: unknown;
+    sceneBlock?: unknown;
+  };
+  const rawAst = ast as DslAst & { scenes?: RawSelection[] };
+  const selections: DslSceneSelection[] = [];
+  if (!Array.isArray(rawAst.scenes)) return selections;
+  for (const entry of rawAst.scenes) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rawBlock = entry.block ?? entry.sceneBlock;
+    if (entry.form === 'block' || entry.kind === 'scene-block' || rawBlock !== undefined) {
+      const adapted = adaptSceneBlock({ sceneBlock: rawBlock } as unknown as DslAst);
+      if (adapted) {
+        selections.push({ form: 'block', block: adapted.block, line: adapted.block.line });
+      }
+      continue;
+    }
+    const sceneId = entry.sceneId ?? entry.id;
+    if (sceneId !== undefined && sceneId !== '') {
+      selections.push({ form: 'example', sceneId, line: entry.line ?? 0 });
+    }
+  }
+  return selections;
+}
+
 /** Build the compiler's script view from the parser's AST. */
 function adaptAst(ast: DslAst): DslScript {
   const adapted = adaptSceneBlock(ast);
@@ -914,12 +1043,28 @@ function adaptAst(ast: DslAst): DslScript {
   // scene header — suppress its sceneId so R13's both-forms check
   // only fires on two genuinely separate scene forms.
   const folded = adapted?.folded === true;
+  let sceneSelections = adaptSceneSelections(ast);
+  if (sceneSelections.length === 0) {
+    // Legacy fallback for a parser shape without the selections
+    // list: derive the selections from the header/block fields.
+    if (ast.scene && !folded) {
+      sceneSelections.push({
+        form: 'example',
+        sceneId: ast.scene.sceneId,
+        line: ast.scene.line,
+      });
+    }
+    if (sceneBlock) {
+      sceneSelections.push({ form: 'block', block: sceneBlock, line: sceneBlock.line });
+    }
+  }
   return {
     ...(ast.story ? { name: ast.story.name, duration: ast.story.duration, headerLine: ast.story.line } : {}),
     ...(ast.scene && !folded ? { sceneId: ast.scene.sceneId, sceneLine: ast.scene.line } : {}),
     ...(sceneBlock
       ? { sceneBlock, ...(ast.scene && !folded ? {} : { sceneLine: sceneBlock.line }) }
       : {}),
+    sceneSelections,
     statements: ast.statements.map(adaptStatement),
   };
 }
@@ -1339,6 +1484,17 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
           `cast member id 'camera' is reserved (it names the camera in 'at' statements) — ` +
           `rename the member`,
       });
+    } else if (line.id === 'cut') {
+      // Batch 20 (R16): 'cut' opens a scene cut in member position,
+      // so a member with this id could never be addressed.
+      diagnostics.push({
+        line: line.line,
+        severity: 'error',
+        code: 'dsl.reservedMemberId',
+        message:
+          `cast member id 'cut' is reserved (it opens a scene cut in 'at' statements) — ` +
+          `rename the member`,
+      });
     } else if (memberIds.has(line.id)) {
       diagnostics.push({
         line: line.line,
@@ -1439,7 +1595,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R14.
+ * for the compilation rules R1–R16.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -1492,23 +1648,12 @@ export function compile(source: string): CompileResult {
       message: `story duration must be a positive number of seconds, got ${script.duration}`,
     });
   }
-  // R13: exactly one scene form — an example-scene header OR a
-  // scene block. Both is an error; a block builds its own scene.
-  let scene: SceneSpec;
-  if (script.sceneBlock && script.sceneId !== undefined && script.sceneId !== '') {
-    diagnostics.push({
-      line: script.sceneBlock.line,
-      severity: 'error',
-      code: 'dsl.sceneBothForms',
-      message:
-        `script uses both scene forms: 'scene ${script.sceneId}' and the scene block ` +
-        `'scene new ${script.sceneBlock.name}' — use exactly one`,
-    });
-    return finish({ diagnostics });
-  }
-  if (script.sceneBlock) {
-    scene = buildCustomScene(script.sceneBlock, diagnostics);
-  } else if (script.sceneId === undefined || script.sceneId === '') {
+  // R13/R16: the scene selections — all of ONE form (an example
+  // header or a scene block in a single-scene script; several of
+  // the same form in a multi-scene script). Mixing forms is an
+  // error; the first selection is the opening scene.
+  const selections = script.sceneSelections ?? [];
+  if (selections.length === 0) {
     diagnostics.push({
       line: script.sceneLine ?? 0,
       severity: 'error',
@@ -1516,23 +1661,82 @@ export function compile(source: string): CompileResult {
       message: "missing 'scene <example-scene-id>' header",
     });
     return finish({ diagnostics });
-  } else if (!hasExampleScene(script.sceneId)) {
+  }
+  const firstExample = selections.find((s) => s.form === 'example');
+  const firstBlock = selections.find((s) => s.form === 'block');
+  if (firstExample && firstBlock) {
+    const later = firstExample.line > firstBlock.line ? firstExample : firstBlock;
     diagnostics.push({
-      line: script.sceneLine ?? 0,
+      line: later.line,
       severity: 'error',
-      code: 'dsl.unknownScene',
+      code: 'dsl.sceneBothForms',
       message:
-        `unknown scene '${script.sceneId}' (example scenes: ` +
-        `${listExampleSceneIds().join(', ')}; or build a custom scene with 'scene new <name>')`,
+        `script uses both scene forms: 'scene ${firstExample.sceneId}' and the scene block ` +
+        `'scene new ${firstBlock.block.name}' — use exactly one`,
     });
     return finish({ diagnostics });
-  } else {
-    scene = getExampleScene(script.sceneId as Parameters<typeof getExampleScene>[0]);
+  }
+  const builtScenes: { name: string; scene: SceneSpec; line: number }[] = [];
+  const sceneByName = new Map<string, SceneSpec>();
+  for (const sel of selections) {
+    let built: SceneSpec;
+    let name: string;
+    if (sel.form === 'example') {
+      if (!hasExampleScene(sel.sceneId)) {
+        diagnostics.push({
+          line: sel.line,
+          severity: 'error',
+          code: 'dsl.unknownScene',
+          message:
+            `unknown scene '${sel.sceneId}' (example scenes: ` +
+            `${listExampleSceneIds().join(', ')}; or build a custom scene with 'scene new <name>')`,
+        });
+        return finish({ diagnostics });
+      }
+      built = getExampleScene(sel.sceneId as Parameters<typeof getExampleScene>[0]);
+      name = sel.sceneId;
+    } else {
+      built = buildCustomScene(sel.block, diagnostics);
+      name = sel.block.name;
+    }
+    if (sceneByName.has(name)) {
+      diagnostics.push({
+        line: sel.line,
+        severity: 'error',
+        code: 'dsl.duplicateSceneName',
+        message:
+          `duplicate scene name '${name}' — scene names must be unique in a story ` +
+          `(defined so far: ${[...sceneByName.keys()].join(', ')}); rename one of the scenes`,
+      });
+    } else {
+      sceneByName.set(name, built);
+    }
+    builtScenes.push({ name, scene: built, line: sel.line });
+  }
+  /** The opening scene (the first selection) — StorySpec.scene. */
+  const scene = builtScenes[0].scene;
+  const multiScene = builtScenes.length > 1;
+
+  // R16: the member universe is the union of all selections'
+  // casts, in first-appearance order (opening cast first). A
+  // member appearing in several scenes keeps ONE compiler state,
+  // seeded from its first appearance — tracks are global.
+  const orderedMembers: CastMember[] = [];
+  {
+    const seenMemberIds = new Set<string>();
+    for (const built of builtScenes) {
+      for (const member of built.scene.cast) {
+        if (!seenMemberIds.has(member.id)) {
+          seenMemberIds.add(member.id);
+          orderedMembers.push(member);
+        }
+      }
+    }
   }
 
   // -- Per-member state --------------------------------------------------------
   const states = new Map<string, MemberState>();
-  for (const member of scene.cast) {
+  for (const member of orderedMembers) {
     states.set(member.id, {
       member,
       drafts: [],
@@ -1552,6 +1756,9 @@ export function compile(source: string): CompileResult {
   // -- Camera drafts + tracked camera state (R12: file order, seeded static) ---
   const cameraDrafts: CameraDraft[] = [];
   const cameraTracked: { x: number; y: number; zoom: number } = { x: 540, y: 960, zoom: 1 };
+
+  // -- Cut drafts (R16: collected in file order, sorted at emission) -----------
+  const cutDrafts: { t: number; sceneName: string; line: number }[] = [];
 
   // -- Statements (file order — tracked state depends on it, R4) ---------------
   for (const stmt of script.statements) {
@@ -1613,15 +1820,56 @@ export function compile(source: string): CompileResult {
       }
       continue;
     }
+    // R16: cut statements are story-level — route them before any
+    // member lookup; they touch no member state and no dialogue.
+    if (stmt.verb === 'cut') {
+      if (!(stmt.t > 0)) {
+        diagnostics.push({
+          line: stmt.line,
+          severity: 'error',
+          code: 'dsl.badCut',
+          message:
+            `cut at t=${stmt.t} is not allowed: the first scene block already opens ` +
+            `the story at t=0 — a cut must be later than 0`,
+        });
+      } else if (!sceneByName.has(stmt.sceneName)) {
+        diagnostics.push({
+          line: stmt.line,
+          severity: 'error',
+          code: 'dsl.unknownCutScene',
+          message:
+            `unknown scene '${stmt.sceneName}' in cut (defined scenes: ` +
+            `${[...sceneByName.keys()].join(', ')})`,
+        });
+      } else {
+        const clash = cutDrafts.find((c) => c.t === stmt.t);
+        if (clash) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.cutConflict',
+            message:
+              `conflicting cut at t=${stmt.t}: the cut from line ${clash.line} already ` +
+              `cuts to '${clash.sceneName}' at this t — a story can cut to only one ` +
+              `scene at a time; move one of the cuts`,
+          });
+        } else {
+          cutDrafts.push({ t: stmt.t, sceneName: stmt.sceneName, line: stmt.line });
+        }
+      }
+      continue;
+    }
     const state = states.get(stmt.member);
     if (!state) {
       diagnostics.push({
         line: stmt.line,
         severity: 'error',
         code: 'dsl.unknownMember',
-        message:
-          `unknown member '${stmt.member}' (not a cast member of scene '${scene.name}'; ` +
-          `cast: ${scene.cast.map((m) => m.id).join(', ')})`,
+        message: multiScene
+          ? `unknown member '${stmt.member}' (not a cast member of any scene in this story; ` +
+            `cast: ${orderedMembers.map((m) => m.id).join(', ')})`
+          : `unknown member '${stmt.member}' (not a cast member of scene '${scene.name}'; ` +
+            `cast: ${scene.cast.map((m) => m.id).join(', ')})`,
       });
       continue;
     }
@@ -2054,8 +2302,11 @@ export function compile(source: string): CompileResult {
   }
 
   // -- Hold keys, sorting, track assembly (R5, R6) -----------------------------
+  // R16: tracks are emitted in first-appearance order across the
+  // story's scenes (for a single-scene story this is exactly the
+  // scene's cast order, as before).
   const tracks: MemberTrack[] = [];
-  for (const member of scene.cast) {
+  for (const member of orderedMembers) {
     const state = states.get(member.id);
     if (!state || state.drafts.length === 0) continue;
 
@@ -2097,9 +2348,26 @@ export function compile(source: string): CompileResult {
   const sortedCameraDrafts = [...cameraDrafts].sort((a, b) => a.key.t - b.key.t);
   const camera: CameraKey[] = sortedCameraDrafts.map((d) => d.key);
   const cameraSourceLines: number[] = sortedCameraDrafts.map((d) => d.line);
+  // R16: the cut list — the opening entry at t=0 (its scene IS
+  // StorySpec.scene) plus the compiled cuts sorted by t. The
+  // `scenes` field is present ONLY when at least one cut compiled,
+  // so single-scene stories (and multi-block stories that never
+  // cut) carry no `scenes` field and stay byte-identical.
+  const sortedCuts = [...cutDrafts].sort((a, b) => a.t - b.t);
+  const scenes: SceneCut[] | undefined =
+    sortedCuts.length > 0
+      ? [
+          { t: 0, scene },
+          ...sortedCuts.map((cut) => ({
+            t: cut.t,
+            scene: sceneByName.get(cut.sceneName) as SceneSpec,
+          })),
+        ]
+      : undefined;
   const story: StorySpec = {
     name: script.name,
     scene,
+    ...(scenes !== undefined ? { scenes } : {}),
     duration: script.duration,
     tracks,
     dialogue,

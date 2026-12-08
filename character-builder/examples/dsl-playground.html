@@ -11,8 +11,10 @@
   SPEC-CAMERA.md (Batch 14):
 
     story <name> duration <seconds>     (first statement, exactly one)
-    scene <example-scene-id>            (exactly one; scenes:
-                                         first-meeting, worker-at-dawn)
+    scene <example-scene-id>            (one or more scene blocks,
+                                         all before the first 'at';
+                                         scenes: first-meeting,
+                                         worker-at-dawn)
     scene new <scene-name>              (Batch 15 alternative: opens
                                          a custom scene block — the
                                          block lines below, completed
@@ -36,6 +38,8 @@
     at <t>: camera set <x> <y> zoom <z>
     at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
     at <t>: camera reset
+    at <t>: cut to <scene-name>         (Batch 20: hard cut to one
+                                         of the story's scenes)
 
   Compilation law (SPEC-DSL + SPEC-DSL-V02 + the STORY batch's fixture rulings):
     - '#' starts a comment; blank lines ignored; indentation free.
@@ -117,6 +121,30 @@
       none. At playback props render from their placed primitives
       (rect/circle/poly in the kind's local box, y up) through the
       placement transform (x + lx * scale, y - ly * scale).
+    - Batch 20 multi-scene stories (SPEC-SCENES): a story may
+      open with SEVERAL scene blocks (example-id and 'scene new'
+      blocks mix freely), all before the first 'at' statement;
+      block lines always belong to the most recently opened
+      block. Scene names must be unique (an example scene's name
+      is its id). The FIRST block is the opening scene. Member
+      ids may repeat across scenes (the same character re-cast);
+      'at' statements may reference any member cast in ANY scene,
+      and tracked state is seeded from the member's entry in the
+      first scene that casts them. 'at <t>: cut to <name>' cuts
+      to a defined scene: t must be > 0 (the first block already
+      opens the story), an unknown name is an error listing the
+      defined scenes, and two cuts at the same t conflict.
+      Cutting to the currently active scene is legal (a re-cut).
+      The compiled story keeps the opening scene in 'scene' and,
+      ONLY when it has 2+ scenes, gains 'scenes': the cut list
+      [{t: 0, scene}, ...] in time order — so single-scene
+      scripts compile exactly as before. At playback the ACTIVE
+      scene (last cut with cut.t <= t) supplies background,
+      props and cast; tracks, dialogue and camera stay global
+      and absolute-time, so a tracked member's state carries
+      across a cut, while an untracked member holds the active
+      scene's authored state. 'cut' joins 'camera' as a reserved
+      word in the member slot of an 'at' statement.
     - Compilation collects ALL errors as line-numbered diagnostics
       and returns NO story when any exist (no partial output).
 
@@ -222,7 +250,7 @@
 </head>
 <body>
 <h1>DSL playground — write a story, watch it play</h1>
-<p class="sub">storyforge character-builder · DSL v0.2 (SPEC-DSL + SPEC-DSL-V02) + dialogue (SPEC-DIALOGUE) + camera (SPEC-CAMERA) + props &amp; custom scenes (SPEC-PROPS) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
+<p class="sub">storyforge character-builder · DSL v0.2 (SPEC-DSL + SPEC-DSL-V02) + dialogue (SPEC-DIALOGUE) + camera (SPEC-CAMERA) + props &amp; custom scenes (SPEC-PROPS) + multi-scene cuts (SPEC-SCENES) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
 
 <div class="layout">
   <div class="editor-pane">
@@ -246,7 +274,8 @@ at 10: kid pose rest in 0.5
       <button class="compile" id="compileBtn" type="button">Compile &amp; Play</button>
       <button class="compile" id="waveBtn" type="button">Load ‘the-wave’</button>
       <button class="compile" id="homeBtn" type="button">Load ‘homecoming’</button>
-      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/prop/cast build a custom scene with props (SPEC-PROPS.md)</span>
+      <button class="compile" id="outingBtn" type="button">Load ‘the-outing’</button>
+      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset · cut to — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/prop/cast build a custom scene with props (SPEC-PROPS.md); several scene blocks + ‘cut to &lt;scene&gt;’ make a multi-scene story (SPEC-SCENES.md)</span>
     </div>
     <label>Diagnostics</label>
     <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
@@ -262,7 +291,7 @@ at 10: kid pose rest in 0.5
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">The prefilled script is a short DSL v0.2 demo: the adult <em>arrives</em> at a wave with ‘pose … in 1.5 smooth’, <em>says</em> “Watch this!” as the caption bar while the wave lands (Batch 13 ‘say’) as the camera pushes in toward the pair (Batch 14 ‘camera move’ — the world zooms, the caption bar stays fixed), and <em>holds</em> it, while the kid walks in, waves back, then walks right again — turning automatically (walk auto-facing, no ‘face’ statement needed). ‘Load ‘the-wave’’ restores the canonical v0.1 script, which compiles exactly as before. ‘Load ‘homecoming’’ loads a Batch 15 custom-scene script: a ‘scene new’ block with a house and tree behind the cast, a lamp in front, and its own cast — the same story the story viewer ships as a built-in. Try changing a time, a pose, or the walk target — or write a <em>worker-at-dawn</em> script — and compile again.</p>
+    <p class="caption">The prefilled script is a short DSL v0.2 demo: the adult <em>arrives</em> at a wave with ‘pose … in 1.5 smooth’, <em>says</em> “Watch this!” as the caption bar while the wave lands (Batch 13 ‘say’) as the camera pushes in toward the pair (Batch 14 ‘camera move’ — the world zooms, the caption bar stays fixed), and <em>holds</em> it, while the kid walks in, waves back, then walks right again — turning automatically (walk auto-facing, no ‘face’ statement needed). ‘Load ‘the-wave’’ restores the canonical v0.1 script, which compiles exactly as before. ‘Load ‘homecoming’’ loads a Batch 15 custom-scene script: a ‘scene new’ block with a house and tree behind the cast, a lamp in front, and its own cast — the same story the story viewer ships as a built-in. ‘Load ‘the-outing’’ loads a Batch 20 multi-scene script: two ‘scene new’ blocks (home, then park) and a ‘cut to park’ at t 6 — watch the kid’s happy face carry across the cut. Try changing a time, a pose, or the walk target — or write a <em>worker-at-dawn</em> script — and compile again.</p>
   </div>
 </div>
 
@@ -778,8 +807,17 @@ function compileStoryScript(text) {
   // The scene object accumulates cast + props directly; the
   // background pieces wait in blockBg until finalise (defaults and
   // the required-'ground' check live there).
+  // Multi-scene (SPEC-SCENES, Batch 20): several scene blocks may
+  // open, all before the first 'at'. sceneDefs collects every
+  // block in order ({ scene, line, block, bg }); `scene` /
+  // `sceneBlock` / `blockBg` always describe the MOST RECENTLY
+  // opened block — the one block lines belong to — and each
+  // custom block owns its bg accumulator. cuts collects the
+  // 'cut to' statements ({ t, name, _line }).
   let sceneBlock = false, sawAt = false;
-  const blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined };
+  let blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined };
+  const sceneDefs = [];
+  const cuts = [];
   // Dialogue lines (SPEC-DIALOGUE): collected in file order with
   // their source line (for the overlap diagnostic), sorted into
   // canonical (start, memberId) order at finalise. `say` touches no
@@ -819,10 +857,33 @@ function compileStoryScript(text) {
   // and the v0.2 'in'/'hold' sugars. trackedPose starts undefined: it
   // is set by pose/place statements and by walk (the final generated
   // key's pose); 'hold' errors while it is still undefined.
+  // Member lookup across ALL scenes (SPEC-SCENES): a member id
+  // may be cast in several scenes; the FIRST scene that casts
+  // them (in block order) supplies their authored state — that
+  // is what tracked state seeds from and what the finalise hold
+  // key reads. A block rejected for a duplicate scene name is
+  // still opened (so its block lines are consumed by it, not by
+  // the previous scene) but flagged `dup` and ignored by every
+  // lookup — the script already has an error and yields no story.
+  const liveDefs = () => sceneDefs.filter((d) => !d.dup);
+  const findMember = (id) => {
+    for (const def of liveDefs()) {
+      const m = def.scene.cast.find((c) => c.id === id);
+      if (m) return m;
+    }
+    return undefined;
+  };
+  const allMemberIds = () => {
+    const ids = [];
+    for (const def of liveDefs()) {
+      for (const c of def.scene.cast) if (!ids.includes(c.id)) ids.push(c.id);
+    }
+    return ids;
+  };
   const members = new Map(); // id -> { keys: [], trackedX, trackedFacing, trackedPose }
   const memberState = (id) => {
     if (!members.has(id)) {
-      const m = scene.cast.find((c) => c.id === id);
+      const m = findMember(id);
       members.set(id, {
         keys: [], trackedX: m.x, trackedFacing: m.facing ?? 'right', trackedPose: undefined,
       });
@@ -903,16 +964,26 @@ function compileStoryScript(text) {
     }
 
     // --- header: scene <example-scene-id> | scene new <name> ---
+    // SPEC-SCENES: several blocks may open (names unique), all
+    // before the first 'at'; the FIRST block is the opening
+    // scene. Each block becomes the current one — later block
+    // lines belong to it.
     if (head === 'scene') {
-      if (scene !== null) { err(line, `duplicate 'scene' statement (first on line ${sceneLine})`); return; }
       sawStatement = true;
+      if (sawAt) {
+        err(line, `'scene' statement after the first 'at' statement — all scene blocks must come before the story's statements`);
+        return;
+      }
       if (tokens[1] === 'new') {
         // SPEC-PROPS: open a custom scene block. The stage is
         // always 1080x1920 in v0.3; ground/background are filled
         // in by the block lines and finalised after the loop.
         if (tokens.length !== 3) { err(line, `malformed scene statement — expected: scene new <scene-name>`); return; }
+        const name = tokens[2];
+        const dupOf = sceneDefs.find((d) => !d.dup && d.scene.name === name);
+        if (dupOf) err(line, `duplicate scene name '${name}' (first defined on line ${dupOf.line}) — scene names must be unique`);
         scene = {
-          name: tokens[2],
+          name,
           stage: { width: 1080, height: 1920 },
           groundLineY: null,
           background: null,
@@ -921,6 +992,8 @@ function compileStoryScript(text) {
         };
         sceneLine = line;
         sceneBlock = true;
+        blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined };
+        sceneDefs.push({ scene, line, block: true, bg: blockBg, dup: dupOf !== undefined });
         return;
       }
       if (tokens.length !== 2) { err(line, `malformed scene statement — expected: scene <example-scene-id> or scene new <scene-name>`); return; }
@@ -929,8 +1002,12 @@ function compileStoryScript(text) {
         err(line, `unknown scene '${tokens[1]}' (known: ${Object.keys(EXAMPLE_SCENES).join(', ')})`);
         return;
       }
+      const dupOf = sceneDefs.find((d) => !d.dup && d.scene.name === found.name);
+      if (dupOf) err(line, `duplicate scene name '${found.name}' (first defined on line ${dupOf.line}) — scene names must be unique`);
       scene = JSON.parse(JSON.stringify(found)); // the story owns its scene
       sceneLine = line;
+      sceneBlock = false;
+      sceneDefs.push({ scene, line, block: false, bg: null, dup: dupOf !== undefined });
       return;
     }
 
@@ -1021,6 +1098,7 @@ function compileStoryScript(text) {
       const presetId = tokens[1], memberId = tokens[3];
       if (!PRESETS[presetId]) { err(line, `unknown preset '${presetId}' (known: ${Object.keys(PRESETS).join(', ')})`); return; }
       if (memberId === 'camera') { err(line, `'camera' is a reserved word and may not name a cast member`); return; }
+      if (memberId === 'cut') { err(line, `'cut' is a reserved word (the scene-cut statement) and may not name a cast member`); return; }
       if (scene.cast.some((c) => c.id === memberId)) { err(line, `duplicate cast member id '${memberId}'`); return; }
       const castX = parseNum(tokens[5], line, 'cast x');
       if (castX === null) return;
@@ -1129,9 +1207,36 @@ function compileStoryScript(text) {
           : `unknown camera statement '${cverb}' (camera verbs: set, move, reset)`);
         return;
       }
-      const member = scene.cast.find((c) => c.id === memberId);
+      if (memberId === 'cut') {
+        // Batch 20 (SPEC-SCENES): at <t>: cut to <scene-name> — a
+        // story-level statement in the member slot. t must be > 0
+        // (the first scene block already opens the story), the
+        // target must be a defined scene, and two cuts may not
+        // share a t. Cutting to the active scene is legal.
+        if (rest.length !== 2 || rest[0] !== 'to') {
+          err(line, `malformed 'cut' — expected: cut to <scene-name>`);
+          return;
+        }
+        const target = rest[1];
+        if (t <= 0) {
+          err(line, `'cut' at t=${t} is not allowed — the first scene block already opens the story (a cut needs t > 0)`);
+          return;
+        }
+        if (!liveDefs().some((d) => d.scene.name === target)) {
+          err(line, `unknown scene '${target}' in 'cut' (defined scenes: ${liveDefs().map((d) => d.scene.name).join(', ')})`);
+          return;
+        }
+        const clash = cuts.find((c) => Math.abs(c.t - t) < 1e-9);
+        if (clash) {
+          err(line, `two cuts at t=${t} (first on line ${clash._line}) — a story can cut only once at a given time`);
+          return;
+        }
+        cuts.push({ t, name: target, _line: line });
+        return;
+      }
+      const member = findMember(memberId);
       if (!member) {
-        err(line, `unknown member '${memberId}' (scene '${scene.name}' cast: ${scene.cast.map((c) => c.id).join(', ')})`);
+        err(line, `unknown member '${memberId}' (cast across all scenes: ${allMemberIds().join(', ')})`);
         return;
       }
       const st = memberState(memberId);
@@ -1440,32 +1545,43 @@ function compileStoryScript(text) {
   if (storyName === null) err(1, `missing 'story <name> duration <seconds>' header`);
   if (scene === null && storyName !== null) err(1, `missing 'scene' statement (an example scene id or a 'scene new' block)`);
 
-  // Finalise a custom scene block (SPEC-PROPS): 'ground' is
-  // required; the background is a horizon with the authored or
-  // default colours, the horizon defaulting to the ground line,
-  // and the optional sun attached. 'props' stays on the scene
-  // only when at least one prop was placed (absent = none).
-  if (sceneBlock && scene) {
-    if (scene.groundLineY === null) {
-      err(sceneLine, `custom scene '${scene.name}' is missing the required 'ground <groundLineY>' line`);
+  // Finalise EVERY custom scene block (SPEC-PROPS; SPEC-SCENES
+  // allows several): 'ground' is required; the background is a
+  // horizon with the authored or default colours, the horizon
+  // defaulting to the ground line, and the optional sun attached.
+  // 'props' stays on the scene only when at least one prop was
+  // placed (absent = none).
+  for (const def of sceneDefs) {
+    if (!def.block || def.dup) continue;
+    const sc = def.scene, bg = def.bg;
+    if (sc.groundLineY === null) {
+      err(def.line, `custom scene '${sc.name}' is missing the required 'ground <groundLineY>' line`);
     } else {
-      scene.background = {
+      sc.background = {
         kind: 'horizon',
-        sky: blockBg.sky ?? '#BFE7FF',
-        ground: blockBg.ground ?? '#8ED081',
-        horizonY: blockBg.horizon ?? scene.groundLineY,
+        sky: bg.sky ?? '#BFE7FF',
+        ground: bg.ground ?? '#8ED081',
+        horizonY: bg.horizon ?? sc.groundLineY,
       };
-      if (blockBg.sun) scene.background.sun = blockBg.sun;
+      if (bg.sun) sc.background.sun = bg.sun;
     }
-    if (scene.props.length === 0) delete scene.props;
+    if (sc.props.length === 0) delete sc.props;
   }
   if (errors.length) return { story: null, errors };
 
   // Finalise tracks: sort keys by t; a member with keys but none at
   // t = 0 gets an inserted hold key (carrying the scene pose id when
-  // it is a plain id, per the SPEC-DSL pin).
+  // it is a plain id, per the SPEC-DSL pin). The member list is the
+  // union of every scene's cast, first occurrence winning (the
+  // same seeding findMember uses).
+  const unionMembers = [];
+  for (const def of liveDefs()) {
+    for (const c of def.scene.cast) {
+      if (!unionMembers.some((u) => u.id === c.id)) unionMembers.push(c);
+    }
+  }
   const tracks = [];
-  for (const member of scene.cast) {
+  for (const member of unionMembers) {
     const st = members.get(member.id);
     if (!st || st.keys.length === 0) continue;
     const keys = st.keys
@@ -1491,7 +1607,20 @@ function compileStoryScript(text) {
   const cameraOut = cameraKeys
     .map(({ _lines, ...k }) => k)
     .sort((a, b) => a.t - b.t);
-  const story = { name: storyName, duration, scene, tracks, dialogue: dialogueOut };
+  // SPEC-SCENES: 'scene' is the OPENING scene (the first block);
+  // with 2+ scenes the story also carries 'scenes' — the cut
+  // list [{t: 0, scene}, ...] in time order, each entry holding
+  // the full scene object. Single-scene stories carry no
+  // 'scenes' field and compile exactly as before.
+  const story = { name: storyName, duration, scene: sceneDefs[0].scene, tracks, dialogue: dialogueOut };
+  if (liveDefs().length > 1) {
+    const byName = new Map(liveDefs().map((d) => [d.scene.name, d.scene]));
+    story.scenes = [
+      { t: 0, scene: sceneDefs[0].scene },
+      ...cuts.slice().sort((a, b) => a.t - b.t)
+        .map((c) => ({ t: c.t, scene: byName.get(c.name) })),
+    ];
+  }
   if (cameraOut.length) story.camera = cameraOut;
 
   return { story, errors };
@@ -1527,19 +1656,47 @@ function sampleCameraState(keys, t) {
   return clampCentre({ x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), zoom: lerp(a.zoom, b.zoom, e) });
 }
 
+// MULTI-SCENE (SPEC-SCENES, Batch 20): the active scene at t is
+// the last cut with cut.t <= t (cuts are sorted by t and start
+// at t = 0); without a 'scenes' list the story's single 'scene'
+// is always active. Track resolution seeds from the member's
+// authored state in the FIRST scene that casts them (the
+// opening scene first) — tracks are global and absolute-time.
+function storyScenesOf(s) {
+  return s.scenes && s.scenes.length ? s.scenes.map((c) => c.scene) : [s.scene];
+}
+function activeSceneAt(s, t) {
+  if (!s.scenes || s.scenes.length === 0) return s.scene;
+  let active = s.scenes[0].scene;
+  for (const cut of s.scenes) {
+    if (cut.t <= t) active = cut.scene;
+    else break;
+  }
+  return active;
+}
+function findStoryMember(s, id) {
+  for (const sc of storyScenesOf(s)) {
+    const m = sc.cast.find((c) => c.id === id);
+    if (m) return m;
+  }
+  return undefined;
+}
+
 // sampleStory(story, t): clamp t, sample each tracked member, apply
-// the states over the base scene (untracked members hold scene
-// state). Tracks are resolved once per compiled story.
+// the states over the ACTIVE scene (untracked members hold that
+// scene's state; members absent from it are not drawn). Tracks
+// are resolved once per compiled story.
 function makeSampler(story) {
   const resolved = new Map(
     story.tracks.map((track) => [
       track.memberId,
-      resolveTrack(track, story.scene.cast.find((m) => m.id === track.memberId)),
+      resolveTrack(track, findStoryMember(story, track.memberId)),
     ]),
   );
   return (t) => {
     const tc = Math.min(Math.max(t, 0), story.duration);
-    const cast = story.scene.cast.map((member) => {
+    const sceneNow = activeSceneAt(story, tc);
+    const cast = sceneNow.cast.map((member) => {
       const keys = resolved.get(member.id);
       if (!keys) return member;
       const s = sampleTrack(keys, tc);
@@ -1558,7 +1715,7 @@ function makeSampler(story) {
     // Sampled camera state (SPEC-CAMERA): stage-space centre +
     // zoom, centre already clamped. A VIEW only — the cast above
     // stays in stage space; the renderer applies the transform.
-    return { ...story.scene, cast, dialogue: active, camera: sampleCameraState(story.camera, tc) };
+    return { ...sceneNow, cast, dialogue: active, camera: sampleCameraState(story.camera, tc), sceneName: sceneNow.name };
   };
 }
 
@@ -2131,6 +2288,7 @@ const scriptBox = document.getElementById('scriptBox');
 const compileBtn = document.getElementById('compileBtn');
 const waveBtn = document.getElementById('waveBtn');
 const homeBtn = document.getElementById('homeBtn');
+const outingBtn = document.getElementById('outingBtn');
 const diagBox = document.getElementById('diagnostics');
 const captionBar = document.getElementById('captionBar');
 
@@ -2191,6 +2349,36 @@ at 5: adult pose wave-right
 at 6.5: adult pose wave-right smooth
 at 8: adult pose rest
 at 8: kid pose rest facing left
+`;
+
+// A Batch 20 multi-scene script (SPEC-SCENES): TWO 'scene new'
+// blocks up front (home, then park — same member ids re-cast in
+// both), dialogue in the home scene, a hard 'cut to park' at
+// t 6, and a walk in the park. The kid's tracked state carries
+// across the cut; the untracked adult simply stands at each
+// scene's authored x. (The SPEC-SCENES example also turns the
+// kid happy at t 3 — this page's inline compiler predates the
+// expression 'face' verb, so that one beat is omitted here; the
+// story viewer ships it in its built-in 'the-outing'.)
+const THE_OUTING_SCRIPT = `story the-outing duration 12
+scene new home
+ground 1500
+prop house as house at 270 1500 scale 3.5
+cast regular-adult as adult at 400
+cast kid as kid at 620 facing left
+scene new park
+ground 1450
+sky #A5DCF9
+groundcolor #6FBF5E
+prop tree as tree at 880 1450 scale 2.4
+prop bush as bush at 170 1450 scale 1.4
+cast regular-adult as adult at 300
+cast kid as kid at 480 facing left
+
+at 1: adult say "Let's go to the park!" for 2
+at 6: cut to park
+at 7: kid walk to 700 over 3 cycles 2
+at 10: adult say "Lovely day!" for 1.5
 `;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -2302,8 +2490,10 @@ function compileAndPlay() {
     ? `, camera: ${story.camera.length} key(s)` : '';
   const propsSummary = story.scene.props && story.scene.props.length
     ? `, props: ${story.scene.props.length} placed` : '';
+  const scenesSummary = story.scenes && story.scenes.length > 1
+    ? `, scenes: ${story.scenes.map((c) => `‘${c.scene.name}’ @${c.t}`).join(' → ')}` : '';
   diagBox.innerHTML =
-    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}${cameraSummary}${propsSummary}.</span>`;
+    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}${cameraSummary}${propsSummary}${scenesSummary}.</span>`;
   renderFrame(0);
 }
 compileBtn.addEventListener('click', compileAndPlay);
@@ -2313,6 +2503,10 @@ waveBtn.addEventListener('click', () => {
 });
 homeBtn.addEventListener('click', () => {
   scriptBox.value = HOMECOMING_SCRIPT;
+  compileAndPlay();
+});
+outingBtn.addEventListener('click', () => {
+  scriptBox.value = THE_OUTING_SCRIPT;
   compileAndPlay();
 });
 

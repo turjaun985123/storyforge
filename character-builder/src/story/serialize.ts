@@ -35,6 +35,14 @@
 // storyToJSON never invents one. Absent and [] mean the same thing
 // at sample time — the static full stage.
 //
+// SCENES (SPEC-SCENES): `scenes` is OPTIONAL the same way — a
+// single-scene document has no field and loads without one. When the
+// field IS present, storyToJSON emits it immediately after `scene`
+// (the canonical field position, SPEC-SCENES) by rebuilding the
+// document's key order; every other field keeps its relative order.
+// A document without `scenes` serialises exactly as before this
+// batch — the rebuild happens only when the field is present.
+//
 // LOAD VALIDATION: storyFromJSON runs validateStory on the
 // reconstructed spec. If any ERROR-severity issue exists, it throws a
 // StoryLoadError whose message LISTS every error (code + field +
@@ -77,7 +85,27 @@ export function storyToJSON(spec: StorySpec): string {
   if ((clone as { dialogue?: unknown }).dialogue === undefined) {
     clone.dialogue = [];
   }
-  return JSON.stringify(clone, null, 2);
+  if ((clone as { scenes?: unknown }).scenes === undefined) {
+    return JSON.stringify(clone, null, 2);
+  }
+  // SPEC-SCENES canonical field order: `scenes` immediately after
+  // `scene`. Rebuild the top-level key order — name, scene, scenes,
+  // then every remaining field in its original relative order. Only
+  // the top level is reordered; the cut scenes themselves are
+  // emitted exactly as authored.
+  const record = clone as unknown as Record<string, unknown>;
+  const ordered: Record<string, unknown> = {};
+  for (const key of ['name', 'scene', 'scenes']) {
+    if (record[key] !== undefined) {
+      ordered[key] = record[key];
+    }
+  }
+  for (const key of Object.keys(record)) {
+    if (!(key in ordered)) {
+      ordered[key] = record[key];
+    }
+  }
+  return JSON.stringify(ordered, null, 2);
 }
 
 /** Alias matching the module-pair naming used elsewhere in the builder. */
@@ -88,6 +116,8 @@ export const serializeStory = storyToJSON;
  * `dialogue` field (written before SPEC-DIALOGUE) loads with
  * `dialogue: []`. A document without a `camera` field (written
  * before SPEC-CAMERA) loads without one — absent stays absent.
+ * A document without a `scenes` field (written before SPEC-SCENES)
+ * likewise loads without one: a single-scene story.
  *
  * @param json A JSON string, or an already-parsed plain object.
  * @throws {SyntaxError}   If a string argument is not valid JSON.

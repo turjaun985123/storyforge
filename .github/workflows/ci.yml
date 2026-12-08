@@ -941,7 +941,10 @@ jobs:
       - name: Dump TS frames — the-jump (export_frames, for the the-jump-t2.5 frame)
         run: node scripts/export_frames.mjs examples/v05/the-jump.story frames-jump
 
-      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5, from the fps-8 grids)
+      - name: Dump TS frames — the-outing (export_frames, for the the-outing-t8 frame)
+        run: node scripts/export_frames.mjs examples/v06/the-outing.story frames-outing
+
+      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8, from the fps-8 grids)
         run: |
           mkdir -p ts-svg
           cp frames-a/frame-0000.svg ts-svg/homecoming-t0.svg
@@ -951,6 +954,7 @@ jobs:
           cp frames-wave/frame-0016.svg ts-svg/wave-talk-t2.svg
           cp frames-news/frame-0024.svg ts-svg/the-news-t3.svg
           cp frames-jump/frame-0020.svg ts-svg/the-jump-t2.5.svg
+          cp frames-outing/frame-0064.svg ts-svg/the-outing-t8.svg
 
       - name: Cargo check (Rust render mirror)
         working-directory: character-builder/rust
@@ -967,6 +971,8 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v04/the-news.story ../render-times-news.txt '../rust-svg-a/the-news-t{t}.svg'
           printf '2.5' > ../render-times-jump.txt
           cargo run --quiet --bin dump_svg -- ../examples/v05/the-jump.story ../render-times-jump.txt '../rust-svg-a/the-jump-t{t}.svg'
+          printf '8' > ../render-times-outing.txt
+          cargo run --quiet --bin dump_svg -- ../examples/v06/the-outing.story ../render-times-outing.txt '../rust-svg-a/the-outing-t{t}.svg'
 
       - name: Dump Rust frames (run 2 — determinism)
         working-directory: character-builder/rust
@@ -975,6 +981,7 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v02/the-wave-talk.story ../render-times-wave.txt '../rust-svg-b/wave-talk-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v04/the-news.story ../render-times-news.txt '../rust-svg-b/the-news-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v05/the-jump.story ../render-times-jump.txt '../rust-svg-b/the-jump-t{t}.svg'
+          cargo run --quiet --bin dump_svg -- ../examples/v06/the-outing.story ../render-times-outing.txt '../rust-svg-b/the-outing-t{t}.svg'
           diff -r ../rust-svg-a ../rust-svg-b
           echo 'render: Rust renderer determinism OK (two runs byte-identical)'
 
@@ -1042,6 +1049,7 @@ jobs:
             character-builder/frames-wave/manifest.json
             character-builder/frames-news/manifest.json
             character-builder/frames-jump/manifest.json
+            character-builder/frames-outing/manifest.json
             character-builder/cli-render.json
           if-no-files-found: ignore
 
@@ -1258,4 +1266,93 @@ jobs:
             character-builder/rust-poses.json
             character-builder/ts-poses-plus-samples.json
             character-builder/rust-poses-plus-samples.json
+          if-no-files-found: ignore
+
+  scenes-parity:
+    name: SCENES — compile parity (canonical JSON incl. scenes cut list) + active-scene sampling + cut semantics + error cases + CLI gate
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate SCENES gate inputs (canonical, section 5 cut-semantics cases, error cases, sampling times)
+        run: python3 scripts/compare_scenes.py --fixtures tests/fixtures/scenes-golden.json --gen scenes-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs scenes-inputs > ts-scenes.json
+
+      - name: Cargo check (Rust DSL + story mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../scenes-inputs > ../rust-scenes.json
+
+      - name: Dump TS scenes samples (the-outing at the 5 fixture times)
+        run: node scripts/dump_scenes.mjs scenes-inputs/canonical.story "$(cat scenes-inputs/times.txt)" > ts-scenes-samples.json
+
+      - name: Dump Rust scenes samples (the-outing at the 5 fixture times)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_scenes -- ../scenes-inputs/canonical.story ../scenes-inputs/times.txt > ../rust-scenes-samples.json
+
+      - name: Dump TS section 5 case samples (recut, cutback, examples, cross)
+        run: |
+          mkdir -p ts-case-samples
+          node scripts/dump_scenes.mjs scenes-inputs/recut.story "$(cat scenes-inputs/times-recut.txt)" > ts-case-samples/recut.json
+          node scripts/dump_scenes.mjs scenes-inputs/cutback.story "$(cat scenes-inputs/times-cutback.txt)" > ts-case-samples/cutback.json
+          node scripts/dump_scenes.mjs scenes-inputs/examples.story "$(cat scenes-inputs/times-examples.txt)" > ts-case-samples/examples.json
+          node scripts/dump_scenes.mjs scenes-inputs/cross.story "$(cat scenes-inputs/times-cross.txt)" > ts-case-samples/cross.json
+
+      - name: Dump Rust section 5 case samples (recut, cutback, examples, cross)
+        working-directory: character-builder/rust
+        run: |
+          mkdir -p ../rust-case-samples
+          cargo run --quiet --bin dump_scenes -- ../scenes-inputs/recut.story ../scenes-inputs/times-recut.txt > ../rust-case-samples/recut.json
+          cargo run --quiet --bin dump_scenes -- ../scenes-inputs/cutback.story ../scenes-inputs/times-cutback.txt > ../rust-case-samples/cutback.json
+          cargo run --quiet --bin dump_scenes -- ../scenes-inputs/examples.story ../scenes-inputs/times-examples.txt > ../rust-case-samples/examples.json
+          cargo run --quiet --bin dump_scenes -- ../scenes-inputs/cross.story ../scenes-inputs/times-cross.txt > ../rust-case-samples/cross.json
+
+      - name: CLI gate — happy path (compiled story incl. scenes cut list on stdout)
+        run: node scripts/compile_story.mjs scenes-inputs/canonical.story > cli-scenes.json
+
+      - name: Parity comparator (compile + sampling + story_check pin + cut semantics + error cases, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_scenes.py --fixtures tests/fixtures/scenes-golden.json --expressions-fixtures tests/fixtures/expressions-golden.json --ts ts-scenes.json --rust rust-scenes.json --cli-out cli-scenes.json --ts-samples ts-scenes-samples.json --rust-samples rust-scenes-samples.json --ts-case-samples ts-case-samples --rust-case-samples rust-case-samples --assert-file examples/v06/the-outing.assert.json
+
+      - name: Story checker — the-outing (scene/x/face/say assertions, PARITY-SCENES section 4)
+        run: node scripts/story_check.mjs examples/v06/the-outing.story examples/v06/the-outing.assert.json
+
+      - name: Upload scenes artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenes-parity
+          path: |
+            character-builder/ts-scenes.json
+            character-builder/rust-scenes.json
+            character-builder/cli-scenes.json
+            character-builder/ts-scenes-samples.json
+            character-builder/rust-scenes-samples.json
+            character-builder/ts-case-samples
+            character-builder/rust-case-samples
           if-no-files-found: ignore

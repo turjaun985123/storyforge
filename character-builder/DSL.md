@@ -1,15 +1,18 @@
 # StoryForge `.story` DSL — Agent Authoring Guide
 
 Status: v0.3, plus dialogue (Batch 13), camera (Batch 14), props +
-custom scenes (Batch 15), expressions (Batch 18) and poses +
-vertical motion (Batch 19). Normative
+custom scenes (Batch 15), expressions (Batch 18), poses +
+vertical motion (Batch 19) and multi-scene stories (Batch 20).
+Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
 (the `say` verb, §3.9), `SPEC-CAMERA.md` (the `camera` verbs, §3.10),
 `SPEC-PROPS.md` (the scene block and props, §6.3),
 `SPEC-RENDER.md` (rendering and exporting, §11),
 `SPEC-EXPRESSIONS.md` (the expression `face` verb, §3.11) and
-`SPEC-POSES-PLUS.md` (six new poses, §7.2, and the `jump` verb, §3.12).
+`SPEC-POSES-PLUS.md` (six new poses, §7.2, and the `jump` verb, §3.12)
+and `SPEC-SCENES.md` (multiple scenes and the `cut` statement,
+§3.13 and §6.4).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -30,6 +33,14 @@ that dress the stage from the 9-kind prop registry, and `cast`
 lines that choose the members (§6.3). All `at` statements then work
 on the custom cast exactly as they do on a built-in scene's cast.
 
+**Version note (Batch 20):** multi-scene stories are **additive
+over v0.3**. A script may now write several scene blocks — each
+either a built-in scene or a built scene — and switch between
+them with `cut` statements (§3.13, §6.4). Every single-scene
+script compiles to exactly the same output as before: the
+compiled story only gains a `scenes` list when it has two or
+more scenes.
+
 ## 1. What this language is
 
 A `.story` file is a plain-text script that compiles to a `StorySpec` —
@@ -46,9 +57,11 @@ is the library's job.
 
 Hard limits (unchanged in v0.2):
 
-- Scenes: either one of the two built-in example scenes (§6) or a
-  scene you build yourself with a scene block (§6.3) — never both
-  in one script. Custom characters and inline poses are still not
+- Scenes: each scene in a story is either one of the two built-in
+  example scenes (§6) or a scene you build yourself with a scene
+  block (§6.3). A story may have several scenes with cuts between
+  them (§6.4); a single scene *block* is always one form or the
+  other, never a mix. Custom characters and inline poses are still not
   expressible: a scene block's `cast` lines name presets, exactly
   like the built-in scenes do.
 - Props come only from the 9-kind registry (§6.3): no custom prop
@@ -73,16 +86,16 @@ Hard limits (unchanged in v0.2):
   exactly as shown: `Rest` is an unknown pose, `Left` is not a
   facing. Member and pose ids are matched literally — use the
   exact spellings in §6 and §7.2.
-- A file has exactly two header statements, in this order, before any
-  `at` statement:
+- A file opens with the `story` header, then **one or more scene
+  blocks**, all before any `at` statement. The first block is the
+  opening scene. A block is either a built-in scene line:
 
 ```
 story <name> duration <seconds>
 scene <scene-id>
 ```
 
-  — or, instead of the `scene <scene-id>` line, a **scene block**
-  that builds a custom scene (§6.3):
+  — or a **scene block** that builds a custom scene (§6.3):
 
 ```
 story <name> duration <seconds>
@@ -91,8 +104,11 @@ ground <groundLineY>
 ... prop / cast lines ...
 ```
 
-  The scene block's lines all come before the first `at` statement;
-  a `ground`/`prop`/`cast` line after an `at` statement is an error.
+  Further blocks follow the same two forms, each with its own
+  name (§6.4); the story enters them with `cut` statements
+  (§3.13). All scene blocks — every block's lines — come before
+  the first `at` statement; a `ground`/`prop`/`cast` line after
+  an `at` statement is an error.
 
 `<name>` is a single token (letters, digits, `-`, `_`). It becomes the
 story's name. `duration` is the total length in seconds — a positive
@@ -108,7 +124,11 @@ story the-wave duration 6
 scene first-meeting
 ```
 
-Exactly one of each. `story` must be the first statement in the file.
+Exactly one `story`, and it must be the first statement in the
+file. Then one or more scene blocks (§6, §6.3): the first block
+is the opening scene; further blocks are named scenes the story
+can `cut to` (§3.13, §6.4). A single-scene story — one block and
+no cuts — is the common case and compiles exactly as before.
 
 ### 3.2 `pose` — set a member's pose at a time
 
@@ -680,6 +700,50 @@ At t = 2.5 the kid is exactly at the peak (`yOff −90`, jump
 pose); by t = 3 it has landed, still in the jump pose until the
 `pose rest` at 3.5.
 
+### 3.13 `cut` — switch to another scene (Batch 20)
+
+```
+at <t>: cut to <scene-name>
+```
+
+Example:
+
+```
+at 6: cut to park
+```
+
+Note there is no member id: like `camera` (§3.10), `cut` is a
+story-level statement. It switches the story's **active scene**
+to the named scene block (§6.4) at time `t`. The switch is a
+hard cut — instant, at exactly `t` — with no transition, fade or
+travel: before `t` the previous scene is on stage, from `t` the
+new one is. Everything about *which* scene is active, and what
+state the cast carries across the switch, is §6.4; this section
+is the statement's own rules:
+
+- **`t` must be > 0.** A cut at `t = 0` is an error: the first
+  scene block already opens the story, so there is nothing to
+  cut *from*.
+- **The name must be one of the story's scene blocks** — a built
+  scene's name is its `scene new <name>`; a built-in block's name
+  is its scene id. Cutting to an undefined name is an error
+  listing the scenes the story defines.
+- **Two cuts at the same `t` are a conflict error** — at most one
+  scene can become active at an instant.
+- **Cutting to the currently active scene is legal.** It is a
+  re-cut: the scene is re-entered at `t`. Members still resolve
+  from their global tracks (§6.4), so a re-cut changes nothing
+  unless a member's presence differs — it is occasionally useful
+  as a deliberate "meanwhile, back at…" beat, but it is never
+  needed to "refresh" a scene.
+
+A `cut` writes no member key and touches no track, dialogue or
+camera state. In the compiled story, a multi-scene story carries
+its opening scene in the usual `scene` field plus a `scenes`
+list of `{t, scene}` cuts in time order (the first entry is
+`t = 0`, the opening scene); a story with no cuts has no
+`scenes` list at all and compiles exactly as before Batch 20.
+
 ## 4. The ease rule (`smooth`) — two patterns
 
 There are two ways to shape a transition, and they suit different
@@ -809,6 +873,11 @@ cannot inherit a smooth from the walk itself. Two ways to smooth it:
   placed it (unless a `place`/walk rule below says otherwise).
 - A member with no statements holds its scene state for the whole
   story. That is legal.
+- Member tracks are **global across scene cuts** (§6.4): one track
+  per member id for the whole story, in absolute time. A cut
+  changes which scene is active, never what a member's track
+  says — pose, x, face, facing and `yOff` established before a
+  cut are still in force after it, in whichever scene is active.
 
 ### 5.2 `walk` in detail
 
@@ -875,6 +944,9 @@ ground points, and scaling is about that same point.
 
 `scene <id>` selects one of these. The member ids you use in `at`
 statements are the **cast ids** in the right column — not preset ids.
+A story with several scenes (§6.4) may use both built-ins, one
+block each; a built-in block's scene name, for `cut` purposes, is
+its id.
 
 ### `first-meeting`
 
@@ -926,9 +998,11 @@ at 1: kid walk to 620 over 2 cycles 1
 at 3.5: adult say "Welcome home!" for 2
 ```
 
-A script uses **either** `scene <id>` **or** a scene block — both in
-one file is an error. The stage is always 1080×1920. Block lines
-must all come before the first `at` statement.
+One block is **either** `scene <id>` **or** a built scene — never
+a mix inside a single block. A story with several scenes (§6.4)
+writes several blocks, each of either form. The stage is always
+1080×1920. Block lines must all come before the first `at`
+statement.
 
 **The block lines, in the order they are usually written:**
 
@@ -983,6 +1057,115 @@ Everything else is unchanged: `at` statements, `say`, and `camera`
 lines refer to the custom cast by member id, ground snapping is
 exact on YOUR ground line, and walk pacing (§7.4) and widths
 (§7.3) are the same presets' numbers.
+
+### 6.4 Several scenes in one story — blocks and cuts (Batch 20)
+
+A story is not limited to one place. Write **several scene
+blocks** — each a built-in `scene <id>` line or a built scene
+(§6.3) — one after another, all before the first `at` statement,
+and switch between them with `cut` (§3.13):
+
+```
+story the-outing duration 12
+scene new home
+ground 1500
+prop house as home1 at 300 1500
+cast regular-adult as adult at 400
+cast kid as kid at 620
+scene new park
+ground 1450
+sky #CDEAC0
+groundcolor #74C365
+prop tree as tree1 at 850 1450
+prop bush as bush1 at 180 1450
+cast regular-adult as adult at 300
+cast kid as kid at 480
+
+at 1: adult say "Let's go to the park!" for 2
+at 3: kid face happy
+at 6: cut to park
+at 7: kid walk to 700 over 2 cycles 1 facing right
+at 10: adult say "Lovely day!" for 1.5
+```
+
+**Naming.** Every block has a name, and `cut` addresses blocks by
+name. A built scene's name is the `<name>` in its `scene new`
+line (`home`, `park` above); a built-in block's name is its
+scene id (`first-meeting`, `worker-at-dawn`). Names must be
+**unique** across the story's blocks — two blocks with the same
+name are an error. The **first block is the opening scene**: it
+is active from t = 0, and no statement is needed (or allowed —
+§3.13) to "cut" to it at 0. To return to it later, cut to its
+name like any other scene.
+
+**Which scene is active.** At any time `t`, the active scene is
+the one named by the latest `cut` at or before `t` — or the
+opening scene before the first cut. Only the active scene is on
+stage: its background, its props, its ground line, and its cast.
+A member who is not in the active scene's cast is **not drawn**,
+even mid-gesture; if a later cut brings a scene back, the member
+reappears exactly where its track says it should be at that
+moment (see the state law below).
+
+**State carries across cuts — tracks are global.** There is one
+keyframe track per member id for the *whole story*, in absolute
+story time, spanning every scene. A cut never resets, pauses or
+copies a track: pose, x, face, facing, scale and `yOff` resolve
+from the member's keys at time `t` exactly as if no cut existed
+(§5.1). In the example, the kid's `face happy` at t = 3 — set
+while `home` is active — is still its face at t = 8 in the park;
+nothing about the cut at t = 6 touches it. Tracked state seeds
+from the *opening* scene's cast line, and a member's first key
+is completed with the tracked values at its creation (§5.1) —
+so the kid's `face` key at t = 3 already carries x = 620, its
+home position. At the cut the kid therefore stands at **620**
+in the park, not at the park cast's 480, and the walk at t = 7
+starts from 620. The active scene's cast line seats only
+members whose track has not set the field: the adult, who has
+no track at all, is re-seated by the cut — 400 at home, 300 in
+the park. Cast the "same" character in two scenes
+by using the **same member id** in both blocks (as above): the
+two cast lines are one member in two places. Different ids are
+different members, even for the same preset.
+
+**Member ids are story-wide.** An `at` statement may address any
+member cast by *any* of the story's blocks — including members
+who are off-stage at that moment (their keys still land on their
+global track and take effect when their scene is active). Only a
+member cast by **no** block is an unknown-member error.
+
+**Dialogue and camera are global too.** Neither has per-scene
+state. The `dialogue` list is one list for the whole story: a
+`say` line may span a cut — the caption keeps showing over the
+new scene until the line ends (§3.9's caption law is unchanged).
+The camera track likewise runs straight through cuts: a cut does
+**not** reset the camera, so a zoomed-in camera stays zoomed
+into the new scene. If the new scene wants a new framing, write
+a `camera` statement at the cut time (§3.10).
+
+**Worked example — `the-outing`** (`examples/v06/the-outing.story`,
+duration 12; the script above). Two built scenes: `home` (ground
+1500, a house behind the cast, adult at 400, kid at 620) and
+`park` (ground 1450, green sky and ground, a tree and a bush,
+adult at 300, kid at 480). Beat by beat:
+
+1. t = 1–3: at home, the adult says "Let's go to the park!"
+   (active on [1, 3)).
+2. t = 3: the kid's face cuts to `happy` — at home.
+3. t = 6: `cut to park`. The stage switches instantly: park
+   background and props, ground line 1450. The untracked adult
+   is re-seated to its park cast position (300); the tracked
+   kid keeps its track position (620).
+4. t = 7–9: the kid walks 620 → 700 in the park, facing right.
+   At t = 8 it is exactly mid-walk (x = 660, the walk's middle
+   key) — and still wearing the `happy` face from t = 3: the
+   state-carry law in action.
+5. t = 10–11.5: the adult says "Lovely day!" in the park.
+
+Sampling checkpoints: the active scene is `home` at t = 0 and
+t = 5.9, and `park` from t = 6 on (t = 8, t = 11 included) —
+the cut lands exactly at its key time, like every step in this
+language.
 
 ## 7. Reference: presets and poses
 
@@ -1190,11 +1373,15 @@ the compiler prints, not the table below.)
 | Missing `scene` header | headers end after the `story` line | line 1: missing `scene` statement |
 | `at` before `scene` | an `at` statement above the `scene` line | the statement's line: `at` before the `scene` declaration |
 | Empty file | no statements at all | line 1: expected `story <name> duration <seconds>` |
-| Duplicate header | two `story` or two `scene` lines | the second header's line: duplicate |
+| Duplicate header | two `story` lines | the second header's line: duplicate |
 | Unknown scene id | `scene park` | the `scene` line: unknown scene (only `first-meeting`, `worker-at-dawn` exist) |
+| Duplicate scene name | two blocks with the same name (a built-in block's name is its id) | the second block's line: duplicate scene name (§6.4) |
+| Cut at t = 0 | `at 0: cut to park` | the statement's line: a cut must be after 0 — the first block already opens the story (§3.13) |
+| Cut to an undefined scene | `at 6: cut to garden` with no `garden` block | the statement's line: unknown scene, listing the scenes the story defines (§3.13) |
+| Two cuts at the same t | `at 6: cut to park` and `at 6: cut to home` | the second statement's line: two cuts at t = 6 (§3.13) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
-| Unknown verb | `at 1: adult dance` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`, `jump`) |
+| Unknown verb | `at 1: adult dance` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`, `jump`, `cut`) |
 | Bad jump parameters | `jump for 0`, `jump for 1 height 0`, `jump for -1` | the statement's line: duration / height must be > 0, naming the value written (§3.12) |
 | Jump runs past the end | `at 5.5: kid jump for 1` in a 6-second story | the statement's line: the landing key (t + dur) lies outside `[0, duration]` (§3.12) |
 | Overlapping speech | two `say` lines for the same member whose intervals intersect | the second statement's line: dialogue overlap, naming both lines (§3.9) |
@@ -1220,7 +1407,7 @@ the compiler prints, not the table below.)
 | Unknown face style | `at 2: kid face eyes dots` | the statement's line: unknown style for that aspect, listing its valid styles (§3.11) |
 | Empty face statement | `at 2: kid face` | the statement's line: face names neither an expression nor an aspect (§3.11) |
 | Conflicting face aspects | `at 2: kid face sad` and `at 2: kid face eyes closed` | the second statement's line: both set face aspects at t = 2 — a named expression touches all three (§3.11) |
-| Member of the wrong scene | using `worker` in `first-meeting` | unknown member — member ids belong to the chosen scene only |
+| Member in no scene | using `worker` in a story whose blocks never cast it | unknown member — a member id must be cast by at least one of the story's scene blocks (§6.4) |
 
 Two authoring traps that are **not** errors — the script compiles and
 does something you probably did not intend:
@@ -1364,7 +1551,8 @@ those fixture times.
 ```
 story <name> duration <seconds>
 scene <first-meeting|worker-at-dawn>
-— or a scene block instead of the scene line (v0.3, §6.3):
+— one or more scene blocks, all before the statements (§6.4); a
+  block is the scene line above or a built scene (v0.3, §6.3):
 scene new <scene-name>
 ground <groundLineY>                                                    (required in a block)
 sky <#hex>                          (default #BFE7FF)
@@ -1387,6 +1575,7 @@ at <t>: <member> say "<text>" for <dur>                                 (dialogu
 at <t>: camera set <x> <y> zoom <z>                                     (camera)
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
 at <t>: camera reset                                                    (camera)
+at <t>: cut to <scene-name>                                             (Batch 20: hard cut to another scene block, §3.13; t must be > 0)
 at <t>: <member> face <expression-id>                                   (expressions, §3.11 — a step, no transitions)
 at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]     (granular: any non-empty subset, in this order)
 ```
@@ -1407,6 +1596,8 @@ eyes: `dot`, `round-open`, `happy-arc`, `tired-half`,
 `grin`, `sad`, `smirk`; brows: `none`, `neutral`, `raised`,
 `worried`, `angry`.
 Scenes and members: `first-meeting` → `adult`, `kid`;
-`worker-at-dawn` → `worker`.
+`worker-at-dawn` → `worker`. In a multi-scene story (§6.4) the
+addressable members are the union of all its blocks' casts, and
+`cut` targets are the blocks' names.
 Prop kinds (scene blocks only): `tree`, `house`, `rock`, `bush`,
 `table`, `chair`, `lamp`, `box`, `fence`.

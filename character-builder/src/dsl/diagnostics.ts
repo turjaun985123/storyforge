@@ -73,6 +73,15 @@ export const DSL_CAMERA_ACTIONS = ['set', 'move', 'reset'] as const;
  */
 export const DSL_CAMERA_SUBJECT = 'camera';
 
+/**
+ * The cut marker word (Batch 20, SPEC-SCENES): `at <t>: cut to
+ * <scene-name>`. Like 'camera', it is a RESERVED word: a cast
+ * member named 'cut' can never be addressed (the parser reads the
+ * word as a scene cut), so scene/story validation must reject a
+ * cast containing it.
+ */
+export const DSL_CUT_SUBJECT = 'cut';
+
 /** Construct an error diagnostic. */
 export function errorDiagnostic(
   line: number,
