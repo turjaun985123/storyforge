@@ -1155,6 +1155,11 @@ function compileStoryScript(text) {
         // firstWalk (R5): the member's first walk statement
         // { fromX, facing, startT }, for the walk-first hold key.
         firstWalk: undefined,
+        // facingAuthored (R4): a facing was explicitly authored
+        // for this member earlier in the file (place / face /
+        // pose-facing, a walk suffix, or an opposition turn) —
+        // only then do walk keys carry the tracked facing.
+        facingAuthored: false,
         generated: [],
       });
     }
@@ -1712,7 +1717,7 @@ function compileStoryScript(text) {
         }
         const fields = { pose: poseId };
         if (inDur === null && smooth) fields.ease = 'smooth'; // with `in`, the ease lives on the start key; the arrival key carries none
-        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
+        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; st.facingAuthored = true; }
         addKeyFields(memberId, t, fields, line);
         st.trackedPose = poseId;
         return;
@@ -1728,7 +1733,7 @@ function compileStoryScript(text) {
         // Pin: place keys carry the member's scene pose id (plain id).
         if (typeof member.pose === 'string') fields.pose = member.pose;
         else if (member.pose !== undefined) fields.pose = member.pose;
-        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
+        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; st.facingAuthored = true; }
         addKeyFields(memberId, t, fields, line);
         st.trackedX = x;
         st.trackedPose = member.pose ?? 'rest'; // the placed key carries the scene pose
@@ -1778,13 +1783,29 @@ function compileStoryScript(text) {
             return;
           }
         }
-        // v0.2 P7 auto-facing: without an explicit suffix the walk's
-        // facing is its travel direction; either way it becomes the
-        // tracked facing BEFORE the keys are generated, and the
-        // generated keys carry it.
-        const walkFacing = explicitFacing
-          ?? (toX > st.trackedX ? 'right' : toX < st.trackedX ? 'left' : st.trackedFacing);
-        st.trackedFacing = walkFacing;
+        // Auto-facing (canonical R10 + R4): an explicit suffix
+        // wins; else the member turns ONLY when the travel
+        // direction opposes the tracked facing (the moonwalk
+        // trap), and the keys carry that new facing; otherwise
+        // the keys carry the tracked facing only when a facing
+        // was authored earlier in the file (R4) — an agreeing
+        // walk with no authored facing carries NO facing, and
+        // the tracked facing does not change.
+        let walkFacing;
+        if (explicitFacing !== undefined) {
+          walkFacing = explicitFacing;
+          st.trackedFacing = explicitFacing;
+          st.facingAuthored = true;
+        } else {
+          const travel = toX > st.trackedX ? 'right' : toX < st.trackedX ? 'left' : undefined;
+          if (travel !== undefined && travel !== st.trackedFacing) {
+            st.trackedFacing = travel;
+            st.facingAuthored = true;
+            walkFacing = travel;
+          } else {
+            walkFacing = st.facingAuthored ? st.trackedFacing : undefined;
+          }
+        }
         const keys = generateWalkKeys({
           fromX: st.trackedX, toX, startT: t, duration: dur, cycles,
           facing: walkFacing,
@@ -1814,6 +1835,7 @@ function compileStoryScript(text) {
           if (args.length > 1) { err(line, `unexpected token(s) after face statement: ${args.slice(1).join(' ')}`); return; }
           addKeyFields(memberId, t, { facing: args[0] }, line);
           st.trackedFacing = args[0];
+          st.facingAuthored = true;
           return;
         }
         if (args[0] === 'eyes' || args[0] === 'mouth' || args[0] === 'brows') {

@@ -414,7 +414,9 @@
    {
     "keys": [
      {
-      "t": 0
+      "pose": "rest",
+      "t": 0,
+      "x": 320
      },
      {
       "ease": "linear",
@@ -2129,7 +2131,7 @@
    }
   ]
  },
- "expectedStoryDerivation": "Coordinator derivation (Batch 22, PARITY-EPISODE section 10.2): expectedStory computed by hand from the language laws — walk-key generator (4*cycles+1 keys, walkPose phases, linear ease, facing only on authored/opposition walks), same-time merge law, R2 first-key x-completion (kid t=2 x 560, gran t=5 x 800), inserted {t: 0} hold keys, camera key law (move = tracked-state start key with ease + end key; reset = one static key), dialogue sorted by (start, memberId); face objects are the pinned expressions-golden registry entries. Sampling rows derived from the resolved-track segment law (kid's pose at 15.9/16 lerps rest -> walkPose(0) over the 14 -> 18 segment; at 28.8125/29 over the 26 -> 30 segment). Cross-checked against TS + Rust + CLI in CI — never captured from a compiler run.",
+ "expectedStoryDerivation": "Coordinator derivation (Batch 22, PARITY-EPISODE section 10.2): expectedStory computed by hand from the language laws — walk-key generator (4*cycles+1 keys, walkPose phases, linear ease, facing only on authored/opposition walks per R4/R10), same-time merge law, R2 first-key x-completion (kid t=2 x 560, gran t=5 x 800), inserted hold keys per R5 (plain {t: 0} EXCEPT the adult, whose first key-producing statement is the t=7 walk, so his hold carries the scene pose id + the walk's fromX: {t: 0, pose: 'rest', x: 320}), camera key law (move = tracked-state start key with ease + end key; reset = one static key), dialogue sorted by (start, memberId); face objects are the pinned expressions-golden registry entries. Sampling rows derived from the resolved-track segment law: poses lerp across key gaps (the two-key hold law — gran's pose between her t=8 rest key and her t=34.5 wave key is a lerp, not a hold; the adult's pose after his first walk is the walk's closing walkPose(0), carried forward), the camera lerps across its key gaps like any track (between the t=12 move-end key and the t=16 reset key it is already travelling back to static: {610, 995, 1.2625} at 12.5, {542, 961, 1.0075} at 15.9), and a tracked member's x beats any later scene's cast x (gran stands at 800, her tracked x, in park-evening — not at her 820 cast line there). The derivation's first CI cross-check (run 47993851457) caught four derivation errors — the R5 hold completion, the gran pose lerp, the camera gap-lerp, and gran's tracked x — each fixed here with its law cited; TS and Rust agreed with each other at every differing byte. Never captured from a compiler run.",
  "fixtureVersion": 0.1,
  "frames": [
   {
@@ -2247,9 +2249,9 @@
   },
   {
    "camera": {
-    "x": 620,
-    "y": 1000,
-    "zoom": 1.3
+    "x": 610,
+    "y": 995,
+    "zoom": 1.2625
    },
    "dialogueActive": [],
    "members": {
@@ -2257,7 +2259,26 @@
      "face": {
       "expression": "surprised"
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
      "present": true,
      "x": 420,
      "yOff": 0
@@ -2270,7 +2291,26 @@
        "mouth": "smile"
       }
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8.0,
+       "shoulderAngle": 10.0
+      },
+      "armRight": {
+       "elbowBend": 4.09433962264151,
+       "shoulderAngle": -17.169811320754715
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
      "present": true,
      "x": 800,
      "yOff": 0
@@ -2291,9 +2331,9 @@
   },
   {
    "camera": {
-    "x": 620,
-    "y": 1000,
-    "zoom": 1.3
+    "x": 542,
+    "y": 961,
+    "zoom": 1.0075
    },
    "dialogueActive": [
     {
@@ -2306,7 +2346,26 @@
      "face": {
       "expression": "surprised"
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
      "present": true,
      "x": 420,
      "yOff": 0
@@ -2319,7 +2378,26 @@
        "mouth": "smile"
       }
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8.0,
+       "shoulderAngle": 10.0
+      },
+      "armRight": {
+       "elbowBend": 1.1433962264150948,
+       "shoulderAngle": -37.698113207547166
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
      "present": true,
      "x": 800,
      "yOff": 0
@@ -2374,7 +2452,26 @@
      "face": {
       "expression": "surprised"
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
      "present": true,
      "x": 420,
      "yOff": 0
@@ -2432,7 +2529,26 @@
      "face": {
       "expression": "thinking"
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
      "present": true,
      "x": 520,
      "yOff": 0
@@ -2573,9 +2689,28 @@
       }
      },
      "facing": "left",
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8.0,
+       "shoulderAngle": 10.0
+      },
+      "armRight": {
+       "elbowBend": -10.226415094339625,
+       "shoulderAngle": -116.7924528301887
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
      "present": true,
-     "x": 820,
+     "x": 800,
      "yOff": 0
     },
     "kid": {
@@ -2629,7 +2764,26 @@
      "face": {
       "expression": "happy"
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
      "present": true,
      "x": 480,
      "yOff": 0
@@ -2640,7 +2794,7 @@
      },
      "pose": "wave-right",
      "present": true,
-     "x": 820,
+     "x": 800,
      "yOff": 0
     },
     "kid": {
@@ -2669,7 +2823,26 @@
      "face": {
       "expression": "happy"
      },
-     "pose": "rest",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
      "present": true,
      "x": 480,
      "yOff": 0
@@ -2680,7 +2853,7 @@
      },
      "pose": "wave-right",
      "present": true,
-     "x": 820,
+     "x": 800,
      "yOff": 0
     },
     "kid": {
@@ -2702,7 +2875,7 @@
  "scope": "EPISODE batch only (SPEC-EPISODE.md, Batch 22). Pinned surfaces: (1) the showcase episode 'the-lost-kite' — fully pinned compile (five compilers), act-boundary sampling, >=20 story_check checks, three adopted SVG frames; (2) the four agent-test-2 author stories — five-compiler agreement + author asserts (DERIVE-IN-CI, no hand-pinned expectedStory). Layered on Batches 1-21; every earlier gate is regression (§8 of PARITY-EPISODE.md).",
  "script": {
   "file": "examples/showcase/the-lost-kite.story",
-  "fileNote": "examples/showcase/the-lost-kite.story (authored by the Batch 22 showcase agent with full spec access; if its landed text differs from this fixture's script.text once filled, the FIXTURE is canonical and the file is aligned to it — unless the fixture text violates showcaseRequirements, in which case the script stands and the fixture is amended, with the reason recorded)",
+  "fileNote": "examples/showcase/the-lost-kite.story",
   "lineMap": {
    "1": "story header (name the-lost-kite, duration 45)",
    "10": "park cast kid at 560",

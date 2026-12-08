@@ -969,7 +969,12 @@ function compileStoryScript(text) {
         // member's first key (the R2 x-completion condition).
         // firstWalk (R5): the member's first walk statement
         // { fromX, facing, startT }, for the walk-first hold key.
+        // facingAuthored (R4): a facing was explicitly authored
+        // for this member earlier in the file (place / face /
+        // pose-facing, a walk suffix, or an opposition turn) —
+        // only then do walk keys carry the tracked facing.
         trackedFace: undefined, firstKeyDone: false, firstWalk: undefined,
+        facingAuthored: false,
       });
     }
     return members.get(id);
@@ -1467,7 +1472,7 @@ function compileStoryScript(text) {
           // v0.1 behaviour, unchanged.
           const fields = { pose: poseId };
           if (smooth) fields.ease = 'smooth';
-          if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
+          if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; st.facingAuthored = true; }
           addKeyFields(memberId, t, fields, line);
           st.trackedPose = poseId;
           return;
@@ -1506,7 +1511,7 @@ function compileStoryScript(text) {
           addKeyFields(memberId, startT, startFields, line);
         }
         const arrival = { pose: poseId };
-        if (facing !== undefined) { arrival.facing = facing; st.trackedFacing = facing; }
+        if (facing !== undefined) { arrival.facing = facing; st.trackedFacing = facing; st.facingAuthored = true; }
         addKeyFields(memberId, t, arrival, line);
         st.trackedPose = poseId;
         return;
@@ -1555,7 +1560,7 @@ function compileStoryScript(text) {
         // Pin: place keys carry the member's scene pose id (plain id).
         if (typeof member.pose === 'string') fields.pose = member.pose;
         else if (member.pose !== undefined) fields.pose = member.pose;
-        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
+        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; st.facingAuthored = true; }
         addKeyFields(memberId, t, fields, line);
         st.trackedX = x;
         if (fields.pose !== undefined) st.trackedPose = fields.pose;
@@ -1603,12 +1608,30 @@ function compileStoryScript(text) {
             return;
           }
         }
-        // Auto-facing: travel direction wins unless a suffix pins
-        // the facing; a zero-length walk keeps the tracked facing.
+        // Auto-facing (canonical R10 + R4): an explicit suffix
+        // wins; else the member turns ONLY when the travel
+        // direction opposes the tracked facing (the moonwalk
+        // trap), and the keys carry that new facing; otherwise
+        // the keys carry the tracked facing only when a facing
+        // was authored earlier in the file (R4) — an agreeing
+        // walk with no authored facing carries NO facing, and
+        // the tracked facing does not change.
         const fromX = st.trackedX;
-        const walkFacing = explicitFacing
-          ?? (toX > fromX ? 'right' : toX < fromX ? 'left' : st.trackedFacing);
-        st.trackedFacing = walkFacing;
+        let walkFacing;
+        if (explicitFacing !== undefined) {
+          walkFacing = explicitFacing;
+          st.trackedFacing = explicitFacing;
+          st.facingAuthored = true;
+        } else {
+          const travel = toX > fromX ? 'right' : toX < fromX ? 'left' : undefined;
+          if (travel !== undefined && travel !== st.trackedFacing) {
+            st.trackedFacing = travel;
+            st.facingAuthored = true;
+            walkFacing = travel;
+          } else {
+            walkFacing = st.facingAuthored ? st.trackedFacing : undefined;
+          }
+        }
         const keys = generateWalkKeys({
           fromX, toX, startT: t, duration: dur, cycles,
           facing: walkFacing,
@@ -1676,6 +1699,7 @@ function compileStoryScript(text) {
           if (args.length > 1) { err(line, `unexpected token(s) after face statement: ${args.slice(1).join(' ')}`); return; }
           addKeyFields(memberId, t, { facing: head2 }, line);
           st.trackedFacing = head2;
+          st.facingAuthored = true;
           return;
         }
         if (head2 !== undefined && FACE_ASPECTS.includes(head2)) {

@@ -45,14 +45,53 @@ above the required minimums (showcase ≥ 20, authors ≥ 10).
 
 ## 2. Classification of every finding
 
-### 2.1 Compiler bugs — NONE
+### 2.1 Compiler bugs — ONE, in the two inline page compilers (found by the gate, fixed at the root)
 
 No author suspected a compiler bug (author D, in terms: "No
 compiler bugs suspected: every construct I used is documented in
-the guide"; authors A–C report the same in substance). The five-
-compiler results per story are recorded in the close-out
-addendum; any disagreement there would be classified here, by
-root cause, before any fix.
+the guide"; authors A–C report the same in substance) — and the
+canonical compilers (TS, Rust, CLI) indeed agreed with each
+other on all five stories. The bug the gate caught lives in the
+**two inline page compilers** (`examples/dsl-playground.html`,
+`examples/agent-stories.html`):
+
+- **The pages implemented the superseded walk-facing rule.**
+  Their walk code always stamped the travel direction on every
+  generated walk key and always moved the tracked facing to the
+  travel direction. The canonical law (R4 + R10, pinned by
+  every fixture since Batch 12) is narrower: keys carry facing
+  only on an explicit suffix, on an opposition turn, or when a
+  facing was authored earlier in the file. The Batch 21 corpus
+  never exposed the difference — every walk in it had a suffix,
+  an authored facing, or an opposition turn. The Batch 22
+  stories are the first with plain agreeing walks (the
+  showcase's adult; grandpas-garden's walks), and both pages
+  diverged from the canonical compile on exactly those keys
+  (INLINE run 47993851457: showcase hold key carried a spurious
+  `facing: "right"`; grandpas-garden walk keys likewise).
+- **Fix (root cause, both pages):** each page's member state
+  gained the canonical `facingAuthored` flag, set by `place`,
+  `face left|right`, pose-facing, a walk suffix, and an
+  opposition turn; the walk block now resolves facing by the
+  R10+R4 rule verbatim. No story was edited to dodge this bug,
+  and the canonical compilers were not touched.
+- The story-viewer's inline compiler was checked for the same
+  defect: it contains no walk compiler (hardcoded demos only,
+  per PLAYER-COVERAGE) — nothing to fix there.
+
+Separately, the first CI cross-check caught **four errors in
+the coordinator's own hand-derived fixture** (not compiler
+bugs — TS and Rust agreed with each other at every differing
+byte): (1) the adult's inserted hold key carries the scene
+pose + the walk's fromX under R5's walk-first rule, not a plain
+`{t: 0}`; (2) gran's pose between her t=8 and t=34.5 keys is a
+lerp across the gap (the two-key hold law), not a hold at rest;
+(3) the camera lerps across its key gaps like any track — at
+t=12.5/15.9 it is already travelling from the zoom back toward
+the t=16 reset key, not holding the zoom; (4) gran's x in
+park-evening is her tracked 800, not her 820 cast line there.
+Each was fixed in the fixture with its law cited (see the
+fixture's `expectedStoryDerivation`).
 
 ### 2.2 Author errors — NONE; one disclosed brief deviation, accepted
 
