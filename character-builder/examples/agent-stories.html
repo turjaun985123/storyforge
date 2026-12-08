@@ -21,19 +21,20 @@
   the sampler switches the active scene at cuts (SPEC-SCENES);
   the selector gained the v0.4 multi-scene story 'the-outing'
   (examples/v06/).
-  KNOWN GAP (Batch 20, precise): this page's inline compiler
-  does NOT support the Batch 18 expression verb — its `face`
-  verb is still the v0.1 facing verb (`face left|right`) only,
-  and faces render as each head type's default FaceSpec. The
-  one visible consequence: 'the-outing' line 10,
-  `at 3: kid face happy`, fails here with "expected 'left' or
-  'right', got 'happy'", so that story does not compile on
-  THIS page until expressions are ported (the canonical
-  compiler in src/ accepts it; the state-carry sample the
-  batch pins is a src/ gate, not this page's). Scene blocks
-  and cuts themselves are fully supported: any multi-scene
-  story without expression statements compiles and plays,
-  with pose/x/facing/yOff state carrying across cuts.
+  Batch 21 (INLINE-PARITY), Agent 2/10: the inline compiler
+  gained the Batch 18 expression verb — `face <expression-id>`
+  and the granular `face eyes <style> [mouth <style>]
+  [brows <style>]` form, with tracked-face state and
+  aspect-granularity same-time merge/conflict (SPEC-EXPRESSIONS
+  R14, mirroring src/dsl/compiler.ts) — so 'the-outing' line 10,
+  `at 3: kid face happy`, now compiles on this page and its
+  compiled keys carry `face` in canonical shape. The v0.1
+  facing form (`face left|right`) is unchanged. The draw side
+  is wired too (Agent 3/10, this batch): the sampler resolves
+  `face` as a step track and the head group draws the SAMPLED
+  face when one is active, so a compiled `face` key now renders
+  its expression on this page; the `jump` verb (SPEC-POSES-PLUS
+  sugar) is also added — only its yOff plumbing existed here.
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -227,7 +228,7 @@
       </div>
       <div class="story-item">
         <button class="story-btn" type="button" data-story="the-outing" data-path="v06/the-outing.story">the-outing</button>
-        <span class="story-brief">two custom scenes (home → park) — hard cut at t=6 (its `face happy` line needs the expressions port this page lacks yet — see header)</span>
+        <span class="story-brief">two custom scenes (home → park) — hard cut at t=6; `face happy` at t=3 (expression verb, Batch 21)</span>
       </div>
     </div>
     <label for="scriptBox">Story script (.story) — fetched source, or paste fallback</label>
@@ -744,6 +745,10 @@ function resolveTrack(track, member) {
     x: member.x,
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
+    // Batch 21 (SPEC-INLINE): face is a STEP track (SPEC-EXPRESSIONS)
+    // — seeded ABSENT (undefined = no face key yet, the member keeps
+    // its own head face); a key carrying `face` replaces it whole.
+    face: undefined,
   };
   return track.keys.map((key) => {
     state = {
@@ -751,6 +756,7 @@ function resolveTrack(track, member) {
       x: key.x !== undefined ? key.x : state.x,
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
+      face: key.face !== undefined ? key.face : state.face,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state, yOff: key.yOff ?? 0 };
   });
@@ -792,6 +798,10 @@ function sampleTrack(resolvedKeys, t) {
     yOff: lerp(a.yOff, b.yOff, e),
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
+    face: a.face, // STEP like facing (SPEC-EXPRESSIONS): the starting
+    // key's face holds the whole segment; faces never interpolate.
+    // (The before-first / after-last returns above hand back the
+    // resolved keys themselves, which already carry `face`.)
   };
 }
 
@@ -850,8 +860,120 @@ function sampleTrack(resolvedKeys, t) {
 //     compiled story carries `scenes` — the cut list
 //     [{t: 0, scene: <opening>}, ...] — ONLY when a cut exists;
 //     single-scene scripts compile exactly as before.
+// Batch 19 (SPEC-POSES-PLUS) verb, ported to this page in Batch 21
+// (SPEC-INLINE):
+//   * jump — `at <t>: <member> jump for <dur> [height <n>]` is
+//     sugar writing three ordinary yOff keys (launch {0, smooth},
+//     apex {-height, smooth} at t + dur/2, landing {0}); default
+//     height 90; non-positive dur/height error with the value.
+//     (The yOff key field and its sampling/plumbing landed on this
+//     page in Batch 19; only the verb itself was missing.)
+// Batch 21 (INLINE-PARITY, SPEC-EXPRESSIONS R14) addition:
+//   * face <expression-id> — a key at t carrying the named
+//     expression's COMPLETE FaceSpec (the EXPRESSIONS table
+//     below, embedded verbatim from src/story/expressions.ts);
+//     the expression REPLACES the member's tracked face (merged
+//     onto nothing). Unknown id is an error listing the known
+//     ids.
+//   * face eyes <style> [mouth <style>] [brows <style>] — any
+//     non-empty subset of the aspects, in that fixed order,
+//     each at most once; the named aspects' STYLE ids merge
+//     onto the member's tracked face (openness / gaze / raise /
+//     placement carry) and the merged full face lands on one
+//     key. The tracked face seeds lazily, on the member's first
+//     face statement, from the scene character's own head face
+//     (the preset head type's default FaceSpec); an unknown
+//     style drops the whole statement (no key, no tracked
+//     change) with an error listing that aspect's valid styles.
+//   * Same-time law works at ASPECT granularity: two face
+//     statements at one t merge iff their aspect sets are
+//     disjoint (the merged key's face is the later statement's
+//     full tracked face, which already carries the earlier
+//     aspects); a repeated aspect is a conflict error naming
+//     the aspect and both lines. An expression touches ALL
+//     aspects, so it conflicts with any other face statement at
+//     its t. Face keys merge with other verbs' keys at the
+//     same t as a disjoint field, and R2's first-key x
+//     completion applies to a face-created first key exactly
+//     as to any key. The token after `face` decides the form:
+//     left/right = the v0.1 facing verb (unchanged), eyes /
+//     mouth / brows = granular, any other word = an expression
+//     id; nothing after `face` is an error (empty statement).
+//     Scripts without face statements compile exactly as
+//     before (the tracked face is never seeded).
 // =====================================================================
 const KEY_FIELDS = ['pose', 'x', 'yOff', 'scale', 'facing', 'ease'];
+
+// Batch 21: the expression registry, embedded verbatim from
+// src/story/expressions.ts (the pages are self-contained, so
+// the table is copied, not imported). Every entry is a COMPLETE
+// FaceSpec: the placement fields (eyes.spacing / eyes.y,
+// mouth.width / mouth.y, brows.y) are the head registry's BASE
+// pins (the 'round' hints: 0.38 / -0.10, 0.42 / 0.38, -0.38) for
+// every combo — an expression changes how features are drawn,
+// never where they sit. `neutral` IS the registry default face,
+// so `face neutral` restores a character's starting face.
+function expressionFace(eyes, mouth, brows) {
+  return {
+    eyes: { ...eyes, spacing: 0.38, y: -0.1 },
+    mouth: { ...mouth, width: 0.42, y: 0.38 },
+    brows: { ...brows, y: -0.38 },
+  };
+}
+const EXPRESSIONS = {
+  neutral: expressionFace(
+    { style: 'dot', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'smile', openness: 0 },
+    { style: 'neutral', raise: 0 }),
+  happy: expressionFace(
+    { style: 'happy-arc', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'grin', openness: 0.5 },
+    { style: 'raised', raise: 0.5 }),
+  joyful: expressionFace(
+    { style: 'happy-arc', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'grin', openness: 1 },
+    { style: 'raised', raise: 0.8 }),
+  sad: expressionFace(
+    { style: 'dot', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'sad', openness: 0 },
+    { style: 'worried', raise: 0 }),
+  surprised: expressionFace(
+    { style: 'surprised-o', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'open-o', openness: 0.8 },
+    { style: 'raised', raise: 1 }),
+  angry: expressionFace(
+    { style: 'dot', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'flat', openness: 0 },
+    { style: 'angry', raise: -0.5 }),
+  worried: expressionFace(
+    { style: 'dot', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'flat', openness: 0 },
+    { style: 'worried', raise: 0.3 }),
+  sleepy: expressionFace(
+    { style: 'closed', openness: 0, gazeX: 0, gazeY: 0 },
+    { style: 'flat', openness: 0 },
+    { style: 'neutral', raise: -0.3 }),
+  thinking: expressionFace(
+    { style: 'dot', openness: 1, gazeX: 0.6, gazeY: -0.4 },
+    { style: 'flat', openness: 0 },
+    { style: 'neutral', raise: 0 }),
+};
+const EXPRESSION_IDS = Object.keys(EXPRESSIONS);
+// Valid style ids per aspect (src/parts/head/face/eyes.ts
+// EYE_STYLE_IDS; src/parts/head/face/mouthBrows.ts MOUTH_STYLES
+// / BROW_STYLES), for granular-form validation.
+const EYE_STYLE_IDS = ['dot', 'round-open', 'happy-arc', 'tired-half', 'surprised-o', 'closed'];
+const MOUTH_STYLE_IDS = ['smile', 'flat', 'open-o', 'grin', 'sad', 'smirk'];
+const BROW_STYLE_IDS = ['none', 'neutral', 'raised', 'worried', 'angry'];
+const FACE_ASPECTS = ['eyes', 'mouth', 'brows'];
+/** Deep-copy a FaceSpec: keys and tracked state own their faces. */
+function cloneFace(face) {
+  return {
+    eyes: { ...face.eyes },
+    mouth: { ...face.mouth },
+    brows: { ...face.brows },
+  };
+}
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 
 // '#' starts a comment — except inside a `say` string, where it is
@@ -993,7 +1115,7 @@ function compileStoryScript(text) {
   // and the v0.2 `in`/`hold` sugars. `generated` records the times of
   // keys a move/walk statement generated (v0.2 `in` may not land its
   // start key on one).
-  const members = new Map(); // id -> { keys: [], trackedX, trackedFacing, trackedPose, generated: [] }
+  const members = new Map(); // id -> { keys: [], trackedX, trackedFacing, trackedPose, trackedFace, generated: [] }
   const memberState = (id) => {
     if (!members.has(id)) {
       const m = findMemberAnywhere(id);
@@ -1002,11 +1124,29 @@ function compileStoryScript(text) {
         trackedX: m.x,
         trackedFacing: m.facing ?? 'right',
         trackedPose: m.pose ?? 'rest',
+        // Batch 21 (R14): the member's tracked face — seeded
+        // LAZILY on the member's first face statement (see
+        // sceneFaceSeed); undefined until then, so scripts
+        // without face statements never touch it.
+        trackedFace: undefined,
         generated: [],
       });
     }
     return members.get(id);
   };
+
+  // Batch 21 (R14): the scene character's own head face — the
+  // tracked face's seed. On this page a cast member's character
+  // is a preset id, whose head face is the head type's default
+  // FaceSpec (defaultFaceSpec, defined with the face model
+  // below). A character this page cannot resolve falls back to
+  // the neutral expression face — which IS the registry default
+  // face (the canonical compiler's sceneFaceOf fallback).
+  function sceneFaceSeed(member) {
+    const preset = PRESETS[member.character];
+    if (preset) return defaultFaceSpec(preset.head);
+    return cloneFace(EXPRESSIONS.neutral);
+  }
 
   // Add a key's fields at time t, merging with an existing key at the
   // same t when the fields are disjoint; a field set twice at one t
@@ -1079,6 +1219,46 @@ function compileStoryScript(text) {
       key = { t: endT, pose: clonePoseRef(pose), _lines: { pose: line } };
       st.keys.push(key);
     }
+  }
+
+  // Batch 21 (R14): insert a face key — like addKeyFields, but
+  // the merge law works at ASPECT granularity. A face key
+  // landing on an existing key at the same t merges when the
+  // face statements that wrote into that key touched DISJOINT
+  // aspects from this statement's — the key's face is replaced
+  // by this statement's (full tracked) face, which already
+  // carries the earlier aspects — and is a conflict error, both
+  // lines named, when an aspect repeats. A key no face
+  // statement has touched yet (e.g. a pose key at the same t)
+  // simply gains the face as a disjoint field. The per-key
+  // aspect bookkeeping (_faceAspects / _faceLine) is stripped
+  // at finalise, like _lines.
+  function addFaceKeyFields(id, t, face, aspects, line) {
+    const st = memberState(id);
+    let key = findKey(st, t);
+    if (!key) {
+      key = { t, _lines: {} };
+      // R2: the member's first created key is completed with
+      // the tracked x (a face-created first key, exactly as
+      // for any key).
+      if (st.keys.length === 0) key.x = st.trackedX;
+      st.keys.push(key);
+    }
+    if (key.face === undefined) {
+      key.face = cloneFace(face);
+      key._faceAspects = new Set(aspects);
+      key._faceLine = line;
+      return;
+    }
+    const clash = aspects.filter((a) => key._faceAspects && key._faceAspects.has(a));
+    if (clash.length) {
+      err(line, `member '${id}': conflicting face at t=${t}: the '${clash[0]}' aspect is already set by the face statement from line ${key._faceLine} at the same t — two face statements at one t may only touch different aspects (eyes / mouth / brows), and an expression touches all three; merge the two statements or move one`);
+      return;
+    }
+    key.face = cloneFace(face);
+    if (!key._faceAspects) key._faceAspects = new Set();
+    for (const a of aspects) key._faceAspects.add(a);
+    if (key._faceLine === undefined) key._faceLine = line;
   }
 
   const parseNum = (tok, line, what) => {
@@ -1574,11 +1754,83 @@ function compileStoryScript(text) {
       }
 
       if (verb === 'face') {
-        const f = parseFacing(args[0], line);
-        if (f === null) return;
+        // The token after `face` decides the form (R14):
+        // left/right = the v0.1 facing verb (unchanged below),
+        // eyes/mouth/brows = the granular form, any other word =
+        // a named expression; nothing after `face` is an error.
+        if (args[0] === 'left' || args[0] === 'right') {
+          if (args.length > 1) { err(line, `unexpected token(s) after face statement: ${args.slice(1).join(' ')}`); return; }
+          addKeyFields(memberId, t, { facing: args[0] }, line);
+          st.trackedFacing = args[0];
+          return;
+        }
+        if (args[0] === 'eyes' || args[0] === 'mouth' || args[0] === 'brows') {
+          // Granular form: aspect/style pairs in the fixed
+          // order eyes, mouth, brows, each aspect at most once.
+          const styles = {};
+          let lastAspect = -1;
+          let malformed = false;
+          for (let i = 0; i < args.length; i += 2) {
+            const aspectIdx = FACE_ASPECTS.indexOf(args[i]);
+            if (aspectIdx === -1) {
+              err(line, `unexpected token '${args[i]}' in face statement — aspects must appear in the order eyes, mouth, brows`);
+              malformed = true; break;
+            }
+            if (aspectIdx <= lastAspect) {
+              err(line, `face aspects must appear in the order eyes, mouth, brows, each at most once (got '${args[i]}' out of order or repeated)`);
+              malformed = true; break;
+            }
+            lastAspect = aspectIdx;
+            if (args[i + 1] === undefined) {
+              err(line, `face aspect '${args[i]}' needs a style id (known ${args[i]} styles: ${(args[i] === 'eyes' ? EYE_STYLE_IDS : args[i] === 'mouth' ? MOUTH_STYLE_IDS : BROW_STYLE_IDS).join(', ')})`);
+              malformed = true; break;
+            }
+            styles[args[i]] = args[i + 1];
+          }
+          if (malformed) return;
+          // Validate EVERY named style first: an unknown style
+          // drops the whole statement (no key, no tracked
+          // change), one error per bad aspect.
+          let stylesOk = true;
+          for (const [aspect, style, valid] of [
+            ['eyes', styles.eyes, EYE_STYLE_IDS],
+            ['mouth', styles.mouth, MOUTH_STYLE_IDS],
+            ['brows', styles.brows, BROW_STYLE_IDS],
+          ]) {
+            if (style !== undefined && !valid.includes(style)) {
+              err(line, `unknown ${aspect} style '${style}' for member '${memberId}' (known ${aspect} styles: ${valid.join(', ')})`);
+              stylesOk = false;
+            }
+          }
+          if (!stylesOk) return;
+          // Merge ONLY the style ids onto the tracked face
+          // (seeded lazily from the scene character's own face);
+          // openness / gaze / raise / placement carry.
+          if (st.trackedFace === undefined) st.trackedFace = sceneFaceSeed(member);
+          const merged = cloneFace(st.trackedFace);
+          const aspects = [];
+          if (styles.eyes !== undefined) { merged.eyes = { ...merged.eyes, style: styles.eyes }; aspects.push('eyes'); }
+          if (styles.mouth !== undefined) { merged.mouth = { ...merged.mouth, style: styles.mouth }; aspects.push('mouth'); }
+          if (styles.brows !== undefined) { merged.brows = { ...merged.brows, style: styles.brows }; aspects.push('brows'); }
+          st.trackedFace = merged;
+          addFaceKeyFields(memberId, t, merged, aspects, line);
+          return;
+        }
+        // Named-expression form: exactly one other word. The
+        // registry's complete FaceSpec REPLACES the tracked
+        // face (merged onto nothing) and lands on one key.
+        if (args.length === 0) {
+          err(line, `empty face statement — expected a facing direction ('left' or 'right'), an expression id (known: ${EXPRESSION_IDS.join(', ')}), or a face aspect ('eyes', 'mouth', 'brows') after 'face'`);
+          return;
+        }
         if (args.length > 1) { err(line, `unexpected token(s) after face statement: ${args.slice(1).join(' ')}`); return; }
-        addKeyFields(memberId, t, { facing: f }, line);
-        st.trackedFacing = f;
+        const expr = EXPRESSIONS[args[0]];
+        if (!expr) {
+          err(line, `unknown expression '${args[0]}' for member '${memberId}' (known: ${EXPRESSION_IDS.join(', ')})`);
+          return;
+        }
+        st.trackedFace = cloneFace(expr);
+        addFaceKeyFields(memberId, t, st.trackedFace, [...FACE_ASPECTS], line);
         return;
       }
 
@@ -1607,6 +1859,42 @@ function compileStoryScript(text) {
           return;
         }
         addHoldKey(memberId, t + dur, line);
+        return;
+      }
+
+      if (verb === 'jump') {
+        // Batch 19 (SPEC-POSES-PLUS) sugar, ported to this page in
+        // Batch 21: `at <t>: <member> jump for <dur> [height <n>]`
+        // writes THREE ordinary keys — launch {yOff 0, ease
+        // 'smooth'} at t, apex {yOff -height, ease 'smooth'} at
+        // t + dur/2, landing {yOff 0} (no ease) at t + dur — under
+        // the ordinary yOff/ease merge/conflict law (the keys are
+        // NOT marked generated, canonical R15). Default height 90;
+        // non-positive dur/height are errors naming the authored
+        // value, and an errored jump writes no keys. A jump touches
+        // no tracked state; `pose jump` stays a separate, ordinary
+        // pose statement the author pairs with it explicitly.
+        if (args[0] !== 'for' || args[1] === undefined) {
+          err(line, `malformed 'jump' — expected: jump for <dur> [height <n>]`);
+          return;
+        }
+        const jumpDur = parseNum(args[1], line, 'jump duration');
+        if (jumpDur === null) return;
+        if (jumpDur <= 0) { err(line, `jump duration must be positive (got ${args[1]})`); return; }
+        let jumpHeight = 90;
+        if (args.length > 2) {
+          if (args[2] !== 'height' || args[3] === undefined || args.length > 4) {
+            err(line, `unexpected token(s) after jump statement: ${args.slice(2).join(' ')}`);
+            return;
+          }
+          const h = parseNum(args[3], line, 'jump height');
+          if (h === null) return;
+          if (h <= 0) { err(line, `jump height must be positive (got ${args[3]})`); return; }
+          jumpHeight = h;
+        }
+        addKeyFields(memberId, t, { yOff: 0, ease: 'smooth' }, line);
+        addKeyFields(memberId, t + jumpDur / 2, { yOff: -jumpHeight, ease: 'smooth' }, line);
+        addKeyFields(memberId, t + jumpDur, { yOff: 0 }, line);
         return;
       }
 
@@ -1642,7 +1930,7 @@ function compileStoryScript(text) {
     const st = members.get(member.id);
     if (!st || st.keys.length === 0) continue;
     const keys = st.keys
-      .map(({ _lines, ...k }) => k)
+      .map(({ _lines, _faceAspects, _faceLine, ...k }) => k)
       .sort((a, b) => a.t - b.t);
     if (Math.abs(keys[0].t) > 1e-9) {
       const hold = { t: 0 };
@@ -1750,7 +2038,14 @@ function makeSampler(story) {
       const keys = resolved.get(member.id);
       if (!keys) return member; // untracked: the active scene's authored state
       const s = sampleTrack(keys, tc);
-      return { ...member, pose: s.pose, x: s.x, yOff: s.yOff, scale: s.scale, facing: s.facing };
+      const sampled = { ...member, pose: s.pose, x: s.x, yOff: s.yOff, scale: s.scale, facing: s.facing };
+      // Batch 21 (SPEC-INLINE): the active face rides on the sampled
+      // member as `face` ONLY once a face key has taken effect — a
+      // member with no active face key carries no `face` property at
+      // all, so buildScene falls back to the head type's default
+      // face exactly as before (the SPEC-EXPRESSIONS sampling law).
+      if (s.face !== undefined) sampled.face = s.face;
+      return sampled;
     });
     // Active dialogue at t (SPEC-DIALOGUE): start <= t < start +
     // duration, in story order. Rendering only — geometry untouched.
@@ -1812,7 +2107,11 @@ function rectOutline(x0, y0, x1, y1) {
 // per-type placement hints). This page's presets carry only a head
 // TYPE, so each head wears its type's default face — but the drawing
 // dispatches on the style ids exactly as the model defines them, so
-// every style renders true. Primitives are head-local (centre (0,0),
+// every style renders true. Batch 21 (SPEC-INLINE): when the sampler
+// puts an active `face` on a member (the SPEC-EXPRESSIONS step
+// track), buildFaceGroup draws THAT FaceSpec instead of the type
+// default — the full chain (compiler face keys -> sampler -> head
+// group override) now lands on this page. Primitives are head-local (centre (0,0),
 // +y down, radius fractions x radius); buildFaceGroup translates
 // them by the head centre into body space. Face colour = INK, this
 // page's head-outline colour (the model's HeadSpec.outline role).
@@ -2092,8 +2391,13 @@ function renderMouthBrowPrimitive(p, centre) {
   const pts = p.points.map((q) => ({ x: centre.x + q.x, y: centre.y + q.y }));
   return p.filled ? faceFilled(pts) : faceStroke(pts, p.closed);
 }
-function buildFaceGroup(typeId, centre) {
-  const face = defaultFaceSpec(typeId);
+function buildFaceGroup(typeId, centre, faceOverride) {
+  // Batch 21 (SPEC-INLINE): a sampled member may carry an active
+  // `face` (the SPEC-EXPRESSIONS step track) — that FULL FaceSpec
+  // replaces the head type's default wholesale, placement fields
+  // included, exactly as the canonical sampler replaces
+  // character.head.face. No override -> the type default, as before.
+  const face = faceOverride ?? defaultFaceSpec(typeId);
   const group = new THREE.Group();
   // SPEC-FACES render order: brows, eyes, mouth (brow style 'none'
   // yields no brow primitives at all).
@@ -2103,12 +2407,12 @@ function buildFaceGroup(typeId, centre) {
   return group;
 }
 
-function buildHeadGroup(preset, anchors) {
+function buildHeadGroup(preset, anchors, faceOverride) {
   const outline = sampleHeadOutline(preset.head, HEAD_RADIUS);
   const maxY = Math.max(...outline.map((p) => p.y));
   const centre = { x: anchors.neck.x, y: anchors.neck.y - maxY };
   const group = shapeFromOutline(outline, '#FFFFFF', INK, (p) => ({ x: centre.x + p.x, y: centre.y + p.y }));
-  group.add(buildFaceGroup(preset.head, centre));
+  group.add(buildFaceGroup(preset.head, centre, faceOverride));
   return group;
 }
 
@@ -2120,7 +2424,7 @@ function buildHeadGroup(preset, anchors) {
 // else the lower ankle) — the scene placement law snaps exactly
 // this onto the scene groundLineY.
 // =====================================================================
-function buildCharacterRig(preset, pose) {
+function buildCharacterRig(preset, pose, faceOverride) {
   const body = new THREE.Group();
   const torso = TORSO_TYPES[preset.torso];
   const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
@@ -2173,7 +2477,7 @@ function buildCharacterRig(preset, pose) {
     body.add(shapeFromOutline(handArmSpace, SKIN, INK, toBody));
   }
 
-  body.add(buildHeadGroup(preset, anchors));
+  body.add(buildHeadGroup(preset, anchors, faceOverride));
 
   const groundY = footType
     ? soleGroundY
@@ -2234,7 +2538,9 @@ function buildScene(spec) {
     const pose = typeof member.pose === 'string' || member.pose === undefined
       ? resolvePoseRef(member.pose ?? 'rest')
       : member.pose;
-    const rig = buildCharacterRig(preset, pose);
+    // Batch 21: member.face is the sampled active face when a face
+    // key is in effect (undefined otherwise -> head-type default).
+    const rig = buildCharacterRig(preset, pose, member.face);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();

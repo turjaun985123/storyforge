@@ -1,0 +1,127 @@
+# Player Coverage — Per-Surface Feature Audit
+
+Companion deliverable of **SPEC-INLINE.md** (Batch 21). This is the
+written audit of the four player surfaces — the story-viewer
+(`examples/story-viewer.html`), the DSL playground
+(`examples/dsl-playground.html`), the agent-stories page
+(`examples/agent-stories.html`), and the export player template
+(`scripts/export_player_template.html`) — against the feature set
+of the canonical model. Compiled-output parity for the two pages
+that carry compilers is machine-gated by PARITY-INLINE; everything
+drawn or played remains **review-only**, as with every player
+surface in this programme. Marks:
+
+- **Gated** — compile output for this feature is compared against
+  the canonical fixtures in CI (PARITY-INLINE corpus cells).
+- **Implemented** — present in the surface's code, verified by
+  reading it (this audit); behaviour is review-only, not gated.
+- **Partial** — present with a named gap (see the cell note).
+- **Missing** — not present; recorded as an open item below.
+
+Audit basis: full read-throughs of all four surfaces in Batch 21
+(story-viewer 1,627 lines; playground 2,518; export template
+1,299; agent-stories after its Batch-21 ports), plus the
+Batch 17–20 player-wiring batches.
+
+## Coverage table
+
+| Feature | Story-viewer | Playground | Agent-stories | Export template |
+| --- | --- | --- | --- | --- |
+| Presets (6) | **Partial** — 3/6 (see O1) | Implemented (6/6) | Implemented (6/6) | Implemented (6/6) |
+| Inline CharacterSpecs | **Missing** (O1) | **Missing** (O2) | Not audited (O3) | Implemented (`resolveCharacter`) |
+| Part types (per part) | **Partial** — head/torso/arm/leg 6/6, hand 3/6, foot 1/6 (O1) | Implemented | Implemented | Implemented |
+| Poses (11) | Implemented | Implemented | Implemented | Implemented |
+| Walk (canonical `walkPose` + key generation) | Implemented (note N1) | Implemented + compile **gated** | Implemented + compile **gated** | Implemented (compiled keys — no generator on this surface, by design) |
+| Move / scale / facing (track sampling) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Dialogue captions | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Camera (incl. sample-time clamp) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Props (9 kinds, back + front layers) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Scenes / cuts (multi-scene stories) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Expressions (sampled faces) | Implemented (playback; named-expression resolution n/a — no compiler) | Implemented + compile **gated** (Batch 21 port) | Implemented + compile **gated** (Batch 21 port: verb, face track, head-group override) | Implemented (playback) |
+| yOff / jump | Implemented — **fixed in Batch 21** (was divergent, see F1) | Implemented + compile **gated** | Implemented (verb added in Batch 21) + compile **gated** | Implemented (playback of compiled yOff keys) |
+| Face mirroring (left-facing members) | Implemented | Implemented | Implemented (note N2) | Implemented |
+
+Notes:
+
+- **N1 (story-viewer walk):** its `generateWalkKeys` stamps
+  `facing` only on the first generated key, not on every key as
+  the canonical generator does. Behaviourally equivalent on this
+  surface because its `resolveTrack` carries facing forward and
+  its sampler steps it — but the emitted key shape differs from
+  canonical. The viewer plays pre-compiled stories, so no gate
+  consumes its generator; recorded here for honesty.
+- **N2 (agent-stories eye spacing):** the page's face generators
+  follow the centre-to-centre spacing reading, where the model's
+  `eyes.ts` places eyes at ±spacing·radius and `mouthBrows.ts`
+  places brows at ±spacing/2·radius — the model's own known
+  inconsistency, mirrored verbatim by the gated backends
+  (PARITY-FACES). A recorded divergence on a review-only surface,
+  not a gate failure.
+
+## Fixed in this batch
+
+- **F1 (story-viewer yOff):** the viewer's `resolveTrack` carried
+  `yOff` forward across keys (`key.yOff ?? state.yOff`), while the
+  canonical law (SPEC-POSES-PLUS; `src/story/interpolate.ts`) is
+  per-key: a key without yOff contributes 0, never carried. The
+  code even carried a comment claiming the per-key law while
+  implementing the carry. Batch 21 aligned the code and the
+  comment to the canonical law. The divergence was masked for
+  DSL-compiled stories because the `jump` sugar writes explicit
+  yOff 0 launch/landing keys; a hand-authored track that set yOff
+  once and omitted it later would have stayed airborne in the
+  viewer while grounding in the canonical model.
+
+## Open items (recorded, not fixed — with reasons)
+
+- **O1 — story-viewer preset/part gaps.** The viewer carries 3 of
+  6 presets (`regular-adult`, `kid`, `broad-worker`; missing
+  `elder`, `round-belly-dad`, `tall-slim`), 3 of 6 hand types
+  (`round`, `kid-round`, `long`; missing `oval`, `mitten`,
+  `soft-square`), 1 of 6 foot types (`shoe` only), and has no
+  inline CharacterSpec resolution path (`buildScene` treats
+  `member.character` as a preset-id string). Reason: the viewer
+  ships five built-in, already-compiled stories that exercise
+  only the implemented types, and it carries no compiler, so it
+  is outside Batch 21's compiler-parity scope. Expanding its
+  tables is mechanical porting for a future batch; until then a
+  compiled story using a missing preset/type cannot play there.
+- **O2 — playground inline CharacterSpecs.** The playground's
+  compiler accepts preset ids only in `cast` lines, and its
+  player resolves `member.character` as a preset id — an inline
+  CharacterSpec can neither be authored nor played there.
+  Reason: pre-existing limitation, not Batch-18/20 drift — the
+  canonical DSL itself authors cast members by preset, so no
+  `.story` script can produce an inline spec; support would only
+  matter for hand-authored compiled stories, which are the export
+  template's surface (implemented there). Out of this batch's
+  scope.
+- **O3 — agent-stories inline CharacterSpecs.** Not audited in
+  this batch: the page's cast resolution is preset-based in all
+  stories it ships and in the gated corpus. Same reasoning as O2
+  applies; recorded so the cell is an explicit unknown rather
+  than an implied pass.
+- **O4 — story-viewer built-in the-outing demo numbers.** The
+  viewer's hand-authored compiled demo of `the-outing` carries
+  its own walk numbers (kid x ≈ 647 mid-walk) where the canonical
+  model produces 660 (INTEGRATION-SCENES, recorded there). The
+  demo is illustrative, review-only, and not produced by any
+  compiler; aligning it means re-authoring the literal from the
+  canonical compile. Recorded, not fixed.
+- **O5 — page diagnostic wording.** Playground and agent-stories
+  error message text/codes are unpinned by design (PARITY-INLINE
+  §3 gates verdicts only). A page whose message misleads while
+  rejecting correctly passes the gate; wording quality stays a
+  review matter.
+
+## What this audit is not
+
+Sampling and drawing on all four surfaces remain review-only: no
+pixel or sampled-geometry gate covers the pages (the SVG frame
+gate covers the canonical renderer, not the pages). "Implemented"
+above means the code path exists and was read against the
+canonical law in this batch — not that CI proves the drawn
+result. The one behavioural divergence found by reading (F1) was
+fixed in this batch precisely because it contradicted a pinned
+canonical law; the remaining gaps are capability gaps (O1–O3),
+not law violations.

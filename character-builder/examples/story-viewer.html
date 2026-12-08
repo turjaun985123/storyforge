@@ -549,6 +549,14 @@ const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref])
 // ABSENT (undefined) — before the first face key the member keeps
 // the scene character's own head face (buildHeadGroup's fallback);
 // a key's face is a FULL FaceSpec and replaces that face whole.
+// SPEC-POSES-PLUS: `yOff` is the exception to carry-forward — it is
+// PER-KEY (canonical src/story/interpolate.ts law): a key without
+// yOff contributes 0, never the previous key's offset, so an
+// airborne member returns to the ground at its next key unless
+// that key authors its own yOff. (Batch 21 alignment: this surface
+// previously carried yOff forward, contradicting the canonical
+// law; the `jump` sugar's explicit launch/landing 0s masked it for
+// DSL-compiled stories.)
 function resolveTrack(track, member) {
   let state = {
     pose: resolvePoseRef(member.pose ?? 'rest'),
@@ -556,7 +564,6 @@ function resolveTrack(track, member) {
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
     face: undefined,
-    yOff: 0, // SPEC-POSES-PLUS: a key without yOff contributes 0
   };
   return track.keys.map((key) => {
     state = {
@@ -565,7 +572,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
-      yOff: key.yOff !== undefined ? key.yOff : state.yOff,
+      yOff: key.yOff !== undefined ? key.yOff : 0, // per-key, NOT carried
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
   });

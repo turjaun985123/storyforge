@@ -1356,3 +1356,34 @@ jobs:
             character-builder/ts-case-samples
             character-builder/rust-case-samples
           if-no-files-found: ignore
+
+  inline-parity:
+    name: INLINE — inline page compilers (playground + agent-stories) compile parity vs canonical fixtures + error verdicts
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate INLINE gate inputs (4 canonical scripts + 2 error scripts, verbatim from fixtures)
+        run: python3 scripts/compare_inline.py --gen inline-inputs
+
+      - name: Parity comparator (extraction harnesses — 2 pages x 4 stories vs fixture expectedStory, determinism, 2 error verdicts per page)
+        run: python3 scripts/compare_inline.py --gen-dir inline-inputs | tee inline-parity-output.txt
+
+      - name: Upload inline artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inline-parity
+          path: |
+            character-builder/inline-inputs
+            character-builder/inline-parity-output.txt
+          if-no-files-found: ignore
