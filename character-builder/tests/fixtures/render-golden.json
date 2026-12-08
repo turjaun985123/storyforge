@@ -119,7 +119,7 @@
    "t": 2.5
   },
   {
-   "byteLength": null,
+   "byteLength": 28498,
    "file": "the-outing-t8.svg",
    "path": "tests/fixtures/render/the-outing-t8.svg",
    "pins": [
@@ -133,7 +133,7 @@
     "NO caption element: the adult's lines span [1, 3) and [10, 11.5) — nothing is active at t=8.",
     "Static camera (the story has no camera statements): identity world-group transform, same as the other pinned frames."
    ],
-   "sha256": null,
+   "sha256": "e2ddd7879aa5b53533e3dc49125bace0721d1d7fb7c076d6c90a6da9c429cead",
    "story": "the-outing",
    "t": 8
   }
@@ -151,7 +151,7 @@
  "status": "Adopted (Batch 17 re-adoption, PARITY-RENDER section 9 path via PARITY-FACES section 3): the three Batch-16 frames changed ONLY because Batch 17 added face feature painting, and two frames are new (homecoming-t4.5 — first caption-bearing golden frame; wave-talk-t2). Re-adoption record: run 47980790154 produced byte-agreeing frames whose coordinator read-through REJECTED them — the left-facing kid's face was composed by pure translation and landed outside its head in both backends identically; after the placement-recovery fix (origin + facing mirror + scale recovered from the placed outline), run 47981342622 regenerated the frames, TS and Rust agreed byte-for-byte on all five, and the coordinator read all five in full (face entries immediately after each head, 5 per member, inside the head bounds and correctly mirrored for the left-facing kid; captions absent at t0/t3/t7, 'adult: Welcome home!' at t4.5, 'adult: Hello!' at wave-talk t2; backgrounds, props, draw order and canonical numbers verified) before pinning. The pre-faces Batch-16 hashes remain recorded on the three original frames (preFacesSha256/preFacesByteLength).",
  "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) added one further frame, the-news-t3 (story 'the-news', see theNewsScript), ADOPTED under the PARITY-RENDER section 2 protocol via PARITY-EXPRESSIONS section 7: run 47984209333 generated it fresh in both backends (TS == Rust byte-for-byte, 30164 bytes), and the coordinator read the frame in full before pinning — identity transform; first-meeting horizon background with sun at 880,260 r 90; draw order background -> adult -> kid -> caption; face entries immediately after each head, 5 per member, the kid's matching the surprised signature [9, 9, 48, 48, 24] and correctly mirrored for its left facing (browLeft on screen-right), the adult's the neutral signature [2, 2, 24, 24, 17] (its happy key is at 4.5); kid at rest x 700, adult wave-right x 340; caption PRESENT outside the world group reading 'adult: We won a prize!'; canonical numbers and the final newline. The five Batch-17 frames remain pinned exactly as recorded; this frame changed none of their bytes.",
  "statusNoteBatch19": "Batch 19 (POSES+): the-jump-t2.5.svg ADOPTED by the coordinator under the section 2 protocol — TS and Rust agreed byte-for-byte in run 47986004254 (28368 bytes, sha256 ea200de4...), and the coordinator read the frame in full before pinning: identity transform; first-meeting horizon + sun; kid airborne (ground point 1410, tucked jump pose, arms up, nothing touching the 1500 line); adult grounded with the right arm at the u=0.5 mid-lerp between point-right and rest (shoulder -40/elbow 4, NOT the pure pose); neutral faces on both members, kid's mirrored for left facing; no caption (the-jump has no dialogue). The six earlier frames stayed byte-identical.",
- "statusNoteBatch20": "Batch 20 (MULTI-SCENE): one further frame added, the-outing-t8 (story 'the-outing', see theOutingScript), sha256/byteLength null pending its adoption run under the section 2 protocol. The seven earlier frames are expected to stay byte-identical (single-scene stories keep StorySpec.scenes absent and sample exactly as before). At adoption the coordinator verifies the frame shows the PARK scene — the active scene after the t=6 cut — not the opening home scene: park background at ground line 1450, park tree/bush props, kid mid-walk with the happy face carried across the cut, adult at its park placement, no caption.",
+ "statusNoteBatch20": "Batch 20 (MULTI-SCENE): the-outing-t8 ADOPTED from run 47988717844 — TS and Rust agreed byte-for-byte (28498 bytes, sha256 e2ddd787…) and the coordinator's full read-through verified the PARK scene (sky #CDEAC0 / ground #74C365 at horizon 1450, tree + bush present, home house absent), the kid at x 660 in walkPose(0.5) facing right and grounded on 1450 with the happy face carried across the cut (face entries [9, 9, 17, 17, 21] after its head), the adult at x 300 in rest with the neutral face ([2, 2, 24, 24, 17]), caption absent, identity transform. The seven earlier frames stayed byte-identical, as expected.",
  "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
  "theJumpScript": {
   "file": "examples/v05/the-jump.story",
@@ -168,7 +168,7 @@
  "theOutingScript": {
   "file": "examples/v06/the-outing.story",
   "note": "Fifth story source, added by the MULTI-SCENE batch (Batch 20) for the the-outing-t8 frame. Per SPEC-SCENES.md: duration 12; scene 'home' (custom: ground 1500, house prop back, cast adult at 400, kid at 620) opens the story; scene 'park' (custom: ground 1450, green sky/groundcolor, tree + bush props, cast adult at 300, kid at 480); at 1 the adult says 'Let's go to the park!' for 2; at 3 the kid's face becomes happy; at 6 cut to park; at 7 the kid walks to 700 facing right; at 10 the adult says 'Lovely day!' for 1.5. Its compile/assert surface (scene cuts, active-scene samples at t = 0/5.9/6/8/11, story_check 'scene' checks) is gated by the MULTI-SCENE batch; this fixture pins only its t=8 SVG frame.",
-  "status": "LANDED (Batch 20): text recorded verbatim from examples/v06/the-outing.story, byte-identical to scenes-golden.json's script.text. The frame below is adopted in the Batch 20 adoption run (see statusNoteBatch20).",
+  "status": "LANDED (Batch 20): text recorded verbatim from examples/v06/the-outing.story, byte-identical to scenes-golden.json's script.text. The frame below was ADOPTED in run 47988717844 (TS == Rust byte-for-byte; coordinator read-through per PARITY-SCENES section 6).",
   "text": "story the-outing duration 12\nscene new home\nground 1500\nprop house as home1 at 300 1500\ncast regular-adult as adult at 400\ncast kid as kid at 620\nscene new park\nground 1450\nsky #CDEAC0\ngroundcolor #74C365\nprop tree as tree1 at 850 1450\nprop bush as bush1 at 180 1450\ncast regular-adult as adult at 300\ncast kid as kid at 480\n\nat 1: adult say \"Let's go to the park!\" for 2\nat 3: kid face happy\nat 6: cut to park\nat 7: kid walk to 700 over 2 cycles 1 facing right\nat 10: adult say \"Lovely day!\" for 1.5\n"
  },
  "waveTalkScript": {
