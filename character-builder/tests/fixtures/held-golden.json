@@ -246,11 +246,11 @@
     }
   ],
   "pendingCoordinator": [
-    "Wire the HELD gate (PARITY-HELD.md): five-compiler compile agreement on the-gift + the 3 error cases, sampling rows, render-list entry, story_check run of examples/v10/the-gift.assert.json (13 checks).",
-    "Discharge openDerivationRisks 1-3 in the open, in the batch report; amend spec -> fixture -> implementation in that order if a DERIVE item resolves against this fixture.",
-    "Run the frame adoption for the-gift-t6.5.svg (PARITY-HELD section 7 / PARITY-RENDER section 2 protocol) and fill sha256/byteLength in render-golden.json.",
-    "Update tests/PLAYER-COVERAGE.md with the held-props row (PARITY-HELD section 10).",
-    "Flip this fixture's status and PARITY-HELD.md's status at CI green; write INTEGRATION-HELD.md."
+    "DONE (Batch 26 coordinator): the HELD gate is wired as the dedicated 25th CI job (held-parity) — five-compiler compile agreement on the-gift + the 3 error cases, sampling rows, render-list entry, story_check run of examples/v10/the-gift.assert.json (13 checks, all passing).",
+    "DONE: openDerivationRisks 1-3 discharged in the open (see their status fields and INTEGRATION-HELD.md); the only fixture movement was the recorded 1e-6 anchor-y derivation correction (anchorSource), spec -> fixture -> implementation order preserved — no implementation moved for it.",
+    "DONE: the-gift-t6.5.svg adopted from run 48006196410 under the PARITY-RENDER section 2 protocol; sha256/byteLength pinned in render-golden.json (28832 B, sha256 4cc4f643...).",
+    "DONE: tests/PLAYER-COVERAGE.md carries the held-props row (plus note N4).",
+    "DONE at CI green: this fixture's status and PARITY-HELD.md's status flipped; INTEGRATION-HELD.md written."
   ],
   "samplingHold": [
     {
@@ -365,7 +365,7 @@
     "text": "story the-gift duration 10\nscene first-meeting\n\nat 0: adult hold book\nat 1: adult move to 520 over 2 smooth\nat 5: adult hold none\nat 5: kid hold book\nat 5.5: kid face happy\nat 6: kid say \"Thank you!\" for 2\nat 7: adult pose wave-right\n"
   },
   "sourceSpec": "SPEC-HELD.md",
-  "status": "UNVERIFIED — CI pending (Batch 26, HELD). Hand-derived per SPEC-HELD.md; three DERIVE items are recorded in openDerivationRisks for the coordinator to discharge at the gate's first run. Not green until the HELD gate passes in CI and the the-gift-t6.5 frame is adopted.",
+  "status": "CI-GREEN (Batch 26, HELD): runs 48006196410 (24/25 — HELD round-trip harness defect, fixed in the fix round) + 48006733696 (25/25 jobs success, verified at job/step level twice). Hand-derived per SPEC-HELD.md; all three DERIVE items discharged (see openDerivationRisks); the the-gift-t6.5 frame is adopted and byte-gated. Evidence: INTEGRATION-HELD.md.",
   "storyCheck": {
     "checks": 13,
     "file": "examples/v10/the-gift.assert.json",

@@ -22,17 +22,20 @@ its assert file must pass under `story_check` (13 checks,
 the kid holding the book, caption up) is adopted under the
 render protocol.
 
-Status of this document: **UNVERIFIED — CI pending** (Batch
-26). The expected story, sampling rows, and held-entry
-primitives in the fixture were derived by hand from
-SPEC-HELD, the pinned key law of the earlier batches, the
-registry, and scene-golden's placed joints — never captured
-from a compiler, sampler, checker, or renderer run. Three
-DERIVE items are recorded in the fixture's
-`openDerivationRisks` (first-key x-completion for hold keys,
-the held entry's field composition, the story_check `hold`
-shape) for the coordinator to discharge at the gate's first
-run, per §3.1/§5.1/§6.1.
+Status of this document: **CI-GREEN** (Batch 26) — runs
+48006196410 (24/25; the HELD job's round-trip harness
+defect, fixed in the fix round) and 48006733696 (25/25
+jobs success, verified at job/step level twice). The
+expected story, sampling rows, and held-entry primitives
+in the fixture were derived by hand from SPEC-HELD, the
+pinned key law of the earlier batches, the registry, and
+scene-golden's placed joints — never captured from a
+compiler, sampler, checker, or renderer run. All three
+DERIVE items are discharged (the fixture's
+`openDerivationRisks` carry the records; the only fixture
+movement was the 1e-6 anchor-y derivation correction
+recorded in the fixture's anchorSource). Evidence:
+INTEGRATION-HELD.md.
 
 ## 1. The law being enforced
 
