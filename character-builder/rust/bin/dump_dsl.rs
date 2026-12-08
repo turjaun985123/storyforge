@@ -54,10 +54,20 @@ fn esc(s: &str) -> String {
 }
 
 fn num(v: f32) -> String {
-    if v == v.trunc() && v.abs() < 1e15 {
-        format!("{}", v as i64)
+    // Pin to 6 decimals (the canonical law's precision) BEFORE
+    // printing. The shortest-round-trip text of an f32 can sit
+    // exactly on a 6dp rounding boundary — e.g. the f32 nearest
+    // 5.0833333… is 5.083333492279053, whose shortest text is
+    // "5.0833335", which the canonical pin then rounds UP to
+    // 5.083334 while the f64 backend pins the true value DOWN
+    // to 5.083333 (AGENT-TEST fix round: hide-and-seek's walk
+    // keys at twelfths of a cycle). Rounding the stored value
+    // itself to 6dp first emits the value the law intends.
+    let r = (v as f64 * 1e6).round() / 1e6;
+    if r == r.trunc() && r.abs() < 1e15 {
+        format!("{}", r as i64)
     } else {
-        format!("{}", v)
+        format!("{}", r)
     }
 }
 

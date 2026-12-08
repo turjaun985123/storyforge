@@ -169,6 +169,13 @@ placed member starts from its scene pose. `place` is how you set a
 starting position that differs from where the scene put the member —
 most commonly at `t = 0`, before a `walk` (see §8).
 
+The carried scene pose is a **default, not an authored field**: an
+explicit `pose` statement at the same `t` overrides it instead of
+conflicting with it. So `at 0: worker place 120 facing right`
+followed by `at 0: worker pose rest` is legal and means "start at
+x = 120, standing at rest" — you do not have to accept the scene pose
+just because you placed the member.
+
 ## 4. The ease rule (`smooth`)
 
 In plain words: **`smooth` describes the motion that begins at the key
@@ -197,6 +204,14 @@ Writing `smooth` on the destination key smooths whatever happens
 rise is smoothed by `smooth` on the `t = 0` key, and the settle back
 to rest is smoothed by `smooth` on the `t = 4.5` key.
 
+**The walk case.** Walk keys are always `linear`, so the first
+gesture after a walk cannot inherit a smooth from the walk itself.
+To smooth it, insert a `pose` key carrying `smooth` at the moment
+the gesture should start easing — e.g. end the walk, then write
+`at <t>: <member> pose rest smooth` and the gesture key after it.
+The inserted key is the ease carrier for the segment that follows
+it; without it, the first post-walk gesture arrives linearly.
+
 ## 5. Semantics that matter when authoring
 
 ### 5.1 Keys, carry-forward, and merging
@@ -214,6 +229,19 @@ to rest is smoothed by `smooth` on the `t = 4.5` key.
 - Two statements for the same member at the same `t` **merge** into
   one key if they set disjoint fields (e.g. a `pose` and a `face` at
   the same time). If they set the same field, that is an error (§9).
+  The same rule governs keys the compiler generates: a statement
+  landing exactly on a `move`/`walk`-generated key's time merges
+  with it field-by-field. One exception — fields the compiler
+  *carries* rather than authors (a `place` key's scene pose, §3.7)
+  are defaults: an explicit statement at the same `t` overrides
+  them silently, in either order.
+- **Holding a pose takes two keys.** A single pose key does not
+  freeze the member until the next statement — the pose *lerps*
+  toward the next key across the whole gap. To hold a pose from
+  `t1` to `t2`, write the same pose at both times (`at t1: … pose
+  think` and `at t2: … pose think`); the segment between identical
+  keys is a true hold. There is no `wait` verb in v0.1 — a pause
+  is a gap between keys, shaped by this rule.
 - If a member has statements but none at `t = 0`, the compiler
   inserts a plain hold key `{t: 0}`; resolution fills it from the
   member's scene state, so the member starts exactly as the scene
@@ -234,8 +262,13 @@ frame-identical to a programmatic one.
   before walking: the scene puts the kid at 700, and without the
   `place` the walk would start at 700.
 - **Facing:** the walk keys carry the member's current tracked facing
-  (same file-order tracking), written on **every** generated key. If
-  no statement set a facing, the scene facing applies. Walk direction
+  (same file-order tracking), written on **every** generated key —
+  but only when a statement (`place`, `face`, or `pose … facing`)
+  authored one earlier in the file. If no statement set a facing,
+  the generated keys carry no facing field at all; the member still
+  *appears* with its scene facing when sampled (resolution seeds
+  it), but the keys themselves stay silent — so a `face` written
+  later is still the member's first authored facing. Walk direction
   and facing are independent: a member can walk to a smaller x while
   facing either way — set the facing you want with `place` or `face`
   before the `walk`.
@@ -292,7 +325,10 @@ Any track you write overrides it from the member's first key onward —
 and if your first key is later than 0 with no pose, resolution starts
 the member from the scene pose. In `first-meeting`, an `adult` with
 no statements waves forever; give the adult a `pose` key at `t = 0`
-if you want it to start at rest.
+if you want it to start at rest. The same trap exists in
+`worker-at-dawn`: the `worker` starts frozen mid-stride in the
+`step` pose, and `place` carries that pose with it — write
+`at 0: worker pose rest` if he should be standing before he walks.
 
 ## 7. Reference: presets and poses
 
@@ -328,6 +364,13 @@ These are the only legal `<pose-id>` values.
 
 Poses are whole-body: a `pose` key replaces **all** joint angles at
 once. There is no per-limb authoring in v0.1.
+
+Pose ids are named in the character's own frame, not the viewer's:
+`wave-right` raises the arm on the character's right side, whichever
+way the member faces. A left-facing member waving with `wave-right`
+raises the arm on its own right — which appears on the viewer's left
+— and the facing mirror is applied by the sampler, never by renaming
+the pose. There is no `wave-left`; use the same id for both facings.
 
 ## 8. Worked example: `the-wave.story`
 
@@ -405,8 +448,12 @@ line 4: unknown pose 'wav' for member 'adult' (known: rest, wave-right, step, si
 ```
 
 (The exact wording comes from the compiler; the line number and the
-offending token are always present. Treat any diagnostic as fatal for
-that compile.)
+offending token are always present. Diagnostics come in two
+severities: an **error** is fatal for that compile — no output is
+produced. A **warning** (marked as such, e.g. a validation note that
+a cast member may overflow a stage edge) does not block output; the
+compiled story is still returned. When in doubt, read the severity
+the compiler prints, not the table below.)
 
 | Mistake | Example | Diagnostic points at |
 |---|---|---|
@@ -443,9 +490,18 @@ does something you probably did not intend:
    Start from a working script (e.g. §8) and modify it — do not write
    a large script from a blank page.
 2. **Compile** with either compiler (TypeScript or Rust — outputs are
-   identical; a difference between them is a bug, not a choice). The
-   compiler also runs story validation on its output, so a successful
-   compile means a valid `StorySpec`.
+   identical; a difference between them is a bug, not a choice). From
+   the `character-builder` directory, the TypeScript compiler's CLI
+   is:
+
+   ```
+   node scripts/compile_story.mjs path/to/your.story
+   ```
+
+   It prints the compiled story as canonical JSON on stdout and any
+   diagnostics on stderr; the exit code is non-zero when an error
+   diagnostic exists. The compiler also runs story validation on its
+   output, so a successful compile means a valid `StorySpec`.
 3. **Fix diagnostics.** If compilation reports errors, there is no
    output to preview. Correct every reported line and recompile.
    Re-check member ids against the scene's cast table (§6) and pose

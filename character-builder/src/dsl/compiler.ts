@@ -60,6 +60,12 @@
  *     { t:0, pose:'rest', x:940, facing:'left' }. When the scene
  *     pose is an inline CharacterPose the place key omits pose —
  *     carry-forward resolution fills it from the scene member.
+ *     The carried pose is a DEFAULT, not an authored field (the
+ *     statement's text never names it): an explicit `pose` statement
+ *     at the same t overrides it instead of conflicting (AGENT-TEST
+ *     fix round — morning-shift's `place` + `pose rest` at t=0).
+ *     Two explicitly authored poses at the same t still conflict
+ *     under R6.
  *
  * R4. TRACKED STATE — per member, tracked x starts at the scene x
  *     and tracked facing at the scene facing (default 'right').
@@ -225,6 +231,10 @@ function adaptAst(ast: DslAst): DslScript {
 interface KeyDraft {
   key: Keyframe;
   line: number;
+  /** True when the draft's pose was carried by the compiler (a
+   * `place` key's scene pose, R3) rather than authored by a
+   * statement — an explicit pose at the same t overrides it. */
+  implicitPose: boolean;
 }
 
 /** Per-member compilation state (tracked values follow FILE order, R4). */
@@ -266,7 +276,9 @@ function insertKey(
   key: Keyframe,
   line: number,
   diagnostics: DslDiagnostic[],
+  opts?: { implicitPose?: boolean },
 ): void {
+  const implicitPose = opts?.implicitPose === true && key.pose !== undefined;
   // R2: the member's first created key is completed with tracked x.
   if (!state.firstKeyCreated) {
     state.firstKeyCreated = true;
@@ -276,7 +288,7 @@ function insertKey(
   }
   const existing = state.drafts.find((d) => d.key.t === key.t);
   if (!existing) {
-    state.drafts.push({ key, line });
+    state.drafts.push({ key, line, implicitPose });
     return;
   }
   for (const field of KEY_FIELDS) {
@@ -285,7 +297,22 @@ function insertKey(
     const current = existing.key[field];
     if (current === undefined) {
       (existing.key as unknown as Record<string, unknown>)[field] = value;
+      if (field === 'pose') existing.implicitPose = implicitPose;
     } else if (!fieldValuesEqual(current, value)) {
+      // R3 default: a compiler-carried pose yields to an explicit
+      // pose statement at the same t (and vice versa) — no conflict.
+      if (field === 'pose' && existing.implicitPose && !implicitPose) {
+        (existing.key as unknown as Record<string, unknown>)[field] = value;
+        existing.implicitPose = false;
+        continue;
+      }
+      if (field === 'pose' && implicitPose && !existing.implicitPose) {
+        continue;
+      }
+      if (field === 'pose' && existing.implicitPose && implicitPose) {
+        (existing.key as unknown as Record<string, unknown>)[field] = value;
+        continue;
+      }
       diagnostics.push({
         line,
         severity: 'error',
@@ -295,6 +322,9 @@ function insertKey(
           `set to ${JSON.stringify(value)} here, but the key from line ${existing.line} ` +
           `already sets it to ${JSON.stringify(current)} — merge the two statements or move one`,
       });
+    } else if (field === 'pose' && !implicitPose) {
+      // Same value, explicitly restated: the pose is authored now.
+      existing.implicitPose = false;
     }
   }
 }
@@ -450,7 +480,11 @@ export function compile(source: string): CompileResult {
           state.trackedFacing = stmt.facing;
           state.facingAuthored = true;
         }
-        insertKey(state, key, stmt.line, diagnostics);
+        // R3: the carried scene pose is a compiler default, not an
+        // authored field — an explicit pose at the same t wins.
+        insertKey(state, key, stmt.line, diagnostics, {
+          implicitPose: poseId !== undefined,
+        });
         state.trackedX = stmt.x;
         break;
       }

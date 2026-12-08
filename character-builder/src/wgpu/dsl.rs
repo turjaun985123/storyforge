@@ -56,7 +56,13 @@
 //!     facing — `None` when the scene omits it). `place`, `move`,
 //!     and `walk` update the tracked x to their target; `face`,
 //!     `place ... facing`, and `pose ... facing` update the
-//!     tracked facing.
+//!     tracked facing. A separate `facing_authored` flag records
+//!     whether any STATEMENT authored a facing (rule 7), and the
+//!     member's FIRST CREATED key (file order), if it carries no
+//!     x, is completed with the tracked x at that moment (the TS
+//!     compiler's R2 — the fixture's adult t=0 key carries the
+//!     scene x 340 because it is the first key created, not
+//!     because of any t=0 seeding).
 //!  4. POSE. `pose <id>` authors `{ t, pose: id }`. The id must
 //!     resolve via `scene::resolve_pose` (unknown id =
 //!     diagnostic). A `facing <dir>` suffix adds `facing` to the
@@ -76,7 +82,10 @@
 //!     hold key is `{0, pose: rest, x: 940, facing: left}`,
 //!     exactly the fixture's hold key). When the scene pose is
 //!     absent or inline, no pose field is written (resolution
-//!     falls back to the scene state).
+//!     falls back to the scene state). The carried pose is a
+//!     DEFAULT, not an authored field: an explicit `pose`
+//!     statement at the same t overrides it instead of
+//!     conflicting (rule 9; AGENT-TEST fix round).
 //!  6. MOVE. `move to <x> over <dur>` authors TWO keys: a start
 //!     key `{ t, x: tracked x }` and an end key `{ t+dur, x }`.
 //!     `smooth` writes `ease: smooth` onto the START key (the
@@ -84,13 +93,15 @@
 //!     the spec agree here). The tracked x becomes the target.
 //!  7. WALK. `walk to <x> over <dur> cycles <n>` compiles via
 //!     `story::generate_walk_keys` with `fromX` = the tracked
-//!     x, `startT` = t, and `facing` = the tracked facing (so a
-//!     member whose facing was authored — in the scene or by an
-//!     earlier statement — carries it on EVERY generated key,
-//!     per the story batch's ruling 3; a member with no authored
-//!     facing generates keys with no facing field). `cycles`
-//!     must be a whole number >= 1. The tracked x becomes the
-//!     target; the tracked facing is unchanged.
+//!     x, `startT` = t, and `facing` = the tracked facing ONLY
+//!     when a STATEMENT authored one earlier in the file
+//!     (`facing_authored`, rule 3 — the TS compiler's R4; the
+//!     scene facing alone does NOT put facing on walk keys).
+//!     When the generator receives a facing, EVERY generated
+//!     key carries it (the story batch's ruling 3); otherwise
+//!     no key does. `cycles` must be a whole number >= 1. The
+//!     tracked x becomes the target; the tracked facing is
+//!     unchanged.
 //!  8. FACE / SCALE. `face <dir>` authors `{ t, facing }`;
 //!     `scale <s>` authors `{ t, scale }`. Scale must lie in the
 //!     scene model's authored range 0.3..=3 (the TS validator's
@@ -100,17 +111,23 @@
 //!     field-by-field when they set disjoint fields, or the same
 //!     field to the SAME value; the same field set to DIFFERENT
 //!     values at the same t is a diagnostic naming both lines.
+//!     Exception: a compiler-carried pose (rule 5's place
+//!     default) is not an authored set — an explicit pose at
+//!     the same t overrides it silently, in either order.
 //! 10. THE t=0 KEY. After merging and sorting, every tracked
 //!     member's first key sits at t=0: if none was authored, a
-//!     hold key is INSERTED — `{ t: 0 }` carrying the member's
-//!     scene pose when it is a plain id (rule 5's pin) — and
-//!     then, authored or inserted, a t=0 key that still has no
-//!     `x` is seeded with the member's SCENE x (FIXTURE: the-wave
-//!     adult authors no x anywhere, yet the golden t=0 key
-//!     carries `x: 340`, the adult's scene x; the kid's t=0 key
-//!     keeps its placed 940 because the field is already set).
-//!     No other field is seeded: facing and pose on an authored
-//!     t=0 key are exactly what the statements wrote.
+//!     hold key is INSERTED — plain `{ t: 0 }` normally (the TS
+//!     compiler's R5; resolution fills it from the scene state).
+//!     Only when the member's FIRST statement (file order) is a
+//!     walk whose start t is the track's earliest key does the
+//!     hold additionally carry the scene pose id (when plain),
+//!     the walk's fromX, and the walk's facing when one was
+//!     used. No x is ever seeded onto the t=0 key itself: the
+//!     fixture's adult `x: 340` comes from rule 3's first-key
+//!     completion (the adult's first created key IS the t=0
+//!     key), and a member whose first created key is later
+//!     (the-farewell's kid) carries the completion THERE, with
+//!     a plain hold at t=0.
 //! 11. TRACK ORDER. Tracks are emitted in SCENE CAST ORDER (not
 //!     file-mention order — the canonical script mentions the kid
 //!     first, yet the golden story's tracks are [adult, kid]),
@@ -672,6 +689,11 @@ fn parse_walk(
 struct KeyBuilder {
     key: Keyframe,
     line: usize,
+    /// True when the key's pose was carried by the compiler (a
+    /// `place` key's scene pose, rule 5) rather than authored by
+    /// a statement — an explicit pose at the same t overrides it
+    /// (rule 9).
+    implicit_pose: bool,
 }
 
 fn blank_key(t: f32) -> Keyframe {
@@ -688,11 +710,14 @@ fn blank_key(t: f32) -> Keyframe {
 /// Merge `new_key` into the member's key list (rule 9): an
 /// equal-t key merges field-by-field; the same field set to a
 /// different value is a diagnostic naming both lines.
+/// `implicit_pose` marks the incoming key's pose as a
+/// compiler-carried default (rule 5) for the merge exception.
 fn merge_key(
     keys: &mut Vec<KeyBuilder>,
     new_key: Keyframe,
     line: usize,
     member: &str,
+    implicit_pose: bool,
     errors: &mut Vec<String>,
 ) {
     let t = new_key.t;
@@ -702,11 +727,13 @@ fn merge_key(
             keys.push(KeyBuilder {
                 key: new_key,
                 line,
+                implicit_pose,
             });
             return;
         }
     };
     let first_line = existing.line;
+    let existing_implicit_pose = existing.implicit_pose;
     let ek = &mut existing.key;
     let mut conflict = |field: &str, errors: &mut Vec<String>| {
         errors.push(format!(
@@ -714,11 +741,36 @@ fn merge_key(
             fmt_num(t)
         ));
     };
+    // The merged key's carried-pose flag after this merge, when
+    // the pose branch changes it (applied once `ek` is done).
+    let mut implicit_pose_update: Option<bool> = None;
     if let Some(pose) = &new_key.pose {
         match &ek.pose {
-            Some(ep) if ep != pose => conflict("pose", errors),
-            Some(_) => {}
-            None => ek.pose = new_key.pose.clone(),
+            Some(ep) if ep != pose => {
+                // Rule 9 exception: a compiler-carried pose yields
+                // to an explicit pose statement at the same t, in
+                // either order; two carried poses keep the later.
+                if existing_implicit_pose && !implicit_pose {
+                    ek.pose = new_key.pose.clone();
+                    implicit_pose_update = Some(false);
+                } else if implicit_pose && !existing_implicit_pose {
+                    // The authored pose already there wins.
+                } else if existing_implicit_pose && implicit_pose {
+                    ek.pose = new_key.pose.clone();
+                } else {
+                    conflict("pose", errors)
+                }
+            }
+            Some(_) => {
+                // Same value: an explicit restatement authors it.
+                if !implicit_pose {
+                    implicit_pose_update = Some(false);
+                }
+            }
+            None => {
+                ek.pose = new_key.pose.clone();
+                implicit_pose_update = Some(implicit_pose);
+            }
         }
     }
     if let Some(x) = new_key.x {
@@ -749,6 +801,9 @@ fn merge_key(
             None => ek.ease = Some(ease),
         }
     }
+    if let Some(v) = implicit_pose_update {
+        existing.implicit_pose = v;
+    }
 }
 
 /// The member's scene pose as a key pose field: the pose id when
@@ -767,7 +822,36 @@ struct MemberWork {
     /// Tracked facing: the AUTHORED facing only (scene or
     /// statement); `None` while nothing has authored one.
     tracked_facing: Option<Facing>,
+    /// True once a STATEMENT authored a facing (rule 7): only
+    /// then do walk keys carry the tracked facing.
+    facing_authored: bool,
+    /// True once the member's first key has been created (the
+    /// first-created key is x-completed, rule 3).
+    first_key_created: bool,
+    /// The member's first walk (file order), for the hold key
+    /// (rule 10): (fromX, facing used, startT).
+    first_walk: Option<(f32, Option<Facing>, f32)>,
     keys: Vec<KeyBuilder>,
+}
+
+/// Merge a statement-created key into the member's list,
+/// applying the first-key x completion (rule 3) on the very
+/// first key created for the member.
+fn push_key(
+    w: &mut MemberWork,
+    mut key: Keyframe,
+    line: usize,
+    member: &str,
+    implicit_pose: bool,
+    errors: &mut Vec<String>,
+) {
+    if !w.first_key_created {
+        w.first_key_created = true;
+        if key.x.is_none() {
+            key.x = Some(w.tracked_x);
+        }
+    }
+    merge_key(&mut w.keys, key, line, member, implicit_pose, errors);
 }
 
 /// Compile a `.story` script to a [`StorySpec`].
@@ -880,6 +964,9 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
             MemberWork {
                 tracked_x: member.x,
                 tracked_facing: member.facing,
+                facing_authored: false,
+                first_key_created: false,
+                first_walk: None,
                 keys: Vec::new(),
             },
         );
@@ -945,21 +1032,26 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 if let Some(f) = facing {
                     key.facing = Some(f);
                     w.tracked_facing = Some(f);
+                    w.facing_authored = true;
                 }
-                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+                push_key(w, key, line, &member_id, false, &mut errors);
             }
             Action::Place { x, facing } => {
                 let mut key = blank_key(t);
                 // Rule 5 pin: a place key carries the member's
-                // scene pose when it is a plain id.
-                key.pose = scene_pose_ref(&member);
+                // scene pose when it is a plain id — as a DEFAULT
+                // (implicit), never an authored set.
+                let carried_pose = scene_pose_ref(&member);
+                let implicit_pose = carried_pose.is_some();
+                key.pose = carried_pose;
                 key.x = Some(x);
                 if let Some(f) = facing {
                     key.facing = Some(f);
                     w.tracked_facing = Some(f);
+                    w.facing_authored = true;
                 }
                 w.tracked_x = x;
-                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+                push_key(w, key, line, &member_id, implicit_pose, &mut errors);
             }
             Action::Move { to_x, dur, smooth } => {
                 if !check_span(line, t, dur, duration, "move", &mut errors) {
@@ -970,10 +1062,10 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 if smooth {
                     start.ease = Some(Ease::Smooth);
                 }
-                merge_key(&mut w.keys, start, line, &member_id, &mut errors);
+                push_key(w, start, line, &member_id, false, &mut errors);
                 let mut end = blank_key(t + dur);
                 end.x = Some(to_x);
-                merge_key(&mut w.keys, end, line, &member_id, &mut errors);
+                push_key(w, end, line, &member_id, false, &mut errors);
                 w.tracked_x = to_x;
             }
             Action::Walk {
@@ -992,7 +1084,16 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     continue;
                 }
                 // Rule 7: the canonical walk generator, fed the
-                // tracked state.
+                // tracked state. Facing is passed ONLY when a
+                // statement authored one (rule 3's flag).
+                let facing_used = if w.facing_authored {
+                    w.tracked_facing
+                } else {
+                    None
+                };
+                if w.first_walk.is_none() {
+                    w.first_walk = Some((w.tracked_x, facing_used, t));
+                }
                 let track = generate_walk_keys(
                     &member_id,
                     WalkKeyParams {
@@ -1001,11 +1102,11 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                         start_t: t,
                         duration: dur,
                         cycles,
-                        facing: w.tracked_facing,
+                        facing: facing_used,
                     },
                 );
                 for key in track.keys {
-                    merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+                    push_key(w, key, line, &member_id, false, &mut errors);
                 }
                 w.tracked_x = to_x;
             }
@@ -1013,7 +1114,8 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 let mut key = blank_key(t);
                 key.facing = Some(facing);
                 w.tracked_facing = Some(facing);
-                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+                w.facing_authored = true;
+                push_key(w, key, line, &member_id, false, &mut errors);
             }
             Action::Scale { scale } => {
                 if !(0.3..=3.0).contains(&scale) {
@@ -1025,7 +1127,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 }
                 let mut key = blank_key(t);
                 key.scale = Some(scale);
-                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+                push_key(w, key, line, &member_id, false, &mut errors);
             }
         }
     }
@@ -1049,16 +1151,22 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 .expect("key times are finite (parse-checked)")
         });
         let mut keys: Vec<Keyframe> = builders.into_iter().map(|kb| kb.key).collect();
-        // Rule 10: a key at t=0, inserted when none was authored.
+        // Rule 10: a key at t=0, inserted when none was authored
+        // — plain, unless the member's first statement is a walk
+        // starting at the track's earliest key (then the hold
+        // carries the scene pose id, the walk's fromX, and the
+        // walk's facing when one was used). No x seeding here:
+        // x completion belongs to the first CREATED key (rule 3).
         if keys[0].t != 0.0 {
             let mut hold = blank_key(0.0);
-            hold.pose = scene_pose_ref(member);
+            if let Some((from_x, walk_facing, start_t)) = w.first_walk {
+                if keys[0].t == start_t {
+                    hold.pose = scene_pose_ref(member);
+                    hold.x = Some(from_x);
+                    hold.facing = walk_facing;
+                }
+            }
             keys.insert(0, hold);
-        }
-        // Rule 10 (seed): the t=0 key carries the member's scene
-        // x when no statement set one.
-        if keys[0].x.is_none() {
-            keys[0].x = Some(member.x);
         }
         tracks.push(MemberTrack {
             member_id: member.id.clone(),

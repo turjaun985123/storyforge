@@ -19,10 +19,16 @@
 //       from the character pose library (only meaningful at exact
 //       key times or during holds, per SPEC-AGENT-TEST);
 //   { "t": <s>, "member": "<id>", "field": "ground" }
-//       the member's support ankle — max(ankleL.y, ankleR.y) of the
-//       placed joints in the sampled SceneRig — equals the scene's
-//       groundLineY within 1e-6 (exact ground contact, read from
-//       geometry, never from a reported groundY).
+//       the member's support point equals the scene's groundLineY
+//       within 1e-6 (exact ground contact, read from geometry,
+//       never from a reported groundY). The support point follows
+//       PARITY-AGENT-TEST §5.1: for a SHOD member it is the drawn
+//       sole line (max y over the placed foot outlines); for a
+//       footless member it is the support ankle — max(ankleL.y,
+//       ankleR.y) of the placed joints in the sampled SceneRig.
+//       (The footless-only reading this checker first shipped
+//       failed morning-shift's shod worker; §5.1's own definition
+//       is implemented here, as in the bundle comparator.)
 //
 // Sampled member states (x / pose) come from the model layer
 // itself: story/interpolate's resolveTrack + sampleTrack over the
@@ -193,6 +199,22 @@ function memberStateAt(member, t) {
   };
 }
 
+// The drawn sole line of a placed member: the max y over its
+// placed foot outlines, or null when the member is footless
+// (the same geometry reading dump_agent_stories.mjs makes).
+function soleLineOf(placed) {
+  let sole = null;
+  for (const key of ['footLeft', 'footRight']) {
+    const outline = placed.outlines?.[key];
+    if (Array.isArray(outline)) {
+      for (const p of outline) {
+        if (sole === null || p.y > sole) sole = p.y;
+      }
+    }
+  }
+  return sole;
+}
+
 // Sampled rigs are cached per time — several checks may share a t.
 const rigCache = new Map();
 function rigAt(t) {
@@ -274,12 +296,20 @@ checks.forEach((check, index) => {
         report(false, `member '${check.member}' missing from sampled rig`);
         return;
       }
-      const supportY = Math.max(placed.joints.ankleL.y, placed.joints.ankleR.y);
+      // §5.1 support point: the drawn sole line when the member
+      // wears feet, else the support ankle.
+      let supportY = Math.max(placed.joints.ankleL.y, placed.joints.ankleR.y);
+      let supportKind = 'support ankle';
+      const soleY = soleLineOf(placed);
+      if (soleY !== null) {
+        supportY = soleY;
+        supportKind = 'drawn sole';
+      }
       const groundY = story.scene.groundLineY;
       const diff = Math.abs(supportY - groundY);
       report(
         diff <= 1e-6,
-        `support ankle y = ${supportY}, groundLineY = ${groundY} (diff ${diff})`,
+        `${supportKind} y = ${supportY}, groundLineY = ${groundY} (diff ${diff})`,
       );
     } else {
       report(false, `unknown field '${check.field}' (known: x, pose, ground)`);
