@@ -1179,6 +1179,7 @@ function compileStoryScript(text) {
   // (from two statements) is an error naming both lines.
   function addKeyFields(id, t, fields, line) {
     const st = memberState(id);
+    const isFirstKey = st.keys.length === 0;
     let key = st.keys.find((k) => Math.abs(k.t - t) < 1e-9);
     if (!key) {
       key = { t, _lines: {} };
@@ -1192,6 +1193,16 @@ function compileStoryScript(text) {
         key[f] = fields[f];
         key._lines[f] = line;
       }
+    }
+    // R2 (canonical insertKey law): the member's FIRST created key
+    // is completed with the tracked x when it carries none — the
+    // same completion addFaceKeyFields applies to face-created
+    // first keys. Before the Batch-21 gate round only the face
+    // funnel completed, so pose-created first keys missed their
+    // x (the-wave / the-jump adult keys).
+    if (isFirstKey && key.x === undefined) {
+      key.x = st.trackedX;
+      key._lines.x = line;
     }
   }
 
@@ -1223,6 +1234,9 @@ function compileStoryScript(text) {
       key._lines.ease = line;
     } else {
       key = { t: startT, pose: clonePoseRef(pose), ease, _lines: { pose: line, ease: line } };
+      // R2 applies to a fresh first key exactly as in insertKey
+      // (the canonical compiler's transition path).
+      if (st.keys.length === 0) { key.x = st.trackedX; key._lines.x = line; }
       st.keys.push(key);
     }
   }

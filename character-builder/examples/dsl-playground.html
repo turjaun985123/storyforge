@@ -996,6 +996,7 @@ function compileStoryScript(text) {
   // v0.2 'in' sugar may not land its start key on one.
   function addKeyFields(id, t, fields, line, generated = false) {
     const st = memberState(id);
+    const isFirstKey = !st.firstKeyDone;
     let key = st.keys.find((k) => Math.abs(k.t - t) < 1e-9);
     if (!key) {
       key = { t, _lines: {} };
@@ -1011,6 +1012,18 @@ function compileStoryScript(text) {
         key[f] = fields[f];
         key._lines[f] = line;
       }
+    }
+    // R2 (canonical insertKey law): the member's FIRST created key
+    // is completed with the tracked x when it carries none. Every
+    // key funnel on this page routes through here (pose / place /
+    // move / walk / jump / hold / 'in' start keys), so this is the
+    // single completion site; addFaceKeyFields has its own (R14).
+    // Before the Batch-21 gate round this completion existed ONLY
+    // in addFaceKeyFields, so pose-created first keys missed
+    // their x (the-wave / the-jump adult keys).
+    if (isFirstKey && key.x === undefined) {
+      key.x = st.trackedX;
+      key._lines.x = line;
     }
   }
 
