@@ -1,6 +1,6 @@
 {
  "canonicalJsonLaw": "By reference from dsl-golden.json: canonical JSON comparison (sorted keys, no whitespace, numbers pinned to 6 decimals first, then exact byte equality).",
- "coordinatorCorrectionBatch31": "Five sampling-row values corrected by the Batch-31 coordinator after the first CI run (48055783327), under the sanctioned fixture-derivation-error exception (the same class used in Batches 20/22/24/25/30); TS and Rust agreed with EACH OTHER on every corrected row — the fixture disagreed with both. (1) gran pose at t=2: the row said 'rest'; pose is a CONTINUOUS track (SPEC-STORY resolution: pose lerps across the segment; only facing/face/hold step), so at t=2 the sampled pose is the rest->crouch lerp over segment [1,4] at u=1/3 — the exact object now pinned, as this fixture's own samplingLaw prescribes ('the exact lerped angle object mid-segment'). (2) gran pose at t=8 and t=10: the rows said 'rest'; the segment is [6,11.5] rest->wave-right, u=4/11 and u=8/11 — the exact lerped objects are now pinned. (3) kid x at t=2 and t=4: the rows said 760 (the garden cast x, as if x held until the place); x is a continuous track and the next x-bearing key is the t=8 place (300), so x lerps 760->300 over [0,8]: 645 at t=2, 530 at t=4. A place pins x AT its instant (the t=8 row, 300, was and is correct); it does not retro-hold the segment before it. No story, assert, spec or backend changed; all other rows were already exact.",
+ "coordinatorCorrectionBatch31": "Five sampling-row values corrected by the Batch-31 coordinator after the first CI run (48055783327), under the sanctioned fixture-derivation-error exception (the same class used in Batches 20/22/24/25/30); TS and Rust agreed with EACH OTHER on every corrected row — the fixture disagreed with both. (1) gran pose at t=2: the row said 'rest'; pose is a CONTINUOUS track (SPEC-STORY resolution: pose lerps across the segment; only facing/face/hold step), so at t=2 the sampled pose is the rest->crouch lerp over segment [1,4] at u=1/3 — the exact object now pinned, as this fixture's own samplingLaw prescribes ('the exact lerped angle object mid-segment'). (2) gran pose at t=8 and t=10: the rows said 'rest'; the segment is [6,11.5] rest->wave-right, u=4/11 and u=8/11 — the exact lerped objects are now pinned. (3) kid x at t=2 and t=4: the rows said 760 (the garden cast x, as if x held until the place); x is a continuous track and the next x-bearing key is the t=8 place (300), so x lerps 760->300 over [0,8]: 645 at t=2, 530 at t=4. A place pins x AT its instant (the t=8 row, 300, was and is correct); it does not retro-hold the segment before it. No story, assert, spec or backend changed; all other rows were already exact. (4) flippedHeldEntry: the anchor was derived from gran's REST-pose FK (477.344453, 1348.860647), but the held entry anchors at the SAMPLED pose's handAnchorR and gran's pose at t=2 is the rest->crouch lerp of correction (1) — the true anchor is (498.281233, 1346.880494). All four primitives moved by the single constant offset (+20.93678, -1.980153); their shapes and the flip direction (spout/rose forward +x) are unchanged, and TS and Rust produced the corrected entry byte-identically.",
  "errorCases": [
   {
    "expect": "compile error, no story: the third token of a weather line must be 'light' or 'heavy' (SPEC-REFINEMENTS section 1; the landed TS parser records the token and the compiler validates it — rule R24 in src/dsl/parser.ts's batch note). Diagnostic code/wording DERIVE — pinned by the coordinator against the landed compilers; verdict + no-story are pinned here.",
@@ -296,8 +296,8 @@
  "fixtureVersion": 1,
  "flippedHeldEntry": {
   "anchor": {
-   "x": 477.344453,
-   "y": 1348.860647
+   "x": 498.281233,
+   "y": 1346.880494
   },
   "anchorSource": "Gran's sampled handAnchorR at t=2, derived from the canonical FK laws (the same derivation the poses2 fixture used, calibrated digit-for-digit against scene-golden.json's pinned kid joints). Elder rig: torso slim (length 135, widthTop 0.38, top profile hint 0.85) -> shoulder half-width = 135 * 0.38 * 0.85 / 2 = 21.8025 (the hint DOES scale the anchor: the pinned kid shoulder is 85 * 0.4 * 0.95 / 2 = 16.15, not 17); arm elder-thin (upper 75.66, fore 66.5); REST pose arms (10, 8): elbowR = shoulder + 75.66 * (sin10, cos10) = (34.940721, 74.510555), wristR = elbow + 66.5 * (sin18, cos18) = (55.490351, 137.755813), handAnchorR = wrist + 6 * dirFore = (57.344453, 143.462152) in rig space. Rig groundY (REST legs (8, 0), leg elder-thin thigh 82.45 + shin 78.72): 135 + 161.17 * cos(8 deg) = 294.601505 — cross-check: groundY + head-top offset 151.2 (oval-tall head) = 445.801505, matching the CI-measured elder height 445.802 in examples/v02/guide-data.md to its 3 published decimals. Placement (cast x 420, groundLineY 1500, scale 1, facing right): neck at (420, 1205.398495), so the stage anchor is (477.344453, 1348.860647). Full-precision anchor (477.344453214..., 1348.860647385...) pinned to 6dp.",
   "derivation": [
@@ -315,7 +315,26 @@
   "memberId": "gran",
   "memberState": {
    "facing": "right",
-   "pose": "rest",
+   "pose": {
+    "armLeft": {
+     "elbowBend": 12,
+     "shoulderAngle": 16.666667
+    },
+    "armRight": {
+     "elbowBend": 12,
+     "shoulderAngle": 16.666667
+    },
+    "legLeft": {
+     "hipAngle": 23.666667,
+     "kneeBend": 25
+    },
+    "legRight": {
+     "hipAngle": 23.666667,
+     "kneeBend": 25
+    },
+    "torsoBend": 0.06,
+    "torsoLean": 0
+   },
    "scale": 1,
    "x": 420,
    "yOff": 0
@@ -325,106 +344,106 @@
     "color": "#5B8DB8",
     "points": [
      [
-      486.144453,
-      1326.860647
+      507.0812332975639,
+      1324.8804935283329
      ],
      [
-      486.144453,
-      1321.360647
+      507.0812332975639,
+      1319.3804935283329
      ],
      [
-      482.294453,
-      1316.960647
+      503.2312332975639,
+      1314.9804935283328
      ],
      [
-      474.594453,
-      1316.960647
+      495.5312332975639,
+      1314.9804935283328
      ],
      [
-      470.744453,
-      1321.360647
+      491.6812332975639,
+      1319.3804935283329
      ],
      [
-      470.744453,
-      1326.860647
+      491.6812332975639,
+      1324.8804935283329
      ],
      [
-      474.044453,
-      1326.860647
+      494.9812332975639,
+      1324.8804935283329
      ],
      [
-      474.044453,
-      1323.010647
+      494.9812332975639,
+      1321.030493528333
      ],
      [
-      476.244453,
-      1320.260647
+      497.1812332975639,
+      1318.280493528333
      ],
      [
-      479.544453,
-      1320.260647
+      500.4812332975639,
+      1318.280493528333
      ],
      [
-      482.844453,
-      1323.010647
+      503.7812332975639,
+      1321.030493528333
      ],
      [
-      482.844453,
-      1326.860647
+      503.7812332975639,
+      1324.8804935283329
      ]
     ],
     "type": "poly"
    },
    {
     "color": "#5B8DB8",
-    "h": 22,
+    "h": 21.999999999999993,
     "type": "rect",
-    "w": 22,
-    "x": 467.444453,
-    "y": 1326.860647
+    "w": 21.999999999999993,
+    "x": 488.38123329756394,
+    "y": 1324.8804935283329
    },
    {
     "color": "#5B8DB8",
     "points": [
      [
-      489.444453,
-      1330.160647
+      510.38123329756394,
+      1328.1804935283328
      ],
      [
-      500.444453,
-      1340.060647
+      521.3812332975639,
+      1338.080493528333
      ],
      [
-      500.444453,
-      1345.560647
+      521.3812332975639,
+      1343.580493528333
      ],
      [
-      496.044453,
-      1345.560647
+      516.9812332975639,
+      1343.580493528333
      ],
      [
-      496.044453,
-      1342.260647
+      516.9812332975639,
+      1340.280493528333
      ],
      [
-      485.044453,
-      1335.660647
+      505.9812332975639,
+      1333.6804935283328
      ]
     ],
     "type": "poly"
    },
    {
     "color": "#3D6A8F",
-    "h": 3.3,
+    "h": 3.299999999999999,
     "type": "rect",
-    "w": 7.7,
-    "x": 495.494453,
-    "y": 1345.010647
+    "w": 7.6999999999999975,
+    "x": 516.431233297564,
+    "y": 1343.030493528333
    }
   ],
   "registrySource": "Watering-can primitives verbatim from src/props/registry.ts (Batch 23), as pinned in props-golden.json's registry: handle poly (12 points, #5B8DB8), body rect {x: -22, y: 0, w: 40, h: 40, #5B8DB8}, spout poly (6 points, #5B8DB8), rose rect {x: -47, y: 1, w: 14, h: 6, #3D6A8F}. The kind is deliberately ASYMMETRIC (spout/rose at local -x) — the mirror is visible in every number, unlike the symmetric book of held-golden.json.",
   "scaleFactor": 0.55,
-  "status": "Hand-derived and pinned (the fixture author's derivation, above). The coordinator cross-checks the landed render-list entry ({name, kind, primitives} per PARITY-HELD section 5.1) against these numbers in CI; a disagreement is arbitrated by the transform law, never by silent re-goldening.",
+  "status": "Hand-derived and pinned (the fixture author's derivation, above), with ONE coordinator correction after the first CI run (48055783327), recorded in coordinatorCorrectionBatch31: the anchor (and with it every primitive) was first derived from gran's REST-pose FK, but at t=2 her sampled pose is the rest->crouch lerp, and the held entry anchors at the SAMPLED pose's handAnchorR. The corrected anchor is (498.281233, 1346.880494); every primitive is the original derivation translated by exactly (+20.93678, -1.980153) — the flip geometry itself was never in dispute (TS and Rust agree byte-for-byte). A disagreement is arbitrated by the transform law, never by silent re-goldening.",
   "t": 2
  },
  "holdFlipLaw": "SPEC-REFINEMENTS section 2: Keyframe.holdFlip is hold's companion STEP field. A hold statement writes it on the same key as its hold: 'hold <kind> flip' -> {hold: kind, holdFlip: true}; plain 'hold <kind>' -> {hold: kind, holdFlip: false}; 'hold none' -> {hold: null, holdFlip: false} (it clears both). Resolution and sampling mirror hold exactly, under the SAME presence law: the sampled member carries holdFlip iff it carries hold, with the latest hold statement's value. Rendering: the flip mirrors the held prop's local x BEFORE the facing mirror (stage = anchor + facingSign * (-lx) * s, anchorY - ly * s), so flip composes with facing — flip + facing-left returns the prop to its unflipped orientation while its position follows the facing law. The flip is part of the hold VALUE for the same-t merge law: 'hold book' and 'hold book flip' at one t for one member are two different values and conflict, exactly like two different kinds. A story whose holds are all unflipped renders byte-identically to Batch 26 (the field rides the keys but the geometry is the old geometry); a story with no hold keys carries no holdFlip anywhere.",

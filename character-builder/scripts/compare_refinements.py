@@ -292,7 +292,9 @@ def main():
             if s is None:
                 check(f"{backend} samplingHold t={t}: sample present", False)
                 continue
-            for mid, want in row["members"].items():
+            # A samplingHold row may pin only the scene (the
+            # fixture's t=8 cut-instant row carries no members).
+            for mid, want in row.get("members", {}).items():
                 got = s["members"].get(mid)
                 if got is None:
                     check(f"{backend} samplingHold t={t} {mid}: member present in dump", False)
