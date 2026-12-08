@@ -104,6 +104,15 @@ carry the batch:
   scene). A sampler that re-seeds member state from the active
   scene's cast at a cut fails here even if its compile was
   perfect.
+- **Pose segment across the cut (t=5.9, t=6):** the kid's pose
+  is the SPEC-STORY segment lerp rest → walkPose(0) between
+  its t=3 and t=7 keys (u = 0.725 / 0.75; legs hip 2.2 / 2,
+  torsoBend 0.029 / 0.03) — the segment spans the cut and the
+  cut does not disturb it. (The fixture's first derivation
+  pinned `rest` here; that was a hand-derivation error against
+  the pinned segment law, corrected by the coordinator with
+  the reason recorded in the fixture — the Batch 18 §5
+  precedent. No code moved.)
 - **Untracked re-seat (t=6):** the adult stands at x 300 (park
   cast), not 400 — a sampler that freezes an untracked member
   at its opening-scene position fails.
