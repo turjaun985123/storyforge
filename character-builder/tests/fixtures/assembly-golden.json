@@ -1,0 +1,582 @@
+{
+ "fixtureVersion": "0.1",
+ "status": "UNVERIFIED \u2014 CI pending",
+ "scope": "ASSEMBLY batch only (SPEC-ASSEMBLY.md, Shared Contract v0.1, Batch 7). Two preset characters at REST_POSE: regular-adult and kid. Expected values were computed from the part formulas and the attach transforms, never captured from a renderer.",
+ "toleranceRigUnits": 0.5,
+ "coordinateLaw": "Body space = torso local space: origin = torso neck point (0,0), +x right (screen), +y DOWN, rig units. Angles in degrees, rad = deg * PI / 180. Left/right in joint names are SCREEN sides (shoulderL is x-smaller), matching the part batches.",
+ "poseLaw": "REST_POSE (SPEC-ASSEMBLY.md): arms shoulderAngle 10, elbowBend 8 on BOTH sides (mirroring is the attach step\u2019s job, never the pose\u2019s); legs hipAngle 8, kneeBend 0 on both sides; torsoBend 0, torsoLean 0. Pose application copies each part spec and overwrites the pose fields \u2014 the input specs below carry their registry-default pose fields (arms 0/0, legs 8/0) and are never mutated.",
+ "assemblyLaw": "Composition order is canonical and load-bearing. (1) Torso anchors from computeTorsoAnchors on the posed torso spec (formula anchors, the PARITY-TORSO keyPoints \u2014 NOT the registry seed anchors). (2) Head: placeHeadOnTorso(head, torsoAnchors) \u2014 head neck anchor (0, radius*squashY) for round \u2014 translated onto the torso neck with 0.12*radius overlap. (3) Arms: joints and outline in arm local space (canonical FK / sampleArmOutline), then placeArmOnTorso (translate = shoulderL/R anchor, mirrorX = -1 left / +1 right). (4) Hands: hand local -> ARM local via placeHandOnArm/placement (origin = arm-LOCAL handAnchor, basisX = perpLeft(dirFore), basisY = dirFore, dirFore from the arm-local joints), then the SAME arm attach transform into body space. Recomputing the hand basis from body-space joints is a different, wrong transform for the left hand (mirror flips the perpLeft handedness) \u2014 see PARITY-ASSEMBLY.md failure table. (5) Legs: joints and outline in leg local space (canonical FK / sampleLegOutline), then placeLegOnTorso (translate = hipL/R anchor, mirrorX by side). Feet: absent in both fixtures (footless default).",
+ "groundLaw": "Footless fixtures: groundY = max(ankleL.y, ankleR.y) in body space (SPEC-ASSEMBLY.md). The ankle CAP and footAnchor are skin/stub, never the ground: both fixtures\u2019 bbox maxY (= the ankle cap point, 301.316376 adult / 196.999319 kid) sits BELOW groundY, and a backend standing the character on bbox maxY or footAnchor.y fails the ground gate (PARITY-LEGS ground-line law, carried up).",
+ "heightLaw": "height = groundY - minY over ALL part outlines (bbox minY). In both fixtures minY is the head top: head centre y -52.8 minus radius 60 = -112.8.",
+ "drawOrderLaw": "drawOrder = [legLeft, legRight, footLeft?, footRight?, torso, armLeft, armRight, handLeft?, handRight?, head] with absent parts omitted (SPEC-ASSEMBLY.md). Both fixtures: [legLeft, legRight, torso, armLeft, armRight, handLeft, handRight, head]. Legs behind the torso hem; head last (on top). The gate compares the array exactly, element by element.",
+ "presetLaw": "Fixture inputs are the preset CharacterSpecs EXACTLY as built from the part registries (createDefaultHeadSpec / createDefaultTorsoSpec / createDefaultArmSpec / createDefaultHandSpec / createDefaultLegSpec), with side fields set. Consequences: fills are the registry #FFFFFF (the part batches\u2019 golden fixtures authored #4472C4 instead \u2014 inputs differ by design, formulas do not); the kid torso widthTop is the registry 0.40 (torso-golden.json\u2019s kid fixture input used 0.42 \u2014 its keyPoints must NOT be reused here); kid arm/leg values are the registry-pinned absolutes (arm 54/46/7.65, leg 56/52/8.5).",
+ "howComputed": "A Python implementation of the canonical part formulas (head circle, torso spine+profile outline, arm FK/taper outline, hand circle, leg FK/taper outline) composed through the attach transforms in the canonical order above. Cross-checked against pinned part-fixture values where inputs coincide: torso regular keyPoints (shoulder +/-27.3, hip +/-20.995), leg pose-A local joints for regular and kid (leg-golden.json), hand local point 0 (13, 9.36) / (10, 7.2), head local point 0 (60, 0).",
+ "fixtures": [
+  {
+   "id": "regular-adult",
+   "preset": "regular-adult",
+   "pose": "REST",
+   "formula": "Assembly chain (SPEC-ASSEMBLY.md): torso anchors from computeTorsoAnchors(regular L=130, widthTop 0.42, widthBottom 0.34, profile 1.0/0.92/0.95, bend=lean=0): neck (0,0), shoulderL/R (-/+27.3, 0) [= 130*0.42*1.0/2], hipL/R (-/+20.995, 130) [= 130*0.34*0.95/2]. Head (round r=60): neck anchor local (0,60); placeHeadOnTorso translation = neck + (0, 0.12*60) - (0,60) = (0,-52.8); head centre body (0,-52.8). Arms at REST (shoulderAngle 10, elbowBend 8): dirUpper=(sin10,cos10), elbow=78*dirUpper=(13.544558,76.815005); dirFore at 18 deg, wrist=elbow+70*dirFore, handAnchor=wrist+6*dirFore; body via placeArmOnTorso (translate=shoulder anchor, mirrorX=-1 left / +1 right). Hands (round size 13, centre local (0,9.36)): hand local -> arm local via placeHandOnArm (origin=arm-local handAnchor, basisX=perpLeft(dirFore), basisY=dirFore), THEN arm local -> body via the arm attach transform (composition order is canonical \u2014 see PARITY-ASSEMBLY.md). Legs at REST = leg pose A (hipAngle 8, kneeBend 0): local joints knee (11.829714,84.172786), ankle (23.241908,165.374767), footAnchor (24.076946,171.316376) (pinned in leg-golden.json); body via placeLegOnTorso (translate=hip anchor, mirrorX by side). groundY = max(ankleL.y, ankleR.y) = 295.374767 (footless). height = groundY - minY = 295.374767 - (-112.8) = 408.174767. bbox over all 8 part outlines.",
+   "input": {
+    "character": {
+     "name": "regular-adult",
+     "head": {
+      "type": "round",
+      "radius": 60,
+      "squashY": 1.0,
+      "squashX": 1.0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "face": {
+       "eyes": {
+        "style": "dot",
+        "openness": 1,
+        "gazeX": 0,
+        "gazeY": 0,
+        "spacing": 0.38,
+        "y": -0.1
+       },
+       "mouth": {
+        "style": "smile",
+        "openness": 0,
+        "width": 0.42,
+        "y": 0.38
+       },
+       "brows": {
+        "style": "neutral",
+        "raise": 0,
+        "y": -0.38
+       }
+      },
+      "_anchorsNote": "anchors are computed, not authored (SPEC-HEAD.md); the registry seeds them and computeHeadAnchors recomputes them from the sampled outline. For round r=60 the neck anchor is (0, 60)."
+     },
+     "torso": {
+      "type": "regular",
+      "length": 130,
+      "widthTop": 0.42,
+      "widthBottom": 0.34,
+      "bend": 0,
+      "lean": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); computeTorsoAnchors is the source of truth."
+     },
+     "armLeft": {
+      "type": "regular",
+      "side": "left",
+      "upperLength": 78,
+      "foreLength": 70,
+      "thickness": 9,
+      "shoulderAngle": 0,
+      "elbowBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+     },
+     "armRight": {
+      "type": "regular",
+      "side": "right",
+      "upperLength": 78,
+      "foreLength": 70,
+      "thickness": 9,
+      "shoulderAngle": 0,
+      "elbowBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+     },
+     "handLeft": {
+      "type": "round",
+      "size": 13,
+      "squashX": 1.0,
+      "squashY": 1.0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5
+     },
+     "handRight": {
+      "type": "round",
+      "size": 13,
+      "squashX": 1.0,
+      "squashY": 1.0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5
+     },
+     "legLeft": {
+      "type": "regular",
+      "side": "left",
+      "thighLength": 85,
+      "shinLength": 82,
+      "thickness": 10,
+      "hipAngle": 8,
+      "kneeBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+     },
+     "legRight": {
+      "type": "regular",
+      "side": "right",
+      "thighLength": 85,
+      "shinLength": 82,
+      "thickness": 10,
+      "hipAngle": 8,
+      "kneeBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+     },
+     "_feetNote": "no footLeft/footRight: footless by default (standing law)."
+    },
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10,
+      "elbowBend": 8
+     },
+     "armRight": {
+      "shoulderAngle": 10,
+      "elbowBend": 8
+     },
+     "legLeft": {
+      "hipAngle": 8,
+      "kneeBend": 0
+     },
+     "legRight": {
+      "hipAngle": 8,
+      "kneeBend": 0
+     },
+     "torsoBend": 0,
+     "torsoLean": 0
+    }
+   },
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130
+     },
+     "elbowL": {
+      "x": -40.844558,
+      "y": 76.815005
+     },
+     "wristL": {
+      "x": -62.475747,
+      "y": 143.388961
+     },
+     "handAnchorL": {
+      "x": -64.329849,
+      "y": 149.0953
+     },
+     "elbowR": {
+      "x": 40.844558,
+      "y": 76.815005
+     },
+     "wristR": {
+      "x": 62.475747,
+      "y": 143.388961
+     },
+     "handAnchorR": {
+      "x": 64.329849,
+      "y": 149.0953
+     },
+     "kneeL": {
+      "x": -32.824714,
+      "y": 214.172786
+     },
+     "ankleL": {
+      "x": -44.236908,
+      "y": 295.374767
+     },
+     "footAnchorL": {
+      "x": -45.071946,
+      "y": 301.316376
+     },
+     "kneeR": {
+      "x": 32.824714,
+      "y": 214.172786
+     },
+     "ankleR": {
+      "x": 44.236908,
+      "y": 295.374767
+     },
+     "footAnchorR": {
+      "x": 45.071946,
+      "y": 301.316376
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 295.374767,
+    "height": 408.174767,
+    "bbox": {
+     "minX": -80.204432,
+     "minY": -112.8,
+     "maxX": 80.204432,
+     "maxY": 301.316376
+    },
+    "outlinePointCounts": {
+     "torso": 64,
+     "head": 64,
+     "armLeft": 66,
+     "handLeft": 48,
+     "armRight": 66,
+     "handRight": 48,
+     "legLeft": 66,
+     "legRight": 66
+    },
+    "firstPoints": {
+     "torso": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "head": {
+      "x": 60.0,
+      "y": -52.8
+     },
+     "armLeft": {
+      "x": -36.16327,
+      "y": -1.562834
+     },
+     "handLeft": {
+      "x": -79.585983,
+      "y": 153.979968
+     },
+     "armRight": {
+      "x": 36.16327,
+      "y": -1.562834
+     },
+     "handRight": {
+      "x": 79.585983,
+      "y": 153.979968
+     },
+     "legLeft": {
+      "x": -30.897681,
+      "y": 128.608269
+     },
+     "legRight": {
+      "x": 30.897681,
+      "y": 128.608269
+     }
+    },
+    "drawOrder": [
+     "legLeft",
+     "legRight",
+     "torso",
+     "armLeft",
+     "armRight",
+     "handLeft",
+     "handRight",
+     "head"
+    ]
+   }
+  },
+  {
+   "id": "kid",
+   "preset": "kid",
+   "pose": "REST",
+   "formula": "Assembly chain (SPEC-ASSEMBLY.md): torso anchors from computeTorsoAnchors(kid L=85, widthTop 0.40 [registry kid default \u2014 NOT the 0.42 used by torso-golden.json's kid fixture input], widthBottom 0.34, profile 0.95/0.95/0.95, bend=lean=0): neck (0,0), shoulderL/R (-/+16.15, 0) [= 85*0.40*0.95/2], hipL/R (-/+13.7275, 85) [= 85*0.34*0.95/2]. Head (round r=60, same registry default as the adult): translation (0,-52.8), centre body (0,-52.8). Arms kid (upper 54, fore 46, thickness 7.65) at REST (10, 8): elbow=54*(sin10,cos10)=(9.377002,53.179619); dirFore at 18 deg, wrist=elbow+46*dirFore, handAnchor=wrist+6*dirFore; body via placeArmOnTorso (mirrorX by side). Hands kid-round size 10 (centre local (0,7.2)): placeHandOnArm into arm space, then the arm attach transform into body space (canonical composition order). Legs kid (thigh 56, shin 52, thickness 8.5, pinned absolutes) at REST = leg pose A: local joints knee (7.793694,55.455012), ankle (15.030695,106.948951), footAnchor (15.865734,112.89056) (pinned in leg-golden.json); body via placeLegOnTorso at hip anchors (-/+13.7275, 85). groundY = max(ankleL.y, ankleR.y) = 191.948951 (footless). height = 191.948951 - (-112.8) = 304.748951. bbox over all 8 part outlines.",
+   "input": {
+    "character": {
+     "name": "kid",
+     "head": {
+      "type": "round",
+      "radius": 60,
+      "squashY": 1.0,
+      "squashX": 1.0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "face": {
+       "eyes": {
+        "style": "dot",
+        "openness": 1,
+        "gazeX": 0,
+        "gazeY": 0,
+        "spacing": 0.38,
+        "y": -0.1
+       },
+       "mouth": {
+        "style": "smile",
+        "openness": 0,
+        "width": 0.42,
+        "y": 0.38
+       },
+       "brows": {
+        "style": "neutral",
+        "raise": 0,
+        "y": -0.38
+       }
+      },
+      "_anchorsNote": "anchors are computed, not authored (SPEC-HEAD.md); the registry seeds them and computeHeadAnchors recomputes them from the sampled outline. For round r=60 the neck anchor is (0, 60)."
+     },
+     "torso": {
+      "type": "kid",
+      "length": 85,
+      "widthTop": 0.4,
+      "widthBottom": 0.34,
+      "bend": 0,
+      "lean": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); computeTorsoAnchors is the source of truth."
+     },
+     "armLeft": {
+      "type": "kid",
+      "side": "left",
+      "upperLength": 54,
+      "foreLength": 46,
+      "thickness": 7.65,
+      "shoulderAngle": 0,
+      "elbowBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+     },
+     "armRight": {
+      "type": "kid",
+      "side": "right",
+      "upperLength": 54,
+      "foreLength": 46,
+      "thickness": 7.65,
+      "shoulderAngle": 0,
+      "elbowBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+     },
+     "handLeft": {
+      "type": "kid-round",
+      "size": 10,
+      "squashX": 1.0,
+      "squashY": 1.0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5
+     },
+     "handRight": {
+      "type": "kid-round",
+      "size": 10,
+      "squashX": 1.0,
+      "squashY": 1.0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5
+     },
+     "legLeft": {
+      "type": "kid",
+      "side": "left",
+      "thighLength": 56,
+      "shinLength": 52,
+      "thickness": 8.5,
+      "hipAngle": 8,
+      "kneeBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+     },
+     "legRight": {
+      "type": "kid",
+      "side": "right",
+      "thighLength": 56,
+      "shinLength": 52,
+      "thickness": 8.5,
+      "hipAngle": 8,
+      "kneeBend": 0,
+      "fill": "#FFFFFF",
+      "outline": "#111111",
+      "outlineWidth": 5,
+      "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+     },
+     "_feetNote": "no footLeft/footRight: footless by default (standing law)."
+    },
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10,
+      "elbowBend": 8
+     },
+     "armRight": {
+      "shoulderAngle": 10,
+      "elbowBend": 8
+     },
+     "legLeft": {
+      "hipAngle": 8,
+      "kneeBend": 0
+     },
+     "legRight": {
+      "hipAngle": 8,
+      "kneeBend": 0
+     },
+     "torsoBend": 0,
+     "torsoLean": 0
+    }
+   },
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -16.15,
+      "y": 0
+     },
+     "shoulderR": {
+      "x": 16.15,
+      "y": 0
+     },
+     "hipL": {
+      "x": -13.7275,
+      "y": 85
+     },
+     "hipR": {
+      "x": 13.7275,
+      "y": 85
+     },
+     "elbowL": {
+      "x": -25.527002,
+      "y": 53.179619
+     },
+     "wristL": {
+      "x": -39.741783,
+      "y": 96.928218
+     },
+     "handAnchorL": {
+      "x": -41.595885,
+      "y": 102.634558
+     },
+     "elbowR": {
+      "x": 25.527002,
+      "y": 53.179619
+     },
+     "wristR": {
+      "x": 39.741783,
+      "y": 96.928218
+     },
+     "handAnchorR": {
+      "x": 41.595885,
+      "y": 102.634558
+     },
+     "kneeL": {
+      "x": -21.521194,
+      "y": 140.455012
+     },
+     "ankleL": {
+      "x": -28.758195,
+      "y": 191.948951
+     },
+     "footAnchorL": {
+      "x": -29.593234,
+      "y": 197.89056
+     },
+     "kneeR": {
+      "x": 21.521194,
+      "y": 140.455012
+     },
+     "ankleR": {
+      "x": 28.758195,
+      "y": 191.948951
+     },
+     "footAnchorR": {
+      "x": 29.593234,
+      "y": 197.89056
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 191.948951,
+    "height": 304.748951,
+    "bbox": {
+     "minX": -60.0,
+     "minY": -112.8,
+     "maxX": 60.0,
+     "maxY": 196.999319
+    },
+    "outlinePointCounts": {
+     "torso": 64,
+     "head": 64,
+     "armLeft": 66,
+     "handLeft": 48,
+     "armRight": 66,
+     "handRight": 48,
+     "legLeft": 66,
+     "legRight": 66
+    },
+    "firstPoints": {
+     "torso": {
+      "x": -16.15,
+      "y": 0.0
+     },
+     "head": {
+      "x": 60.0,
+      "y": -52.8
+     },
+     "armLeft": {
+      "x": -23.683779,
+      "y": -1.328409
+     },
+     "handLeft": {
+      "x": -53.331373,
+      "y": 106.391994
+     },
+     "armRight": {
+      "x": 23.683779,
+      "y": -1.328409
+     },
+     "handRight": {
+      "x": 53.331373,
+      "y": 106.391994
+     },
+     "legLeft": {
+      "x": -22.144779,
+      "y": 83.817029
+     },
+     "legRight": {
+      "x": 22.144779,
+      "y": 83.817029
+     }
+    },
+    "drawOrder": [
+     "legLeft",
+     "legRight",
+     "torso",
+     "armLeft",
+     "armRight",
+     "handLeft",
+     "handRight",
+     "head"
+    ]
+   }
+  }
+ ]
+}

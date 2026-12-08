@@ -311,3 +311,57 @@ jobs:
             character-builder/ts-foot-outlines.json
             character-builder/rust-foot-outlines.json
           if-no-files-found: ignore
+
+  assembly-parity:
+    name: ASSEMBLY — typecheck, cargo check, joint/derived parity + serialize round-trip
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS assembled rigs (fixture presets at REST)
+        run: node scripts/dump_assembly.mjs > ts-assembly.json
+
+      - name: Cargo check (Rust assembly mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust assembled rigs
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_assembly > ../rust-assembly.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixtures + joint/derived gates)
+        run: python3 scripts/compare_assembly.py --fixtures tests/fixtures/assembly-golden.json --ts ts-assembly.json --rust rust-assembly.json
+
+      - name: Serialize round-trip gate (all 6 presets, TS + registry-vs-golden)
+        run: node scripts/check_assembly_roundtrip.mjs
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: assembly-parity
+          path: |
+            character-builder/ts-assembly.json
+            character-builder/rust-assembly.json
+          if-no-files-found: ignore

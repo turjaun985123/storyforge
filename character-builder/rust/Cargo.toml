@@ -34,3 +34,7 @@ path = "bin/dump_leg_outlines.rs"
 [[bin]]
 name = "dump_foot_outlines"
 path = "bin/dump_foot_outlines.rs"
+
+[[bin]]
+name = "dump_assembly"
+path = "bin/dump_assembly.rs"
