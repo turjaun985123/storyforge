@@ -1,8 +1,8 @@
 # DSL v0.2 Integration (Batch 12)
 
-Status: **CI pending** — this document records the integration
-rulings and seams applied by the CI coordinator; the verdict
-section at the end is completed from the CI run.
+Status: **CI-GREEN** (run 47969852003, commit `8373db5` — see
+the verdict section at the end). This document records the
+integration rulings and seams applied by the CI coordinator.
 
 Scope: SPEC-DSL-V02.md — pose `in` transition sugar (P1),
 `hold` sugar (P2), walk auto-facing (P7), and the DSL.md guide
@@ -153,4 +153,28 @@ THIS behaviour.
 
 ## CI verdict
 
-(completed from the CI run — see the coordinator report.)
+**CI-GREEN.** Commit `8373db5` on main, run **47969852003** —
+SUCCESS, **12/12 jobs** step-verified (all 11 prior jobs green
+unchanged + the new `dsl-v02` job):
+
+- Comparator: "PARITY OK — DSL v0.2 features (TS + Rust) match
+  dsl-v02-golden.json" — all 3 feature scripts deep-equal the
+  hand-derived expected tracks and are canonical-byte-identical
+  across backends; all 3 error cases produce exactly the pinned
+  diagnostic sets in both backends.
+- the-rescue (story_check): **8/8 checks PASS**, every measured
+  diff 0 (kid x=880 at t=3.5, adult x=760 at t=7.5, ground exact
+  at 1500 in all three ground checks, kid pose `rest` at the
+  hold key t=5.5, adult pose `wave-right` at the arrival t=9 and
+  the hold key t=10).
+- Regression: the `dsl-parity` job (the-wave canonical bytes)
+  and the `agent-test` job (all 4 stories' canonical bytes +
+  assertions) green — no v0.1 output moved, confirming Ruling 1.
+
+First run 47969692108 (commit `f851674`) failed all 12 jobs at
+the shared strict typecheck: TS2366 in `adaptStatement` — the
+parser's v0.2 statement union gained `HoldStatement`, and the
+adapter's switch was no longer exhaustive (the widened early
+return for `hold` is not a type-level narrowing). One fix
+(exhaustive `hold` case in the switch), one push, green. No
+compiler semantics changed in the fix round.
