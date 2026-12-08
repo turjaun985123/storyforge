@@ -181,7 +181,7 @@ fn main() {
     let mut samples_json: Vec<String> = Vec::new();
     for &t in &times {
         let rig = sample_story(&story, t);
-        let member = match rig.members.iter().find(|m| m.id == member_id) {
+        let member = match rig.members.iter().find(|m| m.id == *member_id) {
             Some(m) => m,
             None => fail(&format!(
                 "dump_story_face: member '{member_id}' not in sampled cast of story \
