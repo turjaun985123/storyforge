@@ -40,7 +40,10 @@ export interface Diagnostic {
   severity: DiagnosticSeverity;
 }
 
-/** The verbs a member statement may use in DSL v0.1 (SPEC-DSL.md). */
+/**
+ * The verbs a member statement may use (SPEC-DSL.md for v0.1;
+ * SPEC-DSL-V02.md adds 'hold' in v0.2).
+ */
 export const DSL_VERBS = [
   'pose',
   'move',
@@ -48,6 +51,7 @@ export const DSL_VERBS = [
   'face',
   'scale',
   'place',
+  'hold',
 ] as const;
 
 /** Construct an error diagnostic. */
@@ -134,7 +138,7 @@ export function unknownMemberDiagnostic(
   );
 }
 
-/** Diagnostic for a statement verb outside the DSL v0.1 grammar. */
+/** Diagnostic for a statement verb outside the DSL grammar. */
 export function unknownVerbDiagnostic(
   line: number,
   verb: string,

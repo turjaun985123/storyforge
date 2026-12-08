@@ -1,8 +1,16 @@
 # StoryForge `.story` DSL — Agent Authoring Guide
 
-Status: v0.1. Normative source: `SPEC-DSL.md`. If this guide and the spec
+Status: v0.2. Normative sources: `SPEC-DSL.md` (v0.1 core) and
+`SPEC-DSL-V02.md` (v0.2 additions). If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
+
+**Version note:** v0.2 is **additive over v0.1**. Every v0.1 script
+compiles to exactly the same output as before. v0.2 adds three
+things: a transition duration on `pose` (`pose <id> in <dur>`, §3.2),
+a `hold` verb (§3.8), and automatic facing on `walk` with an optional
+explicit `facing` suffix (§3.4). It also adds reference data (widths
+§7.3, walk pacing §7.4) and the clarifications in §4, §5.1 and §9.
 
 ## 1. What this language is
 
@@ -18,13 +26,14 @@ members: change pose, move, walk, turn, resize, teleport. Everything
 else — keyframe interpolation, walk cycles, ground snapping, rendering —
 is the library's job.
 
-Hard limits of v0.1:
+Hard limits (unchanged in v0.2):
 
 - Scenes: only the two built-in example scenes (§6). No custom scenes,
   no custom characters, no inline poses.
-- No dialogue, no camera, no props, no new verbs. If a story needs one
-  of those, it cannot be expressed in v0.1 — say so instead of
-  improvising syntax. Invented syntax is a compile error, not a feature.
+- No dialogue, no camera, no props, no verbs beyond §3 and §11. If a
+  story needs one of those, it cannot be expressed — say so instead
+  of improvising syntax. Invented syntax is a compile error, not a
+  feature.
 
 ## 2. File structure
 
@@ -86,6 +95,45 @@ suffix sets facing on the same key:
 at 6: kid pose rest facing left
 ```
 
+#### Arriving over a duration: `pose <pose-id> in <dur>` (v0.2)
+
+```
+at <t>: <member> pose <pose-id> in <dur> [smooth] [facing left|right]
+```
+
+Example:
+
+```
+at 3: adult pose wave-right in 1.5 smooth
+```
+
+This reads the way you think about it: the member **arrives** at the
+pose at time `t`, and the transition **starts** at `t − dur`. The
+compiler writes two keys:
+
+- a key at `t − dur` carrying the member's pose *before* this
+  statement (its tracked pose, or its scene pose if it has none yet),
+  with `ease: 'smooth'` if you wrote `smooth`;
+- the pose key at `t` itself, with no ease.
+
+So `in` is how you ask for a smooth **arrival**: the ease lands on
+the segment the transition actually travels, without you having to
+plant it on an earlier key by hand (§4 teaches both patterns).
+
+Rules and failure cases:
+
+- If a key already exists at `t − dur`, the new start key **merges**
+  with it — but it must not carry a different pose; a different pose
+  there is a conflict error. The existing key's ease is set (or
+  overwritten) by this statement: an `in` statement owns the eased
+  segment it creates.
+- `t − dur < 0` is an error.
+- If `t − dur` lands exactly on a key the compiler **generated** for
+  a `move` or `walk`, that is an error naming the collision — v0.2
+  does not rewrite generated keys. Move the statement or the
+  transition so the start time is your own key.
+- Without `in`, `pose` behaves exactly as in v0.1.
+
 ### 3.3 `move` — glide a member to a new x
 
 ```
@@ -113,7 +161,7 @@ move's destination. `move` requires `over` > 0, like `walk`; use
 ### 3.4 `walk` — walk a member to a new x
 
 ```
-at <t>: <member> walk to <x> over <dur> cycles <n>
+at <t>: <member> walk to <x> over <dur> cycles <n> [facing left|right]
 ```
 
 Example:
@@ -129,6 +177,20 @@ pose on each key is the walk-cycle pose for that phase: legs swing
 around the rest hang, torso tips slightly forward. x lerps across the
 whole walk at constant speed. `<n>` must be a positive integer.
 Semantics are detailed in §5.2.
+
+**Facing (v0.2):** a walk now turns the member to face its direction
+of travel automatically — walking to a larger x faces `right`, to a
+smaller x faces `left`, and walking to the same x leaves facing
+unchanged. The generated keys carry that facing, and it becomes the
+member's tracked facing for later statements. This removes the v0.1
+moonwalk trap (walking one way while facing the other because the
+scene or an earlier statement set the facing). To walk while facing
+the *other* way on purpose — backing away, sidling off — add the
+explicit suffix, which overrides the automatic facing:
+
+```
+at 2: adult walk to 200 over 3 cycles 2 facing right
+```
 
 ### 3.5 `face` — turn a member
 
@@ -196,16 +258,54 @@ Scale carries forward untouched, and when the `facing` suffix is
 omitted the key carries no facing field at all — the member's
 tracked facing simply continues.
 
-## 4. The ease rule (`smooth`)
+### 3.8 `hold` — keep a member's state unchanged for a while (v0.2)
 
-In plain words: **`smooth` describes the motion that begins at the key
-it ends up on.**
+```
+at <t>: <member> hold <dur>
+```
 
-Sampling works like this: the segment between two keys is shaped by
-the `ease` field of the key that **starts** the segment. `linear`
-(the default) interpolates at constant rate. `smooth` applies the
-smoothstep curve `u·u·(3 − 2u)` — slow at both ends, fast in the
-middle.
+Example:
+
+```
+at 2: adult hold 3
+```
+
+Guarantees the member's state at `t` stays unchanged until
+`t + dur`. The compiler writes one key at `t + dur` carrying the
+member's currently tracked pose (the pose id, when the tracked pose
+is a plain library id; an inline tracked pose is written as-is).
+That is all it writes: x and facing are *not* repeated on the key —
+they carry forward naturally (§5.1), so the hold key can never fight
+an x or facing another statement set at the same time.
+
+Rules and failure cases:
+
+- There must be a tracked state to hold: a member with no earlier
+  statement (and so no state established in the track) makes `hold`
+  an error — there is nothing to hold. (The member's scene state is
+  what it holds by default anyway; see §5.1.)
+- `t + dur` must not exceed the story `duration`.
+- If a key already exists at `t + dur`, it must agree on pose: a
+  different pose there is a conflict error. If it carries no pose,
+  the hold adds its pose to it.
+- `hold` is sugar for the two-identical-keys pattern in §5.1 — both
+  compile to the same track. Prefer `hold` when the point is "stay
+  as you are"; prefer writing the pose twice when the held pose is
+  itself the point of the beat.
+
+## 4. The ease rule (`smooth`) — two patterns
+
+There are two ways to shape a transition, and they suit different
+moments. Both rest on one fact about sampling: the segment between
+two keys is shaped by the `ease` field of the key that **starts**
+the segment. `linear` (the default) interpolates at constant rate.
+`smooth` applies the smoothstep curve `u·u·(3 − 2u)` — slow at both
+ends, fast in the middle.
+
+### Pattern A — ease-on-start (the raw key rule, v0.1)
+
+In plain words: **`smooth` describes the motion that begins at the
+key it ends up on.**
 
 Where the compiler puts the ease, per verb:
 
@@ -214,28 +314,56 @@ Where the compiler puts the ease, per verb:
 | `pose ... smooth` at `t` | on the key created at `t` | the segment from `t` to the member's next key |
 | `move ... smooth` at `t` | on the move's start key (at `t`) | the move itself, `t` to `t + dur` |
 | `walk` | never — walk keys are always `linear` | — |
-| `face`, `scale`, `place` | these verbs take no `smooth` | — |
+| `face`, `scale`, `place`, `hold` | these verbs take no `smooth` | — |
 
 There is no `linear` suffix: omitting `smooth` means linear, and
 writing `linear` is an unknown-token error. A `smooth` on a member's
 last key shapes nothing (there is no segment after it) and is not an
 error.
 
-Consequence you must internalise: to make a pose change arrive
-smoothly, write `smooth` on the statement that creates the **earlier**
-key — the key the motion starts from — not on the destination key.
-Writing `smooth` on the destination key smooths whatever happens
-*after* that key instead. §8 shows both halves of this: the wave's
-rise is smoothed by `smooth` on the `t = 0` key, and the settle back
-to rest is smoothed by `smooth` on the `t = 4.5` key.
+Consequence you must internalise for raw keys: to make a pose change
+arrive smoothly this way, write `smooth` on the statement that
+creates the **earlier** key — the key the motion starts from — not
+on the destination key. Writing `smooth` on the destination key
+smooths whatever happens *after* that key instead. §8 shows both
+halves of this: the wave's rise is smoothed by `smooth` on the
+`t = 0` key, and the settle back to rest is smoothed by `smooth` on
+the `t = 4.5` key.
 
-**The walk case.** Walk keys are always `linear`, so the first
-gesture after a walk cannot inherit a smooth from the walk itself.
-To smooth it, insert a `pose` key carrying `smooth` at the moment
-the gesture should start easing — e.g. end the walk, then write
-`at <t>: <member> pose rest smooth` and the gesture key after it.
-The inserted key is the ease carrier for the segment that follows
-it; without it, the first post-walk gesture arrives linearly.
+### Pattern B — `in` for arrivals (v0.2, usually what you want)
+
+When you are thinking "the member should *arrive* at this pose,
+smoothly, at time `t`", do not hand-place the ease on an earlier
+key. Use the transition form of `pose` (§3.2):
+
+```
+at 3: adult pose wave-right in 1.5 smooth
+```
+
+You name the arrival time and how long the transition takes; the
+compiler plants the pre-transition pose at `t − dur` and puts the
+ease on that start key for you. Pattern A is still what is happening
+underneath — `in` is sugar over it — but authoring in arrivals
+avoids the destination-key trap entirely. Use Pattern A directly
+only when the key you are writing genuinely *starts* a motion you
+want shaped (a `move`, or the first key of a story-long gesture).
+
+### The walk case
+
+Walk keys are always `linear`, so the first gesture after a walk
+cannot inherit a smooth from the walk itself. Two ways to smooth it:
+
+- **With `in` (preferred):** write the gesture as an arrival —
+  `at <t>: <member> pose wave-right in 1 smooth`. One caution: if
+  `t − dur` lands exactly on a generated walk key, that is a
+  collision error (§3.2) — start the transition after the walk's
+  final key instead.
+- **By hand (v0.1 style):** insert a `pose` key carrying `smooth` at
+  the moment the gesture should start easing — e.g. end the walk,
+  then write `at <t>: <member> pose rest smooth` and the gesture key
+  after it. The inserted key is the ease carrier for the segment
+  that follows it; without it, the first post-walk gesture arrives
+  linearly.
 
 ## 5. Semantics that matter when authoring
 
@@ -263,6 +391,15 @@ it; without it, the first post-walk gesture arrives linearly.
   *carries* rather than authors (a `place` key's scene pose, §3.7)
   are defaults: an explicit statement at the same `t` overrides
   them silently, in either order.
+- **Generated-key collisions from `in` are stricter.** The merging
+  above applies to keys *you* author. A `pose … in <dur>` statement
+  also creates a key — at `t − dur` — and if that start time lands
+  exactly on a key the compiler generated for a `move` or `walk`,
+  the compiler does **not** merge into it: it reports a collision
+  error naming the time and the generated key. v0.2 never rewrites
+  generated keys. (Merging with an existing *authored* key at
+  `t − dur` works as usual, subject to the pose-agreement rule in
+  §3.2.)
 - An `x` may be any number: a member may stand partly or fully
   off-stage (x < 0 or x > 1080) and no diagnostic is raised for the
   x itself. Entrances and exits use this.
@@ -273,8 +410,10 @@ it; without it, the first post-walk gesture arrives linearly.
   toward the next key across the whole gap. To hold a pose from
   `t1` to `t2`, write the same pose at both times (`at t1: … pose
   think` and `at t2: … pose think`); the segment between identical
-  keys is a true hold. There is no `wait` verb in v0.1 — a pause
-  is a gap between keys, shaped by this rule.
+  keys is a true hold. There is no `wait` verb — a pause is a gap
+  between keys, shaped by this rule. Since v0.2 the `hold` verb
+  (§3.8) writes the second of those keys for you:
+  `at t1: <member> hold <t2 − t1>` after the pose key at `t1`.
 - If a member has statements but none at `t = 0`, the compiler
   inserts a plain hold key `{t: 0}`; resolution fills it from the
   member's scene state, so the member starts exactly as the scene
@@ -294,17 +433,17 @@ frame-identical to a programmatic one.
   scene x if there are none. This is why §8 places the kid at 940
   before walking: the scene puts the kid at 700, and without the
   `place` the walk would start at 700.
-- **Facing:** the walk keys carry the member's current tracked facing
-  (same file-order tracking), written on **every** generated key —
-  but only when a statement (`place`, `face`, or `pose … facing`)
-  authored one earlier in the file. If no statement set a facing,
-  the generated keys carry no facing field at all; the member still
-  *appears* with its scene facing when sampled (resolution seeds
-  it), but the keys themselves stay silent — so a `face` written
-  later is still the member's first authored facing. Walk direction
-  and facing are independent: a member can walk to a smaller x while
-  facing either way — set the facing you want with `place` or `face`
-  before the `walk`.
+- **Facing (v0.2):** before generating keys, the walk sets the
+  member's tracked facing to its direction of travel — `right` if
+  the destination x is larger than the start x, `left` if smaller,
+  unchanged if equal — and the generated keys carry that facing on
+  **every** key. An explicit `facing` suffix on the `walk` statement
+  (§3.4) overrides the automatic choice, for backing away or other
+  deliberate mismatches; that suffix value becomes the tracked
+  facing. (In v0.1 the keys instead carried whatever facing earlier
+  statements had tracked, which is how a member could moonwalk:
+  travel one way, face the other. Scripts whose walks already
+  travelled in their tracked facing compile identically in v0.2.)
 - **Key count:** `4·cycles + 1` keys (cycles = 2 → 9 keys), at
   quarter-cycle phases 0, 0.25, 0.5, 0.75, 1, … The final key's pose
   equals the first key's (the cycle closes on a neutral stance), so a
@@ -328,13 +467,13 @@ frame-identical to a programmatic one.
 |---|---|---|---|
 | `place` | none (instant) | unchanged | starting positions, cuts, pops |
 | `move` | glides over `over` seconds | unchanged (pose carries forward) | slides, drifts, magical motion |
-| `walk` | walks over `over` seconds | full walk cycle | a character actually walking somewhere |
+| `walk` | walks over `over` seconds | full walk cycle; faces the direction of travel unless a `facing` suffix says otherwise | a character actually walking somewhere |
 
 ### 5.4 Ground
 
 You never manage the ground. Every character is ground-snapped onto
 the scene's ground line at every instant, whatever its pose, scale, or
-footwear. Do not try to raise or lower a member — v0.1 has no y verb.
+footwear. Do not try to raise or lower a member — the DSL has no y verb.
 A member's `x` is its **ground point** — the point between its feet —
 so a distance between two members is the distance between their
 ground points, and scaling is about that same point.
@@ -416,6 +555,73 @@ way the member faces. A left-facing member waving with `wave-right`
 raises the arm on its own right — which appears on the viewer's left
 — and the facing mirror is applied by the sampler, never by renaming
 the pose. There is no `wave-left`; use the same id for both facings.
+
+### 7.3 Character widths and spacing
+
+A member's `x` is its ground point (§5.4), so spacing two members is
+choosing the distance between ground points — and whether they
+visually overlap depends on how wide each character is. Use this
+table when picking x positions: two members read as standing side by
+side, not overlapping, when their ground points are at least the sum
+of their half-widths apart.
+
+Character widths per preset (full width and half-width at REST,
+from the assembly bounding boxes in
+`tests/fixtures/assembly-golden.json`; computed in
+`examples/v02/guide-data.md`):
+
+| Preset id | Full width | Half-width |
+|---|---|---|
+| `regular-adult` | 160.409 | 80.204 |
+| `kid` | 120.000 | 60.000 |
+| `elder` | *not yet measured* | *not yet measured* |
+| `broad-worker` | *not yet measured* | *not yet measured* |
+| `round-belly-dad` | *not yet measured* | *not yet measured* |
+| `tall-slim` | *not yet measured* | *not yet measured* |
+
+Only `regular-adult` and `kid` have fixture-pinned REST bounding
+boxes today; the other four presets' widths are honestly **not yet
+measured** — do not invent a number for them. (A per-part width
+breakdown — head, torso, arm span — is likewise not yet measured
+for any preset.) Worked example from the measured pair: an adult
+and a kid side by side need their ground points at least
+80.204 + 60.000 = **140.204** units apart to not touch at REST;
+in `first-meeting` they stand 360 apart, comfortably clear.
+
+### 7.4 Walk pacing
+
+A walk's speed is set by two numbers you choose independently:
+distance (`to <x>` minus the start x) and `cycles`. The library's
+walk cycle swings each leg ±20°, so one full cycle covers roughly
+twice the leg's forward swing — for regular adult legs that works
+out to about 120 stage units per cycle. Practical rules:
+
+- **Starting rule: `cycles ≈ distance / 120`.** Round to a whole
+  number of cycles; then set `over` so the pace reads naturally
+  (about 1–1.5 s per cycle is a calm walk; shorter is a hurry).
+- More cycles over the same distance = shorter, quicker steps, not
+  a faster arrival — arrival time is `over`, and only `over`.
+- Fewer cycles than the rule suggests reads as gliding strides;
+  many more reads as marching in place. Both compile fine.
+
+Distance per cycle per preset (computed from the walk formula —
+stride ≈ leg length × 2·sin(20°) ≈ L × 0.684 — and each preset's
+registry leg lengths; full derivation in
+`examples/v02/guide-data.md`):
+
+| Preset (leg type) | Leg total L | Distance per cycle |
+|---|---|---|
+| `regular-adult` (regular) | 167 | **114.235** |
+| `kid` (kid) | 108 | **73.876** |
+| `elder` (elder-thin) | 161.17 | **110.247** |
+| `broad-worker` (muscular) | 162.02 | **110.828** |
+| `round-belly-dad` (regular) | 167 | **114.235** |
+| `tall-slim` (long) | 195.36 | **133.634** |
+
+So the starting rule per preset is `cycles ≈ distance / stride`,
+rounded UP to a whole cycle (minimum 1): a kid needs roughly
+**1.5× the cycles** of an adult for the same distance, and
+long-legged `tall-slim` covers ground at ≈135 units per cycle.
 
 ## 8. Worked example: `the-wave.story`
 
@@ -510,13 +716,18 @@ the compiler prints, not the table below.)
 | Unknown scene id | `scene park` | the `scene` line: unknown scene (only `first-meeting`, `worker-at-dawn` exist) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
-| Unknown verb | `at 1: adult jump` | the statement's line: unknown verb (v0.1 verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`) |
+| Unknown verb | `at 1: adult jump` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`) |
 | Malformed statement | `at 1 adult pose rest` (missing `:`), `move 300 over 2` (missing `to`) | the statement's line: expected form of the verb |
 | Bad number | `at x: ...`, `duration six` | the statement's line: expected a number |
 | Time out of range | `at 7: ...` in a 6-second story; a `move`/`walk` ending after `duration` | the statement's line: time outside `[0, duration]` |
 | Bad walk parameters | `cycles 0`, `cycles 1.5`, `over 0` | the statement's line: cycles must be a positive integer / duration must be > 0 |
 | Bad facing | `face up`, `facing north` | the statement's line: expected `left` or `right` |
 | Conflicting keys | `at 2: kid pose rest` and `at 2: kid pose step` | the second statement's line: both set `pose` at t = 2 (disjoint fields at the same t would have merged) |
+| `in` starts before the story | `at 1: adult pose rest in 2` | the statement's line: transition start (t − dur) is before 0 |
+| `in` collides with a generated key | transition start lands on a `move`/`walk` key | the statement's line: collision with the generated key at that time (§3.2, §5.1) |
+| `in` start key holds another pose | an authored key at `t − dur` carries a different pose | the statement's line: pose conflict at the transition start |
+| `hold` with nothing to hold | `hold` as a member's first statement | the statement's line: no tracked state to hold (§3.8) |
+| `hold` runs past the end | `at 5: adult hold 2` in a 6-second story | the statement's line: hold end (t + dur) outside `[0, duration]` |
 | Scale out of range | `scale 5` | validation **error**: scale outside 0.3..3 — blocks output like any other error |
 | Member of the wrong scene | using `worker` in `first-meeting` | unknown member — member ids belong to the chosen scene only |
 
@@ -526,7 +737,8 @@ does something you probably did not intend:
 - **`smooth` on the destination key.** `at 2: adult pose wave-right
   smooth` after a rest key at 0 makes the *segment after* t = 2
   smooth; the rise 0 → 2 stays linear. Put `smooth` on the key the
-  motion starts from (§4).
+  motion starts from (§4, Pattern A) — or sidestep the trap with an
+  arrival: `at 2: adult pose wave-right in 2 smooth` (§4, Pattern B).
 - **Forgetting `place` before `walk`.** The walk starts from the
   member's tracked x. If the member is already where the scene put
   it, `walk to <same x>` walks in place. Set the start with `place`
@@ -574,11 +786,13 @@ story <name> duration <seconds>
 scene <first-meeting|worker-at-dawn>
 
 at <t>: <member> pose <pose-id> [smooth] [facing left|right]
+at <t>: <member> pose <pose-id> in <dur> [smooth] [facing left|right]   (v0.2)
 at <t>: <member> move to <x> over <dur> [smooth]
-at <t>: <member> walk to <x> over <dur> cycles <n>
+at <t>: <member> walk to <x> over <dur> cycles <n> [facing left|right]  (v0.2: facing optional; default = direction of travel)
 at <t>: <member> face left|right
 at <t>: <member> scale <s>
 at <t>: <member> place <x> [facing left|right]
+at <t>: <member> hold <dur>                                             (v0.2)
 ```
 
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`.

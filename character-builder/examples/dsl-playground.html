@@ -5,19 +5,21 @@
 
   The human/agent gate for SPEC-DSL.md (Batch 10): paste a .story
   script, press Compile & Play, and watch it on the true 9:16 stage
-  (1080 x 1920). An inline compiler implements DSL v0.1 exactly:
+  (1080 x 1920). An inline compiler implements DSL v0.2 exactly
+  (v0.1 per SPEC-DSL.md + the v0.2 additions of SPEC-DSL-V02.md):
 
     story <name> duration <seconds>     (first statement, exactly one)
-    scene <example-scene-id>            (exactly one; v0.1 scenes:
+    scene <example-scene-id>            (exactly one; scenes:
                                          first-meeting, worker-at-dawn)
-    at <t>: <member> pose <pose-id> [smooth] [facing left|right]
+    at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing left|right]
+    at <t>: <member> hold <dur>
     at <t>: <member> place <x> [facing left|right]
     at <t>: <member> move to <x> over <dur> [smooth]
-    at <t>: <member> walk to <x> over <dur> cycles <n>
+    at <t>: <member> walk to <x> over <dur> cycles <n> [facing left|right]
     at <t>: <member> face left|right
     at <t>: <member> scale <s>
 
-  Compilation law (SPEC-DSL + the STORY batch's fixture rulings):
+  Compilation law (SPEC-DSL + SPEC-DSL-V02 + the STORY batch's fixture rulings):
     - '#' starts a comment; blank lines ignored; indentation free.
     - 'smooth' writes ease 'smooth' onto the key the statement
       creates (for 'move', onto the move's START key) — ease lives
@@ -31,6 +33,23 @@
       tracked x at that point in the file, facing = tracked facing
       (emitted on EVERY generated key, per the STORY CI ruling);
       tracked x/facing update in FILE order as statements compile.
+    - v0.2 'pose ... in <dur>': the member ARRIVES at the pose at t;
+      a start key at t - dur carries the pose tracked before the
+      statement (or the scene pose if none) with the statement's
+      ease ('smooth' if given); the arrival key at t carries no
+      ease. Merging into an existing authored key at t - dur is
+      allowed (its pose must agree; the 'in' statement owns that
+      segment's ease), but landing on a generated walk/move key is
+      an error — v0.2 does not rewrite generated keys.
+    - v0.2 'hold <dur>': writes ONE key at t + dur carrying only the
+      member's tracked pose (id or inline), so the state at t holds
+      unchanged until then; x/facing carry forward on their own.
+      An error when no pose state is tracked yet, or past duration.
+    - v0.2 walk AUTO-FACING: without a 'facing' suffix, a walk sets
+      the tracked facing to its travel direction (toX > fromX ->
+      right, < -> left, = -> unchanged) before generating keys, so
+      a member no longer moonwalks against its facing; an explicit
+      'facing <dir>' suffix overrides the automatic choice.
     - Compilation collects ALL errors as line-numbered diagnostics
       and returns NO story when any exist (no partial output).
 
@@ -127,25 +146,28 @@
 </head>
 <body>
 <h1>DSL playground — write a story, watch it play</h1>
-<p class="sub">storyforge character-builder · DSL v0.1 (SPEC-DSL) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
+<p class="sub">storyforge character-builder · DSL v0.2 (SPEC-DSL + SPEC-DSL-V02) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
 
 <div class="layout">
   <div class="editor-pane">
     <label for="scriptBox">Story script (.story)</label>
-    <textarea id="scriptBox" spellcheck="false">story the-wave duration 6
+    <textarea id="scriptBox" spellcheck="false">story v02-demo duration 10
 scene first-meeting
 
 at 0: kid place 940 facing left
-at 0: adult pose rest smooth
-at 1.5: adult pose wave-right
-at 4.5: adult pose wave-right smooth
-at 6: adult pose rest
+at 0: adult pose rest
 at 0.5: kid walk to 700 over 3 cycles 2
-at 6: kid pose rest facing left
+at 2: adult pose wave-right in 1.5 smooth
+at 4: adult hold 1.5
+at 5: kid pose wave-right in 1 smooth facing left
+at 6.5: kid walk to 900 over 2.5 cycles 2
+at 7: adult pose rest in 1 smooth
+at 10: kid pose rest in 0.5
 </textarea>
     <div class="editor-actions">
       <button class="compile" id="compileBtn" type="button">Compile &amp; Play</button>
-      <span class="compile-note">verbs: pose · place · move · walk · face · scale — see SPEC-DSL.md</span>
+      <button class="compile" id="waveBtn" type="button">Load ‘the-wave’</button>
+      <span class="compile-note">verbs: pose · hold · place · move · walk · face · scale — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing — see SPEC-DSL-V02.md</span>
     </div>
     <label>Diagnostics</label>
     <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
@@ -160,7 +182,7 @@ at 6: kid pose rest facing left
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">The prefilled script is the canonical ‘the-wave’: the adult waves (smooth up, smooth down) while the kid walks in from x 940 to 700 and settles. Try changing a time, a pose, or the walk target — or write a <em>worker-at-dawn</em> script — and compile again.</p>
+    <p class="caption">The prefilled script is a short DSL v0.2 demo: the adult <em>arrives</em> at a wave with ‘pose … in 1.5 smooth’ and <em>holds</em> it, while the kid walks in, waves back, then walks right again — turning automatically (walk auto-facing, no ‘face’ statement needed). ‘Load ‘the-wave’’ restores the canonical v0.1 script, which compiles exactly as before. Try changing a time, a pose, or the walk target — or write a <em>worker-at-dawn</em> script — and compile again.</p>
   </div>
 </div>
 
@@ -570,7 +592,7 @@ function sampleTrack(resolvedKeys, t) {
 }
 
 // =====================================================================
-// DSL COMPILER (SPEC-DSL v0.1, inline). compileStoryScript(text)
+// DSL COMPILER (SPEC-DSL v0.2, inline). compileStoryScript(text)
 // returns { story, errors } — errors is a list of { line, message }
 // diagnostics collected across the WHOLE script (never fail-fast,
 // never a stack trace); story is null whenever errors is non-empty
@@ -578,6 +600,9 @@ function sampleTrack(resolvedKeys, t) {
 // =====================================================================
 const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'];
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+// Poses are ids (strings) or inline pose objects; equality is
+// structural so merge/conflict checks work for both.
+const posesEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function compileStoryScript(text) {
   const errors = [];
@@ -589,27 +614,36 @@ function compileStoryScript(text) {
   let sawStatement = false;
 
   // Per-member compilation state: keys (with the line each field came
-  // from, for merge-conflict diagnostics) + tracked x/facing, which
-  // update in FILE order and feed walk's fromX/facing defaults.
-  const members = new Map(); // id -> { keys: [], trackedX, trackedFacing }
+  // from, for merge-conflict diagnostics) + tracked x/facing/pose,
+  // which update in FILE order and feed walk's fromX/facing defaults
+  // and the v0.2 'in'/'hold' sugars. trackedPose starts undefined: it
+  // is set by pose/place statements and by walk (the final generated
+  // key's pose); 'hold' errors while it is still undefined.
+  const members = new Map(); // id -> { keys: [], trackedX, trackedFacing, trackedPose }
   const memberState = (id) => {
     if (!members.has(id)) {
       const m = scene.cast.find((c) => c.id === id);
-      members.set(id, { keys: [], trackedX: m.x, trackedFacing: m.facing ?? 'right' });
+      members.set(id, {
+        keys: [], trackedX: m.x, trackedFacing: m.facing ?? 'right', trackedPose: undefined,
+      });
     }
     return members.get(id);
   };
+  const findKey = (id, t) => memberState(id).keys.find((k) => Math.abs(k.t - t) < 1e-9);
 
   // Add a key's fields at time t, merging with an existing key at the
   // same t when the fields are disjoint; a field set twice at one t
-  // (from two statements) is an error naming both lines.
-  function addKeyFields(id, t, fields, line) {
+  // (from two statements) is an error naming both lines. Keys a
+  // walk/move expansion touches are marked generated (_gen): the
+  // v0.2 'in' sugar may not land its start key on one.
+  function addKeyFields(id, t, fields, line, generated = false) {
     const st = memberState(id);
     let key = st.keys.find((k) => Math.abs(k.t - t) < 1e-9);
     if (!key) {
       key = { t, _lines: {} };
       st.keys.push(key);
     }
+    if (generated) key._gen = true;
     for (const f of KEY_FIELDS) {
       if (fields[f] === undefined) continue;
       if (key[f] !== undefined) {
@@ -716,12 +750,96 @@ function compileStoryScript(text) {
         const poseId = args[0];
         if (poseId === undefined) { err(line, `'pose' needs a pose id (known: ${Object.keys(POSES).join(', ')})`); return; }
         if (!POSES[poseId]) { err(line, `unknown pose '${poseId}' (known: ${Object.keys(POSES).join(', ')})`); return; }
-        const { smooth, facing, leftover } = takeSuffixes(args.slice(1));
+        // v0.2: optional 'in <dur>' directly after the pose id.
+        let inDur = null;
+        let suffixArgs = args.slice(1);
+        if (suffixArgs[0] === 'in') {
+          inDur = parseNum(suffixArgs[1], line, 'pose transition duration');
+          if (inDur === null) return;
+          if (inDur <= 0) { err(line, `'pose ... in' duration must be > 0, got ${inDur}`); return; }
+          suffixArgs = suffixArgs.slice(2);
+        }
+        const { smooth, facing, leftover } = takeSuffixes(suffixArgs);
         if (leftover.length) { err(line, `unexpected token(s) after pose statement: ${leftover.join(' ')}`); return; }
-        const fields = { pose: poseId };
-        if (smooth) fields.ease = 'smooth';
-        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
-        addKeyFields(memberId, t, fields, line);
+        if (inDur === null) {
+          // v0.1 behaviour, unchanged.
+          const fields = { pose: poseId };
+          if (smooth) fields.ease = 'smooth';
+          if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
+          addKeyFields(memberId, t, fields, line);
+          st.trackedPose = poseId;
+          return;
+        }
+        // 'in': ARRIVE at the pose at t; the transition starts at
+        // t - inDur on a key carrying the pose tracked BEFORE this
+        // statement (or the scene pose if none), eased by 'smooth'
+        // when given. The arrival key at t carries no ease.
+        const startT = t - inDur;
+        if (startT < -1e-9) {
+          err(line, `member '${memberId}': 'pose ${poseId} in ${inDur}' at t=${t} would start its transition at t=${startT}, before the story begins`);
+          return;
+        }
+        const poseBefore = st.trackedPose !== undefined ? st.trackedPose : member.pose;
+        const existing = findKey(memberId, startT);
+        if (existing && existing._gen) {
+          err(line, `member '${memberId}': 'pose ${poseId} in ${inDur}' transition starts at t=${startT}, which collides with a generated walk/move key — v0.2 does not rewrite generated keys`);
+          return;
+        }
+        if (existing) {
+          // Merge into the authored key: its pose must agree, and
+          // this statement owns the eased segment it creates, so a
+          // 'smooth' here overwrites the key's ease.
+          if (existing.pose !== undefined && !posesEqual(existing.pose, poseBefore)) {
+            err(line, `member '${memberId}': 'pose ${poseId} in ${inDur}' needs the key at t=${startT} to carry the previous pose, but it already carries a different pose (set on line ${existing._lines.pose}) — merge conflict`);
+            return;
+          }
+          if (existing.pose === undefined) {
+            existing.pose = poseBefore;
+            existing._lines.pose = line;
+          }
+          if (smooth) { existing.ease = 'smooth'; existing._lines.ease = line; }
+        } else {
+          const startFields = { pose: poseBefore };
+          if (smooth) startFields.ease = 'smooth';
+          addKeyFields(memberId, startT, startFields, line);
+        }
+        const arrival = { pose: poseId };
+        if (facing !== undefined) { arrival.facing = facing; st.trackedFacing = facing; }
+        addKeyFields(memberId, t, arrival, line);
+        st.trackedPose = poseId;
+        return;
+      }
+
+      if (verb === 'hold') {
+        // v0.2: at <t>: <member> hold <dur> — one key at t + dur
+        // carrying ONLY the tracked pose, so the state at t holds
+        // unchanged until then (x/facing carry forward naturally).
+        const dur = parseNum(args[0], line, 'hold duration');
+        if (dur === null) return;
+        if (args.length > 1) { err(line, `unexpected token(s) after hold statement: ${args.slice(1).join(' ')}`); return; }
+        if (dur <= 0) { err(line, `'hold' duration must be > 0, got ${dur}`); return; }
+        if (duration !== null && t + dur > duration + 1e-9) {
+          err(line, `member '${memberId}': 'hold ${dur}' at t=${t} ends at t=${t + dur}, past the story duration ${duration}`);
+          return;
+        }
+        if (st.trackedPose === undefined) {
+          err(line, `member '${memberId}': 'hold' has nothing to hold — no pose state is tracked for this member yet (author a pose, place or walk first)`);
+          return;
+        }
+        const endT = t + dur;
+        const existing = findKey(memberId, endT);
+        if (existing) {
+          if (existing.pose !== undefined && !posesEqual(existing.pose, st.trackedPose)) {
+            err(line, `member '${memberId}': 'hold' until t=${endT} would need that key to carry the tracked pose, but it already carries a different pose (set on line ${existing._lines.pose}) — conflict`);
+            return;
+          }
+          if (existing.pose === undefined) {
+            existing.pose = st.trackedPose;
+            existing._lines.pose = line;
+          }
+        } else {
+          addKeyFields(memberId, endT, { pose: st.trackedPose }, line);
+        }
         return;
       }
 
@@ -738,6 +856,7 @@ function compileStoryScript(text) {
         if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
         addKeyFields(memberId, t, fields, line);
         st.trackedX = x;
+        if (fields.pose !== undefined) st.trackedPose = fields.pose;
         return;
       }
 
@@ -761,26 +880,43 @@ function compileStoryScript(text) {
           if (leftover.length) { err(line, `unexpected token(s) after move statement: ${leftover.join(' ')}`); return; }
           const startFields = { x: st.trackedX };
           if (smooth) startFields.ease = 'smooth'; // ease on the move's START key
-          addKeyFields(memberId, t, startFields, line);
-          addKeyFields(memberId, t + dur, { x: toX }, line);
+          addKeyFields(memberId, t, startFields, line, true);
+          addKeyFields(memberId, t + dur, { x: toX }, line, true);
           st.trackedX = toX;
           return;
         }
-        // walk
+        // walk (v0.2: optional 'facing <dir>' suffix + auto-facing)
         if (args[4] !== 'cycles') { err(line, `malformed 'walk' — expected 'cycles <n>' after the duration`); return; }
         const cycles = parseNum(args[5], line, 'walk cycles');
         if (cycles === null) return;
         if (!Number.isInteger(cycles) || cycles <= 0) { err(line, `walk cycles must be a positive integer, got ${args[5]}`); return; }
-        if (args.length > 6) { err(line, `unexpected token(s) after walk statement: ${args.slice(6).join(' ')}`); return; }
+        let explicitFacing;
+        if (args.length > 6) {
+          if (args[6] === 'facing' && args.length === 8) {
+            const f = parseFacing(args[7], line);
+            if (f === null) return;
+            explicitFacing = f;
+          } else {
+            err(line, `unexpected token(s) after walk statement: ${args.slice(6).join(' ')}`);
+            return;
+          }
+        }
+        // Auto-facing: travel direction wins unless a suffix pins
+        // the facing; a zero-length walk keeps the tracked facing.
+        const fromX = st.trackedX;
+        const walkFacing = explicitFacing
+          ?? (toX > fromX ? 'right' : toX < fromX ? 'left' : st.trackedFacing);
+        st.trackedFacing = walkFacing;
         const keys = generateWalkKeys({
-          fromX: st.trackedX, toX, startT: t, duration: dur, cycles,
-          facing: st.trackedFacing,
+          fromX, toX, startT: t, duration: dur, cycles,
+          facing: walkFacing,
         });
         for (const k of keys) {
           const fields = { pose: k.pose, x: k.x, ease: k.ease, facing: k.facing };
-          addKeyFields(memberId, k.t, fields, line);
+          addKeyFields(memberId, k.t, fields, line, true);
         }
         st.trackedX = toX;
+        st.trackedPose = keys[keys.length - 1].pose;
         return;
       }
 
@@ -803,8 +939,8 @@ function compileStoryScript(text) {
       }
 
       err(line, verb === undefined
-        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale)`
-        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale)`);
+        ? `missing verb after member '${memberId}' (verbs: pose, hold, place, move, walk, face, scale)`
+        : `unknown verb '${verb}' (verbs: pose, hold, place, move, walk, face, scale)`);
       return;
     }
 
@@ -823,7 +959,7 @@ function compileStoryScript(text) {
     const st = members.get(member.id);
     if (!st || st.keys.length === 0) continue;
     const keys = st.keys
-      .map(({ _lines, ...k }) => k)
+      .map(({ _lines, _gen, ...k }) => k)
       .sort((a, b) => a.t - b.t);
     if (Math.abs(keys[0].t) > 1e-9) {
       const hold = { t: 0 };
@@ -1065,7 +1201,22 @@ const scrubber = document.getElementById('scrubber');
 const readout = document.getElementById('timeReadout');
 const scriptBox = document.getElementById('scriptBox');
 const compileBtn = document.getElementById('compileBtn');
+const waveBtn = document.getElementById('waveBtn');
 const diagBox = document.getElementById('diagnostics');
+
+// The canonical v0.1 script (story-golden fixture story), kept one
+// click away: it must compile under v0.2 exactly as it did before.
+const THE_WAVE_SCRIPT = `story the-wave duration 6
+scene first-meeting
+
+at 0: kid place 940 facing left
+at 0: adult pose rest smooth
+at 1.5: adult pose wave-right
+at 4.5: adult pose wave-right smooth
+at 6: adult pose rest
+at 0.5: kid walk to 700 over 3 cycles 2
+at 6: kid pose rest facing left
+`;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setSize(540, 960, false);
@@ -1163,8 +1314,12 @@ function compileAndPlay() {
   renderFrame(0);
 }
 compileBtn.addEventListener('click', compileAndPlay);
+waveBtn.addEventListener('click', () => {
+  scriptBox.value = THE_WAVE_SCRIPT;
+  compileAndPlay();
+});
 
-// Compile the prefilled canonical script on load and play it.
+// Compile the prefilled v0.2 demo script on load and play it.
 compileAndPlay();
 requestAnimationFrame(tick);
 </script>

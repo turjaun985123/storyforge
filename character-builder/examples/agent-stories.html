@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <!--
   storyforge / character-builder — AGENT STORIES player
-  Batch 11 (THE AGENT TEST), Agent 7/10 deliverable.
+  Batch 11 (THE AGENT TEST), Agent 7/10 deliverable; updated in
+  Batch 12 (DSL v0.2), Agent 9/10: inline compiler gained the
+  SPEC-DSL-V02 features and the selector gained the v0.2 fixture
+  story.
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -12,18 +15,28 @@
     hide-and-seek   (scene first-meeting)
     the-farewell    (scene first-meeting)
 
+  — plus the DSL v0.2 fixture story (SPEC-DSL-V02 regression law:
+  it exercises `pose ... in <dur>`, `hold`, and a walk whose facing
+  comes from its travel direction):
+
+    the-rescue      (examples/v02/, scene first-meeting)
+
   STORY LOADING: this page is static, so at runtime it fetches each
-  story's source from agent-test/<name>.story, relative to this
-  page (the page lives in examples/, the stories in
-  examples/agent-test/). That works when the examples/ directory is
-  served over HTTP, e.g. `python3 -m http.server` run in examples/.
+  story's source relative to this page — agent-test/<name>.story
+  for the four agent-test stories, v02/the-rescue.story for the
+  v0.2 fixture (the page lives in examples/). That works when the
+  examples/ directory is served over HTTP, e.g.
+  `python3 -m http.server` run in examples/.
   If a fetch fails — the page was opened via file://, or an author
   file has not landed yet — the diagnostics panel says so and the
   script box becomes a PASTE FALLBACK: paste the .story text there
   and press Compile & Play. The fetched source is shown in the same
   box, so what plays is always exactly what is visible.
 
-  ENGINE: the inline DSL v0.1 compiler, timeline sampling
+  ENGINE: the inline DSL v0.2 compiler (v0.1 statements compile
+  exactly as before; v0.2 adds the `pose ... in <dur>` transition
+  sugar, the `hold` verb, and walk auto-facing with an explicit
+  `facing` suffix override — see SPEC-DSL-V02), timeline sampling
   (SPEC-STORY) and scene rendering are the dsl-playground.html
   inline approach, copied from examples/dsl-playground.html (see
   its header for the full compilation law): canonical part formulas
@@ -131,11 +144,11 @@
 </head>
 <body>
 <h1>Agent stories — the agent test, playing</h1>
-<p class="sub">storyforge character-builder · Batch 11 (SPEC-AGENT-TEST) · four stories written by fresh agents from DSL.md alone · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
+<p class="sub">storyforge character-builder · Batch 11 (SPEC-AGENT-TEST) + Batch 12 (DSL v0.2) · four stories written by fresh agents from DSL.md alone, plus the v0.2 fixture story · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
 
 <div class="layout">
   <div class="editor-pane">
-    <label>Agent-test stories (examples/agent-test/)</label>
+    <label>Stories — agent-test (examples/agent-test/) + v0.2 fixture (examples/v02/)</label>
     <div class="story-list">
       <div class="story-item">
         <button class="story-btn" type="button" data-story="morning-shift">morning-shift</button>
@@ -152,6 +165,10 @@
       <div class="story-item">
         <button class="story-btn" type="button" data-story="the-farewell">the-farewell</button>
         <span class="story-brief">first-meeting — adult leaves left, turns back, waves; kid waves and stays</span>
+      </div>
+      <div class="story-item">
+        <button class="story-btn" type="button" data-story="the-rescue" data-path="v02/the-rescue.story">the-rescue</button>
+        <span class="story-brief">first-meeting — DSL v0.2 fixture: `in` transitions, `hold`, auto-facing walk</span>
       </div>
     </div>
     <label for="scriptBox">Story script (.story) — fetched source, or paste fallback</label>
@@ -173,7 +190,7 @@
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em>, compiled by the inline DSL v0.1 compiler, and played. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>), compiled by the inline DSL v0.2 compiler, and played. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -583,14 +600,41 @@ function sampleTrack(resolvedKeys, t) {
 }
 
 // =====================================================================
-// DSL COMPILER (SPEC-DSL v0.1, inline). compileStoryScript(text)
-// returns { story, errors } — errors is a list of { line, message }
-// diagnostics collected across the WHOLE script (never fail-fast,
-// never a stack trace); story is null whenever errors is non-empty
-// (no partial StorySpec). See the header comment for the full law.
+// DSL COMPILER (SPEC-DSL v0.1 + SPEC-DSL-V02, inline).
+// compileStoryScript(text) returns { story, errors } — errors is a
+// list of { line, message } diagnostics collected across the WHOLE
+// script (never fail-fast, never a stack trace); story is null
+// whenever errors is non-empty (no partial StorySpec). See the
+// header comment for the full law. v0.2 additions (additive — v0.1
+// scripts compile exactly as before):
+//   * pose ... in <dur> [smooth] [facing <dir>] — arrive at the pose
+//     at t; a start key at t-dur carries the member's tracked pose
+//     (scene pose if none) with this statement's ease. Merging into
+//     an existing AUTHORED key at t-dur requires pose agreement and
+//     overwrites its ease (`in` owns the segment it creates);
+//     landing on a GENERATED walk/move key is an error — v0.2 does
+//     not rewrite generated keys.
+//   * hold <dur> — a key at t+dur repeating ONLY the tracked pose,
+//     so the state at t holds unchanged until t+dur.
+//   * walk ... [facing <dir>] — without the suffix, the walk's
+//     facing is its travel direction (P7 auto-facing), which also
+//     becomes the tracked facing before the keys are generated.
 // =====================================================================
 const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'];
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+
+// Pose refs are plain data (an id string or an inline pose object);
+// equality is structural, key order aside.
+function poseEqual(a, b) {
+  if (typeof a === 'string' || typeof b === 'string') return a === b;
+  const canon = (v) => {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`;
+  };
+  return canon(a) === canon(b);
+}
+const clonePoseRef = (ref) => (typeof ref === 'string' ? ref : clonePose(ref));
 
 function compileStoryScript(text) {
   const errors = [];
@@ -602,13 +646,22 @@ function compileStoryScript(text) {
   let sawStatement = false;
 
   // Per-member compilation state: keys (with the line each field came
-  // from, for merge-conflict diagnostics) + tracked x/facing, which
-  // update in FILE order and feed walk's fromX/facing defaults.
-  const members = new Map(); // id -> { keys: [], trackedX, trackedFacing }
+  // from, for merge-conflict diagnostics) + tracked x/facing/pose,
+  // which update in FILE order and feed walk's fromX/facing defaults
+  // and the v0.2 `in`/`hold` sugars. `generated` records the times of
+  // keys a move/walk statement generated (v0.2 `in` may not land its
+  // start key on one).
+  const members = new Map(); // id -> { keys: [], trackedX, trackedFacing, trackedPose, generated: [] }
   const memberState = (id) => {
     if (!members.has(id)) {
       const m = scene.cast.find((c) => c.id === id);
-      members.set(id, { keys: [], trackedX: m.x, trackedFacing: m.facing ?? 'right' });
+      members.set(id, {
+        keys: [],
+        trackedX: m.x,
+        trackedFacing: m.facing ?? 'right',
+        trackedPose: m.pose ?? 'rest',
+        generated: [],
+      });
     }
     return members.get(id);
   };
@@ -631,6 +684,58 @@ function compileStoryScript(text) {
         key[f] = fields[f];
         key._lines[f] = line;
       }
+    }
+  }
+
+  const findKey = (st, t) => st.keys.find((k) => Math.abs(k.t - t) < 1e-9);
+  const generatedAt = (st, t) => st.generated.find((g) => Math.abs(g.t - t) < 1e-9);
+
+  // The `pose ... in <dur>` start key (SPEC-DSL-V02 §1): carries the
+  // member's tracked pose + this statement's ease. Unlike
+  // addKeyFields, merging into an existing key here uses pose
+  // AGREEMENT (a different pose is the conflict) and the ease is
+  // overwritten — `in` owns the eased segment it creates. Landing on
+  // a generated walk/move key is an error naming the collision.
+  function addTransitionStartKey(id, startT, ease, line) {
+    const st = memberState(id);
+    const gen = generatedAt(st, startT);
+    if (gen) {
+      err(line, `member '${id}': 'in' transition starts at t=${startT}, which collides with a generated ${gen.kind} key from line ${gen.line} — v0.2 does not rewrite generated keys`);
+      return;
+    }
+    const pose = st.trackedPose;
+    let key = findKey(st, startT);
+    if (key) {
+      if (key.pose !== undefined && !poseEqual(key.pose, pose)) {
+        err(line, `member '${id}': 'in' transition starts at t=${startT} from the tracked pose, but the key there already carries a different pose (line ${key._lines.pose}) — conflict`);
+        return;
+      }
+      if (key.pose === undefined) { key.pose = clonePoseRef(pose); key._lines.pose = line; }
+      key.ease = ease;
+      key._lines.ease = line;
+    } else {
+      key = { t: startT, pose: clonePoseRef(pose), ease, _lines: { pose: line, ease: line } };
+      st.keys.push(key);
+    }
+  }
+
+  // The `hold <dur>` key (SPEC-DSL-V02 §2, PIN): writes ONLY the
+  // tracked pose at t+dur (x/facing carry forward naturally). An
+  // existing key there must agree on pose; hold adds the pose if
+  // absent and never overwrites anything.
+  function addHoldKey(id, endT, line) {
+    const st = memberState(id);
+    const pose = st.trackedPose;
+    let key = findKey(st, endT);
+    if (key) {
+      if (key.pose !== undefined && !poseEqual(key.pose, pose)) {
+        err(line, `member '${id}': 'hold' would repeat the tracked pose at t=${endT}, but the key there already carries a different pose (line ${key._lines.pose}) — conflict`);
+        return;
+      }
+      if (key.pose === undefined) { key.pose = clonePoseRef(pose); key._lines.pose = line; }
+    } else {
+      key = { t: endT, pose: clonePoseRef(pose), _lines: { pose: line } };
+      st.keys.push(key);
     }
   }
 
@@ -729,12 +834,32 @@ function compileStoryScript(text) {
         const poseId = args[0];
         if (poseId === undefined) { err(line, `'pose' needs a pose id (known: ${Object.keys(POSES).join(', ')})`); return; }
         if (!POSES[poseId]) { err(line, `unknown pose '${poseId}' (known: ${Object.keys(POSES).join(', ')})`); return; }
-        const { smooth, facing, leftover } = takeSuffixes(args.slice(1));
+        // v0.2: `pose <id> in <dur> [smooth] [facing <dir>]` — the
+        // member ARRIVES at the pose at t; the transition starts at
+        // t - dur with a start key carrying the tracked pose.
+        let inDur = null;
+        let suffixFrom = 1;
+        if (args[1] === 'in') {
+          inDur = parseNum(args[2], line, "'in' transition duration");
+          if (inDur === null) return;
+          suffixFrom = 3;
+        }
+        const { smooth, facing, leftover } = takeSuffixes(args.slice(suffixFrom));
         if (leftover.length) { err(line, `unexpected token(s) after pose statement: ${leftover.join(' ')}`); return; }
+        if (inDur !== null) {
+          if (inDur <= 0) { err(line, `'in' duration must be > 0, got ${inDur}`); return; }
+          const startT = t - inDur;
+          if (startT < -1e-9) {
+            err(line, `member '${memberId}': 'in' transition of ${inDur}s ending at t=${t} would start at t=${startT}, before the story begins`);
+            return;
+          }
+          addTransitionStartKey(memberId, Math.max(startT, 0), smooth ? 'smooth' : 'linear', line);
+        }
         const fields = { pose: poseId };
-        if (smooth) fields.ease = 'smooth';
+        if (inDur === null && smooth) fields.ease = 'smooth'; // with `in`, the ease lives on the start key; the arrival key carries none
         if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
         addKeyFields(memberId, t, fields, line);
+        st.trackedPose = poseId;
         return;
       }
 
@@ -751,6 +876,7 @@ function compileStoryScript(text) {
         if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
         addKeyFields(memberId, t, fields, line);
         st.trackedX = x;
+        st.trackedPose = member.pose ?? 'rest'; // the placed key carries the scene pose
         return;
       }
 
@@ -776,6 +902,7 @@ function compileStoryScript(text) {
           if (smooth) startFields.ease = 'smooth'; // ease on the move's START key
           addKeyFields(memberId, t, startFields, line);
           addKeyFields(memberId, t + dur, { x: toX }, line);
+          st.generated.push({ t, kind: 'move', line }, { t: t + dur, kind: 'move', line });
           st.trackedX = toX;
           return;
         }
@@ -784,16 +911,36 @@ function compileStoryScript(text) {
         const cycles = parseNum(args[5], line, 'walk cycles');
         if (cycles === null) return;
         if (!Number.isInteger(cycles) || cycles <= 0) { err(line, `walk cycles must be a positive integer, got ${args[5]}`); return; }
-        if (args.length > 6) { err(line, `unexpected token(s) after walk statement: ${args.slice(6).join(' ')}`); return; }
+        // v0.2: optional `facing <dir>` suffix after cycles.
+        let explicitFacing;
+        if (args.length > 6) {
+          if (args[6] === 'facing' && args.length === 8) {
+            const f = parseFacing(args[7], line);
+            if (f === null) return;
+            explicitFacing = f;
+          } else {
+            err(line, `unexpected token(s) after walk statement: ${args.slice(6).join(' ')}`);
+            return;
+          }
+        }
+        // v0.2 P7 auto-facing: without an explicit suffix the walk's
+        // facing is its travel direction; either way it becomes the
+        // tracked facing BEFORE the keys are generated, and the
+        // generated keys carry it.
+        const walkFacing = explicitFacing
+          ?? (toX > st.trackedX ? 'right' : toX < st.trackedX ? 'left' : st.trackedFacing);
+        st.trackedFacing = walkFacing;
         const keys = generateWalkKeys({
           fromX: st.trackedX, toX, startT: t, duration: dur, cycles,
-          facing: st.trackedFacing,
+          facing: walkFacing,
         });
         for (const k of keys) {
           const fields = { pose: k.pose, x: k.x, ease: k.ease, facing: k.facing };
           addKeyFields(memberId, k.t, fields, line);
+          st.generated.push({ t: k.t, kind: 'walk', line });
         }
         st.trackedX = toX;
+        st.trackedPose = keys[keys.length - 1].pose; // the walk's closing pose
         return;
       }
 
@@ -815,9 +962,28 @@ function compileStoryScript(text) {
         return;
       }
 
+      if (verb === 'hold') {
+        // v0.2: `at <t>: <member> hold <dur>` — the state at t holds
+        // unchanged until t + dur (a pose-only key there, per the PIN).
+        const dur = parseNum(args[0], line, 'hold duration');
+        if (dur === null) return;
+        if (args.length > 1) { err(line, `unexpected token(s) after hold statement: ${args.slice(1).join(' ')}`); return; }
+        if (dur <= 0) { err(line, `'hold' duration must be > 0, got ${dur}`); return; }
+        if (st.keys.length === 0) {
+          err(line, `member '${memberId}': 'hold' has nothing to hold — no state has been tracked for this member yet`);
+          return;
+        }
+        if (duration !== null && t + dur > duration + 1e-9) {
+          err(line, `member '${memberId}': 'hold' ends at t=${t + dur}, past the story duration ${duration}`);
+          return;
+        }
+        addHoldKey(memberId, t + dur, line);
+        return;
+      }
+
       err(line, verb === undefined
-        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale)`
-        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale)`);
+        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale, hold)`
+        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale, hold)`);
       return;
     }
 
@@ -1072,13 +1238,15 @@ function buildScene(spec) {
 // CSS scales it. Every frame rebuilds the scene from the sampled
 // story and disposes the previous frame's geometries/materials.
 //
-// Loading: selectStory(name) fetches `agent-test/<name>.story`
-// relative to this page, drops the source into the script box and
-// compiles it. A failed fetch (file:// open, or the author file
-// has not landed yet) reports itself in the diagnostics panel and
-// leaves the box empty as a PASTE FALLBACK — paste the .story
-// text and press Compile & Play. The previously compiled story
-// (if any) keeps playing in both failure modes.
+// Loading: selectStory(name) fetches the story's source relative
+// to this page — `agent-test/<name>.story` by default, or the
+// button's data-path when it carries one (the-rescue fetches
+// `v02/the-rescue.story`) — drops the source into the script box
+// and compiles it. A failed fetch (file:// open, or the author
+// file has not landed yet) reports itself in the diagnostics
+// panel and leaves the box empty as a PASTE FALLBACK — paste the
+// .story text and press Compile & Play. The previously compiled
+// story (if any) keeps playing in both failure modes.
 // =====================================================================
 const wrap = document.getElementById('stageWrap');
 const canvas = document.getElementById('stageCanvas');
@@ -1194,10 +1362,12 @@ async function selectStory(name) {
   selectedStory = name;
   document.querySelectorAll('.story-btn').forEach((b) =>
     b.classList.toggle('active', b.dataset.story === name));
-  sourceNote.textContent = `loading agent-test/${name}.story …`;
+  const btn = document.querySelector(`.story-btn[data-story="${name}"]`);
+  const path = btn?.dataset.path ?? `agent-test/${name}.story`;
+  sourceNote.textContent = `loading ${path} …`;
   let text = null;
   try {
-    const res = await fetch(`agent-test/${name}.story`);
+    const res = await fetch(path);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     text = await res.text();
   } catch (fetchErr) {
@@ -1207,18 +1377,18 @@ async function selectStory(name) {
   if (text === null) {
     scriptBox.value = '';
     scriptBox.placeholder =
-      `Could not fetch agent-test/${name}.story — paste the .story script for ‘${name}’ here, then press Compile & Play.`;
+      `Could not fetch ${path} — paste the .story script for ‘${name}’ here, then press Compile & Play.`;
     sourceNote.textContent =
-      `fetch failed for agent-test/${name}.story — paste fallback ready`;
+      `fetch failed for ${path} — paste fallback ready`;
     diagBox.innerHTML =
-      `<span class="err">Could not load agent-test/${name}.story.</span>\n` +
-      `<span class="dim">Serve this page from the examples/ directory (e.g. ‘python3 -m http.server’ there) so the fetch can reach agent-test/, or paste the script into the box and press Compile &amp; Play. The previously compiled story (if any) keeps playing.</span>`;
+      `<span class="err">Could not load ${path}.</span>\n` +
+      `<span class="dim">Serve this page from the examples/ directory (e.g. ‘python3 -m http.server’ there) so the fetch can reach the story file, or paste the script into the box and press Compile &amp; Play. The previously compiled story (if any) keeps playing.</span>`;
     scriptBox.focus();
     return;
   }
   scriptBox.value = text;
   sourceNote.textContent =
-    `source: agent-test/${name}.story (fetched at runtime) — edit + recompile if you like`;
+    `source: ${path} (fetched at runtime) — edit + recompile if you like`;
   compileAndPlay();
 }
 document.querySelectorAll('.story-btn').forEach((b) =>

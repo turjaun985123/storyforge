@@ -10,11 +10,22 @@
  *   DslAst --compiler.ts--> StorySpec
  *
  * The parser is purely SYNTACTIC. It knows the grammar (headers, the
- * `at <t>:` statement forms, the six verbs pose / move / walk / face /
- * scale / place, and the `smooth` / `facing <dir>` suffixes) but nothing
- * about scenes, members, poses, or key compilation — name resolution and
- * all compilation law live in compiler.ts, semantic range checks in
- * validateStory. A script that parses clean can still fail compilation.
+ * `at <t>:` statement forms, the seven verbs pose / move / walk / face /
+ * scale / place / hold, and the `smooth` / `facing <dir>` suffixes) but
+ * nothing about scenes, members, poses, or key compilation — name
+ * resolution and all compilation law live in compiler.ts, semantic range
+ * checks in validateStory. A script that parses clean can still fail
+ * compilation.
+ *
+ * DSL v0.2 additions (SPEC-DSL-V02, additive — every v0.1 script parses
+ * exactly as before):
+ * - `pose <id> in <dur> [smooth] [facing <dir>]`: the optional `in <dur>`
+ *   transition duration is recorded on PoseStatement.transitionDur.
+ * - `hold <dur>`: a new HoldStatement (kind 'hold').
+ * - `walk ... cycles <n> [facing <dir>]`: the optional facing suffix is
+ *   recorded on WalkStatement.facing.
+ * What these MEAN (arrival keys, hold keys, walk auto-facing) is
+ * compilation law in compiler.ts, not the parser's business.
  *
  * Error law (SPEC-DSL): errors are diagnostics with line numbers, never
  * stack traces. parse() collects ALL errors — it never throws and never
@@ -108,16 +119,25 @@ export interface StatementBase {
 }
 
 /**
- * `at <t>: <member> pose <pose-id> [smooth] [facing <dir>]`
- * The two suffixes may appear in either order, each at most once.
- * `smooth` is recorded as authored; WHERE the ease lands is compilation
- * law (SPEC-DSL), not the parser's business.
+ * `at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]`
+ * The `smooth` / `facing` suffixes may appear in either order, each at
+ * most once. `smooth` is recorded as authored; WHERE the ease lands is
+ * compilation law (SPEC-DSL), not the parser's business.
+ *
+ * v0.2: `in <dur>` (SPEC-DSL-V02 §1) is authored directly after the
+ * pose id, before the other suffixes (the parser accepts it in any
+ * suffix position, at most once); it is recorded as `transitionDur`
+ * (absent = the v0.1 instant pose key). That the member ARRIVES at the
+ * pose at t with the transition starting at t - transitionDur is
+ * compilation law, not the parser's business.
  */
 export interface PoseStatement extends StatementBase {
   kind: 'pose';
   pose: string;
   smooth: boolean;
   facing?: Facing;
+  /** v0.2 `in <dur>` transition duration in seconds, when authored. */
+  transitionDur?: number;
 }
 
 /**
@@ -132,15 +152,33 @@ export interface MoveStatement extends StatementBase {
 }
 
 /**
- * `at <t>: <member> walk to <x> over <dur> cycles <n>`
+ * `at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]`
  * Compiles via generateWalkKeys (compiler's job); `cycles` is a
  * positive integer count of full walk cycles.
+ *
+ * v0.2: the optional `facing <dir>` suffix (SPEC-DSL-V02 §3) is recorded
+ * as `facing` (absent = no explicit facing). Whether the walk instead
+ * auto-faces its travel direction is compilation law.
  */
 export interface WalkStatement extends StatementBase {
   kind: 'walk';
   toX: number;
   duration: number;
   cycles: number;
+  /** v0.2 explicit `facing <dir>` suffix, when authored. */
+  facing?: Facing;
+}
+
+/**
+ * `at <t>: <member> hold <dur>` (v0.2, SPEC-DSL-V02 §2)
+ * Hold sugar: the member's tracked state at t is repeated in a key at
+ * t + duration. What state that is — and the error cases (nothing
+ * tracked yet, t + duration past the story end) — is compilation law;
+ * the parser records only the duration.
+ */
+export interface HoldStatement extends StatementBase {
+  kind: 'hold';
+  duration: number;
 }
 
 /** `at <t>: <member> face left|right` — a facing key at t. */
@@ -172,7 +210,8 @@ export type DslStatement =
   | WalkStatement
   | FaceStatement
   | ScaleStatement
-  | PlaceStatement;
+  | PlaceStatement
+  | HoldStatement;
 
 /**
  * The parsed script. `story` / `scene` are null when the header is
@@ -195,7 +234,7 @@ export interface ParseResult {
 // Per-line cursor
 // ---------------------------------------------------------------------------
 
-const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place'] as const;
+const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold'] as const;
 
 /**
  * A cursor over the tokens of ONE source line. Every failed expectation
@@ -345,14 +384,18 @@ function parseSceneHeader(cur: LineCursor): SceneHeader | null {
 // ---------------------------------------------------------------------------
 
 /**
- * Parse the suffixes of a `pose` statement: `[smooth] [facing <dir>]`
- * in either order, each at most once. Returns null on error.
+ * Parse the suffixes of a `pose` statement: `[in <dur>] [smooth]
+ * [facing <dir>]` — the v0.1 suffixes in either order, each at most
+ * once, plus the v0.2 `in <dur>` transition duration (SPEC-DSL-V02 §1),
+ * accepted in any position among the suffixes and also at most once.
+ * Returns null on error.
  */
 function parsePoseSuffixes(
   cur: LineCursor,
-): { smooth: boolean; facing?: Facing } | null {
+): { smooth: boolean; facing?: Facing; transitionDur?: number } | null {
   let smooth = false;
   let facing: Facing | undefined;
+  let transitionDur: number | undefined;
   while (!cur.done) {
     const tok = cur.peek();
     if (tok && tok.kind === 'word' && tok.text === 'smooth' && !smooth) {
@@ -363,13 +406,29 @@ function parsePoseSuffixes(
       const dir = cur.facing('a facing direction');
       if (dir === null) return null;
       facing = dir;
+    } else if (tok && tok.kind === 'word' && tok.text === 'in' && transitionDur === undefined) {
+      cur.keyword('in', `'in'`);
+      const durTok = cur.peek();
+      const dur = cur.number('a transition duration in seconds');
+      if (dur === null) return null;
+      if (dur <= 0) {
+        cur.fail(
+          `transition duration must be positive (got ${durTok?.text ?? '?'})`,
+          durTok,
+        );
+        return null;
+      }
+      transitionDur = dur;
     } else {
       break;
     }
   }
   cur.endOfLine('the pose statement');
   if (!cur.ok) return null;
-  return facing === undefined ? { smooth } : { smooth, facing };
+  const out: { smooth: boolean; facing?: Facing; transitionDur?: number } = { smooth };
+  if (facing !== undefined) out.facing = facing;
+  if (transitionDur !== undefined) out.transitionDur = transitionDur;
+  return out;
 }
 
 function parseStatement(cur: LineCursor): DslStatement | null {
@@ -382,7 +441,7 @@ function parseStatement(cur: LineCursor): DslStatement | null {
   cur.colon(`':' after the time`);
   const member = cur.word('a cast member name');
   const verbTok = cur.peek();
-  const verb = cur.word('a verb (pose, move, walk, face, scale, place)');
+  const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold)');
 
   if (verb === null || t === null || member === null) return null;
   const base: StatementBase = { t, member, line };
@@ -421,9 +480,29 @@ function parseStatement(cur: LineCursor): DslStatement | null {
       if (cycles !== null && (!Number.isInteger(cycles) || cycles <= 0)) {
         cur.fail(`cycles must be a positive integer (got ${cyclesTok?.text ?? '?'})`, cyclesTok);
       }
+      // v0.2: optional `facing <dir>` suffix (SPEC-DSL-V02 §3).
+      let facing: Facing | undefined;
+      if (!cur.done && cur.peek()?.text === 'facing') {
+        cur.keyword('facing', `'facing'`);
+        const dir = cur.facing('a facing direction');
+        if (dir === null) return null;
+        facing = dir;
+      }
       cur.endOfLine('the walk statement');
       if (!cur.ok || toX === null || duration === null || cycles === null) return null;
-      return { ...base, kind: 'walk', toX, duration, cycles };
+      return facing === undefined
+        ? { ...base, kind: 'walk', toX, duration, cycles }
+        : { ...base, kind: 'walk', toX, duration, cycles, facing };
+    }
+    case 'hold': {
+      const durTok = cur.peek();
+      const duration = cur.number('a hold duration in seconds');
+      if (duration !== null && duration <= 0) {
+        cur.fail(`hold duration must be positive (got ${durTok?.text ?? '?'})`, durTok);
+      }
+      cur.endOfLine('the hold statement');
+      if (!cur.ok || duration === null) return null;
+      return { ...base, kind: 'hold', duration };
     }
     case 'face': {
       const facing = cur.facing('a facing direction');

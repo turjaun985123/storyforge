@@ -105,6 +105,72 @@
  *     track, else the scene/story header line, else 0) and block
  *     the story; its warnings pass through as warning diagnostics
  *     and do not block.
+ *
+ * DSL v0.2 (SPEC-DSL-V02 — additive; R1–R7 unchanged):
+ *
+ * R8. TRANSITION `in` — `pose <id> in <dur> [smooth] [facing <dir>]`
+ *     ARRIVES at the pose at t: a start key is written at t - dur
+ *     carrying the member's pose BEFORE this statement (the tracked
+ *     pose — the last pose the member was put into in file order,
+ *     seeded from the scene pose; absent when neither exists, in
+ *     which case the start key carries only its ease) with
+ *     ease:'smooth' when `smooth` is given, and the arrival key at
+ *     t carries the new pose and NO ease (the `smooth` is consumed
+ *     by the start key — the segment it eases STARTS there, per R1's
+ *     reading of SPEC-STORY). Merging at t - dur: an existing key
+ *     must not carry a different pose (conflict error); its ease is
+ *     overwritten when the statement gives one (`in` owns the
+ *     segment it creates) and left alone otherwise. Errors:
+ *     dur <= 0, t - dur < 0, and t - dur landing on a GENERATED key
+ *     (a walk key or a move's end key — `dsl.transitionCollision`;
+ *     v0.2 never rewrites generated keys). A transition whose
+ *     start errors is dropped as a whole — no arrival key is
+ *     authored and no tracked state changes (the same treatment
+ *     as an unknown pose id; INTEGRATION-DSL-V02 ruling). Without
+ *     `in`, pose statements behave exactly as v0.1.
+ *
+ * R9. HOLD — `hold <dur>` writes ONE key at t + dur carrying ONLY
+ *     the tracked pose (a pose id stays an id; an inline tracked
+ *     pose — e.g. the closing pose of a walk — is written inline),
+ *     so the pose at t holds unchanged until t + dur. x/facing are
+ *     never written (they carry forward naturally). Errors:
+ *     dur <= 0, t + dur beyond the story duration, and nothing to
+ *     hold (`dsl.holdWithoutState`). "Nothing to hold" is pinned
+ *     by tests/fixtures/dsl-v02-golden.json (case
+ *     hold-with-no-prior-state): the state a hold repeats is the
+ *     state established by the member's prior AUTHORED statements
+ *     (place/pose/move/walk/face) — scene-seeded defaults are
+ *     resolution defaults, not an authored state, so a member
+ *     whose first statement is `hold` has nothing to hold. (The
+ *     pose the hold key writes is still the tracked pose, which
+ *     may be the scene pose when an x/facing statement authored
+ *     the state but no pose statement ran.) A member with no
+ *     tracked pose at all likewise has nothing to hold. Merging
+ *     at t + dur is the plain R6 merge: an existing key must agree
+ *     on pose. Hold changes no tracked state.
+ *
+ * R10. WALK AUTO-FACING — a walk may carry an explicit
+ *     `facing <dir>` suffix, which wins exactly as an authored
+ *     facing does in R4. Otherwise, when the travel direction
+ *     (fromX -> toX) OPPOSES the tracked facing, the member is
+ *     turned to face the travel direction before the keys are
+ *     generated, and the generated keys carry that facing (the
+ *     moonwalk trap: scene facing left + walk right, or an earlier
+ *     `face left` followed by a rightward walk). When the travel
+ *     direction AGREES with the tracked facing — or the walk goes
+ *     nowhere — nothing changes: v0.1's R4 law decides whether the
+ *     keys carry facing. This opposition-only reading is what keeps
+ *     v0.2 additive under SPEC-DSL-V02's regression law: the-wave
+ *     and the four agent-test stories compile byte-identically
+ *     (their walks either authored facing first or already travel
+ *     with the tracked facing), while a moonwalking walk gains the
+ *     facing its sampled motion always implied.
+ *
+ * Tracked pose (R8/R9): maintained in FILE order alongside tracked
+ * x/facing — seeded from the scene member's pose (a PoseRef: plain
+ * id or inline; absent = untracked), replaced by every pose
+ * statement, by `place` when it actually carries the scene pose id
+ * (R3), and by a walk (the closing generated key's inline pose).
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -150,12 +216,28 @@ export interface DslStatementBase {
 }
 
 export type DslStatement =
-  | (DslStatementBase & { verb: 'pose'; pose: string; smooth?: boolean; facing?: Facing })
+  | (DslStatementBase & {
+      verb: 'pose';
+      pose: string;
+      smooth?: boolean;
+      facing?: Facing;
+      /** v0.2: `in <dur>` transition duration (R8); absent = v0.1 pose. */
+      inDuration?: number;
+    })
   | (DslStatementBase & { verb: 'place'; x: number; facing?: Facing })
   | (DslStatementBase & { verb: 'move'; toX: number; duration: number; smooth?: boolean })
-  | (DslStatementBase & { verb: 'walk'; toX: number; duration: number; cycles: number })
+  | (DslStatementBase & {
+      verb: 'walk';
+      toX: number;
+      duration: number;
+      cycles: number;
+      /** v0.2: explicit `facing <dir>` suffix (R10); absent = auto-facing law. */
+      facing?: Facing;
+    })
   | (DslStatementBase & { verb: 'face'; facing: Facing })
-  | (DslStatementBase & { verb: 'scale'; scale: number });
+  | (DslStatementBase & { verb: 'scale'; scale: number })
+  /** v0.2: `hold <dur>` — repeat the tracked pose at t + duration (R9). */
+  | (DslStatementBase & { verb: 'hold'; duration: number });
 
 /** A parsed .story script: the two headers plus the `at` statements. */
 export interface DslScript {
@@ -181,15 +263,40 @@ export interface DslScript {
  */
 function adaptStatement(stmt: ParsedStatement): DslStatement {
   const base: DslStatementBase = { line: stmt.line, t: stmt.t, member: stmt.member };
+  // v0.2 fields arrive on the parser's AST as optional extras; read
+  // them through a widened view so this adapter compiles against
+  // both the v0.1 and v0.2 parser shapes (the widened names cover
+  // the parser's field spellings for the new syntax).
+  const raw = stmt as ParsedStatement & {
+    kind: string;
+    /** The parser's landed v0.2 field name (parser.ts PoseStatement). */
+    transitionDur?: number;
+    inDuration?: number;
+    transitionDuration?: number;
+    duration?: number;
+    holdDuration?: number;
+    facing?: Facing;
+  };
+  if (raw.kind === 'hold') {
+    return {
+      ...base,
+      verb: 'hold',
+      duration: raw.duration ?? raw.holdDuration ?? Number.NaN,
+    };
+  }
   switch (stmt.kind) {
-    case 'pose':
+    case 'pose': {
+      const inDuration =
+        raw.transitionDur ?? raw.inDuration ?? raw.transitionDuration ?? raw.duration;
       return {
         ...base,
         verb: 'pose',
         pose: stmt.pose,
         ...(stmt.smooth ? { smooth: true } : {}),
         ...(stmt.facing !== undefined ? { facing: stmt.facing } : {}),
+        ...(inDuration !== undefined ? { inDuration } : {}),
       };
+    }
     case 'place':
       return {
         ...base,
@@ -206,7 +313,14 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
         ...(stmt.smooth ? { smooth: true } : {}),
       };
     case 'walk':
-      return { ...base, verb: 'walk', toX: stmt.toX, duration: stmt.duration, cycles: stmt.cycles };
+      return {
+        ...base,
+        verb: 'walk',
+        toX: stmt.toX,
+        duration: stmt.duration,
+        cycles: stmt.cycles,
+        ...(raw.facing !== undefined ? { facing: raw.facing } : {}),
+      };
     case 'face':
       return { ...base, verb: 'face', facing: stmt.facing };
     case 'scale':
@@ -235,6 +349,10 @@ interface KeyDraft {
    * `place` key's scene pose, R3) rather than authored by a
    * statement — an explicit pose at the same t overrides it. */
   implicitPose: boolean;
+  /** v0.2 (R8): set when the key was GENERATED by a walk expansion
+   * ('walk') or as a move's end key ('move') — a transition `in`
+   * start key may not land on one of these. */
+  generated?: 'walk' | 'move';
 }
 
 /** Per-member compilation state (tracked values follow FILE order, R4). */
@@ -245,8 +363,15 @@ interface MemberState {
   trackedX: number;
   /** Tracked facing: starts at the scene facing (default 'right'). */
   trackedFacing: Facing;
+  /** The member's current pose (R8/R9): seeded from the scene pose,
+   * replaced by pose statements, qualifying `place` keys and walks.
+   * Undefined = no pose tracked yet (scene pose absent, none set). */
+  trackedPose?: PoseRef;
   /** True once any statement explicitly authored a facing (R4). */
   facingAuthored: boolean;
+  /** True once a place/pose/move/walk/face statement authored
+   * state for this member (R9's holdable-state condition). */
+  stateAuthored: boolean;
   /** True once the member's first key has been created (R2). */
   firstKeyCreated: boolean;
   /** Line of the member's first statement (validation diagnostics, R7). */
@@ -276,7 +401,7 @@ function insertKey(
   key: Keyframe,
   line: number,
   diagnostics: DslDiagnostic[],
-  opts?: { implicitPose?: boolean },
+  opts?: { implicitPose?: boolean; generated?: 'walk' | 'move' },
 ): void {
   const implicitPose = opts?.implicitPose === true && key.pose !== undefined;
   // R2: the member's first created key is completed with tracked x.
@@ -288,7 +413,12 @@ function insertKey(
   }
   const existing = state.drafts.find((d) => d.key.t === key.t);
   if (!existing) {
-    state.drafts.push({ key, line, implicitPose });
+    state.drafts.push({
+      key,
+      line,
+      implicitPose,
+      ...(opts?.generated !== undefined ? { generated: opts.generated } : {}),
+    });
     return;
   }
   for (const field of KEY_FIELDS) {
@@ -332,6 +462,79 @@ function insertKey(
 /** The member's scene pose id, when the scene authored it as a plain id (R3/R5). */
 function scenePoseId(member: CastMember): PoseRef | undefined {
   return typeof member.pose === 'string' ? member.pose : undefined;
+}
+
+/**
+ * Insert a transition `in` start key (R8) at `startT`, carrying the
+ * member's pose from BEFORE the pose statement. Unlike insertKey,
+ * the merge is bespoke: a generated key at startT is a collision
+ * error (never rewritten), a different existing pose is a conflict,
+ * and a given ease OVERWRITES the existing key's ease without
+ * conflict (`in` owns the segment it creates). Returns false when
+ * the insertion errored — the caller then drops the whole
+ * transition statement (no arrival key, no tracked-state change).
+ */
+function insertTransitionStartKey(
+  state: MemberState,
+  startT: number,
+  poseBefore: PoseRef | undefined,
+  smooth: boolean,
+  line: number,
+  diagnostics: DslDiagnostic[],
+): boolean {
+  const existing = state.drafts.find((d) => d.key.t === startT);
+  if (existing?.generated !== undefined) {
+    diagnostics.push({
+      line,
+      severity: 'error',
+      code: 'dsl.transitionCollision',
+      message:
+        `transition for member '${state.member.id}' starts at t=${startT}, which ` +
+        `collides with a generated ${existing.generated} key from line ${existing.line} — ` +
+        `v0.2 does not rewrite generated keys; change the 'in' duration or move the statement`,
+    });
+    return false;
+  }
+  if (!existing) {
+    const key: Keyframe = { t: startT };
+    if (poseBefore !== undefined) key.pose = poseBefore;
+    if (smooth) key.ease = 'smooth';
+    // R2 applies to a fresh first key exactly as in insertKey.
+    if (!state.firstKeyCreated) {
+      state.firstKeyCreated = true;
+      if (key.x === undefined) key.x = state.trackedX;
+    }
+    state.drafts.push({ key, line, implicitPose: false });
+    return true;
+  }
+  if (poseBefore !== undefined) {
+    const current = existing.key.pose;
+    if (current === undefined) {
+      existing.key.pose = poseBefore;
+    } else if (!fieldValuesEqual(current, poseBefore)) {
+      // A compiler-carried pose (R3) yields to the tracked pose,
+      // exactly as it yields to an explicit pose statement.
+      if (existing.implicitPose) {
+        existing.key.pose = poseBefore;
+        existing.implicitPose = false;
+      } else {
+        diagnostics.push({
+          line,
+          severity: 'error',
+          code: 'dsl.keyConflict',
+          message:
+            `conflicting transition start for member '${state.member.id}' at t=${startT}: ` +
+            `the transition starts from pose ${JSON.stringify(poseBefore)}, but the key ` +
+            `from line ${existing.line} already sets pose to ${JSON.stringify(current)} — ` +
+            `change the 'in' duration or the earlier statement`,
+        });
+        return false;
+      }
+    }
+  }
+  // `in` owns the segment it creates: a given ease overwrites.
+  if (smooth) existing.key.ease = 'smooth';
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -425,7 +628,9 @@ export function compile(source: string): CompileResult {
       drafts: [],
       trackedX: member.x,
       trackedFacing: member.facing ?? 'right',
+      trackedPose: member.pose,
       facingAuthored: false,
+      stateAuthored: false,
       firstKeyCreated: false,
       firstLine: 0,
     });
@@ -461,6 +666,57 @@ export function compile(source: string): CompileResult {
           });
           break;
         }
+        state.stateAuthored = true; // R9: a pose statement authors state
+        if (stmt.inDuration !== undefined) {
+          // R8: transition — start key at t - dur carrying the pose
+          // from BEFORE this statement; arrival key at t, no ease.
+          // A start that errors drops the whole statement (no
+          // arrival key, no tracked-state change).
+          const poseBefore = state.trackedPose;
+          const startT = stmt.t - stmt.inDuration;
+          let transitionOk = true;
+          if (!(stmt.inDuration > 0)) {
+            diagnostics.push({
+              line: stmt.line,
+              severity: 'error',
+              code: 'dsl.badTransition',
+              message:
+                `transition duration for member '${member.id}' must be positive, ` +
+                `got ${stmt.inDuration}`,
+            });
+            transitionOk = false;
+          } else if (startT < 0) {
+            diagnostics.push({
+              line: stmt.line,
+              severity: 'error',
+              code: 'dsl.badTransition',
+              message:
+                `transition for member '${member.id}' would start at t=${startT} ` +
+                `(at ${stmt.t} 'in' ${stmt.inDuration}), before the story begins`,
+            });
+            transitionOk = false;
+          } else {
+            transitionOk = insertTransitionStartKey(
+              state,
+              startT,
+              poseBefore,
+              stmt.smooth === true,
+              stmt.line,
+              diagnostics,
+            );
+          }
+          if (transitionOk) {
+            const arrival: Keyframe = { t: stmt.t, pose: stmt.pose };
+            if (stmt.facing !== undefined) {
+              arrival.facing = stmt.facing;
+              state.trackedFacing = stmt.facing;
+              state.facingAuthored = true;
+            }
+            insertKey(state, arrival, stmt.line, diagnostics);
+            state.trackedPose = stmt.pose;
+          }
+          break;
+        }
         const key: Keyframe = { t: stmt.t, pose: stmt.pose };
         if (stmt.facing !== undefined) {
           key.facing = stmt.facing;
@@ -469,9 +725,11 @@ export function compile(source: string): CompileResult {
         }
         if (stmt.smooth) key.ease = 'smooth'; // R1: ease on the created key
         insertKey(state, key, stmt.line, diagnostics);
+        state.trackedPose = stmt.pose;
         break;
       }
       case 'place': {
+        state.stateAuthored = true; // R9
         const key: Keyframe = { t: stmt.t, x: stmt.x };
         const poseId = scenePoseId(member); // R3
         if (poseId !== undefined) key.pose = poseId;
@@ -485,10 +743,60 @@ export function compile(source: string): CompileResult {
         insertKey(state, key, stmt.line, diagnostics, {
           implicitPose: poseId !== undefined,
         });
+        // The key actually carries the scene pose, so that pose is
+        // the member's tracked pose from here (R8/R9 seeding).
+        if (poseId !== undefined) state.trackedPose = poseId;
         state.trackedX = stmt.x;
         break;
       }
+      case 'hold': {
+        // R9: one key at t + dur carrying ONLY the tracked pose.
+        // Check order mirrors the Rust compiler: duration, state,
+        // range.
+        if (!(stmt.duration > 0)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badHold',
+            message:
+              `hold duration for member '${member.id}' must be positive, ` +
+              `got ${stmt.duration}`,
+          });
+        } else if (!state.stateAuthored || state.trackedPose === undefined) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.holdWithoutState',
+            message:
+              `hold for member '${member.id}' has nothing to hold: no earlier ` +
+              `statement has set its state (a hold repeats the state authored ` +
+              `by an earlier place/pose/move/walk/face statement; the scene ` +
+              `state alone is not an authored state) — author one first`,
+          });
+        } else if (
+          script.duration !== undefined &&
+          stmt.t + stmt.duration > script.duration
+        ) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badHold',
+            message:
+              `hold for member '${member.id}' ends at t=${stmt.t + stmt.duration}, ` +
+              `beyond the story duration ${script.duration}`,
+          });
+        } else {
+          insertKey(
+            state,
+            { t: stmt.t + stmt.duration, pose: state.trackedPose },
+            stmt.line,
+            diagnostics,
+          );
+        }
+        break;
+      }
       case 'face': {
+        state.stateAuthored = true; // R9
         insertKey(state, { t: stmt.t, facing: stmt.facing }, stmt.line, diagnostics);
         state.trackedFacing = stmt.facing;
         state.facingAuthored = true;
@@ -499,16 +807,43 @@ export function compile(source: string): CompileResult {
         break;
       }
       case 'move': {
+        state.stateAuthored = true; // R9
         const startKey: Keyframe = { t: stmt.t, x: state.trackedX };
         if (stmt.smooth) startKey.ease = 'smooth'; // R1: ease on the start key
         insertKey(state, startKey, stmt.line, diagnostics);
-        insertKey(state, { t: stmt.t + stmt.duration, x: stmt.toX }, stmt.line, diagnostics);
+        // The end key is generated (R8): a transition may not land on it.
+        insertKey(
+          state,
+          { t: stmt.t + stmt.duration, x: stmt.toX },
+          stmt.line,
+          diagnostics,
+          { generated: 'move' },
+        );
         state.trackedX = stmt.toX;
         break;
       }
       case 'walk': {
+        state.stateAuthored = true; // R9
         const fromX = state.trackedX;
-        const facing = state.facingAuthored ? state.trackedFacing : undefined;
+        // R10: explicit suffix wins; else turn ONLY when the travel
+        // direction opposes the tracked facing (moonwalk trap);
+        // otherwise R4 decides whether the keys carry facing.
+        let facing: Facing | undefined;
+        if (stmt.facing !== undefined) {
+          facing = stmt.facing;
+          state.trackedFacing = stmt.facing;
+          state.facingAuthored = true;
+        } else {
+          const travel: Facing | undefined =
+            stmt.toX > fromX ? 'right' : stmt.toX < fromX ? 'left' : undefined;
+          if (travel !== undefined && travel !== state.trackedFacing) {
+            state.trackedFacing = travel;
+            state.facingAuthored = true;
+            facing = travel;
+          } else {
+            facing = state.facingAuthored ? state.trackedFacing : undefined;
+          }
+        }
         if (state.firstWalk === undefined) {
           state.firstWalk = { fromX, facing, startT: stmt.t };
         }
@@ -521,7 +856,12 @@ export function compile(source: string): CompileResult {
             cycles: stmt.cycles,
             ...(facing !== undefined ? { facing } : {}),
           });
-          for (const key of keys) insertKey(state, key, stmt.line, diagnostics);
+          for (const key of keys) {
+            insertKey(state, key, stmt.line, diagnostics, { generated: 'walk' });
+          }
+          // The walk leaves the member in its closing pose (R8/R9).
+          const closingPose = keys.length > 0 ? keys[keys.length - 1].pose : undefined;
+          if (closingPose !== undefined) state.trackedPose = closingPose;
         } catch (err) {
           diagnostics.push({
             line: stmt.line,

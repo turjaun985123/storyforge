@@ -26,13 +26,20 @@
 //! story <name> duration <seconds>     exactly one, first statement
 //! scene <example-scene-id>            exactly one, before any `at`
 //!
-//! at <t>: <member> pose <pose-id> [smooth] [facing <dir>]
+//! at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
+//! at <t>: <member> hold <dur>
 //! at <t>: <member> place <x> [facing <dir>]
 //! at <t>: <member> move to <x> over <dur> [smooth]
-//! at <t>: <member> walk to <x> over <dur> cycles <n>
+//! at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
 //! at <t>: <member> face left|right
 //! at <t>: <member> scale <s>
 //! ```
+//!
+//! v0.2 (SPEC-DSL-V02) adds the `pose ... in <dur>` transition
+//! sugar, the `hold` verb, and walk auto-facing with an explicit
+//! `facing` suffix on `walk` — rules 13–15 below. All v0.2
+//! changes are additive: v0.1 scripts compile to identical
+//! output (the regression law).
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -141,7 +148,65 @@
 //!     pose ids must resolve; scale in range (rule 8). The
 //!     remaining validator invariants (keys sorted, first key at
 //!     t=0, one track per member) hold by construction.
-//!
+//! 13. POSE TRANSITION (v0.2, SPEC-DSL-V02 §1). `pose <id> in
+//!     <dur>` makes the member ARRIVE at the pose at t; the
+//!     transition starts at t − dur. Compilation authors TWO
+//!     keys: a start key at t - dur carrying the member's
+//!     TRACKED pose (the pose in effect before this statement -
+//!     seeded from the scene pose, updated by pose/walk/place
+//!     statements in file order) with `ease: smooth` when
+//!     `smooth` is authored, and the arrival key at t carrying
+//!     the new pose with NO ease. When a key already exists at
+//!     t - dur the start key merges BESPOKE (the TS compiler's
+//!     insertTransitionStartKey): a different AUTHORED pose
+//!     there is the rule 9 conflict, but a carried (implicit)
+//!     pose yields to the tracked pose (rule 9's default
+//!     doctrine), and a given ease OVERWRITES the existing
+//!     key's ease — the `in` owns the segment it creates —
+//!     while no ease given leaves the existing ease alone.
+//!     Diagnostics specific to the transition: a non-positive
+//!     duration, t - dur < 0, and t - dur landing exactly on a
+//!     GENERATED key (a move/walk key - v0.2 does not rewrite
+//!     generated keys). A transition whose start errors is
+//!     dropped as a whole: no arrival key, no tracked-state
+//!     change. Without `in`, pose statements behave exactly
+//!     as rule 4.
+//! 14. HOLD (v0.2, SPEC-DSL-V02 §2). `hold <dur>` authors ONE
+//!     key at t + dur carrying ONLY the member's tracked pose
+//!     (an id when the tracked pose is a plain id, the inline
+//!     pose otherwise) — x and facing are never written, so
+//!     carry-forward keeps the state at t unchanged until
+//!     t + dur. A key already at t + dur must agree on pose
+//!     (rule 9 conflict otherwise). Diagnostics: `hold` with
+//!     nothing to hold, a non-positive duration, and t + dur
+//!     beyond the story duration. "Nothing to hold" is pinned
+//!     by tests/fixtures/dsl-v02-golden.json (case
+//!     hold-with-no-prior-state): the state a hold repeats is
+//!     established by the member's prior AUTHORED statements
+//!     (place/pose/move/walk/face) — scene-seeded defaults
+//!     are not an authored state, so a member whose first
+//!     statement is `hold` has nothing to hold; a member with
+//!     no tracked pose at all likewise. (Mirrors the TS
+//!     compiler's R9.)
+//! 15. WALK AUTO-FACING (v0.2, SPEC-DSL-V02 §3).
+//!     OPPOSITION-ONLY (INTEGRATION-DSL-V02 ruling: the
+//!     regression law outranks the spec's always-set phrasing
+//!     — an always-set-and-carry reading would stamp the
+//!     travel facing onto the walk keys of v0.1 scripts whose
+//!     walks already travel WITH an unauthored scene facing,
+//!     moving their canonical bytes). An explicit
+//!     `facing <dir>` suffix wins and is authored, exactly as
+//!     in rule 7. Otherwise the member is turned to the travel
+//!     direction (target > fromX → right, < → left) BEFORE
+//!     generating keys ONLY when the travel direction OPPOSES
+//!     the tracked facing (the moonwalk trap — walking
+//!     against the facing); the generated keys then carry
+//!     that facing and it becomes tracked + authored. When
+//!     the travel direction AGREES with the tracked facing
+//!     — or the walk goes nowhere — rule 7 decides exactly
+//!     as in v0.1: the keys carry the tracked facing only
+//!     when a statement authored one. Mirrors the TS
+//!     compiler's R10 field for field.
 //! NUMERICS: times and values are parsed as f32 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f32
@@ -253,8 +318,14 @@ pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
 enum Action {
     Pose {
         pose_id: String,
+        /// v0.2 transition duration (`in <dur>`), when authored.
+        in_dur: Option<f32>,
         smooth: bool,
         facing: Option<Facing>,
+    },
+    /// v0.2 `hold <dur>` (rule 14).
+    Hold {
+        dur: f32,
     },
     Place {
         x: f32,
@@ -269,6 +340,8 @@ enum Action {
         to_x: f32,
         dur: f32,
         cycles: f32,
+        /// v0.2 explicit `facing <dir>` suffix, when authored.
+        facing: Option<Facing>,
     },
     Face {
         facing: Facing,
@@ -418,6 +491,24 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
     let rest = &toks[i + 1..];
     let action = match verb {
         "pose" => parse_pose(rest, line, &member, errors)?,
+        "hold" => {
+            if rest.len() != 1 {
+                errors.push(format!(
+                    "line {line}: malformed 'hold' for member '{member}' (expected 'hold <dur>')"
+                ));
+                return None;
+            }
+            match parse_num(rest[0]) {
+                Some(dur) => Action::Hold { dur },
+                None => {
+                    errors.push(format!(
+                        "line {line}: invalid hold duration '{}' (expected a finite number)",
+                        rest[0]
+                    ));
+                    return None;
+                }
+            }
+        }
         "place" => parse_place(rest, line, &member, errors)?,
         "move" => parse_move(rest, line, &member, errors)?,
         "walk" => parse_walk(rest, line, &member, errors)?,
@@ -459,7 +550,7 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
         }
         other => {
             errors.push(format!(
-                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, place, move, walk, face, or scale)"
+                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, hold, place, move, walk, face, or scale)"
             ));
             return None;
         }
@@ -472,8 +563,8 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
     })
 }
 
-/// `pose <pose-id> [smooth] [facing <dir>]` — suffixes in any
-/// order, each at most once.
+/// `pose <pose-id> [in <dur>] [smooth] [facing <dir>]` —
+/// suffixes in any order, each at most once.
 fn parse_pose(
     rest: &[&str],
     line: usize,
@@ -487,11 +578,37 @@ fn parse_pose(
         return None;
     }
     let pose_id = rest[0].to_string();
+    let mut in_dur: Option<f32> = None;
     let mut smooth = false;
     let mut facing: Option<Facing> = None;
     let mut j = 1;
     while j < rest.len() {
         match rest[j] {
+            "in" => {
+                if in_dur.is_some() {
+                    errors.push(format!(
+                        "line {line}: duplicate 'in' in 'pose' for member '{member}'"
+                    ));
+                    return None;
+                }
+                if j + 1 >= rest.len() {
+                    errors.push(format!(
+                        "line {line}: 'in' in 'pose' for member '{member}' is missing its duration"
+                    ));
+                    return None;
+                }
+                match parse_num(rest[j + 1]) {
+                    Some(d) => in_dur = Some(d),
+                    None => {
+                        errors.push(format!(
+                            "line {line}: invalid 'in' duration '{}' (expected a finite number)",
+                            rest[j + 1]
+                        ));
+                        return None;
+                    }
+                }
+                j += 2;
+            }
             "smooth" => {
                 if smooth {
                     errors.push(format!(
@@ -529,7 +646,7 @@ fn parse_pose(
             }
             other => {
                 errors.push(format!(
-                    "line {line}: unexpected token '{other}' in 'pose' for member '{member}' (expected 'smooth' or 'facing <dir>')"
+                    "line {line}: unexpected token '{other}' in 'pose' for member '{member}' (expected 'in <dur>', 'smooth', or 'facing <dir>')"
                 ));
                 return None;
             }
@@ -537,6 +654,7 @@ fn parse_pose(
     }
     Some(Action::Pose {
         pose_id,
+        in_dur,
         smooth,
         facing,
     })
@@ -649,7 +767,7 @@ fn parse_move(
     Some(Action::Move { to_x, dur, smooth })
 }
 
-/// `walk to <x> over <dur> cycles <n>`.
+/// `walk to <x> over <dur> cycles <n> [facing <dir>]`.
 fn parse_walk(
     rest: &[&str],
     line: usize,
@@ -658,26 +776,48 @@ fn parse_walk(
 ) -> Option<Action> {
     let (to_x, dur, used) = parse_to_over(rest, line, member, "walk", errors)?;
     let tail = &rest[used..];
-    if tail.len() != 2 || tail[0] != "cycles" {
+    if tail.len() < 2 || tail[0] != "cycles" {
         errors.push(format!(
-            "line {line}: malformed 'walk' for member '{member}' (expected 'walk to <x> over <dur> cycles <n>')"
+            "line {line}: malformed 'walk' for member '{member}' (expected 'walk to <x> over <dur> cycles <n> [facing <dir>]')"
         ));
         return None;
     }
-    match parse_num(tail[1]) {
-        Some(cycles) => Some(Action::Walk {
-            to_x,
-            dur,
-            cycles,
-        }),
+    let cycles = match parse_num(tail[1]) {
+        Some(cycles) => cycles,
         None => {
             errors.push(format!(
                 "line {line}: invalid walk cycles '{}' (expected a finite number)",
                 tail[1]
             ));
-            None
+            return None;
+        }
+    };
+    let mut facing: Option<Facing> = None;
+    if tail.len() > 2 {
+        if tail.len() == 4 && tail[2] == "facing" {
+            match parse_facing(tail[3]) {
+                Some(f) => facing = Some(f),
+                None => {
+                    errors.push(format!(
+                        "line {line}: invalid facing '{}' (expected 'left' or 'right')",
+                        tail[3]
+                    ));
+                    return None;
+                }
+            }
+        } else {
+            errors.push(format!(
+                "line {line}: malformed 'walk' for member '{member}' (expected 'walk to <x> over <dur> cycles <n> [facing <dir>]')"
+            ));
+            return None;
         }
     }
+    Some(Action::Walk {
+        to_x,
+        dur,
+        cycles,
+        facing,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -694,6 +834,10 @@ struct KeyBuilder {
     /// a statement — an explicit pose at the same t overrides it
     /// (rule 9).
     implicit_pose: bool,
+    /// True when the key was GENERATED by a `move` or `walk`
+    /// statement (as opposed to authored directly) — a v0.2
+    /// `pose ... in` transition may not start on one (rule 13).
+    generated: bool,
 }
 
 fn blank_key(t: f32) -> Keyframe {
@@ -718,6 +862,7 @@ fn merge_key(
     line: usize,
     member: &str,
     implicit_pose: bool,
+    generated: bool,
     errors: &mut Vec<String>,
 ) {
     let t = new_key.t;
@@ -728,6 +873,7 @@ fn merge_key(
                 key: new_key,
                 line,
                 implicit_pose,
+                generated,
             });
             return;
         }
@@ -825,6 +971,16 @@ struct MemberWork {
     /// True once a STATEMENT authored a facing (rule 7): only
     /// then do walk keys carry the tracked facing.
     facing_authored: bool,
+    /// True once a place/pose/move/walk/face statement authored
+    /// state for this member (rule 14's holdable-state
+    /// condition; the TS compiler's `stateAuthored`).
+    state_authored: bool,
+    /// Tracked pose (v0.2, rule 13): the pose in effect before
+    /// the next statement — seeded from the member's scene pose,
+    /// updated in file order by pose statements (the authored
+    /// id), walks (the last generated key's pose), and places
+    /// (the scene pose the place key carries).
+    tracked_pose: Option<PoseRefOwned>,
     /// True once the member's first key has been created (the
     /// first-created key is x-completed, rule 3).
     first_key_created: bool,
@@ -843,6 +999,7 @@ fn push_key(
     line: usize,
     member: &str,
     implicit_pose: bool,
+    generated: bool,
     errors: &mut Vec<String>,
 ) {
     if !w.first_key_created {
@@ -851,7 +1008,15 @@ fn push_key(
             key.x = Some(w.tracked_x as f64);
         }
     }
-    merge_key(&mut w.keys, key, line, member, implicit_pose, errors);
+    merge_key(
+        &mut w.keys,
+        key,
+        line,
+        member,
+        implicit_pose,
+        generated,
+        errors,
+    );
 }
 
 /// Compile a `.story` script to a [`StorySpec`].
@@ -965,6 +1130,8 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 tracked_x: member.x,
                 tracked_facing: member.facing,
                 facing_authored: false,
+                state_authored: false,
+                tracked_pose: member.pose.clone(),
                 first_key_created: false,
                 first_walk: None,
                 keys: Vec::new(),
@@ -1013,6 +1180,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
         match action {
             Action::Pose {
                 pose_id,
+                in_dur,
                 smooth,
                 facing,
             } => {
@@ -1022,11 +1190,108 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     ));
                     continue;
                 }
+                w.state_authored = true; // rule 14
+                // Rule 13 (v0.2): with `in <dur>` the member
+                // ARRIVES at the pose at t; the transition starts
+                // at t − dur on a key carrying the tracked pose.
+                if let Some(dur) = in_dur {
+                    if dur <= 0.0 {
+                        errors.push(format!(
+                            "line {line}: pose 'in' duration must be > 0 (got {})",
+                            fmt_num(dur)
+                        ));
+                        continue;
+                    }
+                    let start = t - dur;
+                    if start < 0.0 {
+                        errors.push(format!(
+                            "line {line}: pose transition for member '{member_id}' starts at {} which is before 0 (t={} minus 'in' duration {})",
+                            fmt_num(start),
+                            fmt_num(t),
+                            fmt_num(dur)
+                        ));
+                        continue;
+                    }
+                    // The start key merges BESPOKE into an
+                    // existing key at t − dur (mirrors the TS
+                    // compiler's insertTransitionStartKey): a
+                    // GENERATED key there is a collision; a
+                    // different AUTHORED pose is a conflict; a
+                    // carried (implicit) pose YIELDS to the
+                    // tracked pose (the rule 9 default doctrine —
+                    // a carried pose is not an authored set;
+                    // INTEGRATION-DSL-V02 ruling on SPEC-DSL-V02
+                    // section 1). A given ease OVERWRITES the
+                    // existing key's ease; no ease given leaves
+                    // it alone. Any error drops the whole
+                    // statement (no arrival key, no tracked-state
+                    // change) — hence `continue`, exactly as the
+                    // bad-duration and negative-start paths above.
+                    let tracked = w.tracked_pose.clone();
+                    let mut blocked = false;
+                    match w.keys.iter_mut().find(|kb| kb.key.t == start as f64) {
+                        Some(existing) if existing.generated => {
+                            errors.push(format!(
+                                "line {line}: pose transition for member '{member_id}' starts at {} which collides with a generated key (from the statement on line {}); generated keys are not rewritten",
+                                fmt_num(start),
+                                existing.line
+                            ));
+                            blocked = true;
+                        }
+                        Some(existing) => {
+                            if let Some(tp) = &tracked {
+                                match &existing.key.pose {
+                                    None => {
+                                        existing.key.pose = Some(tp.clone());
+                                    }
+                                    Some(ep) if ep != tp => {
+                                        if existing.implicit_pose {
+                                            existing.key.pose = Some(tp.clone());
+                                            existing.implicit_pose = false;
+                                        } else {
+                                            errors.push(format!(
+                                                "line {line}: conflicting pose for member '{member_id}' at t={} (already set on line {})",
+                                                fmt_num(start),
+                                                existing.line
+                                            ));
+                                            blocked = true;
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            if !blocked && smooth {
+                                existing.key.ease = Some(Ease::Smooth);
+                            }
+                        }
+                        None => {
+                            let mut start_key = blank_key(start);
+                            start_key.pose = tracked.clone();
+                            if smooth {
+                                start_key.ease = Some(Ease::Smooth);
+                            }
+                            push_key(
+                                w,
+                                start_key,
+                                line,
+                                &member_id,
+                                false,
+                                false,
+                                &mut errors,
+                            );
+                        }
+                    }
+                    if blocked {
+                        continue;
+                    }
+                }
                 let mut key = blank_key(t);
-                key.pose = Some(PoseRefOwned::Id(pose_id));
+                key.pose = Some(PoseRefOwned::Id(pose_id.clone()));
                 // Rule 4 (fixture wins): the ease sits on the
-                // key this statement creates.
-                if smooth {
+                // key this statement creates. (With `in`, rule 13
+                // puts the ease on the transition's start key
+                // instead — the arrival key carries none.)
+                if smooth && in_dur.is_none() {
                     key.ease = Some(Ease::Smooth);
                 }
                 if let Some(f) = facing {
@@ -1034,9 +1299,43 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     w.tracked_facing = Some(f);
                     w.facing_authored = true;
                 }
-                push_key(w, key, line, &member_id, false, &mut errors);
+                push_key(w, key, line, &member_id, false, false, &mut errors);
+                w.tracked_pose = Some(PoseRefOwned::Id(pose_id));
+            }
+            Action::Hold { dur } => {
+                // Rule 14 (v0.2): one key at t + dur carrying
+                // ONLY the tracked pose. "Nothing to hold" is the
+                // authored-state reading pinned by the v0.2
+                // fixture: a prior place/pose/move/walk/face
+                // statement must have authored state, and a pose
+                // must be tracked to repeat.
+                if dur <= 0.0 {
+                    errors.push(format!(
+                        "line {line}: hold duration must be > 0 (got {})",
+                        fmt_num(dur)
+                    ));
+                    continue;
+                }
+                if !w.state_authored || w.tracked_pose.is_none() {
+                    errors.push(format!(
+                        "line {line}: 'hold' for member '{member_id}' has nothing to hold (no earlier statement has set its state)"
+                    ));
+                    continue;
+                }
+                if t + dur > duration {
+                    errors.push(format!(
+                        "line {line}: hold ending at {} exceeds the story duration {}",
+                        fmt_num(t + dur),
+                        fmt_num(duration)
+                    ));
+                    continue;
+                }
+                let mut key = blank_key(t + dur);
+                key.pose = w.tracked_pose.clone();
+                push_key(w, key, line, &member_id, false, false, &mut errors);
             }
             Action::Place { x, facing } => {
+                w.state_authored = true; // rule 14
                 let mut key = blank_key(t);
                 // Rule 5 pin: a place key carries the member's
                 // scene pose when it is a plain id — as a DEFAULT
@@ -1051,27 +1350,40 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     w.facing_authored = true;
                 }
                 w.tracked_x = x;
-                push_key(w, key, line, &member_id, implicit_pose, &mut errors);
+                // The place key carries the scene pose, so the
+                // tracked pose (rule 13) is the scene pose again.
+                w.tracked_pose = member.pose.clone();
+                push_key(
+                    w,
+                    key,
+                    line,
+                    &member_id,
+                    implicit_pose,
+                    false,
+                    &mut errors,
+                );
             }
             Action::Move { to_x, dur, smooth } => {
                 if !check_span(line, t, dur, duration, "move", &mut errors) {
                     continue;
                 }
+                w.state_authored = true; // rule 14
                 let mut start = blank_key(t);
                 start.x = Some(w.tracked_x as f64);
                 if smooth {
                     start.ease = Some(Ease::Smooth);
                 }
-                push_key(w, start, line, &member_id, false, &mut errors);
+                push_key(w, start, line, &member_id, false, true, &mut errors);
                 let mut end = blank_key(t + dur);
                 end.x = Some(to_x as f64);
-                push_key(w, end, line, &member_id, false, &mut errors);
+                push_key(w, end, line, &member_id, false, true, &mut errors);
                 w.tracked_x = to_x;
             }
             Action::Walk {
                 to_x,
                 dur,
                 cycles,
+                facing,
             } => {
                 if cycles < 1.0 || cycles.fract() != 0.0 {
                     errors.push(format!(
@@ -1083,21 +1395,55 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 if !check_span(line, t, dur, duration, "walk", &mut errors) {
                     continue;
                 }
-                // Rule 7: the canonical walk generator, fed the
-                // tracked state. Facing is passed ONLY when a
-                // statement authored one (rule 3's flag).
-                let facing_used = if w.facing_authored {
-                    w.tracked_facing
+                w.state_authored = true; // rule 14
+                // Rule 15 (v0.2): walk auto-facing,
+                // OPPOSITION-ONLY (see the rule 15 header). The
+                // explicit suffix wins and is authored; else the
+                // member turns to the travel direction only when
+                // travel OPPOSES the tracked facing (the
+                // moonwalk trap); else rule 7 exactly (the
+                // tracked facing only when a statement authored
+                // one). Mirrors the TS compiler's R10.
+                let from_x = w.tracked_x;
+                let travel = if to_x > from_x {
+                    Some(Facing::Right)
+                } else if to_x < from_x {
+                    Some(Facing::Left)
                 } else {
                     None
                 };
+                // The tracked facing as a plain direction: a
+                // member with no scene facing defaults to right
+                // (the TS compiler's trackedFacing seeding).
+                let effective_tracked = w.tracked_facing.unwrap_or(Facing::Right);
+                let facing_used = match facing {
+                    Some(f) => {
+                        w.tracked_facing = Some(f);
+                        w.facing_authored = true;
+                        Some(f)
+                    }
+                    None => match travel {
+                        Some(dir) if dir != effective_tracked => {
+                            w.tracked_facing = Some(dir);
+                            w.facing_authored = true;
+                            Some(dir)
+                        }
+                        _ => {
+                            if w.facing_authored {
+                                w.tracked_facing
+                            } else {
+                                None
+                            }
+                        }
+                    },
+                };
                 if w.first_walk.is_none() {
-                    w.first_walk = Some((w.tracked_x, facing_used, t));
+                    w.first_walk = Some((from_x, facing_used, t));
                 }
                 let track = generate_walk_keys(
                     &member_id,
                     WalkKeyParams {
-                        from_x: w.tracked_x,
+                        from_x,
                         to_x,
                         start_t: t,
                         duration: dur,
@@ -1105,17 +1451,24 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                         facing: facing_used,
                     },
                 );
+                // The tracked pose after a walk is the pose of
+                // its last generated key (rule 13).
+                let last_pose = track.keys.last().and_then(|k| k.pose.clone());
                 for key in track.keys {
-                    push_key(w, key, line, &member_id, false, &mut errors);
+                    push_key(w, key, line, &member_id, false, true, &mut errors);
+                }
+                if last_pose.is_some() {
+                    w.tracked_pose = last_pose;
                 }
                 w.tracked_x = to_x;
             }
             Action::Face { facing } => {
+                w.state_authored = true; // rule 14
                 let mut key = blank_key(t);
                 key.facing = Some(facing);
                 w.tracked_facing = Some(facing);
                 w.facing_authored = true;
-                push_key(w, key, line, &member_id, false, &mut errors);
+                push_key(w, key, line, &member_id, false, false, &mut errors);
             }
             Action::Scale { scale } => {
                 if !(0.3..=3.0).contains(&scale) {
@@ -1127,7 +1480,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 }
                 let mut key = blank_key(t);
                 key.scale = Some(scale);
-                push_key(w, key, line, &member_id, false, &mut errors);
+                push_key(w, key, line, &member_id, false, false, &mut errors);
             }
         }
     }

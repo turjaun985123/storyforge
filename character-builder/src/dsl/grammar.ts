@@ -3,26 +3,40 @@
  *
  * UNVERIFIED — CI pending.
  *
- * Source of truth: SPEC-DSL.md (grammar + compilation law), with ONE pinned
+ * Source of truth: SPEC-DSL.md (v0.1 grammar + compilation law) and
+ * SPEC-DSL-V02.md (v0.2 additive syntax), with ONE pinned
  * resolution where the spec text and the canonical fixture disagree — see
  * "Ease semantics" below. This module is the SINGLE SOURCE for verb shapes:
  * the lexer/parser, the compiler, diagnostics and the agent-facing docs
  * (DSL.md) all read verb argument patterns from here instead of re-pinning
  * them, so a verb's shape can only drift in one place.
  *
- * The language (SPEC-DSL v0.1 — no dialogue, no camera, no new verbs):
- * line-based; `#` starts a comment; blank lines are ignored; indentation
- * is insignificant; tokens are separated by whitespace.
+ * The language (SPEC-DSL v0.1 + SPEC-DSL-V02 additive extensions — no
+ * dialogue, no camera): line-based; `#` starts a comment; blank lines are
+ * ignored; indentation is insignificant; tokens are separated by
+ * whitespace. v0.2 changes are ADDITIVE only: every v0.1 pattern below is
+ * unchanged, and v0.1 scripts compile to identical output.
  *
  *   story <name> duration <seconds>          exactly one, first statement
  *   scene <example-scene-id>                 exactly one (v0.1: example
  *                                             scenes only)
- *   at <t>: <member> pose <pose-id> [smooth] [facing <dir>]
+ *   at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
  *   at <t>: <member> move to <x> over <dur> [smooth]
- *   at <t>: <member> walk to <x> over <dur> cycles <n>
+ *   at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
  *   at <t>: <member> face left|right
  *   at <t>: <member> scale <s>
  *   at <t>: <member> place <x> [facing <dir>]
+ *   at <t>: <member> hold <dur>
+ *
+ * v0.2 additions (SPEC-DSL-V02, from AGENT-TEST-REPORT proposals):
+ * - P1/P2 transition sugar: `pose ... in <dur>` ARRIVES at the pose at t;
+ *   the transition starts at t - dur on a key carrying the previously
+ *   tracked pose (see the 'pose' verb summary).
+ * - P2 hold sugar: `hold <dur>` repeats the tracked pose in a key at
+ *   t + dur so the state at t holds unchanged until then.
+ * - P7 walk auto-facing: a `walk` first sets the tracked facing to the
+ *   travel direction unless an explicit `facing <dir>` suffix overrides
+ *   it; the generated keys carry that facing.
  *
  * Ease semantics (PINNED, fixture wins): `smooth` writes `ease: 'smooth'`
  * onto the key the statement CREATES — for `move`, onto the move's start
@@ -55,7 +69,7 @@ export type KnownIdSource = 'pose-library' | 'example-scenes' | 'scene-cast';
  * - 'number'     any finite number (seconds, stage x, scale)
  * - 'integer'    a whole number >= 1 (walk cycles)
  * - 'keyword'    the exact literal in `literal` ('duration', 'to', 'over',
- *                'cycles', 'facing')
+ *                'cycles', 'facing', 'in')
  * - 'pose-id'    an id from the pose library (known-id source)
  * - 'scene-id'   an id from the example-scene registry (known-id source)
  * - 'member-id'  a cast member id of the compiled scene (known-id source)
@@ -147,12 +161,18 @@ export const DSL_HEADERS: readonly DslHeaderPattern[] = [
 export const DSL_VERBS: readonly DslVerbPattern[] = [
   {
     verb: 'pose',
-    syntax: 'pose <pose-id> [smooth] [facing <dir>]',
+    syntax: 'pose <pose-id> [in <dur>] [smooth] [facing <dir>]',
     summary:
       "Sets the member's pose key at t. 'smooth' eases the segment starting " +
-      'at the created key; an optional facing suffix sets facing on the same key.',
+      'at the created key; an optional facing suffix sets facing on the same key. ' +
+      "v0.2 'in <dur>' transition sugar: the member ARRIVES at the pose at t — " +
+      'a key at t - dur carries the previously tracked pose (or the scene pose) ' +
+      "with this statement's ease, and the pose key at t carries no ease. " +
+      'Without `in`, behaviour is exactly v0.1.',
     args: [
       { name: 'pose', kind: 'pose-id', source: 'pose-library' },
+      { name: 'in', kind: 'keyword', literal: 'in', optional: true },
+      { name: 'seconds', kind: 'number', optional: true },
       SMOOTH_SUFFIX,
       ...FACING_SUFFIX,
     ],
@@ -173,10 +193,13 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
   },
   {
     verb: 'walk',
-    syntax: 'walk to <x> over <dur> cycles <n>',
+    syntax: 'walk to <x> over <dur> cycles <n> [facing <dir>]',
     summary:
-      'Expands via generateWalkKeys: fromX is the tracked current x, facing ' +
-      'the tracked current facing; quarter-cycle keys over the duration.',
+      'Expands via generateWalkKeys: fromX is the tracked current x; ' +
+      'quarter-cycle keys over the duration. v0.2 auto-facing (P7): the ' +
+      'tracked facing is first set to the travel direction (toX > fromX ' +
+      '→ right, < → left, = → unchanged) and the generated keys carry it, ' +
+      'unless an explicit `facing <dir>` suffix overrides it.',
     args: [
       { name: 'to', kind: 'keyword', literal: 'to' },
       { name: 'x', kind: 'number' },
@@ -184,6 +207,7 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
       { name: 'seconds', kind: 'number' },
       { name: 'cycles', kind: 'keyword', literal: 'cycles' },
       { name: 'count', kind: 'integer' },
+      ...FACING_SUFFIX,
     ],
   },
   {
@@ -206,6 +230,16 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
       "The key also carries the member's scene pose id when it is a plain id " +
       '(SPEC-DSL pin for hold/place keys).',
     args: [{ name: 'x', kind: 'number' }, ...FACING_SUFFIX],
+  },
+  {
+    verb: 'hold',
+    syntax: 'hold <dur>',
+    summary:
+      'v0.2 hold sugar (P2): writes one key at t + dur carrying ONLY the ' +
+      "member's tracked pose (the pose id when it is a plain id, otherwise " +
+      'the inline pose), so the state at t holds unchanged until t + dur; ' +
+      'x and facing carry forward naturally and are never overwritten.',
+    args: [{ name: 'seconds', kind: 'number' }],
   },
 ];
 

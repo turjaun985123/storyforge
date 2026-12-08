@@ -606,3 +606,60 @@ jobs:
             character-builder/rust-agent-test.json
             character-builder/agent-test-bundle.json
           if-no-files-found: ignore
+
+  dsl-v02:
+    name: DSL-V02 — feature scripts + error cases (both backends, canonical) + the-rescue story check
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate DSL v0.2 gate inputs (feature scripts, error cases)
+        run: python3 scripts/compare_dsl_v02.py --fixtures tests/fixtures/dsl-v02-golden.json --gen dsl-v02-inputs
+
+      - name: Dump TS DSL v0.2 compilations
+        run: node scripts/dump_dsl.mjs dsl-v02-inputs > ts-dsl-v02.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL v0.2 compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../dsl-v02-inputs > ../rust-dsl-v02.json
+
+      - name: Parity comparator (feature scripts deep-equal + canonical bytes + error cases, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_dsl_v02.py --fixtures tests/fixtures/dsl-v02-golden.json --ts ts-dsl-v02.json --rust rust-dsl-v02.json
+
+      - name: Story checker — the-rescue (v0.2 showcase, assertion-gated per PARITY-DSL-V02 section 6)
+        run: node scripts/story_check.mjs examples/v02/the-rescue.story examples/v02/the-rescue.assert.json
+
+      - name: Upload DSL v0.2 artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsl-v02
+          path: |
+            character-builder/ts-dsl-v02.json
+            character-builder/rust-dsl-v02.json
+          if-no-files-found: ignore
