@@ -39,8 +39,9 @@
 //! authored order (later members in front). [`SceneRig::draw_order`]
 //! is `"background"` followed by the member ids in authored order.
 //!
-//! PROPS (Batch 15, SPEC-PROPS.md): a scene may carry
-//! [`PropPlacement`]s — instances of the nine canonical prop kinds
+//! PROPS (Batch 15, SPEC-PROPS.md; Batch 23, SPEC-PROPS-PLUS.md):
+//! a scene may carry
+//! [`PropPlacement`]s — instances of the fifteen canonical prop kinds
 //! ([`PropKind`]) placed by their ground contact point. Each kind
 //! is a list of LOCAL primitives ([`PropPrimitive`]) in a box with
 //! origin at bottom-centre, x in [-50, 50], y in [0, 100] pointing
@@ -66,9 +67,12 @@
 //! A `CastMember.character` may be a preset-id STRING or an inline
 //! `CharacterSpec`; both are supported. Preset ids are resolved by
 //! [`resolve_preset`], a MINIMAL constructor mirroring the TS
-//! preset registry (`src/character/presets.ts`) for exactly the six
-//! built-in ids: `regular-adult`, `kid`, `elder`, `broad-worker`,
-//! `round-belly-dad`, `tall-slim`. Each preset is built from the
+//! preset registry (`src/character/presets.ts`) for exactly the
+//! seven built-in ids: `regular-adult`, `kid`, `elder`,
+//! `broad-worker`, `round-belly-dad`, `tall-slim`, `youngster`
+//! (the last added by SPEC-PROPS-PLUS §2, Batch 23, with a
+//! preset-level default-face override — see its match arm in
+//! [`resolve_preset`]). Each preset is built from the
 //! part modules' `::new` defaults — which for arm/leg/head/hand
 //! ARE the TS registry effective values — plus, for the TORSO,
 //! the TS registry's creation dims applied per type (see
@@ -215,7 +219,8 @@ pub enum PropLayer {
     Front,
 }
 
-/// The nine canonical prop kinds (SPEC-PROPS.md). Serde names are
+/// The fifteen canonical prop kinds (SPEC-PROPS.md; the last six
+/// added in Batch 23, SPEC-PROPS-PLUS.md). Serde names are
 /// the authored ids; an unknown kind id fails deserialisation,
 /// which is the Rust form of the "kind known" validation rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,6 +235,12 @@ pub enum PropKind {
     Lamp,
     Box,
     Fence,
+    Kite,
+    Ball,
+    Book,
+    Flower,
+    Umbrella,
+    WateringCan,
 }
 
 impl PropKind {
@@ -245,6 +256,12 @@ impl PropKind {
             PropKind::Lamp => "lamp",
             PropKind::Box => "box",
             PropKind::Fence => "fence",
+            PropKind::Kite => "kite",
+            PropKind::Ball => "ball",
+            PropKind::Book => "book",
+            PropKind::Flower => "flower",
+            PropKind::Umbrella => "umbrella",
+            PropKind::WateringCan => "watering-can",
         }
     }
 }
@@ -549,7 +566,7 @@ fn registry_head_spec(head: HeadType) -> HeadSpec {
     spec
 }
 
-/// Build the `CharacterSpec` for one of the six built-in preset
+/// Build the `CharacterSpec` for one of the seven built-in preset
 /// ids, mirroring the TS preset registry's part combinations.
 /// Returns `None` for an unknown id. The torso is built with the
 /// TS registry's creation dims (see `registry_torso_dims`) and
@@ -641,6 +658,31 @@ pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
             LegType::Long,
             None,
         )),
+        // SPEC-PROPS-PLUS §2 (Batch 23): the second child — kid
+        // family parts on an oval-tall head, footless, carrying the
+        // TS descriptor's preset-level default face: happy-arc eyes
+        // / smile mouth / raised brows at raise 0.5 over the
+        // oval-tall registry face. Only the three expressive fields
+        // change; every placement field stays at the oval-tall
+        // values `registry_head_spec` already applied (eyes spacing
+        // 0.38 / y -0.14, mouth width 0.42 / y 0.42, brows
+        // y -0.42), and eyes openness 1 / mouth openness 0 / gaze
+        // 0/0 already match the TS face.
+        "youngster" => {
+            let mut built = spec(
+                id,
+                HeadType::OvalTall,
+                TorsoType::Kid,
+                ArmType::Kid,
+                HandType::KidRound,
+                LegType::Kid,
+                None,
+            );
+            built.head.face.eyes.style = "happy-arc".to_string();
+            built.head.face.brows.style = "raised".to_string();
+            built.head.face.brows.raise = 0.5;
+            Some(built)
+        }
         _ => None,
     }
 }
@@ -846,7 +888,8 @@ fn background_shapes(spec: &SceneSpec) -> Vec<BackgroundShape> {
     }
 }
 
-/// The canonical prop registry (SPEC-PROPS.md): each kind's
+/// The canonical prop registry (SPEC-PROPS.md; Batch 23 kinds
+/// from SPEC-PROPS-PLUS.md): each kind's
 /// LOCAL primitives, in authored order. This table must stay
 /// identical to the TS registry — the props fixture is a dump of
 /// it, compared canonically.
@@ -934,6 +977,118 @@ pub fn prop_primitives(kind: PropKind) -> Vec<PropPrimitive> {
             rect(-42.0, 0.0, 8.0, 46.0, "#B08954"),
             rect(-4.0, 0.0, 8.0, 46.0, "#B08954"),
             rect(34.0, 0.0, 8.0, 46.0, "#B08954"),
+        ],
+        // Batch 23 (SPEC-PROPS-PLUS.md): diamond + three tail
+        // triangles down the centre line. A kite resting/displayed
+        // at its anchor — no held-height illusion is modelled.
+        PropKind::Kite => vec![
+            poly(
+                &[(0.0, 100.0), (38.0, 62.0), (0.0, 14.0), (-38.0, 62.0)],
+                "#E03131",
+            ),
+            poly(&[(0.0, 14.0), (-8.0, 10.0), (8.0, 10.0)], "#9B2226"),
+            poly(&[(0.0, 10.0), (-8.0, 6.0), (8.0, 6.0)], "#9B2226"),
+            poly(&[(0.0, 6.0), (-8.0, 2.0), (8.0, 2.0)], "#9B2226"),
+        ],
+        // Batch 23: ball + one stripe band across the middle (the
+        // band's ends are cut to the circle's chord).
+        PropKind::Ball => vec![
+            circle(0.0, 22.0, 22.0, "#1971C2"),
+            poly(
+                &[(-21.0, 16.0), (21.0, 16.0), (21.0, 28.0), (-21.0, 28.0)],
+                "#F8F9FA",
+            ),
+        ],
+        // Batch 23: cover + inset pages, standing.
+        PropKind::Book => vec![
+            rect(-26.0, 0.0, 52.0, 64.0, "#6741D9"),
+            rect(-21.0, 5.0, 42.0, 54.0, "#FFF4E6"),
+        ],
+        // Batch 23: stem + five petals around a centre at the top
+        // (aligned point-for-point to the TS registry, the
+        // canonical source — INTEGRATION-PROPS-PLUS reconciliation).
+        PropKind::Flower => vec![
+            rect(-2.0, 0.0, 4.0, 62.0, "#2F9E44"),
+            circle(0.0, 89.0, 9.0, "#E64980"),
+            circle(10.5, 81.5, 9.0, "#E64980"),
+            circle(6.5, 69.0, 9.0, "#E64980"),
+            circle(-6.5, 69.0, 9.0, "#E64980"),
+            circle(-10.5, 81.5, 9.0, "#E64980"),
+            circle(0.0, 78.0, 7.0, "#FFD43B"),
+        ],
+        // Batch 23: canopy half-disc (13-point arc) + shaft + hook
+        // (aligned point-for-point to the TS registry).
+        PropKind::Umbrella => vec![
+            poly(
+                &[
+                    (-44.0, 56.0),
+                    (-42.5, 67.4),
+                    (-38.1, 78.0),
+                    (-31.1, 87.1),
+                    (-22.0, 94.1),
+                    (-11.4, 98.5),
+                    (0.0, 100.0),
+                    (11.4, 98.5),
+                    (22.0, 94.1),
+                    (31.1, 87.1),
+                    (38.1, 78.0),
+                    (42.5, 67.4),
+                    (44.0, 56.0),
+                ],
+                "#E03131",
+            ),
+            rect(-2.0, 14.0, 4.0, 44.0, "#5D6D7E"),
+            poly(
+                &[
+                    (-2.0, 16.0),
+                    (2.0, 16.0),
+                    (2.0, 8.0),
+                    (4.0, 5.5),
+                    (6.5, 8.0),
+                    (6.5, 13.0),
+                    (10.0, 13.0),
+                    (10.0, 8.0),
+                    (7.0, 3.5),
+                    (4.0, 2.0),
+                    (1.0, 3.5),
+                    (-2.0, 8.0),
+                ],
+                "#5D6D7E",
+            ),
+        ],
+        // Batch 23: handle band (drawn first) + body + spout +
+        // rose head (aligned point-for-point to the TS registry).
+        PropKind::WateringCan => vec![
+            poly(
+                &[
+                    (-16.0, 40.0),
+                    (-16.0, 50.0),
+                    (-9.0, 58.0),
+                    (5.0, 58.0),
+                    (12.0, 50.0),
+                    (12.0, 40.0),
+                    (6.0, 40.0),
+                    (6.0, 47.0),
+                    (2.0, 52.0),
+                    (-4.0, 52.0),
+                    (-10.0, 47.0),
+                    (-10.0, 40.0),
+                ],
+                "#5B8DB8",
+            ),
+            rect(-22.0, 0.0, 40.0, 40.0, "#5B8DB8"),
+            poly(
+                &[
+                    (-22.0, 34.0),
+                    (-42.0, 16.0),
+                    (-42.0, 6.0),
+                    (-34.0, 6.0),
+                    (-34.0, 12.0),
+                    (-14.0, 24.0),
+                ],
+                "#5B8DB8",
+            ),
+            rect(-47.0, 1.0, 14.0, 6.0, "#3D6A8F"),
         ],
     }
 }

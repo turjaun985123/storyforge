@@ -7,16 +7,16 @@
           "code": "dsl.unknownExpression",
           "contains": [
             "ecstatic",
-            "(known: neutral, happy, joyful, sad, surprised, angry, worried, sleepy, thinking)"
+            "(known: neutral, happy, joyful, sad, surprised, angry, worried, sleepy, thinking, bored)"
           ],
           "line": 3,
-          "message": "unknown expression 'ecstatic' for member 'kid' (known: neutral, happy, joyful, sad, surprised, angry, worried, sleepy, thinking)"
+          "message": "unknown expression 'ecstatic' for member 'kid' (known: neutral, happy, joyful, sad, surprised, angry, worried, sleepy, thinking, bored)"
         }
       ],
       "expectStory": null,
       "id": "face-unknown-expression",
       "name": "Unknown expression id",
-      "note": "SPEC-EXPRESSIONS: an unknown expression id is an error whose message LISTS the valid ids. WORDING PINNED by the Batch 18 coordinator from the landed compilers (src/dsl/compiler.ts rule R14 and src/wgpu/dsl.rs rule 19 produce this exact message body; the Rust dump strips its 'line N: ' prefix): code dsl.unknownExpression (TS; the Rust diagnostic carries no code). The gate now checks the exact message in both backends, not only the substrings.",
+      "note": "SPEC-EXPRESSIONS: an unknown expression id is an error whose message LISTS the valid ids. WORDING PINNED by the Batch 18 coordinator from the landed compilers (src/dsl/compiler.ts rule R14 and src/wgpu/dsl.rs rule 19 produce this exact message body; the Rust dump strips its 'line N: ' prefix): code dsl.unknownExpression (TS; the Rust diagnostic carries no code). The gate now checks the exact message in both backends, not only the substrings. BATCH 23 AMENDMENT (SPEC-PROPS-PLUS s.3): the registry gains the 10th expression `bored`, so the known-ids list in this pinned message gains ', bored' at the end (registry order: bored appended after thinking). This is the batch's one scheduled wording-pin amendment, recorded here per the programme's exception law; both backends must produce the amended message exactly, and the INLINE job's verdict-only error gate is unaffected (it never pinned the list).",
       "script": "story bad-expr duration 6\nscene first-meeting\nat 1: kid face ecstatic\n"
     },
     {
@@ -238,6 +238,27 @@
         "openness": 1,
         "spacing": 0.38,
         "style": "dot",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "bored": {
+      "brows": {
+        "raise": -0.2,
+        "style": "neutral",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "tired-half",
         "y": -0.1
       },
       "mouth": {
@@ -805,5 +826,6 @@
       "t": 7
     }
   ],
-  "storyCheckLaw": "story_check.mjs `face` checks ({field:'face', member, t, eyes?, mouth?, brows?} — at least one aspect) assert the SAMPLED face's style ids at t. The checks below are the face checks of the shipped examples/v04/the-news.assert.json (landed with this batch), pinned here so the assert file and the gate cannot drift apart: every one must pass against the compiled the-news in CI, and each is also implied by this fixture's sampling table (the assert file's t=0 and t=3.9 checks duplicate table rows; the table's t=1.9 boundary row is sampler-gate-only)."
+  "storyCheckLaw": "story_check.mjs `face` checks ({field:'face', member, t, eyes?, mouth?, brows?} — at least one aspect) assert the SAMPLED face's style ids at t. The checks below are the face checks of the shipped examples/v04/the-news.assert.json (landed with this batch), pinned here so the assert file and the gate cannot drift apart: every one must pass against the compiled the-news in CI, and each is also implied by this fixture's sampling table (the assert file's t=0 and t=3.9 checks duplicate table rows; the table's t=1.9 boundary row is sampler-gate-only).",
+  "statusNoteBatch23": "Batch 23 (PROPS-PLUS, SPEC-PROPS-PLUS s.3) extends this fixture: (1) the `expressions` table gains `bored` — eyes tired-half, mouth flat, brows neutral with raise -0.2, placement pins identical to the other nine combos (spacing 0.38, eyes y -0.1, mouth width 0.42 / y 0.38, brows y -0.38). COORDINATOR RULING (Batch-23 reconciliation): the blind derivation pinned eyes.openness 0.5 (a half-open reading of tired-half); the landed canonical registry (src/story/expressions.ts) pins openness 1 — the tired-half STYLE carries the half-lidded read while openness stays at the registry's full value, as with the other combos whose styles imply an aperture (cf. happy's happy-arc at openness 1). Per the coordinator's brief the landed TS registry is canonical for the new content, so the fixture's 0.5 yields to 1; every other bored field was already spec-exact and is unchanged. (2) the face-unknown-expression error case's pinned message gains ', bored' in its known list (see the case note). The other nine combos, the-news expectedStory, the granular fixture, the sampling table and the geometry signature are byte-unchanged. Gate: tests/PARITY-PROPS-PLUS.md s.5. Status of this extension: UNVERIFIED — CI pending."
 }

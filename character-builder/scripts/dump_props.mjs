@@ -70,12 +70,23 @@ if (compiled.story) {
   roundTripEqual = canonStr(again) === canonStr(compiled.story);
 }
 
+// Batch 23 (PARITY-PROPS-PLUS section 3): the extension placements
+// (kite1) are placed through the same transform and dumped under
+// placedPropsPlus for the comparator.
+const plusPlacements = (fixture.propsPlusExtension?.placedPropsPlus ?? []).map((e) => {
+  const p = { id: e.id, kind: e.kind, x: e.x, y: e.y };
+  if (e.scale !== undefined && e.scale !== null) p.scale = e.scale;
+  if (e.layer !== undefined && e.layer !== null) p.layer = e.layer;
+  return p;
+});
+
 const out = {
   registry: {
     kindOrder: registryMod.PROP_KIND_IDS,
     kinds: registryMod.PROP_REGISTRY,
   },
   placedProps: placeMod.dumpPlacedProps(scene.props ?? []),
+  placedPropsPlus: placeMod.dumpPlacedProps(plusPlacements),
   drawOrder: rig.drawOrder,
   backProps: rig.backProps,
   frontProps: rig.frontProps,

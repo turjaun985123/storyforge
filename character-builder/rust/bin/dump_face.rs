@@ -73,16 +73,17 @@ use storyforge_head::face::{face_entries_local, FaceEntry};
 use storyforge_head::head::{self, Point as HeadPoint};
 use storyforge_head::scene::resolve_preset;
 
-/// The six built-in preset ids, in registry order (the order
+/// The seven built-in preset ids, in registry order (the order
 /// `scene::resolve_preset` matches them and the TS preset
-/// registry lists them).
-const PRESET_IDS: [&str; 6] = [
+/// registry lists them; `youngster` appended in Batch 23).
+const PRESET_IDS: [&str; 7] = [
     "regular-adult",
     "kid",
     "elder",
     "broad-worker",
     "round-belly-dad",
     "tall-slim",
+    "youngster",
 ];
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,8 @@
  *
  * UNVERIFIED — CI pending.
  *
- * The six built-in characters (SPEC-ASSEMBLY.md, "Presets"). A preset
+ * The built-in characters (SPEC-ASSEMBLY.md, "Presets"; `youngster`
+ * added by SPEC-PROPS-PLUS.md §2, Batch 23). A preset
  * IS a character: identity consistency means the same preset id always
  * builds the same combination of part types, so a story can cast
  * `elder` in every scene and get the same person.
@@ -26,7 +27,7 @@
  */
 
 import { createDefaultHeadSpec } from '../parts/head/registry';
-import type { HeadTypeId } from '../parts/head/types';
+import type { FaceSpec, HeadTypeId } from '../parts/head/types';
 import { createDefaultTorsoSpec } from '../parts/torso/registry';
 import type { TorsoTypeId } from '../parts/torso/types';
 import { createDefaultArmSpec } from '../parts/arm/registry';
@@ -39,14 +40,18 @@ import { createDefaultFootSpec } from '../parts/foot/registry';
 import type { FootTypeId } from '../parts/foot/types';
 import type { CharacterSpec } from './types';
 
-/** The six built-in preset ids (SPEC-ASSEMBLY.md, exactly these). */
+/**
+ * The built-in preset ids: the six of SPEC-ASSEMBLY.md plus
+ * `youngster` (SPEC-PROPS-PLUS.md §2, Batch 23).
+ */
 export type CharacterPresetId =
   | 'regular-adult'
   | 'kid'
   | 'elder'
   | 'broad-worker'
   | 'round-belly-dad'
-  | 'tall-slim';
+  | 'tall-slim'
+  | 'youngster';
 
 /**
  * The part-type combination one preset casts. One type per slot:
@@ -60,6 +65,14 @@ export interface PresetParts {
   hand: HandTypeId;
   leg: LegTypeId;
   foot?: FootTypeId;
+  /**
+   * Optional default-face override, carried in the built head spec
+   * in place of the head type's registry default face. Only
+   * `youngster` sets it (SPEC-PROPS-PLUS.md §2): a preset-level face
+   * is how two presets from the same part family stay
+   * distinguishable at rest.
+   */
+  face?: FaceSpec;
 }
 
 /** One registry entry: identity, description, and parts for a preset. */
@@ -78,7 +91,10 @@ export interface CharacterPresetDescriptor {
  * every part from its registry's create function, limbs created per
  * side so their side fields are set, feet only when a foot type is
  * given. The spec's `name` is the preset id, so a built character
- * always knows which preset cast it.
+ * always knows which preset cast it. When `parts.face` is set it
+ * replaces the head's registry default face — deep-copied, like
+ * every other part, so built specs never share a face object with
+ * the descriptor or with each other.
  */
 export function buildPresetSpec(
   id: CharacterPresetId,
@@ -98,6 +114,13 @@ export function buildPresetSpec(
   if (parts.foot !== undefined) {
     spec.footLeft = createDefaultFootSpec(parts.foot);
     spec.footRight = createDefaultFootSpec(parts.foot);
+  }
+  if (parts.face !== undefined) {
+    spec.head.face = {
+      eyes: { ...parts.face.eyes },
+      mouth: { ...parts.face.mouth },
+      brows: { ...parts.face.brows },
+    };
   }
   return spec;
 }
@@ -154,6 +177,34 @@ const BUILT_IN_DESCRIPTORS: readonly CharacterPresetDescriptor[] = [
     'Tall Slim',
     'Lanky figure: slim torso, long arms, legs, hands and a long head.',
     { head: 'long', torso: 'slim', arm: 'long', hand: 'long', leg: 'long' },
+  ),
+  // SPEC-PROPS-PLUS.md §2 (Batch 23): the second child. Kid-family
+  // parts on an oval-tall head, footless, with a preset-level default
+  // face so the two children read differently at rest (Batch-22
+  // finding B1). Face derivation: styles per the spec (happy-arc /
+  // smile / raised); scalars from the canonical expression combos
+  // (happy-arc openness 1, raised raise 0.5 — the `happy` combo's
+  // values; smile openness 0 and gaze 0/0 are the registry
+  // defaults); placement fields are the oval-tall head registry's
+  // face hints, exactly what createDefaultHeadSpec('oval-tall')
+  // would place — the override changes the expression worn, never
+  // where the features sit.
+  descriptor(
+    'youngster',
+    'Youngster',
+    'Second child: kid torso, arms and legs, small round hands, oval-tall head; wears a cheerful default face (happy-arc eyes, raised brows) unlike the kid\u2019s neutral one.',
+    {
+      head: 'oval-tall',
+      torso: 'kid',
+      arm: 'kid',
+      hand: 'kid-round',
+      leg: 'kid',
+      face: {
+        eyes: { style: 'happy-arc', openness: 1, gazeX: 0, gazeY: 0, spacing: 0.38, y: -0.14 },
+        mouth: { style: 'smile', openness: 0, width: 0.42, y: 0.42 },
+        brows: { style: 'raised', raise: 0.5, y: -0.42 },
+      },
+    },
   ),
 ];
 

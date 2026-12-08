@@ -36,8 +36,9 @@
 //! REGISTRY PARITY: the fixture for this batch is the registry dump
 //! itself, compared canonically against the TS registry. The kind
 //! order below (tree, house, rock, bush, table, chair, lamp, box,
-//! fence) and every number in every primitive are part of that
-//! canonical surface.
+//! fence, kite, ball, book, flower, umbrella, watering-can) and
+//! every number in every primitive are part of that canonical
+//! surface.
 //!
 //! NOTE — ONE CANONICAL RUST REGISTRY (INTEGRATION-PROPS ruling 1):
 //! this module originally carried its own hand-authored table,
@@ -61,7 +62,8 @@ use serde::{Deserialize, Serialize};
 // Shared model (mirrors the TS interfaces in SPEC-PROPS.md)
 // ---------------------------------------------------------------------------
 
-/// The nine prop kinds of v1. Serde spellings are the authored ids.
+/// The fifteen prop kinds (Batch 15's nine + Batch 23's six).
+/// Serde spellings are the authored ids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PropKind {
@@ -74,11 +76,17 @@ pub enum PropKind {
     Lamp,
     Box,
     Fence,
+    Kite,
+    Ball,
+    Book,
+    Flower,
+    Umbrella,
+    WateringCan,
 }
 
 impl PropKind {
     /// All kinds, in canonical registry order (the fixture dump order).
-    pub const ALL: [PropKind; 9] = [
+    pub const ALL: [PropKind; 15] = [
         PropKind::Tree,
         PropKind::House,
         PropKind::Rock,
@@ -88,6 +96,12 @@ impl PropKind {
         PropKind::Lamp,
         PropKind::Box,
         PropKind::Fence,
+        PropKind::Kite,
+        PropKind::Ball,
+        PropKind::Book,
+        PropKind::Flower,
+        PropKind::Umbrella,
+        PropKind::WateringCan,
     ];
 
     /// The authored id string, e.g. `"tree"`.
@@ -102,6 +116,12 @@ impl PropKind {
             PropKind::Lamp => "lamp",
             PropKind::Box => "box",
             PropKind::Fence => "fence",
+            PropKind::Kite => "kite",
+            PropKind::Ball => "ball",
+            PropKind::Book => "book",
+            PropKind::Flower => "flower",
+            PropKind::Umbrella => "umbrella",
+            PropKind::WateringCan => "watering-can",
         }
     }
 }
@@ -194,6 +214,12 @@ fn scene_kind(kind: PropKind) -> crate::scene::PropKind {
         PropKind::Lamp => crate::scene::PropKind::Lamp,
         PropKind::Box => crate::scene::PropKind::Box,
         PropKind::Fence => crate::scene::PropKind::Fence,
+        PropKind::Kite => crate::scene::PropKind::Kite,
+        PropKind::Ball => crate::scene::PropKind::Ball,
+        PropKind::Book => crate::scene::PropKind::Book,
+        PropKind::Flower => crate::scene::PropKind::Flower,
+        PropKind::Umbrella => crate::scene::PropKind::Umbrella,
+        PropKind::WateringCan => crate::scene::PropKind::WateringCan,
     }
 }
 

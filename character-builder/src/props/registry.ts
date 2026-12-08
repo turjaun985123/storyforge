@@ -34,7 +34,8 @@ export interface PropKindDescriptor {
 /**
  * The registry, keyed by kind. Primitive counts per kind:
  * tree 3, house 3, rock 1, bush 3, table 3, chair 4, lamp 2, box 2,
- * fence 5 — 26 primitives in total.
+ * fence 5, kite 4, ball 2, book 2, flower 7, umbrella 3,
+ * watering-can 4 — 48 primitives in total.
  */
 export const PROP_REGISTRY: Record<PropKind, PropKindDescriptor> = {
   /**
@@ -193,6 +194,216 @@ export const PROP_REGISTRY: Record<PropKind, PropKindDescriptor> = {
       { type: 'rect', x: 34, y: 0, w: 8, h: 46, color: '#B08954' },
     ],
   },
+
+  /**
+   * Kite: a bright red diamond (poly, apex at y 100, side points at
+   * y 62, bottom point at y 14) with a darker segmented tail — three
+   * small triangles stacked down the centre line from y 14 to y 2.
+   * The prop is the kite resting/displayed at its ground anchor, not
+   * one in flight (SPEC-PROPS-PLUS §1).
+   */
+  kite: {
+    id: 'kite',
+    label: 'Kite',
+    description: 'A red diamond kite with a segmented tail, resting at its anchor; parks and open fields.',
+    primitives: [
+      {
+        type: 'poly',
+        points: [
+          [0, 100],
+          [38, 62],
+          [0, 14],
+          [-38, 62],
+        ],
+        color: '#E03131',
+      },
+      {
+        type: 'poly',
+        points: [
+          [0, 14],
+          [-8, 10],
+          [8, 10],
+        ],
+        color: '#9B2226',
+      },
+      {
+        type: 'poly',
+        points: [
+          [0, 10],
+          [-8, 6],
+          [8, 6],
+        ],
+        color: '#9B2226',
+      },
+      {
+        type: 'poly',
+        points: [
+          [0, 6],
+          [-8, 2],
+          [8, 2],
+        ],
+        color: '#9B2226',
+      },
+    ],
+  },
+
+  /**
+   * Ball: a blue circle (centre y 22, r 22, resting on the ground
+   * line) crossed by one white horizontal stripe (poly band y 16..28,
+   * its ends cut to the circle's chord at those heights).
+   */
+  ball: {
+    id: 'ball',
+    label: 'Ball',
+    description: 'A round play ball with a white stripe; parks, schools and play scenes.',
+    primitives: [
+      { type: 'circle', cx: 0, cy: 22, r: 22, color: '#1971C2' },
+      {
+        type: 'poly',
+        points: [
+          [-21, 16],
+          [21, 16],
+          [21, 28],
+          [-21, 28],
+        ],
+        color: '#F8F9FA',
+      },
+    ],
+  },
+
+  /**
+   * Book: a standing book seen from the front — a purple cover (rect,
+   * x -26..26, y 0..64) with the cream page block inset on top of it
+   * (rect, x -21..21, y 5..59), leaving a cover border all round.
+   */
+  book: {
+    id: 'book',
+    label: 'Book',
+    description: 'A standing hardcover book with a visible page block; schools, rooms and reading scenes.',
+    primitives: [
+      { type: 'rect', x: -26, y: 0, w: 52, h: 64, color: '#6741D9' },
+      { type: 'rect', x: -21, y: 5, w: 42, h: 54, color: '#FFF4E6' },
+    ],
+  },
+
+  /**
+   * Flower: a green stem (rect, x -2..2, y 0..62) topped with five
+   * pink petal circles (r 9) ringed around a yellow centre (circle,
+   * r 7 at y 78); the ring spans roughly x -19.5..19.5, y 60..98.
+   */
+  flower: {
+    id: 'flower',
+    label: 'Flower',
+    description: 'A single five-petal flower on a stem; gardens, pots and gifts.',
+    primitives: [
+      { type: 'rect', x: -2, y: 0, w: 4, h: 62, color: '#2F9E44' },
+      { type: 'circle', cx: 0, cy: 89, r: 9, color: '#E64980' },
+      { type: 'circle', cx: 10.5, cy: 81.5, r: 9, color: '#E64980' },
+      { type: 'circle', cx: 6.5, cy: 69, r: 9, color: '#E64980' },
+      { type: 'circle', cx: -6.5, cy: 69, r: 9, color: '#E64980' },
+      { type: 'circle', cx: -10.5, cy: 81.5, r: 9, color: '#E64980' },
+      { type: 'circle', cx: 0, cy: 78, r: 7, color: '#FFD43B' },
+    ],
+  },
+
+  /**
+   * Umbrella: a red half-disc canopy (poly, 13 arc points, r 44
+   * centred at y 56, apex at y 100, chord across y 56) over a grey
+   * shaft (rect, x -2..2, y 14..58) ending in a J-shaped hook handle
+   * (poly, y 2..16, bowl curving right to x 10).
+   */
+  umbrella: {
+    id: 'umbrella',
+    label: 'Umbrella',
+    description: 'An open umbrella with a hook handle; rain, sun and street scenes.',
+    primitives: [
+      {
+        type: 'poly',
+        points: [
+          [-44, 56],
+          [-42.5, 67.4],
+          [-38.1, 78],
+          [-31.1, 87.1],
+          [-22, 94.1],
+          [-11.4, 98.5],
+          [0, 100],
+          [11.4, 98.5],
+          [22, 94.1],
+          [31.1, 87.1],
+          [38.1, 78],
+          [42.5, 67.4],
+          [44, 56],
+        ],
+        color: '#E03131',
+      },
+      { type: 'rect', x: -2, y: 14, w: 4, h: 44, color: '#5D6D7E' },
+      {
+        type: 'poly',
+        points: [
+          [-2, 16],
+          [2, 16],
+          [2, 8],
+          [4, 5.5],
+          [6.5, 8],
+          [6.5, 13],
+          [10, 13],
+          [10, 8],
+          [7, 3.5],
+          [4, 2],
+          [1, 3.5],
+          [-2, 8],
+        ],
+        color: '#5D6D7E',
+      },
+    ],
+  },
+
+  /**
+   * Watering can: a blue body (rect, x -22..18, y 0..40) with an
+   * arched handle over the top (poly band, apex at y 58), a tapered
+   * spout angling down-left (poly, body side y 24..34 out to
+   * x -42, y 6..16) and a darker rose head at its tip (rect,
+   * x -47..-33, y 1..7).
+   */
+  'watering-can': {
+    id: 'watering-can',
+    label: 'Watering Can',
+    description: 'A spouted watering can with an arched handle; gardens and planting scenes.',
+    primitives: [
+      {
+        type: 'poly',
+        points: [
+          [-16, 40],
+          [-16, 50],
+          [-9, 58],
+          [5, 58],
+          [12, 50],
+          [12, 40],
+          [6, 40],
+          [6, 47],
+          [2, 52],
+          [-4, 52],
+          [-10, 47],
+          [-10, 40],
+        ],
+        color: '#5B8DB8',
+      },
+      { type: 'rect', x: -22, y: 0, w: 40, h: 40, color: '#5B8DB8' },
+      {
+        type: 'poly',
+        points: [
+          [-22, 34],
+          [-42, 16],
+          [-42, 6],
+          [-34, 6],
+          [-34, 12],
+          [-14, 24],
+        ],
+        color: '#5B8DB8',
+      },
+      { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
+    ],
+  },
 };
 
 /** Every prop kind id, in registry (spec) order. */
@@ -206,6 +417,12 @@ export const PROP_KIND_IDS: PropKind[] = [
   'lamp',
   'box',
   'fence',
+  'kite',
+  'ball',
+  'book',
+  'flower',
+  'umbrella',
+  'watering-can',
 ];
 
 /** True when `value` names a kind in the registry. */

@@ -6,7 +6,8 @@ Usage:
 
 Compares the TS and Rust preset-measurement dumps
 (scripts/dump_measurements.mjs, rust/bin/dump_measurements.rs)
-per tests/PARITY-EPISODE.md section 8: the same six presets in
+per tests/PARITY-EPISODE.md section 8: the same seven presets in
+(Batch 23 added youngster)
 the same order, heights and bboxes agreeing within the parity
 tolerance (0.5 rig units; the assembly gates are exact, so any
 real disagreement is far larger). On success it prints the
@@ -28,6 +29,7 @@ EXPECTED = [
     "broad-worker",
     "round-belly-dad",
     "tall-slim",
+    "youngster",
 ]
 
 
@@ -85,7 +87,7 @@ def main():
         return 1
 
     print("compare_measurements: TS and Rust preset measurements agree "
-          f"within {TOL} on all 6 presets")
+          f"within {TOL} on all 7 presets")
     print("measured guide table (REST, scale 1):")
     print("| Preset | Height | Width |")
     print("|---|---|---|")

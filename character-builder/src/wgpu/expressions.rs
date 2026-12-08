@@ -38,6 +38,7 @@
 //!     worried    dot          1         (0, 0)     flat         0         worried      0.3
 //!     sleepy     closed       0         (0, 0)     flat         0         neutral      -0.3
 //!     thinking   dot          1         (0.6, -0.4) flat        0         neutral      0
+//!     bored      tired-half   1         (0, 0)     flat         0         neutral      -0.2
 //!
 //! Notes on the values the spec leaves to the registry:
 //!   * `neutral` IS the base face, field for field — it is the
@@ -61,6 +62,10 @@
 //!     (0.6, -0.4) — sideways and up (+y is DOWN in head space,
 //!     so a negative gaze y looks up), the classic thinking
 //!     glance; every other expression gazes straight ahead.
+//!   * `bored` (Batch 23, SPEC-PROPS-PLUS §3) pairs the
+//!     `tired-half` half-lidded eye style with a flat mouth and
+//!     neutral brows lowered slightly (raise -0.2) — distinct
+//!     from `sleepy`'s closed eyes and deeper droop (-0.3).
 //!
 //! ALIGNMENT (Batch 18 coordinator): this table was authored
 //! from the SPEC-EXPRESSIONS combos before the TS registry
@@ -146,7 +151,7 @@ pub fn base_face() -> FaceSpec {
 
 /// The expression ids, in registry order. This is the list the
 /// DSL compiler names in its unknown-expression error.
-pub const EXPRESSION_IDS: [&str; 9] = [
+pub const EXPRESSION_IDS: [&str; 10] = [
     "neutral",
     "happy",
     "joyful",
@@ -156,6 +161,7 @@ pub const EXPRESSION_IDS: [&str; 9] = [
     "worried",
     "sleepy",
     "thinking",
+    "bored",
 ];
 
 /// Resolve an expression id to its full face, or `None` for an
@@ -203,6 +209,11 @@ pub fn expression_face(id: &str) -> Option<FaceSpec> {
             eyes: eyes("dot", 1.0, 0.6, -0.4),
             mouth: mouth("flat", 0.0),
             brows: brows("neutral", 0.0),
+        },
+        "bored" => FaceSpec {
+            eyes: eyes("tired-half", 1.0, 0.0, 0.0),
+            mouth: mouth("flat", 0.0),
+            brows: brows("neutral", -0.2),
         },
         _ => return None,
     };

@@ -8,7 +8,7 @@ Implements tests/PARITY-EXPRESSIONS.md sections 2-6 and 8:
     to <dir> — canonical.story (the fixture's script.text),
     granular.story (the fixture's granularScript.text),
     registry.story (generated here: one member stepping through
-    all nine expressions at t=1..9, the section 2 probe), one
+    all ten expressions at t=1..10, the section 2 probe), one
     err-<id>.story per error case, and times.txt (the fixture's
     sampling times, comma-separated, for the Rust sampling
     dumper).
@@ -89,6 +89,7 @@ REGISTRY_ORDER = [
     "worried",
     "sleepy",
     "thinking",
+    "bored",
 ]
 
 HARD_BOUND = 0.5
@@ -100,7 +101,7 @@ def gen_inputs(fixture, outdir):
         f.write(fixture["script"]["text"])
     with open(os.path.join(outdir, "granular.story"), "w") as f:
         f.write(fixture["granularScript"]["text"])
-    probe = ["story registry-probe duration 10", "scene first-meeting", ""]
+    probe = ["story registry-probe duration 11", "scene first-meeting", ""]
     for i, expr_id in enumerate(REGISTRY_ORDER):
         probe.append(f"at {i + 1}: kid face {expr_id}")
     with open(os.path.join(outdir, "registry.story"), "w") as f:

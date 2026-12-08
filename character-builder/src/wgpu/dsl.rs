@@ -805,12 +805,13 @@ fn block_stmt_keyword(stmt: &Stmt) -> &'static str {
     }
 }
 
-/// The nine prop registry ids (SPEC-PROPS), in registry
-/// order — the DSL compiler validates `prop` kinds against
-/// this list, mirroring how it validates scene ids against
-/// [`example_scene_ids`].
-const PROP_KINDS: [&str; 9] = [
-    "tree", "house", "rock", "bush", "table", "chair", "lamp", "box", "fence",
+/// The fifteen prop registry ids (SPEC-PROPS + SPEC-PROPS-PLUS),
+/// in registry order — the DSL compiler validates `prop` kinds
+/// against this list, mirroring how it validates scene ids
+/// against [`example_scene_ids`].
+const PROP_KINDS: [&str; 15] = [
+    "tree", "house", "rock", "bush", "table", "chair", "lamp", "box", "fence", "kite", "ball",
+    "book", "flower", "umbrella", "watering-can",
 ];
 
 /// Resolve a `prop` kind id to the scene model's
@@ -826,6 +827,12 @@ fn parse_prop_kind(id: &str) -> Option<PropKind> {
         "lamp" => Some(PropKind::Lamp),
         "box" => Some(PropKind::Box),
         "fence" => Some(PropKind::Fence),
+        "kite" => Some(PropKind::Kite),
+        "ball" => Some(PropKind::Ball),
+        "book" => Some(PropKind::Book),
+        "flower" => Some(PropKind::Flower),
+        "umbrella" => Some(PropKind::Umbrella),
+        "watering-can" => Some(PropKind::WateringCan),
         _ => None,
     }
 }
@@ -850,15 +857,16 @@ const MOUTH_STYLE_IDS: [&str; 6] = ["smile", "flat", "open-o", "grin", "sad", "s
 /// (rule 19), mirroring the TS `BROW_STYLES`.
 const BROW_STYLE_IDS: [&str; 5] = ["none", "neutral", "raised", "worried", "angry"];
 
-/// The six character preset ids (the scene registry's
+/// The seven character preset ids (the scene registry's
 /// `resolve_preset` set), for the `cast` diagnostic.
-const PRESET_IDS: [&str; 6] = [
+const PRESET_IDS: [&str; 7] = [
     "regular-adult",
     "kid",
     "elder",
     "broad-worker",
     "round-belly-dad",
     "tall-slim",
+    "youngster",
 ];
 
 /// Format a time/value the way diagnostics quote it (shortest

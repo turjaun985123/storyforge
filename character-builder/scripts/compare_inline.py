@@ -161,6 +161,15 @@ CANONICAL = [
 # Batch 22: the episode corpus' expectations live here.
 EPISODE_FIXTURE = "episode-golden.json"
 
+# Batch 23 (PARITY-PROPS-PLUS section 6): the kite-day example joins
+# the corpus as a DERIVE-IN-CI entry — its script is the example file
+# itself (examples/v07/kite-day.story, the file the RENDER gate also
+# renders), and the expectation is the canonical compile, exactly as
+# for the Batch-22 author stories. Compiling it in both pages gates
+# the pages' prop (kite), preset (youngster) and expression (bored)
+# tables: a page missing any of them rejects the story.
+KITE_DAY_STORY = os.path.join("examples", "v07", "kite-day.story")
+
 # The two expression error cases gated on verdict only.
 ERROR_CASE_IDS = ["face-unknown-expression", "face-unknown-style"]
 
@@ -336,6 +345,31 @@ def load_episode_entries(fixtures_dir, fail):
     return entries
 
 
+def load_kite_day_entry(fixtures_dir, fail):
+    """Batch 23: read examples/v07/kite-day.story (relative to the
+    repo root two levels above the fixtures dir) into a DERIVE-IN-CI
+    entry dict of the episode shape. A missing file is an itemised
+    failure, never a silent skip."""
+    path = os.path.join(fixtures_dir, "..", "..", KITE_DAY_STORY)
+    if not os.path.isfile(path):
+        fail(f"kite-day: example script not found: {path} "
+             "(the Batch-23 corpus entry cannot be gated without it)")
+        return None
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError as e:
+        fail(f"kite-day: cannot read {path}: {e}")
+        return None
+    return {
+        "stem": "kite-day",
+        "text": text,
+        "expected": None,
+        "pinned": False,
+        "showcase": False,
+    }
+
+
 def gen_inputs(fixtures, episode_entries, outdir):
     """Write the gated input scripts: the four canonical scripts
     (fixture script.text, verbatim), the five episode scripts
@@ -479,7 +513,7 @@ def canon_or_fail(value, label, fail):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gen", metavar="DIR",
-                    help="write the eleven input scripts to DIR and exit")
+                    help="write the twelve input scripts to DIR and exit")
     ap.add_argument("--gen-dir", metavar="DIR",
                     help="directory holding the generated inputs "
                          "(default: regenerate into a temp dir)")
@@ -508,6 +542,9 @@ def main():
 
     fixtures = load_fixtures(args.fixtures_dir)
     episode_entries = load_episode_entries(args.fixtures_dir, fail)
+    kite_day = load_kite_day_entry(args.fixtures_dir, fail)
+    if kite_day is not None:
+        episode_entries = episode_entries + [kite_day]
     episode_by_stem = {e["stem"]: e for e in episode_entries}
 
     if args.gen:

@@ -2,7 +2,9 @@
 
 Status: v0.3, plus dialogue (Batch 13), camera (Batch 14), props +
 custom scenes (Batch 15), expressions (Batch 18), poses +
-vertical motion (Batch 19) and multi-scene stories (Batch 20).
+vertical motion (Batch 19), multi-scene stories (Batch 20) and
+props + / casting + (Batch 23: six new prop kinds, the
+`youngster` preset, the `bored` expression).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -10,9 +12,11 @@ sources: `SPEC-DSL.md`
 `SPEC-PROPS.md` (the scene block and props, §6.3),
 `SPEC-RENDER.md` (rendering and exporting, §11),
 `SPEC-EXPRESSIONS.md` (the expression `face` verb, §3.11) and
-`SPEC-POSES-PLUS.md` (six new poses, §7.2, and the `jump` verb, §3.12)
-and `SPEC-SCENES.md` (multiple scenes and the `cut` statement,
-§3.13 and §6.4).
+`SPEC-POSES-PLUS.md` (six new poses, §7.2, and the `jump` verb, §3.12),
+`SPEC-SCENES.md` (multiple scenes and the `cut` statement,
+§3.13 and §6.4) and `SPEC-PROPS-PLUS.md` (the six new prop
+kinds, the `youngster` preset and the `bored` expression,
+Batch 23).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -29,7 +33,8 @@ v0.1/v0.2 script compiles to exactly the same output as before.
 v0.3 adds one thing: instead of naming a built-in scene, a script
 may BUILD its scene with a scene block — `scene new` plus
 `ground`/`sky`/`groundcolor`/`horizon`/`sun` lines, `prop` lines
-that dress the stage from the 9-kind prop registry, and `cast`
+that dress the stage from the prop registry (9 kinds in v0.3;
+15 since Batch 23), and `cast`
 lines that choose the members (§6.3). All `at` statements then work
 on the custom cast exactly as they do on a built-in scene's cast.
 
@@ -58,6 +63,16 @@ all six presets' widths **and** heights, measured in CI
 (Batch 22) rather than derived. Every script that compiled
 before compiles identically now.
 
+**Version note (Batch 23):** **additive** — the prop registry
+grows from 9 to 15 kinds (§6.3: `kite`, `ball`, `book`,
+`flower`, `umbrella`, `watering-can`), the preset list grows
+from six to seven with `youngster`, a second child (§7.1), and
+the expression library grows from nine to ten with `bored`
+(§3.11). The worked example is `examples/v07/kite-day.story`:
+a park scene with a kite prop on stage, both children cast, a
+`bored` beat before the fun. Every script that compiled before
+compiles identically now.
+
 ## 1. What this language is
 
 A `.story` file is a plain-text script that compiles to a `StorySpec` —
@@ -81,8 +96,11 @@ Hard limits (unchanged in v0.2):
   other, never a mix. Custom characters and inline poses are still not
   expressible: a scene block's `cast` lines name presets, exactly
   like the built-in scenes do.
-- Props come only from the 9-kind registry (§6.3): no custom prop
-  shapes. No verbs beyond §3, §6.3 and §12. Dialogue is the
+- Props come only from the 15-kind registry (§6.3): no custom prop
+  shapes. A `kite` prop exists (Batch 23), but it is a kite
+  resting or displayed at its ground anchor — a kite held in a
+  hand or flying on a string is **not** modelled, and there is
+  still no held-object mechanism of any kind. No verbs beyond §3, §6.3 and §12. Dialogue is the
   `say` verb only (§3.9): timed caption text — no lip sync, no
   volume, no styling. The camera is the `camera` verbs only
   (§3.10): a keyframed centre + zoom — no follow, no rotation, no
@@ -571,6 +589,7 @@ with or build on the member's current face:
 | `angry` | dot | flat | angry | annoyed, cross |
 | `worried` | dot | flat | worried | anxious |
 | `sleepy` | closed | flat | neutral | drowsy |
+| `bored` | tired-half | flat | neutral, lowered (browRaise −0.2) | uninterested, waiting for something better (Batch 23) |
 | `thinking` | dot, gaze shifted | flat | neutral | pondering, looking aside |
 
 Each expression also pins the scalar settings its styles use —
@@ -1089,6 +1108,12 @@ may share an id).
 | `lamp` | Pole lamp with a glowing head | Streets, evening scenes |
 | `box` | Lidded cardboard box | Deliveries, moving day |
 | `fence` | Three posts and two rails | Yards, boundaries |
+| `kite` | Red diamond with darker tail triangles hanging below it | Parks, celebrations — it rests or is displayed at its anchor; it does not fly (Batch 23) |
+| `ball` | Two-tone circle with a stripe across it | Play, sports, a toy left on the ground |
+| `book` | Standing book: cover with a lighter pages inset | Reading corners, schools, gifts |
+| `flower` | Thin stem topped by a centre circle ringed with five petals | Gardens, pots, gifts |
+| `umbrella` | Arc canopy on a shaft with a hooked handle | Rain, shade, market stalls |
+| `watering-can` | Rectangular body with a spout and a handle | Gardens, planting scenes |
 
 **Props are fixed at block time.** A prop exists exactly as its
 `prop` line placed it — position, scale and layer — for the
@@ -1096,9 +1121,14 @@ whole time its scene is active. There are no prop verbs: a prop
 cannot move, appear, disappear or change inside a scene, and
 **no member can hold, carry or wear a prop** — there is no
 held-object mechanism in the language. A story object that is
-none of the nine kinds (a kite, a letter, a ball) cannot be
+none of the fifteen kinds (a letter, a bicycle, a phone) cannot be
 drawn as a prop at all; carry it with dialogue and body beats
-(a `jump`, a `point-right`, a reach in the pose) instead. Two
+(a `jump`, a `point-right`, a reach in the pose) instead. The
+`kite` kind (Batch 23) is the sharp edge of this law: the prop
+is a kite resting or displayed at its ground anchor — there is
+no string, no hand attachment and no flying kite, so a beat
+where a character *flies* a kite is still carried by dialogue
+and body, with the kite prop marking the spot. Two
 further consequences worth knowing before you plan a beat
 around a prop: a prop's drawn size is its 100-unit local box
 times its `scale`, the same box for every kind, so judge sizes
@@ -1253,7 +1283,7 @@ language.
 
 ## 7. Reference: presets and poses
 
-### 7.1 The six character presets
+### 7.1 The seven character presets
 
 In v0.1 you cannot cast characters directly — you choose them by
 choosing a scene (§6). These are the characters the scenes cast, and
@@ -1263,6 +1293,7 @@ the ids other layers of the library use.
 |---|---|
 | `regular-adult` | All regular/round defaults; the neutral reference adult. |
 | `kid` | Child proportions: kid torso, arms and legs, small round hands, round head. |
+| `youngster` | The second child (Batch 23): kid torso, arms and legs, footless, but an oval-tall head — and a different default face carried in its head spec (happy-arc eyes, smile mouth, raised brows), so the two children are distinguishable at rest. |
 | `elder` | Frail elder: elder-thin arms and legs, slim torso, oval-tall head; footless. *(Not cast by any v0.1 scene.)* |
 | `broad-worker` | Heavy worker: broad torso, muscular arms and legs; the one preset wearing shoes. |
 | `round-belly-dad` | Round-belly torso with regular limbs and a round head. *(Not cast by any v0.1 scene.)* |
@@ -1313,10 +1344,14 @@ of their half-widths apart.
 Character widths and heights per preset (at REST, scale 1).
 `regular-adult` and `kid` widths come from the fixture-pinned
 assembly bounding boxes in `tests/fixtures/assembly-golden.json`;
-**all six presets' widths and heights were measured in CI in
+**all six original presets' widths and heights were measured in CI in
 Batch 22** (the assembly dumpers in TS and Rust, agreeing within
 0.5 units; the two fixture widths match the measured ones
 exactly). Full table and method: `examples/v02/guide-data.md`.
+`youngster`'s row is measured the same way in Batch 23 CI and
+lands in `examples/v02/guide-data.md` with that batch; until
+then its numbers are a placeholder, not a measurement — do not
+quote them.
 
 | Preset id | Full width | Half-width | Height |
 |---|---|---|---|
@@ -1326,6 +1361,7 @@ exactly). Full table and method: `examples/v02/guide-data.md`.
 | `broad-worker` | 188.904 | 94.452 | 419.185 |
 | `round-belly-dad` | 155.209 | 77.604 | 408.175 |
 | `tall-slim` | 157.169 | 78.584 | 499.459 |
+| `youngster` | *(measured in Batch 23 CI)* | *(measured in Batch 23 CI)* | *(measured in Batch 23 CI)* |
 
 Height is the full painted height at REST (ground point to the
 top of the head) — use it when judging whether a member fits
@@ -1368,6 +1404,7 @@ registry leg lengths; full derivation in
 |---|---|---|
 | `regular-adult` (regular) | 167 | **114.235** |
 | `kid` (kid) | 108 | **73.876** |
+| `youngster` (kid) | 108 | **73.876** |
 | `elder` (elder-thin) | 161.17 | **110.247** |
 | `broad-worker` (muscular) | 162.02 | **110.828** |
 | `round-belly-dad` (regular) | 167 | **114.235** |
@@ -1660,13 +1697,17 @@ Batch 18 a script can also change a member's expression as the
 story plays, with the `face` statements of §3.11 — the frames
 and players draw whichever face is active at the sampled
 instant. Absent any face statement, a script simply sees its
-cast's preset faces. The presets do not pin different
-eye/mouth/brow styles per preset — every preset inherits the
+cast's preset faces. With one exception, the presets do not pin
+different eye/mouth/brow styles per preset — they inherit the
 head registry's default face (dot eyes, smile mouth, neutral
-brows); what differs between presets is the head shape that
+brows); what differs between them is the head shape that
 face sits on (round for `regular-adult`, `kid`, `broad-worker`
-and `round-belly-dad`; oval-tall for `elder`; long for
-`tall-slim`) and the face-placement hints that come with it.
+and `round-belly-dad`; oval-tall for `elder` and `youngster`;
+long for `tall-slim`) and the face-placement hints that come
+with it. The exception is `youngster` (Batch 23), whose head
+spec carries its own default face — happy-arc eyes, smile
+mouth, raised brows — so it reads as a different child from
+`kid` even before any `face` statement.
 
 ### SVG frames
 
@@ -1749,7 +1790,7 @@ node scripts/export_frames.mjs <story.story> <outDir> [fps]
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`,
 `sit`, `kneel`, `crouch`, `point-right`, `run`, `jump`.
 Expressions: `neutral`, `happy`, `joyful`, `sad`, `surprised`,
-`angry`, `worried`, `sleepy`, `thinking`. Face styles —
+`angry`, `worried`, `sleepy`, `bored`, `thinking`. Face styles —
 eyes: `dot`, `round-open`, `happy-arc`, `tired-half`,
 `surprised-o`, `closed`; mouth: `smile`, `flat`, `open-o`,
 `grin`, `sad`, `smirk`; brows: `none`, `neutral`, `raised`,
@@ -1759,4 +1800,7 @@ Scenes and members: `first-meeting` → `adult`, `kid`;
 addressable members are the union of all its blocks' casts, and
 `cut` targets are the blocks' names.
 Prop kinds (scene blocks only): `tree`, `house`, `rock`, `bush`,
-`table`, `chair`, `lamp`, `box`, `fence`.
+`table`, `chair`, `lamp`, `box`, `fence`, `kite`, `ball`,
+`book`, `flower`, `umbrella`, `watering-can`.
+Presets: `regular-adult`, `kid`, `youngster`, `elder`,
+`broad-worker`, `round-belly-dad`, `tall-slim`.

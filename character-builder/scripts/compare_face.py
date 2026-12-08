@@ -4,11 +4,17 @@
 UNVERIFIED — CI pending
 
 Implements the face dump gate from tests/PARITY-FACES.md section 2:
-for each of the 6 assembly presets at REST, the TS render list's
+for each of the 7 assembly presets at REST (Batch 23 added
+`youngster`), the TS render list's
 face entries (scripts/dump_face.mjs) and the Rust mirror's
 (src/wgpu/face.rs via rust/bin/dump_face.rs) must agree:
 
-  * preset set: exactly the 6 known presets on both sides;
+  * preset set: exactly the 7 known presets on both sides;
+  * Batch 23 (PARITY-PROPS-PLUS section 4): youngster's REST face
+    must DIFFER from kid's in both dumps — youngster carries its
+    own default face (happy-arc / smile / raised) where kid wears
+    the registry default; identical dumps mean the carried face
+    was not wired into the preset (finding B1 not closed);
   * entry NAMES exact, in the SPEC-FACES order (browLeft,
     browRight, eyeLeft, eyeRight, mouth), with the count law —
     5 entries per member, or 3 when that member's brow style is
@@ -46,6 +52,7 @@ EXPECTED_PRESETS = [
     "broad-worker",
     "round-belly-dad",
     "tall-slim",
+    "youngster",
 ]
 EXPECTED_ORDER = [
     "face.browLeft",
@@ -105,6 +112,18 @@ def main():
             failures.append(f"{label}: presets missing from dump: {missing}")
         if extra:
             failures.append(f"{label}: unknown presets in dump: {extra}")
+
+    # Batch 23: youngster must be distinguishable from kid at rest
+    # in EACH dump independently (its carried default face vs kid's
+    # registry default face).
+    for label, dump in (("TS", ts), ("Rust", rust)):
+        if "kid" in dump and "youngster" in dump:
+            if dump["kid"] == dump["youngster"]:
+                failures.append(
+                    f"{label}: youngster REST face dump is IDENTICAL to kid's — "
+                    "the preset's carried default face (happy-arc / smile / "
+                    "raised) was not wired in (PARITY-PROPS-PLUS section 4)"
+                )
 
     worst = 0.0
     worst_where = None

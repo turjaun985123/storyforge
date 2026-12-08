@@ -34,6 +34,7 @@
  *   worried    dot           1          0 / 0      flat     0           worried  0.3
  *   sleepy     closed        0          0 / 0      flat     0           neutral  -0.3
  *   thinking   dot           1          0.6 / -0.4 flat     0           neutral  0
+ *   bored      tired-half    1          0 / 0      flat     0           neutral  -0.2
  *
  * Notes on the less obvious values:
  * - neutral IS the head registry's default face (dot / smile /
@@ -57,6 +58,11 @@
  *   and to the character's right (+y is DOWN, so negative gazeY is
  *   up); only pupil/dot styles consume gaze, and 'dot' shifts its
  *   disc by it.
+ * - bored (Batch 23, SPEC-PROPS-PLUS §3) pairs the 'tired-half'
+ *   half-lidded eye style with a flat mouth and neutral brows
+ *   lowered slightly (raise -0.2) — the unimpressed, waiting-around
+ *   read, distinct from sleepy's fully closed eyes and deeper
+ *   droop (-0.3).
  */
 
 import type { FaceSpec } from '../parts/head/types';
@@ -71,7 +77,8 @@ export type ExpressionId =
   | 'angry'
   | 'worried'
   | 'sleepy'
-  | 'thinking';
+  | 'thinking'
+  | 'bored';
 
 /**
  * The base placement pins shared by every combo (see the header):
@@ -142,6 +149,11 @@ const BUILT_IN_EXPRESSIONS: Readonly<Record<ExpressionId, FaceSpec>> = {
     { style: 'dot', openness: 1, gazeX: 0.6, gazeY: -0.4 },
     { style: 'flat', openness: 0 },
     { style: 'neutral', raise: 0 },
+  ),
+  bored: combo(
+    { style: 'tired-half', openness: 1, gazeX: 0, gazeY: 0 },
+    { style: 'flat', openness: 0 },
+    { style: 'neutral', raise: -0.2 },
   ),
 };
 

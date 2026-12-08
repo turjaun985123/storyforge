@@ -45,6 +45,7 @@ const EXPECTED_IDS = [
   'broad-worker',
   'round-belly-dad',
   'tall-slim',
+  'youngster',
 ];
 const PARTS = [
   'legLeft',

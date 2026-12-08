@@ -270,6 +270,12 @@ fn main() {
         scene::PropKind::Lamp,
         scene::PropKind::Box,
         scene::PropKind::Fence,
+        scene::PropKind::Kite,
+        scene::PropKind::Ball,
+        scene::PropKind::Book,
+        scene::PropKind::Flower,
+        scene::PropKind::Umbrella,
+        scene::PropKind::WateringCan,
     ];
     let mut from_scene = String::from("{\"kindOrder\":[");
     let mut kinds_scene = String::new();
@@ -309,9 +315,57 @@ fn main() {
         .collect();
     let draw_order: Vec<String> = rig.draw_order.iter().map(|d| esc(d)).collect();
 
+    // Batch 23 (PARITY-PROPS-PLUS section 3): the extension
+    // placement — kite `kite1` at (620, 1500), scale 1, layer back —
+    // assembled through the same scene path and dumped under
+    // placedPropsPlus.
+    let kite_scene = SceneSpec {
+        name: "kite-spot".to_string(),
+        stage: StageSpec {
+            width: 1080.0,
+            height: 1920.0,
+        },
+        ground_line_y: 1500.0,
+        background: BackgroundSpec::Horizon {
+            sky: "#BFE7FF".to_string(),
+            ground: "#8ED081".to_string(),
+            horizon_y: 1500.0,
+            sun: None,
+        },
+        cast: vec![],
+        props: Some(vec![PropPlacement {
+            id: "kite1".to_string(),
+            kind: scene::PropKind::Kite,
+            x: 620.0,
+            y: 1500.0,
+            scale: Some(1.0),
+            layer: Some(PropLayer::Back),
+        }]),
+    };
+    let kite_rig = assemble_scene(&kite_scene);
+    let placed_plus: Vec<String> = kite_rig
+        .props
+        .iter()
+        .map(|p| {
+            let prims: Vec<String> = p.primitives.iter().map(stage_prim_json).collect();
+            let layer = match p.layer {
+                PropLayer::Back => "back",
+                PropLayer::Front => "front",
+            };
+            format!(
+                "{{\"id\":{},\"kind\":{},\"layer\":{},\"primitives\":[{}]}}",
+                esc(&p.id),
+                esc(p.kind.id()),
+                esc(layer),
+                prims.join(",")
+            )
+        })
+        .collect();
+
     println!(
-        "{{\"registryFromProp\":{from_prop},\"registryFromScene\":{from_scene},\"placedProps\":[{}],\"drawOrder\":[{}]}}",
+        "{{\"registryFromProp\":{from_prop},\"registryFromScene\":{from_scene},\"placedProps\":[{}],\"placedPropsPlus\":[{}],\"drawOrder\":[{}]}}",
         placed.join(","),
+        placed_plus.join(","),
         draw_order.join(",")
     );
 }

@@ -105,7 +105,13 @@ export type PropKind =
   | 'chair'
   | 'lamp'
   | 'box'
-  | 'fence';
+  | 'fence'
+  | 'kite'
+  | 'ball'
+  | 'book'
+  | 'flower'
+  | 'umbrella'
+  | 'watering-can';
 
 /** Half-width of the prop local box: local x spans [-50, 50]. */
 export const PROP_BOX_HALF_WIDTH = 50;

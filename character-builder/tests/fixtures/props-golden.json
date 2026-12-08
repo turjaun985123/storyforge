@@ -4,7 +4,7 @@
   "scope": "PROPS + CUSTOM SCENES batch only (SPEC-PROPS.md, Batch 15). Three pinned surfaces: (1) the prop-kind registry dump — all 9 kinds, transcribed from the landed src/props/registry.ts — which the TS and Rust registries must both equal canonically; (2) one custom-scene story ('homecoming') whose scene block must compile in both backends to exactly the pinned StorySpec (built scene, kid walk track, one dialogue line); (3) the placed-primitive dump for the story's three props, computed by hand from the SPEC-PROPS placement law — the transform proof. Four broken scripts must produce the pinned diagnostics. Nothing here was captured from a compiler, sampler, or registry run: the registry dump is a transcription of the landed registry source, the expected story is derived statement by statement from the compilation law (R13 + R4/R5/R10/R11), and the placed primitives are computed from the placement law in src/props/place.ts.",
   "sourceSpec": "SPEC-PROPS.md",
   "registrySource": "src/props/registry.ts (PROP_REGISTRY / PROP_KIND_IDS), transcribed verbatim including labels and descriptions; the Rust mirror registry (src/wgpu/prop.rs) must hold identical primitive lists.",
-  "registryLaw": "Every kind is a list of primitives in the prop local box: origin at bottom-centre, x in [-50, 50], y in [0, 100] pointing UP. rect: (x, y) is the bottom-left corner, w/h positive extents. circle: centre (cx, cy), radius r. poly: [x, y] vertices in drawing order, closed implicitly. Primitives draw in list order (later = on top). Colours are hex strings. Primitive counts: tree 3, house 3, rock 1, bush 3, table 3, chair 4, lamp 2, box 2, fence 5 — 26 total.",
+  "registryLaw": "Every kind is a list of primitives in the prop local box: origin at bottom-centre, x in [-50, 50], y in [0, 100] pointing UP. rect: (x, y) is the bottom-left corner, w/h positive extents. circle: centre (cx, cy), radius r. poly: [x, y] vertices in drawing order, closed implicitly. Primitives draw in list order (later = on top). Colours are hex strings. Primitive counts: tree 3, house 3, rock 1, bush 3, table 3, chair 4, lamp 2, box 2, fence 5 — 26 total. Batch 23 (SPEC-PROPS-PLUS) extends the registry to 15 kinds / 48 primitives: kite 4, ball 2, book 2, flower 7, umbrella 3, watering-can 4 3 — 21 new primitives, same local box, same primitive shapes, appended after fence in kindOrder. The Batch 15 nine kinds are byte-unchanged.",
   "kindOrder": [
     "tree",
     "house",
@@ -14,7 +14,13 @@
     "chair",
     "lamp",
     "box",
-    "fence"
+    "fence",
+    "kite",
+    "ball",
+    "book",
+    "flower",
+    "umbrella",
+    "watering-can"
   ],
   "registry": {
     "tree": {
@@ -311,6 +317,439 @@
           "w": 8,
           "h": 46,
           "color": "#B08954"
+        }
+      ]
+    },
+    "kite": {
+      "id": "kite",
+      "label": "Kite",
+      "description": "A red diamond kite with a segmented tail, resting at its anchor; parks and open fields.",
+      "primitives": [
+        {
+          "type": "poly",
+          "points": [
+            [
+              0,
+              100
+            ],
+            [
+              38,
+              62
+            ],
+            [
+              0,
+              14
+            ],
+            [
+              -38,
+              62
+            ]
+          ],
+          "color": "#E03131"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              0,
+              14
+            ],
+            [
+              -8,
+              10
+            ],
+            [
+              8,
+              10
+            ]
+          ],
+          "color": "#9B2226"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              0,
+              10
+            ],
+            [
+              -8,
+              6
+            ],
+            [
+              8,
+              6
+            ]
+          ],
+          "color": "#9B2226"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              0,
+              6
+            ],
+            [
+              -8,
+              2
+            ],
+            [
+              8,
+              2
+            ]
+          ],
+          "color": "#9B2226"
+        }
+      ]
+    },
+    "ball": {
+      "id": "ball",
+      "label": "Ball",
+      "description": "A round play ball with a white stripe; parks, schools and play scenes.",
+      "primitives": [
+        {
+          "type": "circle",
+          "cx": 0,
+          "cy": 22,
+          "r": 22,
+          "color": "#1971C2"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              -21,
+              16
+            ],
+            [
+              21,
+              16
+            ],
+            [
+              21,
+              28
+            ],
+            [
+              -21,
+              28
+            ]
+          ],
+          "color": "#F8F9FA"
+        }
+      ]
+    },
+    "book": {
+      "id": "book",
+      "label": "Book",
+      "description": "A standing hardcover book with a visible page block; schools, rooms and reading scenes.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -26,
+          "y": 0,
+          "w": 52,
+          "h": 64,
+          "color": "#6741D9"
+        },
+        {
+          "type": "rect",
+          "x": -21,
+          "y": 5,
+          "w": 42,
+          "h": 54,
+          "color": "#FFF4E6"
+        }
+      ]
+    },
+    "flower": {
+      "id": "flower",
+      "label": "Flower",
+      "description": "A single five-petal flower on a stem; gardens, pots and gifts.",
+      "primitives": [
+        {
+          "type": "rect",
+          "x": -2,
+          "y": 0,
+          "w": 4,
+          "h": 62,
+          "color": "#2F9E44"
+        },
+        {
+          "type": "circle",
+          "cx": 0,
+          "cy": 89,
+          "r": 9,
+          "color": "#E64980"
+        },
+        {
+          "type": "circle",
+          "cx": 10.5,
+          "cy": 81.5,
+          "r": 9,
+          "color": "#E64980"
+        },
+        {
+          "type": "circle",
+          "cx": 6.5,
+          "cy": 69,
+          "r": 9,
+          "color": "#E64980"
+        },
+        {
+          "type": "circle",
+          "cx": -6.5,
+          "cy": 69,
+          "r": 9,
+          "color": "#E64980"
+        },
+        {
+          "type": "circle",
+          "cx": -10.5,
+          "cy": 81.5,
+          "r": 9,
+          "color": "#E64980"
+        },
+        {
+          "type": "circle",
+          "cx": 0,
+          "cy": 78,
+          "r": 7,
+          "color": "#FFD43B"
+        }
+      ]
+    },
+    "umbrella": {
+      "id": "umbrella",
+      "label": "Umbrella",
+      "description": "An open umbrella with a hook handle; rain, sun and street scenes.",
+      "primitives": [
+        {
+          "type": "poly",
+          "points": [
+            [
+              -44,
+              56
+            ],
+            [
+              -42.5,
+              67.4
+            ],
+            [
+              -38.1,
+              78
+            ],
+            [
+              -31.1,
+              87.1
+            ],
+            [
+              -22,
+              94.1
+            ],
+            [
+              -11.4,
+              98.5
+            ],
+            [
+              0,
+              100
+            ],
+            [
+              11.4,
+              98.5
+            ],
+            [
+              22,
+              94.1
+            ],
+            [
+              31.1,
+              87.1
+            ],
+            [
+              38.1,
+              78
+            ],
+            [
+              42.5,
+              67.4
+            ],
+            [
+              44,
+              56
+            ]
+          ],
+          "color": "#E03131"
+        },
+        {
+          "type": "rect",
+          "x": -2,
+          "y": 14,
+          "w": 4,
+          "h": 44,
+          "color": "#5D6D7E"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              -2,
+              16
+            ],
+            [
+              2,
+              16
+            ],
+            [
+              2,
+              8
+            ],
+            [
+              4,
+              5.5
+            ],
+            [
+              6.5,
+              8
+            ],
+            [
+              6.5,
+              13
+            ],
+            [
+              10,
+              13
+            ],
+            [
+              10,
+              8
+            ],
+            [
+              7,
+              3.5
+            ],
+            [
+              4,
+              2
+            ],
+            [
+              1,
+              3.5
+            ],
+            [
+              -2,
+              8
+            ]
+          ],
+          "color": "#5D6D7E"
+        }
+      ]
+    },
+    "watering-can": {
+      "id": "watering-can",
+      "label": "Watering Can",
+      "description": "A spouted watering can with an arched handle; gardens and planting scenes.",
+      "primitives": [
+        {
+          "type": "poly",
+          "points": [
+            [
+              -16,
+              40
+            ],
+            [
+              -16,
+              50
+            ],
+            [
+              -9,
+              58
+            ],
+            [
+              5,
+              58
+            ],
+            [
+              12,
+              50
+            ],
+            [
+              12,
+              40
+            ],
+            [
+              6,
+              40
+            ],
+            [
+              6,
+              47
+            ],
+            [
+              2,
+              52
+            ],
+            [
+              -4,
+              52
+            ],
+            [
+              -10,
+              47
+            ],
+            [
+              -10,
+              40
+            ]
+          ],
+          "color": "#5B8DB8"
+        },
+        {
+          "type": "rect",
+          "x": -22,
+          "y": 0,
+          "w": 40,
+          "h": 40,
+          "color": "#5B8DB8"
+        },
+        {
+          "type": "poly",
+          "points": [
+            [
+              -22,
+              34
+            ],
+            [
+              -42,
+              16
+            ],
+            [
+              -42,
+              6
+            ],
+            [
+              -34,
+              6
+            ],
+            [
+              -34,
+              12
+            ],
+            [
+              -14,
+              24
+            ]
+          ],
+          "color": "#5B8DB8"
+        },
+        {
+          "type": "rect",
+          "x": -47,
+          "y": 1,
+          "w": 14,
+          "h": 6,
+          "color": "#3D6A8F"
         }
       ]
     }
@@ -660,7 +1099,7 @@
           ]
         }
       ],
-      "note": "Line 4 names kind 'castle', which is not one of the 9 registry kinds (dsl.unknownPropKind). The diagnostic names the offending kind and lists the known kinds. No story."
+      "note": "Line 4 names kind 'castle', which is not one of the 15 registry kinds (Batch 23 extended the registry from 9 to 15; the pinned substrings are unchanged) (dsl.unknownPropKind). The diagnostic names the offending kind and lists the known kinds. No story."
     },
     {
       "id": "duplicate-prop-id",
@@ -711,5 +1150,128 @@
       "note": "A script uses EITHER `scene <example-id>` OR a scene block, never both (dsl.sceneBothForms, R13); the diagnostic is attributed to the `scene new` line (line 3) and names both forms. No story."
     }
   ],
-  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so; otherwise the diagnostic set must be exactly the pinned set. Both backends must satisfy the same expectations independently. (Same law as dsl-golden.json.)"
+  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so; otherwise the diagnostic set must be exactly the pinned set. Both backends must satisfy the same expectations independently. (Same law as dsl-golden.json.)",
+  "propsPlusExtension": {
+    "sourceSpec": "SPEC-PROPS-PLUS.md (Batch 23)",
+    "status": "UNVERIFIED — CI pending",
+    "derivationStatus": "TRANSCRIBED (coordinator reconciliation, Batch 23): the fixture author's blind DERIVE-FROM-REGISTRY pins were superseded by the landed TS registry (src/props/registry.ts), which is the canonical source for the new kinds per the coordinator's brief. Every new-kind entry in this fixture was aligned byte-for-byte to the landed TS registry (labels, descriptions, primitives, colours); the Rust scene.rs arms and all four page/template tables were aligned to the same values. Two derived values moved with reasons recorded: (1) the primitive total is 48, not 47 — the landed watering-can carries FOUR primitives (handle band, body, spout, rose head), where the blind derivation authored three; (2) the kite tail is the registry's three stacked triangles [(0,14),(-8,10),(8,10)], [(0,10),(-8,6),(8,6)], [(0,6),(-8,2),(8,2)] in #9B2226, so placedPropsPlus is recomputed from them (tail bottom at local y 2 -> stage y 1498). The old nine kinds are untouched.",
+    "newKindOrder": [
+      "kite",
+      "ball",
+      "book",
+      "flower",
+      "umbrella",
+      "watering-can"
+    ],
+    "primitiveCounts": {
+      "kite": 4,
+      "ball": 2,
+      "book": 2,
+      "flower": 7,
+      "umbrella": 3,
+      "watering-can": 4,
+      "newTotal": 22,
+      "registryTotal": 48
+    },
+    "kindDerivations": [
+      "kite: transcribed from src/props/registry.ts — spec-exact diamond [(0,100),(38,62),(0,14),(-38,62)] in #E03131 plus three stacked tail triangles down the centre line (y 14->2) in darker #9B2226. The kite rests at its anchor; no string/held-height is modelled (spec honesty clause).",
+      "ball: transcribed from src/props/registry.ts — circle (0,22) r 22 in blue #1971C2 (sits on the ground line: 22-22=0) crossed by one white stripe polygon [(-21,16),(21,16),(21,28),(-21,28)] in #F8F9FA, its ends cut to the circle's chord at those heights.",
+      "book: transcribed from src/props/registry.ts — purple cover rect (x -26, y 0, w 52, h 64) #6741D9 with the cream page block inset on top (x -21, y 5, w 42, h 54) #FFF4E6, leaving a cover border all round.",
+      "flower: transcribed from src/props/registry.ts — stem rect (x -2, y 0, w 4, h 62) #2F9E44; five petal circles r 9 in pink #E64980 ringed around the centre (0,78) at (0,89), (10.5,81.5), (6.5,69), (-6.5,69), (-10.5,81.5); centre circle (0,78) r 7 in #FFD43B drawn last.",
+      "umbrella: transcribed from src/props/registry.ts — red canopy, a 13-point polygon arc (half-disc r 44 centred at y 56, apex at y 100) in #E03131; grey shaft rect (x -2, y 14, w 4, h 44) #5D6D7E tucking into the canopy; J-hook handle polygon (y 2..16, bowl curving right to x 10) #5D6D7E.",
+      "watering-can: transcribed from src/props/registry.ts — FOUR primitives: arched handle band polygon (apex y 58) drawn first, body rect (x -22, y 0, w 40, h 40), tapered spout polygon angling down-left to (-42,6), and the darker rose head rect (x -47, y 1, w 14, h 6) #3D6A8F at its tip; body/handle/spout in #5B8DB8."
+    ],
+    "placedPropsPlusLaw": "Placement of a new kind follows the unchanged Batch 15 placement law (see placedPropsLaw). The single pinned placement below is computed by hand from that law; it is the transform proof for the new kinds and the placement the kite-day frame (PARITY-PROPS-PLUS s.7) shows on stage.",
+    "placedPropsPlus": [
+      {
+        "id": "kite1",
+        "kind": "kite",
+        "x": 620,
+        "y": 1500,
+        "scale": 1,
+        "layer": "back",
+        "primitives": [
+          {
+            "type": "poly",
+            "points": [
+              [
+                620,
+                1400
+              ],
+              [
+                658,
+                1438
+              ],
+              [
+                620,
+                1486
+              ],
+              [
+                582,
+                1438
+              ]
+            ],
+            "color": "#E03131"
+          },
+          {
+            "type": "poly",
+            "points": [
+              [
+                620,
+                1486
+              ],
+              [
+                612,
+                1490
+              ],
+              [
+                628,
+                1490
+              ]
+            ],
+            "color": "#9B2226"
+          },
+          {
+            "type": "poly",
+            "points": [
+              [
+                620,
+                1490
+              ],
+              [
+                612,
+                1494
+              ],
+              [
+                628,
+                1494
+              ]
+            ],
+            "color": "#9B2226"
+          },
+          {
+            "type": "poly",
+            "points": [
+              [
+                620,
+                1494
+              ],
+              [
+                612,
+                1498
+              ],
+              [
+                628,
+                1498
+              ]
+            ],
+            "color": "#9B2226"
+          }
+        ]
+      }
+    ],
+    "placedPropsPlusDerivation": [
+      "kite1 (kite, (620, 1500), effective scale 1, back): every local vertex (lx, ly) -> stage (620 + lx, 1500 - ly). Diamond (0,100) (38,62) (0,14) (-38,62) -> (620,1400) (658,1438) (620,1486) (582,1438). Tail triangles (registry values): [(0,14),(-8,10),(8,10)] -> (620,1486) (612,1490) (628,1490); [(0,10),(-8,6),(8,6)] -> (620,1490) (612,1494) (628,1494); [(0,6),(-8,2),(8,2)] -> (620,1494) (612,1498) (628,1498). The kite's lowest point is the tail's bottom edge at local y 2, which lands at stage y 1498 — two units above the ground line, because the local box bottom maps to the ground line and the tail ends at local y 2. (Recomputed in the Batch-23 coordinator reconciliation from the landed TS registry tail; the blind derivation's y-1 tail and its 1499 figure are superseded.)"
+    ]
+  }
 }

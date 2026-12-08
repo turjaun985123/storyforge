@@ -67,15 +67,17 @@ fn fail(message: &str) -> ! {
     exit(1);
 }
 
-/// The six built-in preset ids, in registry order (the same
-/// order the TS dumper reads from CHARACTER_PRESETS).
-const PRESET_IDS: [&str; 6] = [
+/// The seven built-in preset ids, in registry order (the same
+/// order the TS dumper reads from CHARACTER_PRESETS; `youngster`
+/// appended in Batch 23).
+const PRESET_IDS: [&str; 7] = [
     "regular-adult",
     "kid",
     "elder",
     "broad-worker",
     "round-belly-dad",
     "tall-slim",
+    "youngster",
 ];
 
 fn main() {

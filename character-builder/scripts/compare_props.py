@@ -18,7 +18,9 @@ Implements the gates from tests/PARITY-PROPS.md:
         fixture's registry (descriptors included); EACH Rust
         registry surface (crate::prop and crate::scene) matches the
         fixture's primitives per kind; kind order exact; total
-        primitive count exactly 26.
+        primitive count exactly the fixture's tripwire (26 for the
+        Batch-15 registry; the Batch-23 propsPlusExtension block
+        raises it to its pinned registryTotal, 48).
       - section 4 (compile): TS and Rust compilations of the
         canonical script deep-equal the fixture's expectedStory and
         their canonical JSON is byte-identical to it and to each
@@ -149,8 +151,16 @@ def main():
     if canon(ts_reg.get("kinds")) != canon(registry):
         fail("TS registry dump != fixture registry (canonical JSON mismatch)")
     total = sum(len(d["primitives"]) for d in registry.values())
-    if total != 26:
-        fail(f"fixture registry primitive total {total} != 26 (fixture tripwire)")
+    expected_total = (
+        fixture.get("propsPlusExtension", {})
+        .get("primitiveCounts", {})
+        .get("registryTotal", 26)
+    )
+    if total != expected_total:
+        fail(
+            f"fixture registry primitive total {total} != {expected_total} "
+            "(fixture tripwire)"
+        )
     for surface in ("registryFromProp", "registryFromScene"):
         rust_reg = rust_props.get(surface) or {}
         if rust_reg.get("kindOrder") != kind_order:
@@ -241,6 +251,34 @@ def main():
     if rust_props.get("drawOrder") != EXPECTED_DRAW_ORDER:
         fail(f"Rust drawOrder {rust_props.get('drawOrder')} != {EXPECTED_DRAW_ORDER}")
     print("  placement: placed dumps + draw order checked")
+
+    # --- section 5b: Batch-23 extension placement (PARITY-PROPS-PLUS
+    # section 3): the kite1 placement, both backends.
+    plus_fixture = fixture.get("propsPlusExtension", {}).get("placedPropsPlus")
+    if plus_fixture is not None:
+        if canon(ts_props.get("placedPropsPlus")) != canon(plus_fixture):
+            fail("TS placedPropsPlus dump != fixture placedPropsPlus")
+        rust_plus_by_id = {p["id"]: p for p in rust_props.get("placedPropsPlus") or []}
+        for fx in plus_fixture:
+            entry = rust_plus_by_id.get(fx["id"])
+            if entry is None:
+                fail(f"Rust rig: extension prop '{fx['id']}' missing from placedPropsPlus")
+                continue
+            subset = {
+                "id": entry.get("id"),
+                "kind": entry.get("kind"),
+                "layer": entry.get("layer"),
+                "primitives": entry.get("primitives"),
+            }
+            want = {
+                "id": fx["id"],
+                "kind": fx["kind"],
+                "layer": fx["layer"],
+                "primitives": fx["primitives"],
+            }
+            if canon(subset) != canon(want):
+                fail(f"Rust rig: extension prop '{fx['id']}' placed entry != fixture")
+        print("  placement+: Batch-23 extension placements (kite1) checked")
 
     # --- section 6: error cases --------------------------------------
     for case in fixture["errorCases"]:
