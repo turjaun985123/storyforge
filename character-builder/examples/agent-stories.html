@@ -1207,8 +1207,13 @@ function compileStoryScript(text) {
       groundLineY: sceneDraft.groundLineY ?? 0,
       background,
       cast: sceneDraft.cast,
-      props: sceneDraft.props,
     };
+    // Props (SPEC-PROPS): the scene carries `props` ONLY when at
+    // least one prop line was authored — absence stays absent.
+    // (Batch 25 fix: snow-day, the corpus's first props-free
+    // built scene, exposed this page synthesizing `props: []`
+    // where every canonical compiler omits the field.)
+    if (sceneDraft.props.length > 0) scene.props = sceneDraft.props;
     // Batch 25 (SPEC-WEATHER): the scene carries `weather` ONLY
     // when a weather line was authored (absent = none).
     if (sceneDraft.weather !== null) scene.weather = sceneDraft.weather;

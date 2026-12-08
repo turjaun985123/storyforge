@@ -284,11 +284,18 @@ def main():
                     continue
                 if "x" in want and canon(got.get("x")) != canon(want["x"]):
                     fail(f"{bname}: {where}: x {got.get('x')} != {want['x']}")
-                if "pose" in want and got.get("pose") != want["pose"]:
-                    fail(
-                        f"{bname}: {where}: pose {got.get('pose')!r} "
-                        f"!= {want['pose']!r}"
-                    )
+                if "pose" in want:
+                    if isinstance(want["pose"], str):
+                        if got.get("pose") != want["pose"]:
+                            fail(
+                                f"{bname}: {where}: pose {got.get('pose')!r} "
+                                f"!= {want['pose']!r}"
+                            )
+                    elif canon(got.get("pose")) != canon(want["pose"]):
+                        fail(
+                            f"{bname}: {where}: inline pose != fixture pose "
+                            f"(a mid-lerp pose, pinned as an object)"
+                        )
                 if "face" in want:
                     registry = expressions[want["face"]]
                     if got.get("face") is None:

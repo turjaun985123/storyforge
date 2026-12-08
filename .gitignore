@@ -5,3 +5,4 @@ ts-outlines.json
 rust-outlines.json
 *.log
 .DS_Store
+__pycache__/
