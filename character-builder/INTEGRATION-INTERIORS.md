@@ -2,8 +2,9 @@
 
 **Verdict: CI-GREEN.** Run `48011655527` — **26/26 jobs SUCCESS**
 on main `db8b7c5`, including the new `interiors-parity` job (the
-26th). The confirming close-out run (frame byte-gated in full
-mode) is recorded at the end of this report once it lands.
+26th). Confirming close-out run `48012213281` — **26/26 jobs
+SUCCESS** on main `f683407`, with the adopted frame byte-gated
+in full mode.
 
 ## What shipped
 
