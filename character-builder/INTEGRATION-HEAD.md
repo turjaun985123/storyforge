@@ -1,6 +1,8 @@
 # HEAD Batch — Integration Report (2026-12-08)
 
-Status: **LANDED, NOT YET UNIFIED — UNVERIFIED (no CI yet, no local builds run)**
+Status: **CI GREEN — run 47950156419 on turjaun985123/storyforge main (commit 36feba6)**
+Typecheck (strict tsc), cargo check, and the numeric outline parity gate
+(real TS dumper + real Rust dumper vs golden fixtures, ≤0.5 rig units) all pass in CI.
 
 ## What landed (10 agents, 18 files, ~3,600 lines of code + 2,362-line fixture)
 
@@ -21,24 +23,74 @@ Status: **LANDED, NOT YET UNIFIED — UNVERIFIED (no CI yet, no local builds run
    mouth `smile|flat|open-o|grin|sad|smirk`, brows `none|neutral|raised|worried|angry`.
    registry.ts default brow `straight` → `neutral`.
 
-## Blocking fix round BEFORE CI (one consolidated round, not yet done)
+## Fix round (DONE 2026-12-08, coordinator)
 
-2. **Per-type geometry factors differ across TS / Rust / fixtures.** Canonical ruling:
-   **the golden fixtures win** (they are computed from stated formulas, never renderer-captured).
-   Deviations to align to `tests/fixtures/head-golden.json`:
-   - oval-tall: TS 0.88/1.18, Rust 0.84/1.16 → canonical **0.85 / 1.20**
-   - wide-flat: TS superellipse n=2.8, Rust ellipse 1.16/0.84 → canonical **ellipse 1.20 / 0.80**
-   - round-square: TS n=4.0, Rust n=4, HTML n=3.4 → canonical **superellipse n=3.5**
-   - pear: TS cubic-bezier, Rust modulated ellipse → canonical **x=0.95R·cosθ·(1+0.22·sinθ), y=1.10R·sinθ**
-   - long: TS bezier 0.74/1.30, Rust ellipse 0.70/1.30 → canonical **ellipse 0.70 / 1.35**
-   - round: all three agree (circle) ✅
-3. **headPreview.ts** defines local model types + old style ids (`happy`, `open`, `frown`)
-   and reads eye `spacing` as centre→eye distance. Fix: import from `parts/head/types`,
-   map to canonical style ids, spacing = **centre-to-centre** (canonical, as in mouthBrows.ts).
-   Contact-sheet HTML inline factors must match canonical list above too.
-4. **faceCentre definition:** anchors.ts = bounding-box centre (canonical);
-   head.rs used (0,0) — same for symmetric types, differs for pear. Align Rust to bbox centre.
+2. **Geometry aligned to canonical fixtures** (fixtures win) in TS, Rust and HTML:
+   - oval-tall **0.85 / 1.20** (ovalTall.ts factors, head.rs radius_factors, HTML)
+   - wide-flat **ellipse 1.20 / 0.80** (wideFlat.ts rewritten from superellipse
+     n=2.8 to the canonical ellipse — exported names unchanged; head.rs + HTML aligned)
+   - round-square **superellipse n=3.5** (roundSquare.ts exponent, head.rs
+     signed_pow exponent 2/3.5, HTML n 3.4→3.5)
+   - pear **x=0.95R·cosθ·(1+0.22·sinθ), y=1.10R·sinθ** (pear.ts rewritten from
+     cubic-bezier/top-start sampling to the canonical formula sampled from
+     angle 0 — exported names unchanged; head.rs modulated-ellipse replaced
+     by the same formula; HTML aligned)
+   - long **ellipse 0.70 / 1.35** (long.ts rewritten from bezier to ellipse,
+     exported names/constants kept; head.rs 1.30→1.35; HTML 1.28→1.35)
+   - round: unchanged (circle, already canonical)
+3. **headPreview.ts**: local model types replaced by imports from
+   `../parts/head/types` (re-exported for existing call sites); face style
+   ids canonical (eyes `round-open|happy-arc|tired-half|surprised-o` etc.,
+   mouth `open-o|grin|sad`, brows `neutral|raised|worried|angry` — preview
+   builders implemented for each); eye spacing now **centre-to-centre**
+   (eye/brow centres at ±spacing/2). types.ts spacing doc updated to match.
+4. **head.rs faceCentre**: now the bounding-box centre of the sampled
+   outline (matches anchors.ts); neck x also bbox-centre based.
+
+## Scaffolding added (fix round)
+
+- `package.json` + `tsconfig.json` (strict, noEmit) + `tsconfig.build.json`
+  (CommonJS emit of geometry only, for the dumper)
+- `scripts/dump_outlines.mjs` — TS dumper: runs compiled geometry for each
+  fixture input, emits {type, points×64}
+- `rust/` crate (Cargo.toml, lib.rs including src/wgpu/head.rs unchanged,
+  bin/dump_outlines.rs) — cargo check + Rust dumper
+- `scripts/compare_outlines.py` — comparator per PARITY-HEAD.md §3:
+  fixture-vs-formula integrity, TS-vs-golden, Rust-vs-golden, TS-vs-Rust,
+  64-point count, NaN/Inf check, per-fixture max-distance report
+- `.github/workflows/ci.yml` — push(main)/PR: npm install → tsc typecheck →
+  geometry build → TS dump → cargo check → Rust dump → comparator →
+  artifacts. Triggers read back and confirmed before first push.
+
+## CI verdicts
+
+- Run **47950020313** (commit 56ce4e1): **FAILURE** — typecheck + geometry
+  build passed; TS dumper step failed: package.json `type: module` made
+  Node treat the CommonJS .build output as ESM (`exports is not defined`).
+- Fix (commit 36feba6, one consolidated fix push): dropped `type: module`
+  (dumper script is .mjs and stays ESM; nothing else needs it).
+- Run **47950156419** (commit 36feba6): **SUCCESS** — every step green,
+  including cargo check, both dumpers and the parity comparator.
+  So TS↔Rust↔fixture outline parity IS CI-proven for the 6 default specs.
+  (Only annotation: Node 20 deprecation notice for the official actions —
+  cosmetic, they are forced onto Node 24.)
+
+## Open items (honest remainder)
+
+- **Contact-sheet visual gate** (PARITY-HEAD.md §4) is NOT in CI yet —
+  only the numeric outline gate is. Painter parity (stroke, face pixels)
+  remains unverified.
+- **Face spacing cross-file inconsistency (outside the outline gate):**
+  canonical = centre-to-centre (types.ts, mouthBrows.ts, headPreview.ts),
+  but face/eyes.ts and validate.ts still place/check eyes at ±spacing
+  (centre→eye). Face placement has no numeric fixture yet (PARITY-HEAD
+  §7 defers it); align eyes.ts/validate.ts in the face batch.
+- Rust sampling is f32, TS is f64 — agreement is well inside the 0.5
+  tolerance per the CI report, but not ~1e-9; noted in PARITY-HEAD §3.
+- Registry per-type default squash stacks on top of intrinsic factors
+  (authored variation); non-default squash/radius fixtures are deferred
+  per PARITY-HEAD §7.
 
 ## Next
-- One fix round (items 2–4) → then create GitHub repo + CI (TS typecheck + Rust check + fixture parity comparator from PARITY-HEAD.md) → verdict reported when CI is green.
-- Only after HEAD is CI-green: next part batch (neck/torso), same 10-agent pattern.
+- HEAD is CI-green. Next part batch (neck/torso), same 10-agent pattern —
+  launched by the parent, not this coordinator.
