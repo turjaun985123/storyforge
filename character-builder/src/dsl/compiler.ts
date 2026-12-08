@@ -1419,9 +1419,10 @@ function insertCameraKey(
 }
 
 /**
- * The prop kinds of SPEC-PROPS (v1), mirroring the props registry
- * (kind -> primitives). The compiler validates `prop` lines against
- * this list; the registry itself is the geometry source of truth.
+ * The prop kinds of SPEC-PROPS + SPEC-PROPS-PLUS (Batch 23),
+ * mirroring the props registry (kind -> primitives). The compiler
+ * validates `prop` lines against this list; the registry itself
+ * is the geometry source of truth.
  */
 export const PROP_KINDS = [
   'tree',
@@ -1433,6 +1434,12 @@ export const PROP_KINDS = [
   'lamp',
   'box',
   'fence',
+  'kite',
+  'ball',
+  'book',
+  'flower',
+  'umbrella',
+  'watering-can',
 ] as const;
 
 /**
