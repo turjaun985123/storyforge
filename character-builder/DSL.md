@@ -35,6 +35,10 @@ Hard limits of v0.1:
 - Numbers are plain decimals (`0`, `1.5`, `940`). Times and durations
   are in seconds. Positions (`x`) are stage units: the stage is
   1080 wide, x = 0 is the left edge, x = 1080 is the right edge.
+- Keywords and ids are **case-sensitive** and written lowercase
+  exactly as shown: `Rest` is an unknown pose, `Left` is not a
+  facing. Member and pose ids are matched literally — use the
+  exact spellings in §6 and §7.2.
 - A file has exactly two header statements, in this order, before any
   `at` statement:
 
@@ -44,7 +48,8 @@ scene <scene-id>
 ```
 
 `<name>` is a single token (letters, digits, `-`, `_`). It becomes the
-story's name. `duration` is the total length in seconds; every `at`
+story's name. `duration` is the total length in seconds — a positive
+number (fractions allowed); zero or negative is an error. Every `at`
 time and every move/walk end time must lie within `[0, duration]`.
 
 ## 3. Grammar — every statement
@@ -73,7 +78,8 @@ at 1.5: adult pose wave-right
 Creates a key at time `t` carrying that pose. Between this key and the
 member's previous key, the pose is interpolated numerically (every
 joint angle lerps); after the last key, the pose holds. `<pose-id>`
-must be one of the five library poses (§7). The optional `facing`
+must be one of the five library poses (§7). Write the suffixes in
+the order shown — `smooth`, then `facing`. The optional `facing`
 suffix sets facing on the same key:
 
 ```
@@ -96,6 +102,13 @@ Creates two keys: a start key at `t` carrying the member's current x,
 and an end key at `t + dur` carrying `<x>`. Between them, x lerps. The
 pose is untouched (it carries forward from whatever keys surround the
 move). A move is a glide — feet do not step. Use `walk` for locomotion.
+
+"Current x" means the member's **tracked x in file order** — the same
+tracking §5.2 defines for `walk` — not the member's x at time `t` in
+story time. This matters exactly when statements are written out of
+time order (§5.1 allows that). After a `move`, the tracked x is the
+move's destination. `move` requires `over` > 0, like `walk`; use
+`place` for an instant jump.
 
 ### 3.4 `walk` — walk a member to a new x
 
@@ -132,7 +145,9 @@ at 3: kid face right
 Creates a key at `t` carrying only the facing. Facing is a step, not a
 blend: the member keeps its old facing up to `t` and the new facing
 from `t` on (technically, each segment takes the facing of the key
-that starts it). Turning mirrors the whole character.
+that starts it). Example: keys at t = 1 (facing right) and a
+`face left` at t = 3 — the member faces right on [1, 3) and left
+from 3 on. Turning mirrors the whole character.
 
 ### 3.6 `scale` — resize a member
 
@@ -176,6 +191,11 @@ followed by `at 0: worker pose rest` is legal and means "start at
 x = 120, standing at rest" — you do not have to accept the scene pose
 just because you placed the member.
 
+`place` is not a reset: it changes only x (and facing, if given).
+Scale carries forward untouched, and when the `facing` suffix is
+omitted the key carries no facing field at all — the member's
+tracked facing simply continues.
+
 ## 4. The ease rule (`smooth`)
 
 In plain words: **`smooth` describes the motion that begins at the key
@@ -195,6 +215,11 @@ Where the compiler puts the ease, per verb:
 | `move ... smooth` at `t` | on the move's start key (at `t`) | the move itself, `t` to `t + dur` |
 | `walk` | never — walk keys are always `linear` | — |
 | `face`, `scale`, `place` | these verbs take no `smooth` | — |
+
+There is no `linear` suffix: omitting `smooth` means linear, and
+writing `linear` is an unknown-token error. A `smooth` on a member's
+last key shapes nothing (there is no segment after it) and is not an
+error.
 
 Consequence you must internalise: to make a pose change arrive
 smoothly, write `smooth` on the statement that creates the **earlier**
@@ -228,13 +253,21 @@ it; without it, the first post-walk gesture arrives linearly.
   each member's keys by `t`.
 - Two statements for the same member at the same `t` **merge** into
   one key if they set disjoint fields (e.g. a `pose` and a `face` at
-  the same time). If they set the same field, that is an error (§9).
-  The same rule governs keys the compiler generates: a statement
-  landing exactly on a `move`/`walk`-generated key's time merges
-  with it field-by-field. One exception — fields the compiler
+  the same time). If they set the same field to **different**
+  values, that is an error (§9); setting the same field to the
+  *same* value twice merges silently. Ease merges like any other
+  field: two statements implying different eases at the same `t`
+  conflict. The same rule governs keys the compiler generates: a
+  statement landing exactly on a `move`/`walk`-generated key's time
+  merges with it field-by-field. One exception — fields the compiler
   *carries* rather than authors (a `place` key's scene pose, §3.7)
   are defaults: an explicit statement at the same `t` overrides
   them silently, in either order.
+- An `x` may be any number: a member may stand partly or fully
+  off-stage (x < 0 or x > 1080) and no diagnostic is raised for the
+  x itself. Entrances and exits use this.
+- A story with no `at` statements at all is legal: every member
+  holds its scene state for the full duration.
 - **Holding a pose takes two keys.** A single pose key does not
   freeze the member until the next statement — the pose *lerps*
   toward the next key across the whole gap. To hold a pose from
@@ -279,6 +312,13 @@ frame-identical to a programmatic one.
 - **After the walk:** x stays at the destination (carry-forward). The
   pose lerps from the final walk pose toward the member's next key,
   or holds if there is none.
+- **Statements inside a walk's span** still create keys, but the
+  walk's own keys come later in the track and reassert the walk
+  pose and facing — a mid-walk `face` or `pose` shows only until
+  the next walk key. Overlapping a `move`/`walk` with another
+  `move`/`walk` for the same member is not an error; the keys
+  interleave and tracked x follows file order — but the result
+  rarely reads as intended, so don't.
 - `cycles` must be a positive integer and `over` must be > 0. There
   is no `smooth` on walk; its keys are `linear` by construction.
 
@@ -295,6 +335,9 @@ frame-identical to a programmatic one.
 You never manage the ground. Every character is ground-snapped onto
 the scene's ground line at every instant, whatever its pose, scale, or
 footwear. Do not try to raise or lower a member — v0.1 has no y verb.
+A member's `x` is its **ground point** — the point between its feet —
+so a distance between two members is the distance between their
+ground points, and scaling is about that same point.
 
 ## 6. The two built-in scenes
 
@@ -324,7 +367,9 @@ Note: a scene's authored pose is only the member's *starting* state.
 Any track you write overrides it from the member's first key onward —
 and if your first key is later than 0 with no pose, resolution starts
 the member from the scene pose. In `first-meeting`, an `adult` with
-no statements waves forever; give the adult a `pose` key at `t = 0`
+no statements holds the frozen `wave-right` pose — arm raised,
+motionless; poses are static configurations, nothing oscillates —
+for the whole story; give the adult a `pose` key at `t = 0`
 if you want it to start at rest. The same trap exists in
 `worker-at-dawn`: the `worker` starts frozen mid-stride in the
 `step` pose, and `place` carries that pose with it — write
@@ -342,10 +387,10 @@ the ids other layers of the library use.
 |---|---|
 | `regular-adult` | All regular/round defaults; the neutral reference adult. |
 | `kid` | Child proportions: kid torso, arms and legs, small round hands, round head. |
-| `elder` | Frail elder: elder-thin arms and legs, slim torso, oval-tall head; footless. |
+| `elder` | Frail elder: elder-thin arms and legs, slim torso, oval-tall head; footless. *(Not cast by any v0.1 scene.)* |
 | `broad-worker` | Heavy worker: broad torso, muscular arms and legs; the one preset wearing shoes. |
-| `round-belly-dad` | Round-belly torso with regular limbs and a round head. |
-| `tall-slim` | Lanky figure: slim torso, long arms, legs, hands and a long head. |
+| `round-belly-dad` | Round-belly torso with regular limbs and a round head. *(Not cast by any v0.1 scene.)* |
+| `tall-slim` | Lanky figure: slim torso, long arms, legs, hands and a long head. *(Not cast by any v0.1 scene.)* |
 
 A preset is an identity: the same preset always builds the same
 character. Never expect two different characters from one preset id.
@@ -358,8 +403,8 @@ These are the only legal `<pose-id>` values.
 |---|---|
 | `rest` | Canonical standing pose: arms hanging slightly out (10°/8°), legs in the standing stance (8°/0°), torso upright. |
 | `wave-right` | Right arm raised up-inward over the head, waving; everything else at rest. |
-| `step` | Mid-stride: left leg stepping, right leg trailing, arms counter-swung, torso tipped slightly forward. A single frozen stride, not a walk — use `walk` for locomotion. |
-| `sit-prep` | Perched / sitting down: thighs near-horizontal, shins hanging down, torso tipped forward. The scene must supply a seat at the right height; the pose does not lift the body. |
+| `step` | Mid-stride: left leg stepping, right leg trailing, arms counter-swung, torso tipped slightly forward. A single frozen stride, not a walk — use `walk` for locomotion. Under a `move`, `step` glides with legs frozen; for stepping legs you must use `walk`. |
+| `sit-prep` | Perched / sitting down: thighs near-horizontal, shins hanging down, torso tipped forward. The scene must supply a seat at the right height; the pose does not lift the body. Neither built-in scene contains a seat — in v0.1 this pose reads as a perch/crouch at ground level. Use with care. |
 | `think` | Right hand raised beside the head (the closest chin-ward think this rig can express); left arm loose, torso tipped slightly. |
 
 Poses are whole-body: a `pose` key replaces **all** joint angles at
@@ -458,6 +503,9 @@ the compiler prints, not the table below.)
 | Mistake | Example | Diagnostic points at |
 |---|---|---|
 | Missing `story` header, or `story` not first | file starts with `scene ...` | line 1: expected `story <name> duration <seconds>` |
+| Missing `scene` header | headers end after the `story` line | line 1: missing `scene` statement |
+| `at` before `scene` | an `at` statement above the `scene` line | the statement's line: `at` before the `scene` declaration |
+| Empty file | no statements at all | line 1: expected `story <name> duration <seconds>` |
 | Duplicate header | two `story` or two `scene` lines | the second header's line: duplicate |
 | Unknown scene id | `scene park` | the `scene` line: unknown scene (only `first-meeting`, `worker-at-dawn` exist) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
@@ -469,7 +517,7 @@ the compiler prints, not the table below.)
 | Bad walk parameters | `cycles 0`, `cycles 1.5`, `over 0` | the statement's line: cycles must be a positive integer / duration must be > 0 |
 | Bad facing | `face up`, `facing north` | the statement's line: expected `left` or `right` |
 | Conflicting keys | `at 2: kid pose rest` and `at 2: kid pose step` | the second statement's line: both set `pose` at t = 2 (disjoint fields at the same t would have merged) |
-| Scale out of range | `scale 5` | validation diagnostic: scale outside 0.3..3 |
+| Scale out of range | `scale 5` | validation **error**: scale outside 0.3..3 — blocks output like any other error |
 | Member of the wrong scene | using `worker` in `first-meeting` | unknown member — member ids belong to the chosen scene only |
 
 Two authoring traps that are **not** errors — the script compiles and
@@ -500,8 +548,9 @@ does something you probably did not intend:
 
    It prints the compiled story as canonical JSON on stdout and any
    diagnostics on stderr; the exit code is non-zero when an error
-   diagnostic exists. The compiler also runs story validation on its
-   output, so a successful compile means a valid `StorySpec`.
+   diagnostic exists. The `.story` file's name need not match the
+   `story <name>` inside it. The compiler also runs story validation
+   on its output, so a successful compile means a valid `StorySpec`.
 3. **Fix diagnostics.** If compilation reports errors, there is no
    output to preview. Correct every reported line and recompile.
    Re-check member ids against the scene's cast table (§6) and pose
