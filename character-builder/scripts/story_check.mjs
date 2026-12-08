@@ -408,14 +408,15 @@ const interpolateMod = loadModule('.build/story/interpolate.js', [
 ]);
 const posesMod = loadModule('.build/character/poses.js', ['getPose', 'hasPose']);
 
-// Resolve each tracked member's keys ONCE (resolution is pure),
-// exactly as scripts/dump_story.mjs does. The member registry
-// spans EVERY scene of the story, first appearance winning
-// (SPEC-SCENES seeding law): a member introduced by a later
-// scene's cast is seeded from THAT cast entry, so a track for
-// them is legitimate. (Batch 22: this registry previously read
-// the opening scene only and rejected author B's 'pal' — a
-// member first cast in scene 2 — as unknown.)
+// The member registry spans EVERY scene of the story, first
+// appearance winning: a member introduced by a later scene's
+// cast is a legitimate track target, so the registry collects
+// every scene's cast for validation. (Batch 22: this registry
+// previously read the opening scene only and rejected author
+// B's 'pal' — a member first cast in scene 2 — as unknown.)
+// The registry entry is NOT the sampling seed: memberStateAt
+// seeds each resolution from the ACTIVE scene's cast entry
+// (the SPEC-SCENES state-carry law; see there).
 const membersById = new Map();
 const scenesInOrder = [
   story.scene,
@@ -430,13 +431,13 @@ for (const scene of scenesInOrder) {
     if (!membersById.has(m.id)) membersById.set(m.id, m);
   }
 }
-const resolvedByMember = new Map();
+const tracksByMember = new Map();
 for (const track of story.tracks) {
   const member = membersById.get(track.memberId);
   if (!member) {
     fail(`story_check: track for unknown member '${track.memberId}' in compiled story`);
   }
-  resolvedByMember.set(track.memberId, interpolateMod.resolveTrack(track, member));
+  tracksByMember.set(track.memberId, track);
 }
 
 function clampTime(t) {
@@ -445,16 +446,36 @@ function clampTime(t) {
 
 // A member's sampled state at t. Tracked members go through the
 // interpolation law; untracked members hold their scene state.
+// The resolution SEED is the member's cast entry in the scene
+// ACTIVE at t (the SPEC-SCENES state-carry law story/sample
+// implements: resolution seeds from the active scene's member
+// entry, then the full key history) — NOT the first-appearance
+// registry entry above, which spans every scene for validation
+// only. The two readings diverge exactly when a member's cast
+// entry changes across a cut without a track key (Batch 31:
+// the-garden-shift's kid is cast facing left in the garden and
+// with the default facing in garden-storm; the model — and the
+// fixture's sampling rows — read the active scene's entry, and
+// a checker seeded once from the opening scene read 'left'
+// forever). Resolution is pure, so resolving per call with the
+// active seed is exact.
 function memberStateAt(member, t) {
-  const keys = resolvedByMember.get(member.id);
-  if (keys) {
-    return interpolateMod.sampleTrack(keys, clampTime(t), member.id);
+  const time = clampTime(t);
+  const scene = activeSceneAt(time);
+  const active = scene?.cast?.find((m) => m.id === member.id) ?? member;
+  const track = tracksByMember.get(member.id);
+  if (track) {
+    return interpolateMod.sampleTrack(
+      interpolateMod.resolveTrack(track, active),
+      time,
+      member.id,
+    );
   }
   return {
-    pose: typeof member.pose === 'string' ? posesMod.getPose(member.pose) : member.pose,
-    x: member.x,
-    scale: member.scale ?? 1,
-    facing: member.facing ?? 'right',
+    pose: typeof active.pose === 'string' ? posesMod.getPose(active.pose) : active.pose,
+    x: active.x,
+    scale: active.scale ?? 1,
+    facing: active.facing ?? 'right',
   };
 }
 
