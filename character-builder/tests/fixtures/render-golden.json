@@ -136,6 +136,51 @@
    "sha256": "e2ddd7879aa5b53533e3dc49125bace0721d1d7fb7c076d6c90a6da9c429cead",
    "story": "the-outing",
    "t": 8
+  },
+  {
+   "byteLength": null,
+   "file": "the-lost-kite-gust.svg",
+   "path": "tests/fixtures/render/the-lost-kite-gust.svg",
+   "pins": [
+    "NEW frame (EPISODE batch, Batch 22) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
+    "TIME PENDING: the showcase story (examples/showcase/the-lost-kite.story) had not landed when this entry was prepared, so t is null — the exact frame time is the showcase author's choice, pinned on the EPISODE batch's own fixture/assert surface; the coordinator fills t (and may rename the file to the -t<time> form) before the adoption run.",
+    "Beat: the WIND GUST in the park (scene 1 of 3). The wind takes the kite: the kid is AIRBORNE in the jump/reach beat (jump pose, sampled yOff < 0, ground contact intentionally broken) wearing face SURPRISED (surprised-o eyes, open-o mouth, raised brows) — the brief's jump + surprised pin.",
+    "NO KITE IS DRAWN: the prop registry has no kite and stories must not invent props (SPEC-EPISODE.md records this as a language gap); the gust beat is carried by dialogue + the jump/reach. Any kite-like prop element in this frame is a failure.",
+    "Background, props and cast are the showcase's park scene as authored (kid + adult on stage; the story carries >= 3 characters across its scenes); face entries present after every head path. Caption and camera state are whatever the compiled showcase pins at that t — the coordinator verifies both against the compiled story during the adoption read-through."
+   ],
+   "sha256": null,
+   "story": "the-lost-kite",
+   "t": 12.5
+  },
+  {
+   "byteLength": null,
+   "file": "the-lost-kite-sad.svg",
+   "path": "tests/fixtures/render/the-lost-kite-sad.svg",
+   "pins": [
+    "NEW frame (EPISODE batch, Batch 22) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
+    "TIME PENDING: t is null for the same reason as the gust frame above — the showcase story had not landed when this entry was prepared; the coordinator fills t from the showcase author's pinned frame times before the adoption run.",
+    "Beat: the SAD HOME beat (scene 2 of 3, after the cut home). The kid wears face SAD (sad mouth, worried brows — the expressions registry 'sad' combo), grounded (yOff 0; no jump in this beat); the adult is present in the home scene.",
+    "Background, props and cast are the showcase's HOME scene as authored — NOT the park scene of the gust frame: the cut between the two pinned beats must be visible in the frame's scene content.",
+    "The lost kite is absent — nothing kite-like may be drawn (no kite prop exists). Caption and camera state per the compiled showcase at that t, verified against it during the adoption read-through."
+   ],
+   "sha256": null,
+   "story": "the-lost-kite",
+   "t": 23
+  },
+  {
+   "byteLength": null,
+   "file": "the-lost-kite-final.svg",
+   "path": "tests/fixtures/render/the-lost-kite-final.svg",
+   "pins": [
+    "NEW frame (EPISODE batch, Batch 22) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
+    "TIME PENDING: t is null for the same reason as the gust frame above — the showcase story had not landed when this entry was prepared; the coordinator fills t from the showcase author's pinned frame times before the adoption run.",
+    "Beat: the FINAL beat — the adult has returned with the repaired/new kite and the story resolves happy: the kid wears face HAPPY (happy-arc eyes, grin mouth, raised brows); the closing dialogue is the author's timing (the coordinator pins the exact caption expectation once t is fixed).",
+    "CAMERA ZOOM ACTIVE: the brief pins a camera zoom on the final beat, so this is the programme's first NON-STATIC pinned frame — the world group transform carries the sampled camera (scale(z) with z != 1 and the clamped centre per SPEC-CAMERA.md), NOT the identity transform pinned by every earlier frame.",
+    "Caption, when a dialogue line is active, stays SCREEN-space outside the world group (the caption law is unchanged by zoom); face entries present after every head path; scene content is the showcase's final scene as authored."
+   ],
+   "sha256": null,
+   "story": "the-lost-kite",
+   "t": 43
   }
  ],
  "hashLaw": "sha256 is the lowercase hex SHA-256 of the pinned file's exact bytes (UTF-8, including the final newline). byteLength is the byte count of the file, not the character count. Both are null until the adoption run fills them (see adoptionProtocol); a null hash in a CI run that is NOT the adoption run is a gate failure, not a skip.",
@@ -152,12 +197,19 @@
  "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) added one further frame, the-news-t3 (story 'the-news', see theNewsScript), ADOPTED under the PARITY-RENDER section 2 protocol via PARITY-EXPRESSIONS section 7: run 47984209333 generated it fresh in both backends (TS == Rust byte-for-byte, 30164 bytes), and the coordinator read the frame in full before pinning — identity transform; first-meeting horizon background with sun at 880,260 r 90; draw order background -> adult -> kid -> caption; face entries immediately after each head, 5 per member, the kid's matching the surprised signature [9, 9, 48, 48, 24] and correctly mirrored for its left facing (browLeft on screen-right), the adult's the neutral signature [2, 2, 24, 24, 17] (its happy key is at 4.5); kid at rest x 700, adult wave-right x 340; caption PRESENT outside the world group reading 'adult: We won a prize!'; canonical numbers and the final newline. The five Batch-17 frames remain pinned exactly as recorded; this frame changed none of their bytes.",
  "statusNoteBatch19": "Batch 19 (POSES+): the-jump-t2.5.svg ADOPTED by the coordinator under the section 2 protocol — TS and Rust agreed byte-for-byte in run 47986004254 (28368 bytes, sha256 ea200de4...), and the coordinator read the frame in full before pinning: identity transform; first-meeting horizon + sun; kid airborne (ground point 1410, tucked jump pose, arms up, nothing touching the 1500 line); adult grounded with the right arm at the u=0.5 mid-lerp between point-right and rest (shoulder -40/elbow 4, NOT the pure pose); neutral faces on both members, kid's mirrored for left facing; no caption (the-jump has no dialogue). The six earlier frames stayed byte-identical.",
  "statusNoteBatch20": "Batch 20 (MULTI-SCENE): the-outing-t8 ADOPTED from run 47988717844 — TS and Rust agreed byte-for-byte (28498 bytes, sha256 e2ddd787…) and the coordinator's full read-through verified the PARK scene (sky #CDEAC0 / ground #74C365 at horizon 1450, tree + bush present, home house absent), the kid at x 660 in walkPose(0.5) facing right and grounded on 1450 with the happy face carried across the cut (face entries [9, 9, 17, 17, 21] after its head), the adult at x 300 in rest with the neutral face ([2, 2, 24, 24, 17]), caption absent, identity transform. The seven earlier frames stayed byte-identical, as expected.",
+ "statusNoteBatch22": "Batch 22 (EPISODE): three frames for the showcase story 'the-lost-kite' (gust / sad / final beats) are PREPARED but NOT adopted — sha256/byteLength null and t null on all three, because the showcase story (examples/showcase/the-lost-kite.story) had not landed when the entries were written. The frame times are the showcase author's choices, pinned on the EPISODE batch's own fixture surface; when the story lands, the coordinator fills each frame's t, records theKiteScript.text verbatim, and adopts the frames under the section 2 protocol (TS == Rust byte-for-byte first, full read-through against the pins). The final frame is expected to be the programme's first NON-STATIC (zoomed) pinned frame. The eight earlier frames stay byte-identical.",
  "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
  "theJumpScript": {
   "file": "examples/v05/the-jump.story",
   "note": "Fourth story source, added by the POSES+ batch (Batch 19) for the the-jump-t2.5 frame. Per SPEC-POSES-PLUS.md: scene first-meeting, duration 6; at t=1 the adult takes pose point-right; at t=2 the kid takes pose jump and jumps (jump for 1, height 90 — sugar keys yOff 0 at t=2, -90 at t=2.5, 0 at t=3, launch and mid keys ease smooth); at t=3.5 the kid returns to pose rest; at t=4 the adult returns to pose rest. Its compile/assert surface (the six new pose ids, yOff samples at t = 0/1/2/2.5/3/3.5, story_check 'yoff' checks) is gated by the POSES+ batch; this fixture pins only its t=2.5 SVG frame.",
   "status": "LANDED (Batch 19): the text above is examples/v05/the-jump.story verbatim. The frame entry's pins were written from SPEC-POSES-PLUS.md's story description and match the landed script.",
   "text": "story the-jump duration 6\nscene first-meeting\n\nat 1: adult pose point-right\nat 2: kid pose jump\nat 2: kid jump for 1 height 90\nat 3.5: kid pose rest\nat 4: adult pose rest\n"
+ },
+ "theKiteScript": {
+  "file": "examples/showcase/the-lost-kite.story",
+  "note": "Sixth story source, added by the EPISODE batch (Batch 22) for the the-lost-kite gust/sad/final frames. Per SPEC-EPISODE.md: the coordinator-side SHOWCASE version of brief A (author A's agent-test version, examples/agent-test-2/the-lost-kite.story, is a SEPARATE file and is NOT this source — it must not be substituted here). Duration 45; 3 scenes (park, home, final scene); >= 6 dialogue lines, >= 4 expression changes, a walk in each scene, one jump (the gust beat, with the kid surprised), one camera move + one zoom (the final beat), >= 3 characters. The kite is carried by dialogue + the jump/reach beat — there is NO kite prop in the registry (language gap recorded in SPEC-EPISODE.md). Its compile/assert surface (>= 20 story_check checks, samples at the act boundaries) is gated by the EPISODE batch; this fixture pins only its three SVG frames.",
+  "status": "LANDED (Batch 22): the showcase script text is recorded verbatim above; the three frame times are filled from the showcase author's pinned times (gust 12.5, sad 23, final 43); sha256/byteLength stay null until the adoption run's verified bytes fill them (PARITY-EPISODE section 6).",
+  "text": "story the-lost-kite duration 45\nscene new park\nground 1450\nsky #BFE7FF\ngroundcolor #8ED081\nsun 880 260 90 #FFD93D\nprop tree as tree1 at 900 1450\nprop bush as bush1 at 150 1450\ncast regular-adult as adult at 320\ncast kid as kid at 560\ncast elder as gran at 800 facing left\nscene new home-yard\nground 1500\nprop house as house1 at 240 1500 scale 2.2\nprop lamp as lamp1 at 880 1500 front\ncast regular-adult as adult at 400\ncast kid as kid at 620\nscene new park-evening\nground 1450\nsky #FFD9A0\ngroundcolor #7CB668\nsun 180 340 70 #FF9E4D\nprop tree as tree2 at 920 1450\nprop lamp as lamp2 at 120 1450 front\ncast regular-adult as adult at 350\ncast kid as kid at 600\ncast elder as gran at 820 facing left\n\n# Act 1 - the park: the kite flies, then the gust takes it\nat 1: adult say \"Hold it tight, the wind is picking up!\" for 3\nat 2: kid face happy\nat 3: kid walk to 700 over 3 cycles 2\nat 5: gran pose wave-right\nat 7: adult walk to 420 over 2 cycles 1\nat 8: gran pose rest\nat 9: kid say \"Look how high it flies!\" for 2.5\nat 10: camera move to 620 1000 zoom 1.3 over 2 smooth\nat 11.5: kid face surprised\nat 12: kid pose jump\nat 12: kid jump for 1 height 110\nat 12: adult face surprised\nat 13: adult say \"The string slipped!\" for 2\nat 14: kid face sad\nat 14: kid pose rest\nat 15: kid say \"My kite is gone...\" for 2.5\n\n# Act 2 - home: a sad kid, and the adult has an idea\nat 16: cut to home-yard\nat 16: camera reset\nat 17: adult walk to 520 over 2 cycles 1\nat 18: kid walk to 780 over 2 cycles 1\nat 19: adult face thinking\nat 20.5: kid pose sit\nat 22: adult say \"Wait here. I have an idea.\" for 2.5\nat 23.5: kid pose sit\nat 25: kid pose rest\nat 25: adult walk to 300 over 2 cycles 2\nat 26: kid face worried\nat 27.5: adult walk to 480 over 1.5 cycles 2\n\n# Act 3 - the park at evening: the kite flies again\nat 29: cut to park-evening\nat 30: kid walk to 640 over 3 cycles 2\nat 31: adult say \"Look what I fixed!\" for 2.5\nat 33.5: kid face happy\nat 34: adult face happy\nat 34.5: gran face happy\nat 34.5: gran pose wave-right\nat 35: kid walk to 720 over 2 cycles 1\nat 36: gran say \"Fly it high, little one!\" for 2.5\nat 38: kid say \"It flies again! Thank you!\" for 3\nat 39: camera move to 660 1050 zoom 2 over 3 smooth\nat 42.5: kid pose wave-right\nat 44: kid pose wave-right\n"
  },
  "theNewsScript": {
   "file": "examples/v04/the-news.story",

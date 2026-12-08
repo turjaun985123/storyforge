@@ -41,6 +41,23 @@ script compiles to exactly the same output as before: the
 compiled story only gains a `scenes` list when it has two or
 more scenes.
 
+**Version note (Batch 22):** documentation only — **no language
+change**. The second agent test round (four fresh authors, one
+45-second three-scene showcase) found the language sufficient
+and the guide incomplete; this round's edits close the guide
+gaps the round recorded: the `story_check` assert format is now
+documented in full (§10), the later-scene member seeding law is
+stated plainly (§6.4), form-mixing across scene blocks is stated
+as the error it is (§6.3), props are stated as fixed at block
+time with no held objects (§6.3), the §7.4 walk-pacing rule is
+reconciled with the exact per-preset stride table, the §5.2
+walk-facing paragraph now states the opposition-only turn law
+as gated, the `think` pose / `thinking` expression naming trap
+is flagged (§3.11), and §7.3's width table is completed with
+all six presets' widths **and** heights, measured in CI
+(Batch 22) rather than derived. Every script that compiled
+before compiles identically now.
+
 ## 1. What this language is
 
 A `.story` file is a plain-text script that compiles to a `StorySpec` —
@@ -564,6 +581,17 @@ mouth width, feature heights) belongs to the character's head,
 never to an expression: the same expression sits correctly on
 every head shape.
 
+**Naming trap — `think` is a pose, `thinking` is an
+expression.** The pose library (§7.2) has a `think` pose (a
+body posture: head tilted, one hand raised). The expression
+registry has `thinking` (a face: dot eyes with the gaze shifted
+sideways, flat mouth). They are different verbs and different
+ids: `at 3: kid pose think` moves the body and leaves the face
+alone; `at 3: kid face thinking` changes only the face;
+`face think` is an unknown-expression error. For a character
+visibly pondering, you usually want both statements at the
+same `t` — they merge freely (different fields, §5.1).
+
 **The granular form** overrides individual aspects:
 
 ```
@@ -891,17 +919,24 @@ frame-identical to a programmatic one.
   scene x if there are none. This is why §8 places the kid at 940
   before walking: the scene puts the kid at 700, and without the
   `place` the walk would start at 700.
-- **Facing (v0.2):** before generating keys, the walk sets the
-  member's tracked facing to its direction of travel — `right` if
-  the destination x is larger than the start x, `left` if smaller,
-  unchanged if equal — and the generated keys carry that facing on
-  **every** key. An explicit `facing` suffix on the `walk` statement
-  (§3.4) overrides the automatic choice, for backing away or other
-  deliberate mismatches; that suffix value becomes the tracked
-  facing. (In v0.1 the keys instead carried whatever facing earlier
-  statements had tracked, which is how a member could moonwalk:
-  travel one way, face the other. Scripts whose walks already
-  travelled in their tracked facing compile identically in v0.2.)
+- **Facing (v0.2):** a walk's keys carry a facing in exactly two
+  situations. **(1) The turn:** if the direction of travel
+  *opposes* the member's tracked facing — tracked `left` but the
+  destination is to the right, or the reverse — the member is
+  turned to face the direction of travel before the keys are
+  generated, and **every** generated key carries that new facing
+  (which also becomes the tracked facing). This is the moonwalk
+  fix: a member cast `facing left` who walks right turns first.
+  **(2) An earlier authored facing:** if a `place`, `face` or
+  pose-facing statement earlier in the file set the member's
+  facing, the keys carry that tracked facing. When neither
+  applies — the walk travels the way the member already faces
+  and no statement authored a facing — the keys carry **no**
+  facing at all, and the member simply keeps facing as it did.
+  A zero-distance walk never turns anyone. An explicit `facing`
+  suffix on the `walk` statement (§3.4) overrides all of this,
+  for backing away or other deliberate mismatches; that suffix
+  value is carried on every key and becomes the tracked facing.
 - **Key count:** `4·cycles + 1` keys (cycles = 2 → 9 keys), at
   quarter-cycle phases 0, 0.25, 0.5, 0.75, 1, … The final key's pose
   equals the first key's (the cycle closes on a neutral stance), so a
@@ -911,11 +946,15 @@ frame-identical to a programmatic one.
   or holds if there is none.
 - **Statements inside a walk's span** still create keys, but the
   walk's own keys come later in the track and reassert the walk
-  pose and facing — a mid-walk `face` or `pose` shows only until
-  the next walk key. Overlapping a `move`/`walk` with another
-  `move`/`walk` for the same member is not an error; the keys
-  interleave and tracked x follows file order — but the result
-  rarely reads as intended, so don't.
+  pose and facing — a mid-walk `pose`, or a mid-walk `face
+  left|right` (the *facing* verb), shows only until the next
+  walk key. An **expression** (§3.11's `face <expression>`) is a
+  different track entirely: walk keys never carry a face, so a
+  mid-walk expression change holds until the member's next face
+  key, exactly as §3.11 promises. Overlapping a `move`/`walk`
+  with another `move`/`walk` for the same member is not an
+  error; the keys interleave and tracked x follows file order —
+  but the result rarely reads as intended, so don't.
 - `cycles` must be a positive integer and `over` must be > 0. There
   is no `smooth` on walk; its keys are `linear` by construction.
 
@@ -999,8 +1038,14 @@ at 3.5: adult say "Welcome home!" for 2
 ```
 
 One block is **either** `scene <id>` **or** a built scene — never
-a mix inside a single block. A story with several scenes (§6.4)
-writes several blocks, each of either form. The stage is always
+a mix inside a single block. **All the blocks of one story must
+use the same form**: either every block is a `scene <id>`
+built-in line, or every block is a built `scene new` block.
+Mixing the two forms in one story — a built-in block beside a
+built block — is an **error**, not a style choice. (A story that
+needs a built-in scene's cast somewhere new must rebuild that
+scene with `scene new` lines; a story that needs a custom room
+must build every scene.) The stage is always
 1080×1920. Block lines must all come before the first `at`
 statement.
 
@@ -1045,13 +1090,34 @@ may share an id).
 | `box` | Lidded cardboard box | Deliveries, moving day |
 | `fence` | Three posts and two rails | Yards, boundaries |
 
+**Props are fixed at block time.** A prop exists exactly as its
+`prop` line placed it — position, scale and layer — for the
+whole time its scene is active. There are no prop verbs: a prop
+cannot move, appear, disappear or change inside a scene, and
+**no member can hold, carry or wear a prop** — there is no
+held-object mechanism in the language. A story object that is
+none of the nine kinds (a kite, a letter, a ball) cannot be
+drawn as a prop at all; carry it with dialogue and body beats
+(a `jump`, a `point-right`, a reach in the pose) instead. Two
+further consequences worth knowing before you plan a beat
+around a prop: a prop's drawn size is its 100-unit local box
+times its `scale`, the same box for every kind, so judge sizes
+by the scale table in the block-lines list above (a house at
+scale 2.2 stands 220 units tall), not by the kind's real-world
+size; and a `chair` is scenery — the `sit` pose (§7.2) seats a
+member on the ground line, it does not raise the member onto a
+chair, so a member "sitting on" a chair drawn at the ground line
+will read as sitting at floor level in front of it.
+
 **Cast lines.** `cast` works exactly like a built-in scene's cast
 table (§6): the member id is what your `at` statements address, the
 pose is the member's starting state (the §6 warning applies — a
 member with no statements holds its cast pose, frozen, all story),
 and `facing left` mirrors the member. The member id `camera` is
 forbidden (it is the camera subject, §3.10). Member ids must be
-unique among members.
+unique **within a block** — and the same id in a later block is
+the same member there (§6.4), which is how one character appears
+in several scenes.
 
 Everything else is unchanged: `at` statements, `say`, and `camera`
 lines refer to the custom cast by member id, ground snapping is
@@ -1133,6 +1199,24 @@ member cast by *any* of the story's blocks — including members
 who are off-stage at that moment (their keys still land on their
 global track and take effect when their scene is active). Only a
 member cast by **no** block is an unknown-member error.
+
+**A member who first appears in a later scene seeds from that
+scene's cast line.** The seeding rule above ("tracked state
+seeds from the opening scene's cast line") applies to members
+of the opening scene. A member whose first cast line is in a
+later block — a friend who exists only at school, say — seeds
+its tracked state (x, pose, facing, face, and the `{t: 0}` hold
+key) from **that block's cast line**: its first key is completed
+with the x of the first block that casts it, in block order,
+not with anything from the opening scene. Its statements may
+still be written at times before its scene is ever active (the
+track is global); the member is simply not drawn until a scene
+casting it is active, and from that moment its track state is
+exactly what its keys say. At sampling time, resolution seeds
+from the *active* scene's cast line for that member, as §5.1
+states — so if a member is cast in two scenes with different
+positions and has no keys at all, it stands at each scene's own
+cast position while that scene is active.
 
 **Dialogue and camera are global too.** Neither has per-scene
 state. The `dialogue` list is one list for the whole story: a
@@ -1254,11 +1338,18 @@ in `first-meeting` they stand 360 apart, comfortably clear.
 A walk's speed is set by two numbers you choose independently:
 distance (`to <x>` minus the start x) and `cycles`. The library's
 walk cycle swings each leg ±20°, so one full cycle covers roughly
-twice the leg's forward swing — for regular adult legs that works
-out to about 120 stage units per cycle. Practical rules:
+twice the leg's forward swing. How much ground that is depends on
+the walker's legs — there is **one exact stride per preset** (the
+table below), and a single rough figure, ≈120 units per cycle,
+that averages across presets for a first guess only. When the
+two disagree, the per-preset table is the truth: for a regular
+adult the exact stride is 114.235, not 120. Practical rules:
 
-- **Starting rule: `cycles ≈ distance / 120`.** Round to a whole
-  number of cycles; then set `over` so the pace reads naturally
+- **Starting rule: `cycles ≈ distance / stride`**, with the
+  walker's stride from the table below (or ≈120 for a rough
+  cross-preset guess). Round UP to the next whole cycle
+  (minimum 1 — rounding down makes the feet glide); then set
+  `over` so the pace reads naturally
   (about 1–1.5 s per cycle is a calm walk; shorter is a hurry).
 - More cycles over the same distance = shorter, quicker steps, not
   a faster arrival — arrival time is `over`, and only `over`.
@@ -1279,10 +1370,9 @@ registry leg lengths; full derivation in
 | `round-belly-dad` (regular) | 167 | **114.235** |
 | `tall-slim` (long) | 195.36 | **133.634** |
 
-So the starting rule per preset is `cycles ≈ distance / stride`,
-rounded UP to a whole cycle (minimum 1): a kid needs roughly
-**1.5× the cycles** of an adult for the same distance, and
-long-legged `tall-slim` covers ground at ≈135 units per cycle.
+So: a kid needs roughly **1.5× the cycles** of an adult for the
+same distance, and long-legged `tall-slim` covers ground at
+≈134 units per cycle.
 
 ## 8. Worked example: `the-wave.story`
 
@@ -1462,6 +1552,72 @@ does something you probably did not intend:
    frames for a video pipeline. Exporting starts from the `.story`
    file and compiles it first — a script with errors exports
    nothing.
+7. **Check the story mechanically** with an assert file (below):
+   a list of expectations about the sampled story that a checker
+   verifies for you, so a beat you care about cannot silently
+   drift when you edit the script.
+
+### The assert file — `story_check` (Batch 22 documentation)
+
+An **assert file** is a JSON file that sits beside the `.story`
+file and states what must be true of the story when sampled.
+Run it with:
+
+```
+node scripts/story_check.mjs path/to/your.story path/to/your.assert.json
+```
+
+The checker first compiles the script (a script with error
+diagnostics fails the whole run — there is nothing to check),
+then evaluates every check against the sampled story and exits
+non-zero if any check fails. It samples with the TypeScript
+sampler; cross-compiler equality is the compilers' own gates'
+job, not the checker's.
+
+**File shape.** The file is one JSON object with two keys:
+`story` (the story's name — informational) and `checks` (the
+list of checks). Each check is an object with a `t` (the sample
+time, in seconds) and a `field` naming the kind of expectation;
+the remaining keys depend on the kind:
+
+| Check | Shape | Passes when |
+|---|---|---|
+| position | `{"t", "member", "field": "x", "value": <n>, "tol": <n>}` | the member's sampled x at `t` is within `tol` of `value` (`tol` defaults to 1). |
+| pose | `{"t", "member", "field": "pose", "poseId": "<id>"}` | the member's sampled pose at `t` deep-equals the named library pose — only meaningful at exact key times or during holds, since poses lerp between keys (§5.1). |
+| ground contact | `{"t", "member", "field": "ground"}` | the member's support point at `t` sits exactly on the active scene's ground line (within 1e-6) — the check that a character is not floating or sunk. Mid-`jump` this fails by design. |
+| dialogue present | `{"t", "member", "field": "say", "text": "<line>"}` | a dialogue line is ACTIVE at `t` (on `[start, start + duration)`) whose speaker is `member` and whose text equals `text` exactly. |
+| dialogue absent | `{"t", "member", "field": "nosay"}` | NO dialogue line is active at `t` for any member. (`member` must still name a real cast member; the verdict ignores it.) |
+| camera | `{"t", "field": "camera", "x": <n>, "y": <n>, "zoom": <n>, "tol": <n>}` | the sampled camera at `t` — centre and zoom AFTER the sample-time clamp (§3.10) — matches on every component within `tol` (defaults to 0.001). Camera checks name **no member**. |
+| face | `{"t", "member", "field": "face", "eyes": "<style>", "mouth": "<style>", "brows": "<style>"}` | the member's sampled face at `t` carries the given style id on every aspect the check names. Any non-empty subset of `eyes`/`mouth`/`brows` may be asserted; unnamed aspects are not checked. Style ids, not expression names: a `happy` face is asserted as `eyes: "happy-arc", mouth: "grin", brows: "raised"`. Face is a step track — the active face is the latest face key at or before `t`, or the character's own head face before any face key (§3.11). |
+| vertical offset | `{"t", "member", "field": "yoff", "value": <n>, "tol": <n>}` | the member's sampled `yOff` at `t` is within `tol` of `value` (`tol` defaults to 1). Negative is up; a grounded member reads 0; at a jump's peak the value is exactly `-height` (§3.12). |
+| active scene | `{"t", "field": "scene", "value": "<scene-name>"}` | the active scene at `t` (§6.4) has the given name. Scene checks name **no member**. |
+
+A minimal example — the opening of a story whose kid starts at
+x = 560 in a scene named `park`, grounded, wearing the default
+face:
+
+```json
+{
+  "story": "my-story",
+  "checks": [
+    {"t": 0, "field": "scene", "value": "park"},
+    {"t": 0, "member": "kid", "field": "x", "value": 560},
+    {"t": 0, "member": "kid", "field": "ground"},
+    {"t": 0, "member": "kid", "field": "face",
+     "eyes": "dot", "mouth": "smile", "brows": "neutral"}
+  ]
+}
+```
+
+Write checks for the beats you would otherwise verify by eye:
+the scene after each cut, the face after each `face` statement,
+`yoff` at a jump's peak and 0 after it lands, the camera state
+at the end of a move, the exact text of each line at a time
+inside its window, and `nosay` in the silences. The shipped
+episodes carry their own assert files
+(`examples/showcase/the-lost-kite.assert.json`,
+`examples/agent-test-2/*.assert.json`) — working examples of
+every kind above.
 
 ## 11. Exporting — stories as files (Batch 16)
 

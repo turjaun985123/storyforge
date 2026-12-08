@@ -1,0 +1,3081 @@
+{
+ "agentStories": [
+  {
+   "author": "A",
+   "brief": "the-lost-kite (45s, 3 scenes): kid flies a kite in the park with adult; wind takes it (jump + surprised); cut home, kid sad; adult returns with a repaired/new kite; happy ending, camera zoom on the final beat.",
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-2/the-lost-kite.assert.json",
+    "notes": "examples/agent-test-2/the-lost-kite.notes.md",
+    "story": "examples/agent-test-2/the-lost-kite.story"
+   },
+   "gateMode": "Five-compiler agreement (TS + Rust + CLI + playground inline + agent-stories inline) + determinism + the author's own story_check asserts. No hand-pinned expectedStory: author A's file is agent-test EVIDENCE and stays untouched (SPEC-EPISODE honesty protocol) — the gate proves the five independent compilers agree on it byte-for-byte and that the author's >=10 assert checks pass. Any post-hoc edit only for author error / brief violation, with the reason recorded in AGENT-TEST-2-REPORT.md.",
+   "id": "the-lost-kite-agent",
+   "minAssertChecks": 10,
+   "script": {
+    "file": "examples/agent-test-2/the-lost-kite.story",
+    "text": "# the-lost-kite — 45s, 3 scenes (park -> home -> yard)\n# There is no kite prop in the registry, so the kite itself is never\n# drawn: it lives in the dialogue, the kid's raised pointing arm,\n# and the jump of surprise when the wind takes it. See notes file.\n\nstory the-lost-kite duration 45\n\nscene new park\nground 1450\nsun 900 240 80 #FFD93D\nprop tree as tree1 at 950 1450\nprop bush as bush1 at 140 1450\ncast regular-adult as adult at 350\ncast kid as kid at 560\n\nscene new home\nground 1500\nprop house as house1 at 250 1500 scale 2.2\nprop table as table1 at 720 1500\nprop chair as chair1 at 850 1500\ncast regular-adult as adult at 400\ncast kid as kid at 640 facing left\n\nscene new yard\nground 1480\nprop tree as tree2 at 960 1480\nprop fence as fence1 at 130 1480\nprop bush as bush2 at 1010 1480 front\ncast regular-adult as adult at 380\ncast kid as kid at 600 facing left\n\n# --- Scene 1: the park. The kite is up. ---\nat 0: kid pose point-right\nat 0: kid face joyful\nat 0: adult pose rest\nat 1: kid say \"Look! It's flying!\" for 3\nat 5: adult say \"Hold the string tight!\" for 3\nat 6: adult pose wave-right\nat 8: adult pose rest\n\n# The gust: a startled hop, then the string is gone.\nat 10: kid pose jump\nat 10: kid jump for 1 height 70\nat 10: kid face surprised\nat 10.5: adult face surprised\nat 10.5: adult say \"Oh no! The wind!\" for 2.5\nat 12: kid pose rest\nat 12: kid face sad\nat 13: adult say \"Don't worry. We'll fix it.\" for 3\n\n# --- Scene 2: home. Sad kid, adult repairs the kite at the table. ---\nat 16: cut to home\nat 16: kid place 640\nat 17: kid say \"My kite is broken...\" for 3\nat 18: adult pose think\nat 18: adult face thinking\nat 20: adult say \"I can repair it. Wait here.\" for 3\nat 21: adult face happy\nat 21: adult pose crouch\nat 24: kid walk to 480 over 2.5 cycles 2\nat 27: adult pose rest\nat 27: adult say \"All fixed! Let's fly it again!\" for 3\nat 28: kid face happy\n\n# --- Scene 3: the yard. The repaired kite flies again. ---\nat 31: cut to yard\nat 31: kid place 600\nat 32: kid pose point-right\nat 32: kid face joyful\nat 33: kid say \"It's flying again!\" for 3\nat 36: adult pose wave-right\nat 36: adult face joyful\nat 36: adult say \"Up, up it goes!\" for 3\nat 39: kid pose jump\nat 39: kid jump for 1 height 50\nat 40.5: kid pose point-right\nat 41: camera move to 600 1150 zoom 1.8 over 3 smooth\nat 44: kid say \"Thank you!\" for 1\n"
+   },
+   "status": {
+    "landed": true,
+    "note": "Evidence pin recorded by the coordinator at Batch 22 completion (the landed file's sha256; the file itself is the evidence and is not edited by this fixture). CI status wording is added after the first green EPISODE run.",
+    "sha256": "b89934c230ffb6e0ce800d174bc839a5ce56884478b12f34c3b2c2d7a1716564"
+   }
+  },
+  {
+   "author": "B",
+   "brief": "first-day (40s, 2 scenes): kid worried at home, walks to school (custom scene), meets a new friend (second kid-scale character via another preset), faces change worried -> happy.",
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-2/first-day.assert.json",
+    "notes": "examples/agent-test-2/first-day.notes.md",
+    "story": "examples/agent-test-2/first-day.story"
+   },
+   "gateMode": "As author A: five-compiler agreement + determinism + author's story_check asserts (>=10).",
+   "id": "first-day",
+   "minAssertChecks": 10,
+   "script": {
+    "file": "examples/agent-test-2/first-day.story",
+    "text": "# first-day — a kid's first morning at a new school.\n# Scene 1: home, early morning. The kid is worried; Mum encourages him.\n# Scene 2: the schoolyard (custom scene). He meets a new friend and\n# the worried face turns happy. Duration 40s.\n\nstory first-day duration 40\n\nscene new home\nground 1500\nsky #FFE3B3\ngroundcolor #B08968\nsun 150 300 60 #FFD93D\nprop house as house1 at 240 1500 scale 2.4\nprop fence as fence1 at 880 1500 scale 1.2\ncast regular-adult as mum at 380\ncast kid as kid at 560 facing left\n\nscene new school\nground 1480\nsky #BFE7FF\ngroundcolor #8ED081\nsun 900 240 80 #FFD93D\nprop house as schoolhouse at 200 1480 scale 3\nprop tree as tree1 at 920 1480 scale 1.6\nprop bush as bush1 at 620 1480\ncast kid as kid at 120\ncast tall-slim as pal at 700 facing left\n\n# --- At home: worried kid, encouraging mum ---\nat 0: kid face worried\nat 0: pal scale 0.65\nat 1: mum say \"First day today. Ready?\" for 3\nat 4.5: kid say \"What if nobody talks to me?\" for 3.5\nat 8.5: mum face happy\nat 8.5: mum say \"Just be yourself. You'll make a friend.\" for 4\nat 12.5: kid say \"Okay. Bye, Mum!\" for 2\n\n# --- The walk to school: out of the yard, then the cut ---\nat 13: mum pose wave-right\nat 13: kid walk to 1010 over 5 cycles 6\nat 19: cut to school\nat 19: kid place 90 facing right\nat 20: kid walk to 480 over 5 cycles 5\n\n# --- Meeting Pip: worried turns to happy ---\nat 25.5: pal say \"Hi! I'm new too. I'm Pip.\" for 3.5\nat 29.5: kid face happy\nat 29.5: kid say \"Really? I'm Sam. Want to play?\" for 3.5\nat 33.5: pal face happy\nat 33.5: pal say \"Yes! This is going to be a great year.\" for 3\n\n# --- Closing beat: a closer look, a joyful hop, the last line ---\nat 34: camera move to 590 1180 zoom 1.4 over 2 smooth\nat 36: kid pose jump\nat 36: kid jump for 0.8 height 70\nat 37: kid say \"Best first day ever!\" for 3\nat 37.5: kid pose rest\n"
+   },
+   "status": {
+    "landed": true,
+    "note": "Evidence pin recorded by the coordinator at Batch 22 completion (the landed file's sha256; the file itself is the evidence and is not edited by this fixture). CI status wording is added after the first green EPISODE run.",
+    "sha256": "913a6027fdc342c6ab5a0fb66d50798e7e2ebf649b5c1b8d5d283ab5fb4b1bba"
+   }
+  },
+  {
+   "author": "C",
+   "brief": "the-rainy-day (40s, 2 scenes): two characters stuck inside, bored (sleepy/worried faces), one has an idea (thinking -> happy), indoor game with a jump; ends joyful.",
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-2/the-rainy-day.assert.json",
+    "notes": "examples/agent-test-2/the-rainy-day.notes.md",
+    "story": "examples/agent-test-2/the-rainy-day.story"
+   },
+   "gateMode": "As author A: five-compiler agreement + determinism + author's story_check asserts (>=10).",
+   "id": "the-rainy-day",
+   "minAssertChecks": 10,
+   "script": {
+    "file": "examples/agent-test-2/the-rainy-day.story",
+    "text": "# the-rainy-day — two characters stuck inside on a rainy day.\n# Bored (sleepy / worried), one gets an idea (thinking -> happy),\n# an indoor jumping game, and the sun comes out for the joyful end.\n# Rain is told with colour only: grey sky, no sun, the lamp on.\n# Scene 2 is the same room later — brighter sky, sun back.\n\nstory the-rainy-day duration 40\n\nscene new room\nground 1500\nsky #8FA6B8\ngroundcolor #A98A68\nprop table as table1 at 520 1500\nprop chair as chair1 at 290 1500\nprop box as box1 at 130 1500 scale 0.8\nprop lamp as lamp1 at 900 1500 front\ncast regular-adult as adult at 380 facing right\ncast kid as kid at 640 facing left\n\nscene new room-later\nground 1500\nsky #BFE7FF\ngroundcolor #A98A68\nsun 880 260 90 #FFD93D\nprop table as table1 at 520 1500\nprop chair as chair1 at 290 1500\nprop box as box1 at 130 1500 scale 0.8\nprop lamp as lamp1 at 900 1500 front\nprop bush as plant1 at 990 1500 scale 0.7\ncast regular-adult as adult at 380 facing right\ncast kid as kid at 640 facing left\n\n# --- Beat 1: bored. Grey faces, grey room, nothing to do. ---\nat 0: kid face worried\nat 0: adult face sleepy\nat 1: kid say \"It's still raining...\" for 3\nat 5: adult say \"Rain, rain, rain.\" for 2.5\nat 8: kid face sleepy\n\n# --- Beat 2: the idea. Camera leans in on the adult. ---\nat 10: adult pose think\nat 10: adult face thinking\nat 10: camera move to 400 1100 zoom 1.6 over 2 smooth\nat 12: adult say \"Wait... I have an idea!\" for 2.5\nat 13: adult face happy\nat 15: camera reset\nat 15: adult say \"Let's play the jumping game!\" for 3\nat 16: adult pose rest\nat 16: kid face happy\n\n# --- Beat 3: the game. Jumps in the living room. ---\nat 17: kid pose jump\nat 17: kid jump for 1 height 90\nat 19: adult pose jump\nat 19: adult jump for 1 height 110\nat 20: kid pose rest\nat 20.5: adult pose rest\nat 21: kid walk to 800 over 2 cycles 2\n\n# --- Beat 4: cut — the rain has stopped, the room is bright. ---\nat 24: cut to room-later\nat 25: kid face joyful\nat 25: adult face joyful\nat 26: kid pose jump\nat 26: kid jump for 1 height 90\nat 28: adult pose jump\nat 28: adult jump for 1 height 120\nat 29: kid face left\nat 29: kid pose rest\nat 29.5: adult pose rest\nat 30: kid say \"Best rainy day ever!\" for 3\n\n# --- Closing line over the bright room. ---\nat 34: adult say \"Rain can't stop us.\" for 3\nat 37: kid pose wave-right\nat 37: adult pose wave-right\n"
+   },
+   "status": {
+    "landed": true,
+    "note": "Evidence pin recorded by the coordinator at Batch 22 completion (the landed file's sha256; the file itself is the evidence and is not edited by this fixture). CI status wording is added after the first green EPISODE run.",
+    "sha256": "f4ac53fa995cfe2aee1a357c1c6e67d5583075624b769ff1345a8c4911ba904b"
+   }
+  },
+  {
+   "author": "D",
+   "brief": "grandpas-garden (45s, 3 scenes): elder + kid plant a seed (crouch/kneel poses), time passes (cut), garden grown (props), kid joyful; elder says the closing line.",
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-2/grandpas-garden.assert.json",
+    "notes": "examples/agent-test-2/grandpas-garden.notes.md",
+    "story": "examples/agent-test-2/grandpas-garden.story"
+   },
+   "gateMode": "As author A: five-compiler agreement + determinism + author's story_check asserts (>=10).",
+   "id": "grandpas-garden",
+   "minAssertChecks": 10,
+   "script": {
+    "file": "examples/agent-test-2/grandpas-garden.story",
+    "text": "story grandpas-garden duration 45\n\n# Act 1 set: the garden in the morning — bare beds, a seed box, two gardeners.\nscene new garden-morning\nground 1500\nsky #BFE7FF\ngroundcolor #8ED081\nsun 880 260 90 #FFD93D\nprop house as house1 at 240 1500 scale 2.2\nprop fence as fence1 at 900 1500\nprop bush as bush1 at 770 1500 scale 0.8\nprop box as seedbox at 505 1500 scale 0.5\ncast elder as grandpa at 430\ncast kid as kid at 580 facing left\n\n# Act 2 set: the same garden, weeks later — a sprout, a young tree, greener grass.\nscene new garden-growing\nground 1500\nsky #CDEAC0\ngroundcolor #74C365\nsun 880 300 80 #FFD93D\nprop house as house1 at 240 1500 scale 2.2\nprop fence as fence1 at 900 1500\nprop bush as bush1 at 770 1500 scale 1.1\nprop bush as bush2 at 170 1500 scale 0.7\nprop tree as tree1 at 850 1500 scale 0.9\ncast elder as grandpa at 430\ncast kid as kid at 580 facing left\n\n# Act 3 set: the garden grown — a tall tree, full bushes, warm afternoon light.\nscene new garden-grown\nground 1500\nsky #FFE3B3\ngroundcolor #74C365\nsun 160 320 85 #FFB347\nprop house as house1 at 240 1500 scale 2.2\nprop fence as fence1 at 900 1500\nprop tree as tree1 at 850 1500 scale 2.1\nprop bush as bush1 at 770 1500 scale 1.4\nprop bush as bush2 at 170 1500 scale 1\nprop rock as rock1 at 960 1500 scale 0.8\ncast elder as grandpa at 430\ncast kid as kid at 580 facing left\n\n# Act 1 — planting the seed.\nat 1: grandpa say \"Today we plant a tiny seed.\" for 3\nat 4.5: kid say \"It's so small!\" for 2\nat 8: grandpa pose kneel in 1.5 smooth\nat 8: kid pose crouch in 1.5 smooth\nat 9.5: grandpa say \"In it goes, little one.\" for 2.5\nat 12.5: kid face happy\nat 13: kid say \"Now we just wait?\" for 1.5\nat 14: grandpa pose rest in 1.5 smooth\nat 14: kid pose rest in 1.5 smooth\n\n# Act 2 — time passes; the garden is growing.\nat 15: cut to garden-growing\nat 16: kid face surprised\nat 16.5: kid say \"Look! A sprout!\" for 2\nat 19: grandpa say \"Patience grows gardens.\" for 2.5\nat 22: kid walk to 700 over 2 cycles 2\nat 25: kid walk to 580 over 2 cycles 2\nat 27: grandpa face thinking\nat 29: grandpa face neutral\n\n# Act 3 — the garden, grown.\nat 30: cut to garden-grown\nat 31: kid face joyful\nat 31: kid pose jump\nat 31: kid jump for 1 height 90\nat 33: kid pose rest\nat 33: kid say \"It's a real garden now!\" for 2.5\nat 36: grandpa walk to 500 over 2 cycles 1\nat 39: kid walk to 660 over 2 cycles 2\nat 40: camera move to 580 1150 zoom 1.3 over 4 smooth\nat 41: grandpa face happy\nat 41.5: grandpa say \"Small seeds, big shade — that's how gardens and grandchildren grow.\" for 3.5\n"
+   },
+   "status": {
+    "landed": true,
+    "note": "Evidence pin recorded by the coordinator at Batch 22 completion (the landed file's sha256; the file itself is the evidence and is not edited by this fixture). CI status wording is added after the first green EPISODE run.",
+    "sha256": "1789bbcf1ae74f06c8c55d61f6095d3192c24189597eab89442b70449010c593"
+   }
+  }
+ ],
+ "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. Applies to every compile comparison in this gate, in all five compilers.",
+ "episodeLaw": [
+  "SHOWCASE FULLY PINNED, AUTHOR STORIES DERIVE-IN-CI. The showcase (examples/showcase/the-lost-kite.story) is a gated artefact like every earlier batch's example: once completed (see pendingCoordinator), its script.text, expectedStory, sampling table, story_check pin set and three frame times in THIS fixture are canonical, and all five compilers must reproduce expectedStory byte-for-byte. The four agent-test-2 stories are evidence, not artefacts: their expected outputs are derived in CI by cross-compiler agreement (five independent implementations producing identical canonical bytes) plus each author's own story_check asserts — never by pinning one compiler's output as truth.",
+  "FIVE COMPILERS. TS (src/dsl), Rust (src/wgpu/dsl.rs), the CLI (scripts/compile_story.mjs), and the two inline page compilers (examples/dsl-playground.html, examples/agent-stories.html, via the Batch 21 extraction harnesses). The inline corpus in scripts/compare_inline.py grows by all five stories of this batch (PARITY-INLINE §2 mechanism; the showcase cell compares against this fixture's expectedStory, the four author cells compare the pages against the TS/Rust/CLI agreement).",
+  "HONESTY PROTOCOL (from Batch 11, restated by SPEC-EPISODE). Author stories are edited after landing ONLY for author error or brief violation, never to dodge a compiler bug; a suspected bug is reported in the author's notes / AGENT-TEST-2-REPORT.md and fixed in the compiler, not in the story. The showcase, authored with full spec access, carries no such protection: if it disagrees with the compiler law, whichever side is wrong is fixed and the reason recorded.",
+  "NO INVENTED PROPS. The prop registry is closed (Batch 15). The kite is NOT a prop kind and must not appear as one; it is carried by dialogue + the jump/reach beat. Recorded as a language gap (see languageGaps) — a compiler that accepts an unregistered prop kind to make this story work has failed the props gate, not passed this one."
+ ],
+ "expectedStory": {
+  "camera": [
+   {
+    "ease": "smooth",
+    "t": 10,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   {
+    "t": 12,
+    "x": 620,
+    "y": 1000,
+    "zoom": 1.3
+   },
+   {
+    "t": 16,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   {
+    "ease": "smooth",
+    "t": 39,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   {
+    "t": 42,
+    "x": 660,
+    "y": 1050,
+    "zoom": 2
+   }
+  ],
+  "dialogue": [
+   {
+    "duration": 3,
+    "memberId": "adult",
+    "start": 1,
+    "text": "Hold it tight, the wind is picking up!"
+   },
+   {
+    "duration": 2.5,
+    "memberId": "kid",
+    "start": 9,
+    "text": "Look how high it flies!"
+   },
+   {
+    "duration": 2,
+    "memberId": "adult",
+    "start": 13,
+    "text": "The string slipped!"
+   },
+   {
+    "duration": 2.5,
+    "memberId": "kid",
+    "start": 15,
+    "text": "My kite is gone..."
+   },
+   {
+    "duration": 2.5,
+    "memberId": "adult",
+    "start": 22,
+    "text": "Wait here. I have an idea."
+   },
+   {
+    "duration": 2.5,
+    "memberId": "adult",
+    "start": 31,
+    "text": "Look what I fixed!"
+   },
+   {
+    "duration": 2.5,
+    "memberId": "gran",
+    "start": 36,
+    "text": "Fly it high, little one!"
+   },
+   {
+    "duration": 3,
+    "memberId": "kid",
+    "start": 38,
+    "text": "It flies again! Thank you!"
+   }
+  ],
+  "duration": 45,
+  "name": "the-lost-kite",
+  "scene": {
+   "background": {
+    "ground": "#8ED081",
+    "horizonY": 1450,
+    "kind": "horizon",
+    "sky": "#BFE7FF",
+    "sun": {
+     "colour": "#FFD93D",
+     "r": 90,
+     "x": 880,
+     "y": 260
+    }
+   },
+   "cast": [
+    {
+     "character": "regular-adult",
+     "id": "adult",
+     "pose": "rest",
+     "x": 320
+    },
+    {
+     "character": "kid",
+     "id": "kid",
+     "pose": "rest",
+     "x": 560
+    },
+    {
+     "character": "elder",
+     "facing": "left",
+     "id": "gran",
+     "pose": "rest",
+     "x": 800
+    }
+   ],
+   "groundLineY": 1450,
+   "name": "park",
+   "props": [
+    {
+     "id": "tree1",
+     "kind": "tree",
+     "layer": "back",
+     "x": 900,
+     "y": 1450
+    },
+    {
+     "id": "bush1",
+     "kind": "bush",
+     "layer": "back",
+     "x": 150,
+     "y": 1450
+    }
+   ],
+   "stage": {
+    "height": 1920,
+    "width": 1080
+   }
+  },
+  "scenes": [
+   {
+    "scene": {
+     "background": {
+      "ground": "#8ED081",
+      "horizonY": 1450,
+      "kind": "horizon",
+      "sky": "#BFE7FF",
+      "sun": {
+       "colour": "#FFD93D",
+       "r": 90,
+       "x": 880,
+       "y": 260
+      }
+     },
+     "cast": [
+      {
+       "character": "regular-adult",
+       "id": "adult",
+       "pose": "rest",
+       "x": 320
+      },
+      {
+       "character": "kid",
+       "id": "kid",
+       "pose": "rest",
+       "x": 560
+      },
+      {
+       "character": "elder",
+       "facing": "left",
+       "id": "gran",
+       "pose": "rest",
+       "x": 800
+      }
+     ],
+     "groundLineY": 1450,
+     "name": "park",
+     "props": [
+      {
+       "id": "tree1",
+       "kind": "tree",
+       "layer": "back",
+       "x": 900,
+       "y": 1450
+      },
+      {
+       "id": "bush1",
+       "kind": "bush",
+       "layer": "back",
+       "x": 150,
+       "y": 1450
+      }
+     ],
+     "stage": {
+      "height": 1920,
+      "width": 1080
+     }
+    },
+    "t": 0
+   },
+   {
+    "scene": {
+     "background": {
+      "ground": "#8ED081",
+      "horizonY": 1500,
+      "kind": "horizon",
+      "sky": "#BFE7FF"
+     },
+     "cast": [
+      {
+       "character": "regular-adult",
+       "id": "adult",
+       "pose": "rest",
+       "x": 400
+      },
+      {
+       "character": "kid",
+       "id": "kid",
+       "pose": "rest",
+       "x": 620
+      }
+     ],
+     "groundLineY": 1500,
+     "name": "home-yard",
+     "props": [
+      {
+       "id": "house1",
+       "kind": "house",
+       "layer": "back",
+       "scale": 2.2,
+       "x": 240,
+       "y": 1500
+      },
+      {
+       "id": "lamp1",
+       "kind": "lamp",
+       "layer": "front",
+       "x": 880,
+       "y": 1500
+      }
+     ],
+     "stage": {
+      "height": 1920,
+      "width": 1080
+     }
+    },
+    "t": 16
+   },
+   {
+    "scene": {
+     "background": {
+      "ground": "#7CB668",
+      "horizonY": 1450,
+      "kind": "horizon",
+      "sky": "#FFD9A0",
+      "sun": {
+       "colour": "#FF9E4D",
+       "r": 70,
+       "x": 180,
+       "y": 340
+      }
+     },
+     "cast": [
+      {
+       "character": "regular-adult",
+       "id": "adult",
+       "pose": "rest",
+       "x": 350
+      },
+      {
+       "character": "kid",
+       "id": "kid",
+       "pose": "rest",
+       "x": 600
+      },
+      {
+       "character": "elder",
+       "facing": "left",
+       "id": "gran",
+       "pose": "rest",
+       "x": 820
+      }
+     ],
+     "groundLineY": 1450,
+     "name": "park-evening",
+     "props": [
+      {
+       "id": "tree2",
+       "kind": "tree",
+       "layer": "back",
+       "x": 920,
+       "y": 1450
+      },
+      {
+       "id": "lamp2",
+       "kind": "lamp",
+       "layer": "front",
+       "x": 120,
+       "y": 1450
+      }
+     ],
+     "stage": {
+      "height": 1920,
+      "width": 1080
+     }
+    },
+    "t": 29
+   }
+  ],
+  "tracks": [
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 7.0,
+      "x": 320.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 7.5,
+      "x": 345.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 8.0,
+      "x": 370.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 8.5,
+      "x": 395.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 9.0,
+      "x": 420.0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 1,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "surprised-o",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.8,
+        "style": "open-o",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 12
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 17.0,
+      "x": 420.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 17.5,
+      "x": 445.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 18.0,
+      "x": 470.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 18.5,
+      "x": 495.0
+     },
+     {
+      "ease": "linear",
+      "face": {
+       "brows": {
+        "raise": 0,
+        "style": "neutral",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0.6,
+        "gazeY": -0.4,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 19.0,
+      "x": 520.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 25.0,
+      "x": 520.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 25.25,
+      "x": 492.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 25.5,
+      "x": 465.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 25.75,
+      "x": 437.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 26.0,
+      "x": 410.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 26.25,
+      "x": 382.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "legLeft": {
+        "hipAngle": 7.347880794884118e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -7.347880794884118e-15,
+        "kneeBend": 1.1021821192326178e-14
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 26.5,
+      "x": 355.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 26.75,
+      "x": 327.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000005
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999995
+       },
+       "legLeft": {
+        "hipAngle": -9.797174393178826e-15,
+        "kneeBend": 1.469576158976824e-14
+       },
+       "legRight": {
+        "hipAngle": 9.797174393178826e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 27.0,
+      "x": 300.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 27.5,
+      "x": 300.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 27.6875,
+      "x": 322.5
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 27.875,
+      "x": 345.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 28.0625,
+      "x": 367.5
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 28.25,
+      "x": 390.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 28.4375,
+      "x": 412.5
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "legLeft": {
+        "hipAngle": 7.347880794884118e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -7.347880794884118e-15,
+        "kneeBend": 1.1021821192326178e-14
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 28.625,
+      "x": 435.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 28.8125,
+      "x": 457.5
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000005
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999995
+       },
+       "legLeft": {
+        "hipAngle": -9.797174393178826e-15,
+        "kneeBend": 1.469576158976824e-14
+       },
+       "legRight": {
+        "hipAngle": 9.797174393178826e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 29.0,
+      "x": 480.0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 34
+     }
+    ],
+    "memberId": "adult"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 2,
+      "x": 560
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 3.0,
+      "x": 560.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 3.375,
+      "x": 577.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 3.75,
+      "x": 595.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 4.125,
+      "x": 612.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 4.5,
+      "x": 630.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 4.875,
+      "x": 647.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "legLeft": {
+        "hipAngle": 7.347880794884118e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -7.347880794884118e-15,
+        "kneeBend": 1.1021821192326178e-14
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 5.25,
+      "x": 665.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 5.625,
+      "x": 682.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000005
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999995
+       },
+       "legLeft": {
+        "hipAngle": -9.797174393178826e-15,
+        "kneeBend": 1.469576158976824e-14
+       },
+       "legRight": {
+        "hipAngle": 9.797174393178826e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 6.0,
+      "x": 700.0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 1,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "surprised-o",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.8,
+        "style": "open-o",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 11.5
+     },
+     {
+      "ease": "smooth",
+      "pose": "jump",
+      "t": 12,
+      "yOff": 0
+     },
+     {
+      "ease": "smooth",
+      "t": 12.5,
+      "yOff": -110
+     },
+     {
+      "t": 13,
+      "yOff": 0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0,
+        "style": "worried",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0,
+        "style": "sad",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "pose": "rest",
+      "t": 14
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 18.0,
+      "x": 700.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 18.5,
+      "x": 720.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 19.0,
+      "x": 740.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 19.5,
+      "x": 760.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 20.0,
+      "x": 780.0
+     },
+     {
+      "pose": "sit",
+      "t": 20.5
+     },
+     {
+      "pose": "sit",
+      "t": 23.5
+     },
+     {
+      "pose": "rest",
+      "t": 25
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.3,
+        "style": "worried",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 26
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 30.0,
+      "x": 780.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 30.375,
+      "x": 762.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 30.75,
+      "x": 745.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 31.125,
+      "x": 727.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 31.5,
+      "x": 710.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 31.875,
+      "x": 692.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "legLeft": {
+        "hipAngle": 7.347880794884118e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -7.347880794884118e-15,
+        "kneeBend": 1.1021821192326178e-14
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 32.25,
+      "x": 675.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 32.625,
+      "x": 657.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000005
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999995
+       },
+       "legLeft": {
+        "hipAngle": -9.797174393178826e-15,
+        "kneeBend": 1.469576158976824e-14
+       },
+       "legRight": {
+        "hipAngle": 9.797174393178826e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 33.0,
+      "x": 640.0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 33.5
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 35.0,
+      "x": 640.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 35.5,
+      "x": 660.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999998
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000002
+       },
+       "legLeft": {
+        "hipAngle": 2.4492935982947065e-15,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -2.4492935982947065e-15,
+        "kneeBend": 3.67394039744206e-15
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 36.0,
+      "x": 680.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22.0
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 36.5,
+      "x": 700.0
+     },
+     {
+      "ease": "linear",
+      "facing": "right",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10.000000000000004
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 9.999999999999996
+       },
+       "legLeft": {
+        "hipAngle": -4.898587196589413e-15,
+        "kneeBend": 7.34788079488412e-15
+       },
+       "legRight": {
+        "hipAngle": 4.898587196589413e-15,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 37.0,
+      "x": 720.0
+     },
+     {
+      "pose": "wave-right",
+      "t": 42.5
+     },
+     {
+      "pose": "wave-right",
+      "t": 44
+     }
+    ],
+    "memberId": "kid"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "pose": "wave-right",
+      "t": 5,
+      "x": 800
+     },
+     {
+      "pose": "rest",
+      "t": 8
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "pose": "wave-right",
+      "t": 34.5
+     }
+    ],
+    "memberId": "gran"
+   }
+  ]
+ },
+ "expectedStoryDerivation": "Coordinator derivation (Batch 22, PARITY-EPISODE section 10.2): expectedStory computed by hand from the language laws — walk-key generator (4*cycles+1 keys, walkPose phases, linear ease, facing only on authored/opposition walks), same-time merge law, R2 first-key x-completion (kid t=2 x 560, gran t=5 x 800), inserted {t: 0} hold keys, camera key law (move = tracked-state start key with ease + end key; reset = one static key), dialogue sorted by (start, memberId); face objects are the pinned expressions-golden registry entries. Sampling rows derived from the resolved-track segment law (kid's pose at 15.9/16 lerps rest -> walkPose(0) over the 14 -> 18 segment; at 28.8125/29 over the 26 -> 30 segment). Cross-checked against TS + Rust + CLI in CI — never captured from a compiler run.",
+ "fixtureVersion": 0.1,
+ "frames": [
+  {
+   "beat": "THE WIND GUST — park scene: the gust takes the kite; the kid is at the jump's apex (yOff at its most negative) wearing the surprised face; the adult present in the park scene.",
+   "byteLength": null,
+   "file": "the-lost-kite-gust.svg",
+   "path": "tests/fixtures/render/the-lost-kite-gust.svg",
+   "pins": [
+    "Active scene is the park (scene 1); background/props are the park scene's, not the home scene's.",
+    "Kid airborne: ground point above the park ground line by exactly the jump height; jump pose; face entries are the SURPRISED expression's (surprised-o eyes / open-o mouth / raised brows) immediately after the kid's head path.",
+    "Caption state read against the compiled dialogue windows at this t and verified explicitly (present with the pinned text, or absent because no window covers t — whichever the landed script says; the read-through records which).",
+    "Canonical number formatting, world-group transform per the sampled camera at this t, final newline."
+   ],
+   "sha256": null,
+   "status": "PENDING-SHOWCASE — t is chosen by the showcase author (the jump apex inside the gust beat) and pinned here at completion; sha256/byteLength stay null until the PARITY-EPISODE §6 adoption run fills them.",
+   "t": 12.5
+  },
+  {
+   "beat": "THE SAD HOME BEAT — after the cut home: the kid wears the sad face, grounded, in the home scene; the adult absent or not yet returned (per the landed script's cast/track facts).",
+   "byteLength": null,
+   "file": "the-lost-kite-sad.svg",
+   "path": "tests/fixtures/render/the-lost-kite-sad.svg",
+   "pins": [
+    "Active scene is the home scene (post-cut); the park background/props are absent.",
+    "Kid's face entries are the SAD expression's (dot eyes / sad mouth / worried brows) — the state carried across the cut by the global track, per SPEC-SCENES law 3.",
+    "Kid grounded on the home ground line (no residual yOff from the park jump — the per-key yOff law, Batch 19).",
+    "Caption state verified against the dialogue windows at this t, as in the gust frame.",
+    "Canonical number formatting, final newline."
+   ],
+   "sha256": null,
+   "status": "PENDING-SHOWCASE — t chosen by the showcase author (inside the sad beat, after the cut home) and pinned at completion; hashes null until adoption.",
+   "t": 23
+  },
+  {
+   "beat": "THE FINAL ZOOM — closing beat: camera zoomed (zoom > 1) on the happy ending; the kid happy/joyful; the adult present with the returned kite carried by the closing dialogue beat.",
+   "byteLength": null,
+   "file": "the-lost-kite-final.svg",
+   "path": "tests/fixtures/render/the-lost-kite-final.svg",
+   "pins": [
+    "World-group transform is NON-identity: the sampled camera at this t has zoom > 1 with the clamped centre per SPEC-CAMERA — this is the programme's first pinned non-static-camera SVG frame (closing the carry-forward item open since Batch 14/16).",
+    "Kid's face entries are the happy or joyful expression's (per the landed script); adult present in frame at its sampled position under the camera transform.",
+    "Caption present if a dialogue window covers this t (expected: the closing line) with the exact pinned text; verified explicitly either way.",
+    "Canonical number formatting, final newline."
+   ],
+   "sha256": null,
+   "status": "PENDING-SHOWCASE — t chosen by the showcase author (inside the final zoom) and pinned at completion; hashes null until adoption.",
+   "t": 43
+  }
+ ],
+ "languageGaps": [
+  "NO CUSTOM PROPS / NO KITE PROP (SPEC-EPISODE, recorded at authoring): the prop registry is closed at the 9 Batch-15 kinds; a story object that is none of them (a kite) can only be carried by dialogue and body beats (jump/reach). Proposal for a later batch, NOT this one: a custom-prop or held-object mechanism. This gate must not be made green by extending the registry inside the episode batch."
+ ],
+ "pendingCoordinator": [
+  "SCRIPT — examples/showcase/the-lost-kite.story had NOT landed when this fixture was authored (no examples/showcase/ directory existed), and neither had examples/agent-test-2/. This fixture is therefore a SCAFFOLD: script.text, expectedStory, the sampling rows and the three frame times are PENDING-SHOWCASE. At completion: copy the landed showcase script text VERBATIM into script.text (trailing newline included), fill script.lineMap, and verify the file and fixture agree byte-for-byte (fixture canonical if they differ — the standing precedent — EXCEPT that a showcase script violating showcaseRequirements is an author error to fix in the script, with the reason recorded).",
+  "EXPECTED STORY — hand-derive per expectedStoryDerivation (never capture), fill expectedStory + expectedStoryDerivation, and verify all five compilers reproduce it (PARITY-EPISODE §2).",
+  "SAMPLING — fill the sampling rows from the landed script's act boundaries per samplingLaw (cut times read from the compiled scenes list, jump apex from the compiled yOff keys, final row at t = duration); each row's scene/members/face/camera/dialogue pins derived from the compiled story by the sampling laws of Batches 9/13/14/18/19/20, cross-checked against both samplers.",
+  "STORY_CHECK PIN SET — pin the showcase assert file's checks (or the load-bearing subset, scenes-style) into storyCheckPins once examples/showcase/the-lost-kite.assert.json lands, and verify the count is >= 20.",
+  "FRAMES — pin the three frame times chosen by the showcase author into frames[].t, run the PARITY-EPISODE §6 adoption (agreement precondition + full read-through), copy the verified bytes to tests/fixtures/render/, and fill frames[].sha256/byteLength AND the matching entries in tests/fixtures/render-golden.json (the render fixture gains a theLostKiteScript block + the three frame entries — coordinator wiring, same pattern as theOutingScript).",
+  "AGENT STORIES — when examples/agent-test-2/ lands, record each landed script's sha256 in agentStories[].status (evidence pinning) and wire all five stories into scripts/compare_inline.py's corpus (PARITY-EPISODE §5). If an author file is missing at completion, the batch is NOT done — the gate fails on the missing cell, never skips it.",
+  "STATUS — flip this fixture's status to the CI-green wording with the run ids only after the EPISODE job passes step-verified with all cells green (PARITY-EPISODE §2-§6), and clear these PENDING markers one by one as each lands (the Batch 18/20 pattern)."
+ ],
+ "sampling": [
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogueActive": [],
+   "members": {
+    "adult": {
+     "face": {
+      "styles": {
+       "brows": "neutral",
+       "eyes": "dot",
+       "mouth": "smile"
+      }
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 320,
+     "yOff": 0
+    },
+    "gran": {
+     "face": {
+      "styles": {
+       "brows": "neutral",
+       "eyes": "dot",
+       "mouth": "smile"
+      }
+     },
+     "facing": "left",
+     "pose": "rest",
+     "present": true,
+     "x": 800,
+     "yOff": 0
+    },
+    "kid": {
+     "face": {
+      "styles": {
+       "brows": "neutral",
+       "eyes": "dot",
+       "mouth": "smile"
+      }
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 560,
+     "yOff": 0
+    }
+   },
+   "scene": "park",
+   "t": 0,
+   "why": "opening (samplingLaw row 1)"
+  },
+  {
+   "camera": {
+    "x": 620,
+    "y": 1000,
+    "zoom": 1.3
+   },
+   "dialogueActive": [],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "surprised"
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 420,
+     "yOff": 0
+    },
+    "gran": {
+     "face": {
+      "styles": {
+       "brows": "neutral",
+       "eyes": "dot",
+       "mouth": "smile"
+      }
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 800,
+     "yOff": 0
+    },
+    "kid": {
+     "face": {
+      "expression": "surprised"
+     },
+     "pose": "jump",
+     "present": true,
+     "x": 700,
+     "yOff": -110
+    }
+   },
+   "scene": "park",
+   "t": 12.5,
+   "why": "jump apex inside the gust beat: yOff at minimum, surprised face active, camera zoom 1.3 in force (row 3)"
+  },
+  {
+   "camera": {
+    "x": 620,
+    "y": 1000,
+    "zoom": 1.3
+   },
+   "dialogueActive": [
+    {
+     "memberId": "kid",
+     "text": "My kite is gone..."
+    }
+   ],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "surprised"
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 420,
+     "yOff": 0
+    },
+    "gran": {
+     "face": {
+      "styles": {
+       "brows": "neutral",
+       "eyes": "dot",
+       "mouth": "smile"
+      }
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 800,
+     "yOff": 0
+    },
+    "kid": {
+     "face": {
+      "expression": "sad"
+     },
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 4.2,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 4.2,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.019,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 700,
+     "yOff": 0
+    }
+   },
+   "scene": "park",
+   "t": 15.9,
+   "why": "last instant before cut 1: sad face set, the sad line active over the park (row 2)"
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogueActive": [
+    {
+     "memberId": "kid",
+     "text": "My kite is gone..."
+    }
+   ],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "surprised"
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 420,
+     "yOff": 0
+    },
+    "gran": {
+     "present": false
+    },
+    "kid": {
+     "face": {
+      "expression": "sad"
+     },
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 4,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 4,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.02,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 700,
+     "yOff": 0
+    }
+   },
+   "scene": "home-yard",
+   "t": 16,
+   "why": "first instant at cut 1: home-yard active, gran absent, kid's sad face + grounded state carried across the cut, camera reset in force (row 2)"
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogueActive": [
+    {
+     "memberId": "adult",
+     "text": "Wait here. I have an idea."
+    }
+   ],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "thinking"
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 520,
+     "yOff": 0
+    },
+    "gran": {
+     "present": false
+    },
+    "kid": {
+     "face": {
+      "expression": "sad"
+     },
+     "pose": "sit",
+     "present": true,
+     "x": 780,
+     "yOff": 0
+    }
+   },
+   "scene": "home-yard",
+   "t": 23,
+   "why": "the sad home beat: kid seated (sit hold pair), adult thinking, the errand line active"
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogueActive": [],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "thinking"
+     },
+     "facing": "right",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 22
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": -2
+      },
+      "legLeft": {
+       "hipAngle": -20,
+       "kneeBend": 30
+      },
+      "legRight": {
+       "hipAngle": 20,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 457.5,
+     "yOff": 0
+    },
+    "gran": {
+     "present": false
+    },
+    "kid": {
+     "face": {
+      "expression": "worried"
+     },
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 2.375,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 2.375,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.028125,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 780,
+     "yOff": 0
+    }
+   },
+   "scene": "home-yard",
+   "t": 28.8125,
+   "why": "last instant before cut 2, sampled exactly on the adult's final walk key (x 457.5, walkPose(0.75), facing right) (row 4)"
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogueActive": [],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "thinking"
+     },
+     "facing": "right",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 0,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 480,
+     "yOff": 0
+    },
+    "gran": {
+     "face": {
+      "styles": {
+       "brows": "neutral",
+       "eyes": "dot",
+       "mouth": "smile"
+      }
+     },
+     "facing": "left",
+     "pose": "rest",
+     "present": true,
+     "x": 820,
+     "yOff": 0
+    },
+    "kid": {
+     "face": {
+      "expression": "worried"
+     },
+     "facing": "right",
+     "pose": {
+      "armLeft": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 2,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 2,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.03,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 780,
+     "yOff": 0
+    }
+   },
+   "scene": "park-evening",
+   "t": 29,
+   "why": "first instant at cut 2: park-evening active, gran reappears at her track state, kid's worried face carried across the cut (row 4)"
+  },
+  {
+   "camera": {
+    "x": 600,
+    "y": 1005,
+    "zoom": 1.5
+   },
+   "dialogueActive": [
+    {
+     "memberId": "kid",
+     "text": "It flies again! Thank you!"
+    }
+   ],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "happy"
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 480,
+     "yOff": 0
+    },
+    "gran": {
+     "face": {
+      "expression": "happy"
+     },
+     "pose": "wave-right",
+     "present": true,
+     "x": 820,
+     "yOff": 0
+    },
+    "kid": {
+     "face": {
+      "expression": "happy"
+     },
+     "facing": "right",
+     "present": true,
+     "x": 720,
+     "yOff": 0
+    }
+   },
+   "scene": "park-evening",
+   "t": 40.5,
+   "why": "mid-final-camera-move: smooth ease at u = 0.5 between (540, 960, 1) and (660, 1050, 2) (row 5)"
+  },
+  {
+   "camera": {
+    "x": 660,
+    "y": 1050,
+    "zoom": 2
+   },
+   "dialogueActive": [],
+   "members": {
+    "adult": {
+     "face": {
+      "expression": "happy"
+     },
+     "pose": "rest",
+     "present": true,
+     "x": 480,
+     "yOff": 0
+    },
+    "gran": {
+     "face": {
+      "expression": "happy"
+     },
+     "pose": "wave-right",
+     "present": true,
+     "x": 820,
+     "yOff": 0
+    },
+    "kid": {
+     "face": {
+      "expression": "happy"
+     },
+     "pose": "wave-right",
+     "present": true,
+     "x": 720,
+     "yOff": 0
+    }
+   },
+   "scene": "park-evening",
+   "t": 45,
+   "why": "t = duration: final zoom in force, closing faces, no dialogue (row 6)"
+  }
+ ],
+ "samplingLaw": "PENDING-SHOWCASE (structure pinned, rows filled at completion). The completed table samples the compiled showcase at the ACT BOUNDARIES, in the scenes-golden row shape {t, scene, members: {<id>: {present, x, pose, face {eyes, mouth, brows, expression}, facing/yOff where load-bearing}}, dialogueActive, camera where load-bearing, why}: (1) t=0 opening; (2) the last instant before cut 1 and the first instant at cut 1 (cut fires exactly at its t — Batch 20 law); (3) the jump apex inside the gust beat (yOff at minimum, surprised face active); (4) the last instant before cut 2 and the first instant at cut 2 (kid's sad face + grounded state carried across the cut); (5) a mid-final-camera-move sample (centre/zoom strictly between the move's endpoints, starting-key ease applied — Batch 14 law); (6) t=duration (final zoom in force, closing face/dialogue state). Both samplers must match every row exactly (numbers after the 6dp pin).",
+ "scope": "EPISODE batch only (SPEC-EPISODE.md, Batch 22). Pinned surfaces: (1) the showcase episode 'the-lost-kite' — fully pinned compile (five compilers), act-boundary sampling, >=20 story_check checks, three adopted SVG frames; (2) the four agent-test-2 author stories — five-compiler agreement + author asserts (DERIVE-IN-CI, no hand-pinned expectedStory). Layered on Batches 1-21; every earlier gate is regression (§8 of PARITY-EPISODE.md).",
+ "script": {
+  "file": "examples/showcase/the-lost-kite.story",
+  "fileNote": "examples/showcase/the-lost-kite.story (authored by the Batch 22 showcase agent with full spec access; if its landed text differs from this fixture's script.text once filled, the FIXTURE is canonical and the file is aligned to it — unless the fixture text violates showcaseRequirements, in which case the script stands and the fixture is amended, with the reason recorded)",
+  "lineMap": {
+   "1": "story header (name the-lost-kite, duration 45)",
+   "10": "park cast kid at 560",
+   "11": "park cast gran (elder) at 800 facing left",
+   "12": "scene new home-yard (custom block 2 of 3)",
+   "13": "home-yard ground line 1500",
+   "14": "home-yard prop house1 scale 2.2 (back)",
+   "15": "home-yard prop lamp1 front",
+   "16": "home-yard cast adult at 400",
+   "17": "home-yard cast kid at 620",
+   "18": "scene new park-evening (custom block 3 of 3)",
+   "19": "park-evening ground line 1450",
+   "2": "scene new park (custom block 1 of 3)",
+   "20": "park-evening sky #FFD9A0",
+   "21": "park-evening groundcolor #7CB668",
+   "22": "park-evening sun (180, 340, r 70, #FF9E4D)",
+   "23": "park-evening prop tree2 (back)",
+   "24": "park-evening prop lamp2 front",
+   "25": "park-evening cast adult at 350",
+   "26": "park-evening cast kid at 600",
+   "27": "park-evening cast gran at 820 facing left",
+   "29": "act 1 comment (the park: the gust)",
+   "3": "park ground line 1450",
+   "30": "adult's opening line (the kite string warning)",
+   "31": "kid's first key: face happy (R2-completed x 560)",
+   "32": "kid walks 560 -> 700 (cycles 2)",
+   "33": "gran waves (first gran key; R2-completed x 800)",
+   "34": "adult walks 320 -> 420 (cycles 1)",
+   "35": "gran back to rest",
+   "36": "kid's delight line",
+   "37": "camera move to (620, 1000) zoom 1.3 over 2 smooth",
+   "38": "kid face surprised",
+   "39": "kid pose jump (merges with the jump launch key)",
+   "4": "park sky #BFE7FF (the default, authored)",
+   "40": "kid jump for 1 height 110",
+   "41": "adult face surprised",
+   "42": "adult: the string slipped",
+   "43": "kid face sad",
+   "44": "kid pose rest (merges with the face key at 14)",
+   "45": "kid's sad line (spans the cut at 16)",
+   "47": "act 2 comment (home: the errand)",
+   "48": "cut to home-yard",
+   "49": "camera reset at the cut",
+   "5": "park groundcolor #8ED081 (the default, authored)",
+   "50": "adult walks 420 -> 520 (cycles 1)",
+   "51": "kid walks 700 -> 780 (cycles 1)",
+   "52": "adult face thinking (merges with the walk-end key)",
+   "53": "kid pose sit",
+   "54": "adult's errand line",
+   "55": "kid pose sit (hold pair)",
+   "56": "kid pose rest",
+   "57": "adult walks 520 -> 300 facing left (cycles 2)",
+   "58": "kid face worried",
+   "59": "adult walks 300 -> 480 facing right (cycles 2)",
+   "6": "park sun (880, 260, r 90, #FFD93D)",
+   "61": "act 3 comment (the park at evening)",
+   "62": "cut to park-evening",
+   "63": "kid walks 780 -> 640 facing left (cycles 2)",
+   "64": "adult: the repaired kite",
+   "65": "kid face happy",
+   "66": "adult face happy",
+   "67": "gran face happy",
+   "68": "gran pose wave-right (merges with the face key)",
+   "69": "kid walks 640 -> 720 facing right (cycles 1)",
+   "7": "park prop tree1 (back)",
+   "70": "gran's blessing line",
+   "71": "kid's thanks line",
+   "72": "camera move to (660, 1050) zoom 2 over 3 smooth",
+   "73": "kid pose wave-right",
+   "74": "kid pose wave-right (hold pair)",
+   "8": "park prop bush1 (back)",
+   "9": "park cast adult (regular-adult) at 320"
+  },
+  "text": "story the-lost-kite duration 45\nscene new park\nground 1450\nsky #BFE7FF\ngroundcolor #8ED081\nsun 880 260 90 #FFD93D\nprop tree as tree1 at 900 1450\nprop bush as bush1 at 150 1450\ncast regular-adult as adult at 320\ncast kid as kid at 560\ncast elder as gran at 800 facing left\nscene new home-yard\nground 1500\nprop house as house1 at 240 1500 scale 2.2\nprop lamp as lamp1 at 880 1500 front\ncast regular-adult as adult at 400\ncast kid as kid at 620\nscene new park-evening\nground 1450\nsky #FFD9A0\ngroundcolor #7CB668\nsun 180 340 70 #FF9E4D\nprop tree as tree2 at 920 1450\nprop lamp as lamp2 at 120 1450 front\ncast regular-adult as adult at 350\ncast kid as kid at 600\ncast elder as gran at 820 facing left\n\n# Act 1 - the park: the kite flies, then the gust takes it\nat 1: adult say \"Hold it tight, the wind is picking up!\" for 3\nat 2: kid face happy\nat 3: kid walk to 700 over 3 cycles 2\nat 5: gran pose wave-right\nat 7: adult walk to 420 over 2 cycles 1\nat 8: gran pose rest\nat 9: kid say \"Look how high it flies!\" for 2.5\nat 10: camera move to 620 1000 zoom 1.3 over 2 smooth\nat 11.5: kid face surprised\nat 12: kid pose jump\nat 12: kid jump for 1 height 110\nat 12: adult face surprised\nat 13: adult say \"The string slipped!\" for 2\nat 14: kid face sad\nat 14: kid pose rest\nat 15: kid say \"My kite is gone...\" for 2.5\n\n# Act 2 - home: a sad kid, and the adult has an idea\nat 16: cut to home-yard\nat 16: camera reset\nat 17: adult walk to 520 over 2 cycles 1\nat 18: kid walk to 780 over 2 cycles 1\nat 19: adult face thinking\nat 20.5: kid pose sit\nat 22: adult say \"Wait here. I have an idea.\" for 2.5\nat 23.5: kid pose sit\nat 25: kid pose rest\nat 25: adult walk to 300 over 2 cycles 2\nat 26: kid face worried\nat 27.5: adult walk to 480 over 1.5 cycles 2\n\n# Act 3 - the park at evening: the kite flies again\nat 29: cut to park-evening\nat 30: kid walk to 640 over 3 cycles 2\nat 31: adult say \"Look what I fixed!\" for 2.5\nat 33.5: kid face happy\nat 34: adult face happy\nat 34.5: gran face happy\nat 34.5: gran pose wave-right\nat 35: kid walk to 720 over 2 cycles 1\nat 36: gran say \"Fly it high, little one!\" for 2.5\nat 38: kid say \"It flies again! Thank you!\" for 3\nat 39: camera move to 660 1050 zoom 2 over 3 smooth\nat 42.5: kid pose wave-right\nat 44: kid pose wave-right\n"
+ },
+ "showcaseRequirements": {
+  "cameraMove": ">= 1 camera move (interpolated centre/zoom change) anywhere in the story",
+  "cameraZoomFinale": "the final beat is framed by a zoom (zoom != 1 in force at the closing sample; the finale frame pins zoom > 1)",
+  "characters": ">= 3 distinct cast members across the story's scenes (stickman presets only)",
+  "dialogueLines": ">= 6 dialogue lines in the compiled dialogue list",
+  "durationSeconds": 45,
+  "expressionChanges": ">= 4 face-key changes across all tracks (expression or granular face statements, counted on the compiled tracks)",
+  "jump": "exactly the gust-beat jump is required (>= 1 jump statement); its apex is the gust frame's t",
+  "note": "These are BRIEF requirements (SPEC-EPISODE showcase paragraph + brief A), verified by the coordinator at completion against the compiled story — counts read from the compiled tracks/dialogue/camera/scenes, not from the script text. durationSeconds 45 is brief A's value, which the showcase realises; a landed showcase at another duration is amended here with the reason recorded, never silently passed.",
+  "props": "only the 9 registered Batch-15 kinds; the kite is carried by dialogue + the jump/reach beat (see languageGaps)",
+  "scenes": "exactly 3 scenes, 2 cuts (park opening per brief A: kite flying in the park; home for the sad beat; the third scene is the author's choice — a return to the park or a second home block — recorded in the completed fixture)",
+  "walkPerScene": ">= 1 walk statement whose keys play inside EACH scene (a walk spanning a cut does not count for either scene)"
+ },
+ "sourceSpec": "SPEC-EPISODE.md",
+ "status": "SCAFFOLD — UNVERIFIED, CI pending. Authored before the showcase script and the agent-test-2 stories landed (neither examples/showcase/ nor examples/agent-test-2/ existed); script.text, expectedStory, sampling rows and frame times are PENDING-SHOWCASE and are completed by the coordinator per pendingCoordinator. Until the EPISODE gate's first green run is step-verified, nothing in this fixture claims the episode compiles, samples, or renders as required.",
+ "storyCheckFile": {
+  "_note": "storyCheckPins above is the shipped assert file's complete check set, pinned verbatim (PARITY-EPISODE section 4); the comparator fails on any drift between the two, in either direction.",
+  "checks": 42,
+  "story": "the-lost-kite"
+ },
+ "storyCheckLaw": "The showcase ships examples/showcase/the-lost-kite.assert.json with >= 20 checks covering its key beats (scene at each act, the surprised face at the gust, yOff at the apex, the sad face after the cut, the closing dialogue line, the final camera state) and every check must pass under scripts/story_check.mjs; at completion the load-bearing checks are pinned into this fixture (storyCheckPins) so the shipped assert file and this gate cannot drift apart (the scenes-golden precedent). Each agent-test-2 story ships its own .assert.json with >= 10 checks, all passing; those checks are the author's own and are NOT pinned here (evidence, not artefact). story_check runs on the TS sampler as in every prior batch; cross-backend equality is the compile/sampling gates' job.",
+ "storyCheckPins": [
+  {
+   "field": "scene",
+   "t": 0,
+   "value": "park"
+  },
+  {
+   "field": "x",
+   "member": "kid",
+   "t": 0,
+   "value": 560
+  },
+  {
+   "field": "pose",
+   "member": "kid",
+   "poseId": "rest",
+   "t": 0
+  },
+  {
+   "field": "say",
+   "member": "adult",
+   "t": 2,
+   "text": "Hold it tight, the wind is picking up!"
+  },
+  {
+   "brows": "raised",
+   "eyes": "happy-arc",
+   "field": "face",
+   "member": "kid",
+   "mouth": "grin",
+   "t": 3
+  },
+  {
+   "field": "x",
+   "member": "kid",
+   "t": 4.5,
+   "tol": 1,
+   "value": 630
+  },
+  {
+   "field": "pose",
+   "member": "gran",
+   "poseId": "wave-right",
+   "t": 5
+  },
+  {
+   "field": "camera",
+   "t": 5,
+   "tol": 0.001,
+   "x": 540,
+   "y": 960,
+   "zoom": 1
+  },
+  {
+   "field": "say",
+   "member": "kid",
+   "t": 10,
+   "text": "Look how high it flies!"
+  },
+  {
+   "field": "camera",
+   "t": 11,
+   "tol": 0.001,
+   "x": 580,
+   "y": 980,
+   "zoom": 1.15
+  },
+  {
+   "brows": "raised",
+   "eyes": "surprised-o",
+   "field": "face",
+   "member": "kid",
+   "mouth": "open-o",
+   "t": 12.5
+  },
+  {
+   "brows": "raised",
+   "eyes": "surprised-o",
+   "field": "face",
+   "member": "adult",
+   "mouth": "open-o",
+   "t": 12.5
+  },
+  {
+   "field": "pose",
+   "member": "kid",
+   "poseId": "jump",
+   "t": 12.5
+  },
+  {
+   "field": "yoff",
+   "member": "kid",
+   "t": 12,
+   "tol": 0.001,
+   "value": 0
+  },
+  {
+   "field": "yoff",
+   "member": "kid",
+   "t": 12.5,
+   "tol": 0.001,
+   "value": -110
+  },
+  {
+   "field": "yoff",
+   "member": "adult",
+   "t": 12.5,
+   "tol": 0.001,
+   "value": 0
+  },
+  {
+   "field": "yoff",
+   "member": "kid",
+   "t": 13,
+   "tol": 0.001,
+   "value": 0
+  },
+  {
+   "field": "say",
+   "member": "adult",
+   "t": 14,
+   "text": "The string slipped!"
+  },
+  {
+   "field": "scene",
+   "t": 15,
+   "value": "park"
+  },
+  {
+   "field": "scene",
+   "t": 16,
+   "value": "home-yard"
+  },
+  {
+   "field": "camera",
+   "t": 16,
+   "tol": 0.001,
+   "x": 540,
+   "y": 960,
+   "zoom": 1
+  },
+  {
+   "field": "say",
+   "member": "kid",
+   "t": 16.5,
+   "text": "My kite is gone..."
+  },
+  {
+   "field": "x",
+   "member": "adult",
+   "t": 19,
+   "tol": 1,
+   "value": 520
+  },
+  {
+   "field": "x",
+   "member": "kid",
+   "t": 20,
+   "tol": 1,
+   "value": 780
+  },
+  {
+   "field": "ground",
+   "member": "kid",
+   "t": 20
+  },
+  {
+   "brows": "worried",
+   "eyes": "dot",
+   "field": "face",
+   "member": "kid",
+   "mouth": "sad",
+   "t": 23
+  },
+  {
+   "brows": "neutral",
+   "eyes": "dot",
+   "field": "face",
+   "member": "adult",
+   "mouth": "flat",
+   "t": 23
+  },
+  {
+   "field": "pose",
+   "member": "kid",
+   "poseId": "sit",
+   "t": 23
+  },
+  {
+   "field": "say",
+   "member": "adult",
+   "t": 23,
+   "text": "Wait here. I have an idea."
+  },
+  {
+   "brows": "worried",
+   "eyes": "dot",
+   "field": "face",
+   "member": "kid",
+   "mouth": "flat",
+   "t": 27
+  },
+  {
+   "field": "x",
+   "member": "adult",
+   "t": 28,
+   "tol": 1,
+   "value": 360
+  },
+  {
+   "field": "scene",
+   "t": 28,
+   "value": "home-yard"
+  },
+  {
+   "field": "scene",
+   "t": 29,
+   "value": "park-evening"
+  },
+  {
+   "field": "x",
+   "member": "kid",
+   "t": 31.5,
+   "tol": 1,
+   "value": 710
+  },
+  {
+   "field": "say",
+   "member": "adult",
+   "t": 32,
+   "text": "Look what I fixed!"
+  },
+  {
+   "field": "ground",
+   "member": "kid",
+   "t": 33
+  },
+  {
+   "brows": "raised",
+   "eyes": "happy-arc",
+   "field": "face",
+   "member": "kid",
+   "mouth": "grin",
+   "t": 34
+  },
+  {
+   "brows": "raised",
+   "eyes": "happy-arc",
+   "field": "face",
+   "member": "gran",
+   "mouth": "grin",
+   "t": 35
+  },
+  {
+   "field": "say",
+   "member": "gran",
+   "t": 37,
+   "text": "Fly it high, little one!"
+  },
+  {
+   "field": "say",
+   "member": "kid",
+   "t": 39,
+   "text": "It flies again! Thank you!"
+  },
+  {
+   "field": "camera",
+   "t": 43,
+   "tol": 0.001,
+   "x": 660,
+   "y": 1050,
+   "zoom": 2
+  },
+  {
+   "field": "scene",
+   "t": 44,
+   "value": "park-evening"
+  }
+ ]
+}

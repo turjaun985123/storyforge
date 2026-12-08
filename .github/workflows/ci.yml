@@ -944,7 +944,10 @@ jobs:
       - name: Dump TS frames — the-outing (export_frames, for the the-outing-t8 frame)
         run: node scripts/export_frames.mjs examples/v06/the-outing.story frames-outing
 
-      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8, from the fps-8 grids)
+      - name: Dump TS frames — the-lost-kite (export_frames, for the gust/sad/final frames, Batch 22)
+        run: node scripts/export_frames.mjs examples/showcase/the-lost-kite.story frames-kite
+
+      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8 + the-lost-kite gust t = 12.5 / sad t = 23 / final t = 43, from the fps-8 grids)
         run: |
           mkdir -p ts-svg
           cp frames-a/frame-0000.svg ts-svg/homecoming-t0.svg
@@ -955,6 +958,9 @@ jobs:
           cp frames-news/frame-0024.svg ts-svg/the-news-t3.svg
           cp frames-jump/frame-0020.svg ts-svg/the-jump-t2.5.svg
           cp frames-outing/frame-0064.svg ts-svg/the-outing-t8.svg
+          cp frames-kite/frame-0100.svg ts-svg/the-lost-kite-gust.svg
+          cp frames-kite/frame-0184.svg ts-svg/the-lost-kite-sad.svg
+          cp frames-kite/frame-0344.svg ts-svg/the-lost-kite-final.svg
 
       - name: Cargo check (Rust render mirror)
         working-directory: character-builder/rust
@@ -973,6 +979,11 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v05/the-jump.story ../render-times-jump.txt '../rust-svg-a/the-jump-t{t}.svg'
           printf '8' > ../render-times-outing.txt
           cargo run --quiet --bin dump_svg -- ../examples/v06/the-outing.story ../render-times-outing.txt '../rust-svg-a/the-outing-t{t}.svg'
+          printf '12.5,23,43' > ../render-times-kite.txt
+          cargo run --quiet --bin dump_svg -- ../examples/showcase/the-lost-kite.story ../render-times-kite.txt '../rust-svg-a/kite-t{t}.svg'
+          cp ../rust-svg-a/kite-t12.5.svg ../rust-svg-a/the-lost-kite-gust.svg
+          cp ../rust-svg-a/kite-t23.svg ../rust-svg-a/the-lost-kite-sad.svg
+          cp ../rust-svg-a/kite-t43.svg ../rust-svg-a/the-lost-kite-final.svg
 
       - name: Dump Rust frames (run 2 — determinism)
         working-directory: character-builder/rust
@@ -982,6 +993,10 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v04/the-news.story ../render-times-news.txt '../rust-svg-b/the-news-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v05/the-jump.story ../render-times-jump.txt '../rust-svg-b/the-jump-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v06/the-outing.story ../render-times-outing.txt '../rust-svg-b/the-outing-t{t}.svg'
+          cargo run --quiet --bin dump_svg -- ../examples/showcase/the-lost-kite.story ../render-times-kite.txt '../rust-svg-b/kite-t{t}.svg'
+          cp ../rust-svg-b/kite-t12.5.svg ../rust-svg-b/the-lost-kite-gust.svg
+          cp ../rust-svg-b/kite-t23.svg ../rust-svg-b/the-lost-kite-sad.svg
+          cp ../rust-svg-b/kite-t43.svg ../rust-svg-b/the-lost-kite-final.svg
           diff -r ../rust-svg-a ../rust-svg-b
           echo 'render: Rust renderer determinism OK (two runs byte-identical)'
 
@@ -1050,6 +1065,7 @@ jobs:
             character-builder/frames-news/manifest.json
             character-builder/frames-jump/manifest.json
             character-builder/frames-outing/manifest.json
+            character-builder/frames-kite/manifest.json
             character-builder/cli-render.json
           if-no-files-found: ignore
 
@@ -1372,10 +1388,16 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Generate INLINE gate inputs (4 canonical scripts + 2 error scripts, verbatim from fixtures)
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build TS modules for the canonical harness (Batch 22 — the episode corpus's DERIVE-IN-CI cells resolve their canonical expectation through scripts/compile_story.mjs, which needs .build)
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate INLINE gate inputs (4 canonical scripts + 5 episode scripts + 2 error scripts, verbatim from fixtures)
         run: python3 scripts/compare_inline.py --gen inline-inputs
 
-      - name: Parity comparator (extraction harnesses — 2 pages x 4 stories vs fixture expectedStory, determinism, 2 error verdicts per page)
+      - name: Parity comparator (extraction harnesses — 2 pages x 9 stories: 4 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
         # The comparator output is captured to a file for the artifact
         # WITHOUT a pipe: a `| tee` here masked the comparator's exit
         # code in the batch's first run (failures printed, step green).
@@ -1391,4 +1413,109 @@ jobs:
           path: |
             character-builder/inline-inputs
             character-builder/inline-parity-output.txt
+          if-no-files-found: ignore
+
+  episode-parity:
+    name: EPISODE — showcase compile parity (hand-derived expectedStory) + brief requirements + author five-compiler agreement + act-boundary sampling + story_check (5 assert files) + preset measurements
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate EPISODE gate inputs (showcase + 4 author stories verbatim from the fixture, sampling times)
+        run: python3 scripts/compare_episode.py --fixtures tests/fixtures/episode-golden.json --gen episode-inputs
+
+      - name: Dump TS DSL compilations (all 5 stories; the dumper compiles each twice — determinism)
+        run: node scripts/dump_dsl.mjs episode-inputs > ts-episode.json
+
+      - name: Cargo check (Rust DSL + story mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations (all 5 stories)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../episode-inputs > ../rust-episode.json
+
+      - name: CLI gate — happy paths (showcase + 4 author stories)
+        run: |
+          mkdir -p cli-episode
+          node scripts/compile_story.mjs episode-inputs/canonical.story > cli-episode/canonical.json
+          node scripts/compile_story.mjs episode-inputs/the-lost-kite-agent.story > cli-episode/the-lost-kite-agent.json
+          node scripts/compile_story.mjs episode-inputs/first-day.story > cli-episode/first-day.json
+          node scripts/compile_story.mjs episode-inputs/the-rainy-day.story > cli-episode/the-rainy-day.json
+          node scripts/compile_story.mjs episode-inputs/grandpas-garden.story > cli-episode/grandpas-garden.json
+
+      - name: Dump TS episode samples (the-lost-kite at the 9 act-boundary times)
+        run: node scripts/dump_episode.mjs episode-inputs/canonical.story "$(cat episode-inputs/times.txt)" > ts-episode-samples.json
+
+      - name: Dump Rust episode samples (the-lost-kite at the 9 act-boundary times)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_episode -- ../episode-inputs/canonical.story ../episode-inputs/times.txt > ../rust-episode-samples.json
+
+      - name: Parity comparator (fixture hygiene + showcase compile vs hand-derived expectedStory + brief requirements + author agreement + sampling + story_check pin set)
+        run: python3 scripts/compare_episode.py --fixtures tests/fixtures/episode-golden.json --expressions-fixtures tests/fixtures/expressions-golden.json --ts ts-episode.json --rust rust-episode.json --cli-dir cli-episode --ts-samples ts-episode-samples.json --rust-samples rust-episode-samples.json --assert-file examples/showcase/the-lost-kite.assert.json --repo-root .
+
+      - name: Story checker — showcase the-lost-kite (42 checks, PARITY-EPISODE section 4)
+        run: node scripts/story_check.mjs examples/showcase/the-lost-kite.story examples/showcase/the-lost-kite.assert.json
+
+      - name: Story checker — author A the-lost-kite (agent-test-2)
+        run: node scripts/story_check.mjs examples/agent-test-2/the-lost-kite.story examples/agent-test-2/the-lost-kite.assert.json
+
+      - name: Story checker — author B first-day (agent-test-2)
+        run: node scripts/story_check.mjs examples/agent-test-2/first-day.story examples/agent-test-2/first-day.assert.json
+
+      - name: Story checker — author C the-rainy-day (agent-test-2)
+        run: node scripts/story_check.mjs examples/agent-test-2/the-rainy-day.story examples/agent-test-2/the-rainy-day.assert.json
+
+      - name: Story checker — author D grandpas-garden (agent-test-2)
+        run: node scripts/story_check.mjs examples/agent-test-2/grandpas-garden.story examples/agent-test-2/grandpas-garden.assert.json
+
+      - name: Dump TS preset measurements (all 6 presets at REST — guide data, PARITY-EPISODE section 8)
+        run: node scripts/dump_measurements.mjs > ts-measurements.json
+
+      - name: Dump Rust preset measurements (all 6 presets at REST)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_measurements > ../rust-measurements.json
+
+      - name: Measurements comparator (TS vs Rust agreement + the measured guide table)
+        # Output captured to a file WITHOUT a pipe (the Batch 21
+        # lesson: a pipe masks the comparator's exit code).
+        run: |
+          python3 scripts/compare_measurements.py ts-measurements.json rust-measurements.json > measurements-output.txt 2>&1 || { cat measurements-output.txt; exit 1; }
+          cat measurements-output.txt
+
+      - name: Upload episode artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: episode-parity
+          path: |
+            character-builder/ts-episode.json
+            character-builder/rust-episode.json
+            character-builder/cli-episode
+            character-builder/ts-episode-samples.json
+            character-builder/rust-episode-samples.json
+            character-builder/ts-measurements.json
+            character-builder/rust-measurements.json
+            character-builder/measurements-output.txt
           if-no-files-found: ignore

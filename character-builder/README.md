@@ -101,6 +101,7 @@ CI job with golden-fixture parity between the TS and Rust backends.
 | 19 | Poses+ & vertical motion — six new poses (`sit`, `kneel`, `crouch`, `point-right`, `run`, `jump`; library now 11), `Keyframe.yOff` vertical-offset track, DSL `jump for <dur> [height <n>]` sugar (§3.12 of `DSL.md`) | Done — CI green |
 | 20 | Multi-scene stories — several scene blocks per story (built-in or custom) + `cut to <scene>` statements; active-scene sampling with global absolute-time member tracks, so pose/x/face/facing state carries across a cut; example `the-outing` (home → park) (§3.13, §6.4 of `DSL.md`) | ✅ CI-green |
 | 21 | Inline compiler parity — the Batch-18 expression `face` verb ported to the playground and agent-stories inline compilers; both page compilers gated in CI by extraction harnesses against the canonical fixtures; player coverage audit (`tests/PLAYER-COVERAGE.md`) | **Done — CI green** (`INTEGRATION-INLINE.md`) |
+| 22 | First episodes — agent test round 2: 4 fresh agents write full episodes from `DSL.md` alone (the-lost-kite, first-day, the-rainy-day, grandpas-garden), plus a gated showcase episode (`examples/showcase/the-lost-kite.story`: 3 scenes, dialogue, expressions, camera, jump; 3 adopted SVG frames); friction classified in `AGENT-TEST-2-REPORT.md` | In flight — CI pending |
 
 Per-batch contracts live in `SPEC-*.md`; integration rulings and CI
 evidence in `INTEGRATION-*.md`; the Batch 11 evidence in
