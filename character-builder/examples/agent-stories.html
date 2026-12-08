@@ -991,6 +991,29 @@ function stripComment(raw) {
   }
   return raw;
 }
+// Scene-block lines (SPEC-PROPS) carry #hex COLOURS, so on those
+// lines a '#' that starts a hex colour (3/4/6/8 hex digits) is a
+// colour token, not a comment; any other '#' still starts a
+// comment, and quoted strings are honoured as in stripComment.
+// Mirrors the playground's stripSceneLine (Batch 21: this page's
+// naive stripComment ate `sky #CDEAC0` as a comment and the line
+// failed as malformed — the Batch-15 colour-lexing law).
+function stripSceneLine(raw) {
+  let inStr = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '#') {
+      const hex = raw.slice(i + 1).match(/^[0-9a-fA-F]+/);
+      if (hex && [3, 4, 6, 8].includes(hex[0].length)) { i += hex[0].length; continue; }
+      return raw.slice(0, i);
+    }
+  }
+  return raw;
+}
 
 // Pose refs are plain data (an id string or an inline pose object);
 // equality is structural, key order aside.
@@ -1278,7 +1301,13 @@ function compileStoryScript(text) {
 
   lines.forEach((raw, idx) => {
     const line = idx + 1;
-    const code = stripComment(raw).trim();
+    // Scene-block lines route through the colour-aware stripper
+    // (their #hex colours are tokens, not comments); every other
+    // line uses the plain comment stripper.
+    const rawHead = raw.trim().split(/\s+/)[0];
+    const code = (rawHead === 'scene' || SCENE_BLOCK_HEADS.has(rawHead)
+      ? stripSceneLine(raw)
+      : stripComment(raw)).trim();
     if (!code) return;
     const tokens = code.split(/\s+/);
     const head = tokens[0];

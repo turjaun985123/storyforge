@@ -315,9 +315,20 @@ def main():
                 fail(f"{label}: canonical comparison failed: {e}")
                 continue
             if got_canon != want_canon:
+                # First differing byte offset + context, per
+                # PARITY-INLINE section 5 step 3.
+                diff_at = next(
+                    (i for i, (g, w) in enumerate(zip(got_canon, want_canon))
+                     if g != w),
+                    min(len(got_canon), len(want_canon)),
+                )
+                lo = max(0, diff_at - 60)
                 fail(
                     f"{label}: compiled story != fixture expectedStory "
-                    f"({dict(CANONICAL)[stem]}) under canonical JSON comparison"
+                    f"({dict(CANONICAL)[stem]}) under canonical JSON comparison; "
+                    f"first diff at byte {diff_at}: "
+                    f"page ...{got_canon[lo:diff_at + 60]!r} "
+                    f"vs fixture ...{want_canon[lo:diff_at + 60]!r}"
                 )
 
     if tmp is not None:

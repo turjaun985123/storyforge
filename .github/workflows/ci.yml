@@ -1376,7 +1376,12 @@ jobs:
         run: python3 scripts/compare_inline.py --gen inline-inputs
 
       - name: Parity comparator (extraction harnesses — 2 pages x 4 stories vs fixture expectedStory, determinism, 2 error verdicts per page)
-        run: python3 scripts/compare_inline.py --gen-dir inline-inputs | tee inline-parity-output.txt
+        # The comparator output is captured to a file for the artifact
+        # WITHOUT a pipe: a `| tee` here masked the comparator's exit
+        # code in the batch's first run (failures printed, step green).
+        run: |
+          python3 scripts/compare_inline.py --gen-dir inline-inputs > inline-parity-output.txt 2>&1 || { cat inline-parity-output.txt; exit 1; }
+          cat inline-parity-output.txt
 
       - name: Upload inline artifacts
         if: always()

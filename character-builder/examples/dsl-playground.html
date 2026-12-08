@@ -1186,7 +1186,9 @@ function compileStoryScript(text) {
       }
       if (head === 'prop') {
         // prop <kind> as <id> at <x> <y> [scale <s>] [front]
-        if (tokens.length < 8 || tokens[2] !== 'as' || tokens[4] !== 'at') {
+        // (minimum form is 7 tokens: prop kind as id at x y — the
+        // Batch-21 gate caught a `< 8` bound here rejecting it)
+        if (tokens.length < 7 || tokens[2] !== 'as' || tokens[4] !== 'at') {
           err(line, `malformed 'prop' — expected: prop <kind> as <id> at <x> <y> [scale <s>] [front]`);
           return;
         }
