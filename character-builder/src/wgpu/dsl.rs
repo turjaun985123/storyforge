@@ -17,10 +17,12 @@
 //! fail fast) and returns NO partial story — any diagnostic at
 //! all means `Err`.
 //!
-//! GRAMMAR (line-based; `#` starts a comment; blank lines are
-//! ignored; indentation is insignificant; tokens are separated by
-//! whitespace; the colon after the time may be attached to the
-//! time token — `at 0:` — or stand alone — `at 0 :`):
+//! GRAMMAR (line-based; `#` starts a comment — except inside a
+//! quoted string; blank lines are ignored; indentation is
+//! insignificant; tokens are separated by whitespace, with a
+//! double-quoted string counting as one token; the colon after
+//! the time may be attached to the time token — `at 0:` — or
+//! stand alone — `at 0 :`):
 //!
 //! ```text
 //! story <name> duration <seconds>     exactly one, first statement
@@ -33,6 +35,7 @@
 //! at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
 //! at <t>: <member> face left|right
 //! at <t>: <member> scale <s>
+//! at <t>: <member> say "<text>" for <dur>
 //! ```
 //!
 //! v0.2 (SPEC-DSL-V02) adds the `pose ... in <dur>` transition
@@ -40,6 +43,11 @@
 //! `facing` suffix on `walk` — rules 13–15 below. All v0.2
 //! changes are additive: v0.1 scripts compile to identical
 //! output (the regression law).
+//!
+//! The DIALOGUE batch (SPEC-DIALOGUE) adds the `say` verb —
+//! rule 16 below. It is likewise additive: scripts without
+//! `say` compile to the same story as before, with an empty
+//! `dialogue` list.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -207,6 +215,28 @@
 //!     as in v0.1: the keys carry the tracked facing only
 //!     when a statement authored one. Mirrors the TS
 //!     compiler's R10 field for field.
+//! 16. SAY (DIALOGUE batch, SPEC-DIALOGUE). `say "<text>" for
+//!     <dur>` appends a dialogue line `{ memberId, text,
+//!     start: t, duration: dur }` to the story's `dialogue`
+//!     list. The text is a double-quoted string literal: it may
+//!     contain spaces and `#` (the comment rule does not apply
+//!     inside quotes), and the only escapes are `\"` and `\\`;
+//!     no newlines (the language is line-based). An unterminated
+//!     string is a lexing diagnostic and the line is dropped.
+//!     Compilation checks: the text must be non-empty after
+//!     trimming; the duration must be > 0; the line must end
+//!     within the story (`t + dur > duration` is a diagnostic,
+//!     worded like the move/walk span error); and two lines for
+//!     the SAME member must not overlap — active intervals are
+//!     half-open `[start, start + duration)`, so lines that
+//!     merely touch at an endpoint do not overlap — with the
+//!     diagnostic naming BOTH lines. Different members' lines
+//!     may overlap freely. Dialogue touches NOTHING else: no
+//!     keys, no tracked state (not even rule 14's authored-state
+//!     flag), no t=0 hold insertion. The emitted list is sorted
+//!     by (start, memberId) regardless of file order (canonical
+//!     output); a script with no `say` compiles with
+//!     `dialogue: []`.
 //! NUMERICS: times and values are parsed as f32 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f32
@@ -224,7 +254,9 @@ use crate::scene::{
     resolve_pose, BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned, SceneSpec,
     StageSpec, SunSpec,
 };
-use crate::story::{generate_walk_keys, Ease, Keyframe, MemberTrack, StorySpec, WalkKeyParams};
+use crate::story::{
+    generate_walk_keys, DialogueLine, Ease, Keyframe, MemberTrack, StorySpec, WalkKeyParams,
+};
 
 // ---------------------------------------------------------------------------
 // Example scenes (rule 2 — mirrors the TS example-scene registry)
@@ -349,6 +381,12 @@ enum Action {
     Scale {
         scale: f32,
     },
+    /// DIALOGUE batch `say "<text>" for <dur>` (rule 16): the
+    /// decoded string contents and the line's duration.
+    Say {
+        text: String,
+        dur: f32,
+    },
 }
 
 /// One parsed statement, with its 1-based physical line number.
@@ -386,6 +424,103 @@ fn facing_name(f: Facing) -> &'static str {
     }
 }
 
+/// One lexical token: a bare word, or a double-quoted string
+/// literal with its escapes already decoded (rule 16). String
+/// literals exist for the `say` verb; every other position in
+/// the grammar expects words, and [`Tok::text`] lets the word
+/// parsers read either kind uniformly.
+#[derive(Debug, Clone, PartialEq)]
+enum Tok {
+    Word(String),
+    Str(String),
+}
+
+impl Tok {
+    /// The token's text: the word itself, or the string's
+    /// decoded contents.
+    fn text(&self) -> &str {
+        match self {
+            Tok::Word(w) => w,
+            Tok::Str(s) => s,
+        }
+    }
+}
+
+/// Tokenize one physical line. `#` starts a comment UNLESS it
+/// appears inside a string literal; whitespace separates words;
+/// a `"` starts a string literal that runs to the closing
+/// unescaped `"` on the same line, decoding the only two
+/// escapes (`\"` and `\\`). Returns `None` — after pushing a
+/// diagnostic — when the line's string is unterminated or uses
+/// an unsupported escape (the line is then dropped, like every
+/// malformed line).
+fn tokenize_line(raw: &str, line: usize, errors: &mut Vec<String>) -> Option<Vec<Tok>> {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut toks: Vec<Tok> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() {
+            i += 1;
+            continue;
+        }
+        if c == '#' {
+            break; // comment to end of line
+        }
+        if c == '"' {
+            i += 1;
+            let mut s = String::new();
+            let mut closed = false;
+            while i < chars.len() {
+                match chars[i] {
+                    '"' => {
+                        closed = true;
+                        i += 1;
+                        break;
+                    }
+                    '\\' => {
+                        if i + 1 >= chars.len() {
+                            break; // trailing backslash: unterminated
+                        }
+                        match chars[i + 1] {
+                            '"' => s.push('"'),
+                            '\\' => s.push('\\'),
+                            other => {
+                                errors.push(format!(
+                                    "line {line}: unsupported escape '\\{other}' in string literal (only \\\" and \\\\ are allowed)"
+                                ));
+                                return None;
+                            }
+                        }
+                        i += 2;
+                    }
+                    ch => {
+                        s.push(ch);
+                        i += 1;
+                    }
+                }
+            }
+            if !closed {
+                errors.push(format!(
+                    "line {line}: unterminated string literal (a closing '\"' is required on the same line)"
+                ));
+                return None;
+            }
+            toks.push(Tok::Str(s));
+            continue;
+        }
+        // A bare word: everything up to whitespace, a comment
+        // start, or the opening quote of a string literal.
+        let mut w = String::new();
+        while i < chars.len() && !chars[i].is_whitespace() && chars[i] != '#' && chars[i] != '"' {
+            w.push(chars[i]);
+            i += 1;
+        }
+        toks.push(Tok::Word(w));
+    }
+    Some(toks)
+}
+
 /// Lex + parse one script into statements, collecting a
 /// diagnostic for every malformed line (parsing continues past
 /// bad lines so one pass reports everything it can).
@@ -395,30 +530,30 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
 
     for (idx, raw_line) in script.lines().enumerate() {
         let line = idx + 1;
-        // `#` starts a comment; the DSL has no string literals,
-        // so truncating at the first `#` is exact.
-        let text = raw_line.split('#').next().unwrap_or("").trim();
-        if text.is_empty() {
+        let toks = match tokenize_line(raw_line, line, &mut errors) {
+            Some(toks) => toks,
+            None => continue, // lexing diagnostic already pushed
+        };
+        if toks.is_empty() {
             continue;
         }
-        let toks: Vec<&str> = text.split_whitespace().collect();
-        match toks[0] {
+        match toks[0].text() {
             "story" => {
-                if toks.len() != 4 || toks[2] != "duration" {
+                if toks.len() != 4 || toks[2].text() != "duration" {
                     errors.push(format!(
                         "line {line}: malformed story header (expected 'story <name> duration <seconds>')"
                     ));
                     continue;
                 }
-                match parse_num(toks[3]) {
+                match parse_num(toks[3].text()) {
                     Some(duration) => stmts.push(Stmt::Story {
                         line,
-                        name: toks[1].to_string(),
+                        name: toks[1].text().to_string(),
                         duration,
                     }),
                     None => errors.push(format!(
                         "line {line}: invalid duration '{}' (expected a finite number)",
-                        toks[3]
+                        toks[3].text()
                     )),
                 }
             }
@@ -431,7 +566,7 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
                 }
                 stmts.push(Stmt::Scene {
                     line,
-                    id: toks[1].to_string(),
+                    id: toks[1].text().to_string(),
                 });
             }
             "at" => {
@@ -452,34 +587,34 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
 /// Parse one `at` statement's tokens. On any malformation a
 /// diagnostic is pushed and `None` returned (the statement is
 /// dropped; compilation of the rest continues).
-fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt> {
+fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt> {
     // toks: ["at", "<t>:" | "<t>", [":"], "<member>", <verb...>]
     let mut i = 1;
     if i >= toks.len() {
         errors.push(format!("line {line}: 'at' statement is missing its time"));
         return None;
     }
-    let time_tok = toks[i].strip_suffix(':').unwrap_or(toks[i]);
+    let time_tok = toks[i].text().strip_suffix(':').unwrap_or(toks[i].text());
     let t = match parse_num(time_tok) {
         Some(t) => t,
         None => {
             errors.push(format!(
                 "line {line}: invalid time '{}' (expected a finite number followed by ':')",
-                toks[i]
+                toks[i].text()
             ));
             return None;
         }
     };
     i += 1;
     // A stand-alone colon token is also accepted (`at 0 : ...`).
-    if i < toks.len() && toks[i] == ":" {
+    if i < toks.len() && toks[i].text() == ":" {
         i += 1;
     }
     if i >= toks.len() {
         errors.push(format!("line {line}: 'at' statement is missing its member id"));
         return None;
     }
-    let member = toks[i].to_string();
+    let member = toks[i].text().to_string();
     i += 1;
     if i >= toks.len() {
         errors.push(format!(
@@ -487,7 +622,7 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
         ));
         return None;
     }
-    let verb = toks[i];
+    let verb = toks[i].text();
     let rest = &toks[i + 1..];
     let action = match verb {
         "pose" => parse_pose(rest, line, &member, errors)?,
@@ -498,17 +633,18 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
                 ));
                 return None;
             }
-            match parse_num(rest[0]) {
+            match parse_num(rest[0].text()) {
                 Some(dur) => Action::Hold { dur },
                 None => {
                     errors.push(format!(
                         "line {line}: invalid hold duration '{}' (expected a finite number)",
-                        rest[0]
+                        rest[0].text()
                     ));
                     return None;
                 }
             }
         }
+        "say" => parse_say(rest, line, &member, errors)?,
         "place" => parse_place(rest, line, &member, errors)?,
         "move" => parse_move(rest, line, &member, errors)?,
         "walk" => parse_walk(rest, line, &member, errors)?,
@@ -519,12 +655,12 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
                 ));
                 return None;
             }
-            match parse_facing(rest[0]) {
+            match parse_facing(rest[0].text()) {
                 Some(facing) => Action::Face { facing },
                 None => {
                     errors.push(format!(
                         "line {line}: invalid facing '{}' (expected 'left' or 'right')",
-                        rest[0]
+                        rest[0].text()
                     ));
                     return None;
                 }
@@ -537,12 +673,12 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
                 ));
                 return None;
             }
-            match parse_num(rest[0]) {
+            match parse_num(rest[0].text()) {
                 Some(scale) => Action::Scale { scale },
                 None => {
                     errors.push(format!(
                         "line {line}: invalid scale '{}' (expected a finite number)",
-                        rest[0]
+                        rest[0].text()
                     ));
                     return None;
                 }
@@ -550,7 +686,7 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
         }
         other => {
             errors.push(format!(
-                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, hold, place, move, walk, face, or scale)"
+                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, hold, place, move, walk, face, scale, or say)"
             ));
             return None;
         }
@@ -566,7 +702,7 @@ fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt
 /// `pose <pose-id> [in <dur>] [smooth] [facing <dir>]` —
 /// suffixes in any order, each at most once.
 fn parse_pose(
-    rest: &[&str],
+    rest: &[Tok],
     line: usize,
     member: &str,
     errors: &mut Vec<String>,
@@ -577,13 +713,13 @@ fn parse_pose(
         ));
         return None;
     }
-    let pose_id = rest[0].to_string();
+    let pose_id = rest[0].text().to_string();
     let mut in_dur: Option<f32> = None;
     let mut smooth = false;
     let mut facing: Option<Facing> = None;
     let mut j = 1;
     while j < rest.len() {
-        match rest[j] {
+        match rest[j].text() {
             "in" => {
                 if in_dur.is_some() {
                     errors.push(format!(
@@ -597,12 +733,12 @@ fn parse_pose(
                     ));
                     return None;
                 }
-                match parse_num(rest[j + 1]) {
+                match parse_num(rest[j + 1].text()) {
                     Some(d) => in_dur = Some(d),
                     None => {
                         errors.push(format!(
                             "line {line}: invalid 'in' duration '{}' (expected a finite number)",
-                            rest[j + 1]
+                            rest[j + 1].text()
                         ));
                         return None;
                     }
@@ -632,12 +768,12 @@ fn parse_pose(
                     ));
                     return None;
                 }
-                match parse_facing(rest[j + 1]) {
+                match parse_facing(rest[j + 1].text()) {
                     Some(f) => facing = Some(f),
                     None => {
                         errors.push(format!(
                             "line {line}: invalid facing '{}' (expected 'left' or 'right')",
-                            rest[j + 1]
+                            rest[j + 1].text()
                         ));
                         return None;
                     }
@@ -660,9 +796,54 @@ fn parse_pose(
     })
 }
 
+/// `say "<text>" for <dur>` (rule 16): the text must be a
+/// quoted string token (the lexer has already decoded its
+/// escapes and rejected unterminated strings), followed by
+/// the literal `for` and a finite duration. The empty-text,
+/// duration, bounds, and overlap checks are semantic and live
+/// in the compilation phase.
+fn parse_say(
+    rest: &[Tok],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    if rest.is_empty() {
+        errors.push(format!(
+            "line {line}: 'say' for member '{member}' is missing its quoted text (expected 'say \"<text>\" for <dur>')"
+        ));
+        return None;
+    }
+    let text = match &rest[0] {
+        Tok::Str(s) => s.clone(),
+        Tok::Word(w) => {
+            errors.push(format!(
+                "line {line}: 'say' text for member '{member}' must be a double-quoted string (got '{w}')"
+            ));
+            return None;
+        }
+    };
+    if rest.len() != 3 || rest[1].text() != "for" {
+        errors.push(format!(
+            "line {line}: malformed 'say' for member '{member}' (expected 'say \"<text>\" for <dur>')"
+        ));
+        return None;
+    }
+    match parse_num(rest[2].text()) {
+        Some(dur) => Some(Action::Say { text, dur }),
+        None => {
+            errors.push(format!(
+                "line {line}: invalid say duration '{}' (expected a finite number)",
+                rest[2].text()
+            ));
+            None
+        }
+    }
+}
+
 /// `place <x> [facing <dir>]`.
 fn parse_place(
-    rest: &[&str],
+    rest: &[Tok],
     line: usize,
     member: &str,
     errors: &mut Vec<String>,
@@ -673,25 +854,25 @@ fn parse_place(
         ));
         return None;
     }
-    let x = match parse_num(rest[0]) {
+    let x = match parse_num(rest[0].text()) {
         Some(x) => x,
         None => {
             errors.push(format!(
                 "line {line}: invalid place x '{}' (expected a finite number)",
-                rest[0]
+                rest[0].text()
             ));
             return None;
         }
     };
     let mut facing: Option<Facing> = None;
     if rest.len() > 1 {
-        if rest.len() == 3 && rest[1] == "facing" {
-            match parse_facing(rest[2]) {
+        if rest.len() == 3 && rest[1].text() == "facing" {
+            match parse_facing(rest[2].text()) {
                 Some(f) => facing = Some(f),
                 None => {
                     errors.push(format!(
                         "line {line}: invalid facing '{}' (expected 'left' or 'right')",
-                        rest[2]
+                        rest[2].text()
                     ));
                     return None;
                 }
@@ -709,35 +890,35 @@ fn parse_place(
 /// Shared tail of `move` / `walk`: `to <x> over <dur>` plus the
 /// verb-specific tail, parsed by the callers.
 fn parse_to_over(
-    rest: &[&str],
+    rest: &[Tok],
     line: usize,
     member: &str,
     verb: &str,
     errors: &mut Vec<String>,
 ) -> Option<(f32, f32, usize)> {
     // rest: ["to", "<x>", "over", "<dur>", ...tail]
-    if rest.len() < 4 || rest[0] != "to" || rest[2] != "over" {
+    if rest.len() < 4 || rest[0].text() != "to" || rest[2].text() != "over" {
         errors.push(format!(
             "line {line}: malformed '{verb}' for member '{member}' (expected '{verb} to <x> over <dur> ...')"
         ));
         return None;
     }
-    let to_x = match parse_num(rest[1]) {
+    let to_x = match parse_num(rest[1].text()) {
         Some(v) => v,
         None => {
             errors.push(format!(
                 "line {line}: invalid {verb} target x '{}' (expected a finite number)",
-                rest[1]
+                rest[1].text()
             ));
             return None;
         }
     };
-    let dur = match parse_num(rest[3]) {
+    let dur = match parse_num(rest[3].text()) {
         Some(v) => v,
         None => {
             errors.push(format!(
                 "line {line}: invalid {verb} duration '{}' (expected a finite number)",
-                rest[3]
+                rest[3].text()
             ));
             return None;
         }
@@ -747,7 +928,7 @@ fn parse_to_over(
 
 /// `move to <x> over <dur> [smooth]`.
 fn parse_move(
-    rest: &[&str],
+    rest: &[Tok],
     line: usize,
     member: &str,
     errors: &mut Vec<String>,
@@ -756,7 +937,7 @@ fn parse_move(
     let tail = &rest[used..];
     let smooth = match tail {
         [] => false,
-        ["smooth"] => true,
+        [only] if only.text() == "smooth" => true,
         _ => {
             errors.push(format!(
                 "line {line}: malformed 'move' for member '{member}' (only an optional 'smooth' may follow the duration)"
@@ -769,38 +950,38 @@ fn parse_move(
 
 /// `walk to <x> over <dur> cycles <n> [facing <dir>]`.
 fn parse_walk(
-    rest: &[&str],
+    rest: &[Tok],
     line: usize,
     member: &str,
     errors: &mut Vec<String>,
 ) -> Option<Action> {
     let (to_x, dur, used) = parse_to_over(rest, line, member, "walk", errors)?;
     let tail = &rest[used..];
-    if tail.len() < 2 || tail[0] != "cycles" {
+    if tail.len() < 2 || tail[0].text() != "cycles" {
         errors.push(format!(
             "line {line}: malformed 'walk' for member '{member}' (expected 'walk to <x> over <dur> cycles <n> [facing <dir>]')"
         ));
         return None;
     }
-    let cycles = match parse_num(tail[1]) {
+    let cycles = match parse_num(tail[1].text()) {
         Some(cycles) => cycles,
         None => {
             errors.push(format!(
                 "line {line}: invalid walk cycles '{}' (expected a finite number)",
-                tail[1]
+                tail[1].text()
             ));
             return None;
         }
     };
     let mut facing: Option<Facing> = None;
     if tail.len() > 2 {
-        if tail.len() == 4 && tail[2] == "facing" {
-            match parse_facing(tail[3]) {
+        if tail.len() == 4 && tail[2].text() == "facing" {
+            match parse_facing(tail[3].text()) {
                 Some(f) => facing = Some(f),
                 None => {
                     errors.push(format!(
                         "line {line}: invalid facing '{}' (expected 'left' or 'right')",
-                        tail[3]
+                        tail[3].text()
                     ));
                     return None;
                 }
@@ -1138,6 +1319,11 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
             },
         );
     }
+
+    // Dialogue lines (rule 16), collected in file order with
+    // their statement lines (for the overlap diagnostic, which
+    // names both lines); sorted canonically at finalisation.
+    let mut dialogue: Vec<(usize, DialogueLine)> = Vec::new();
 
     for stmt in &stmts {
         let (line, t, member_id, action) = match stmt {
@@ -1482,6 +1668,68 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 key.scale = Some(scale);
                 push_key(w, key, line, &member_id, false, false, &mut errors);
             }
+            Action::Say { text, dur } => {
+                // Rule 16 (DIALOGUE batch): append a dialogue
+                // line to the story-level list. Dialogue touches
+                // NO member state — no keys, no tracked x /
+                // facing / pose, not even rule 14's
+                // authored-state flag — so `w` is deliberately
+                // unused in this arm.
+                if text.trim().is_empty() {
+                    errors.push(format!(
+                        "line {line}: 'say' text for member '{member_id}' is empty (the quoted text must be non-empty)"
+                    ));
+                    continue;
+                }
+                if dur <= 0.0 {
+                    errors.push(format!(
+                        "line {line}: say duration must be > 0 (got {})",
+                        fmt_num(dur)
+                    ));
+                    continue;
+                }
+                if t + dur > duration {
+                    errors.push(format!(
+                        "line {line}: say for member '{member_id}' ending at {} exceeds the story duration {}",
+                        fmt_num(t + dur),
+                        fmt_num(duration)
+                    ));
+                    continue;
+                }
+                // Same-member overlap, on half-open intervals
+                // [start, start + duration): lines that merely
+                // touch at an endpoint do NOT overlap (a line is
+                // active for start <= t < start + duration).
+                // The diagnostic names BOTH lines.
+                let mut overlapped = false;
+                for (other_line, other) in &dialogue {
+                    if other.member_id == member_id
+                        && t < other.start + other.duration
+                        && other.start < t + dur
+                    {
+                        errors.push(format!(
+                            "line {line}: say for member '{member_id}' at t={} overlaps the say for the same member on line {other_line} (t={} for {}); one member's dialogue lines may not overlap",
+                            fmt_num(t),
+                            fmt_num(other.start),
+                            fmt_num(other.duration)
+                        ));
+                        overlapped = true;
+                        break;
+                    }
+                }
+                if overlapped {
+                    continue;
+                }
+                dialogue.push((
+                    line,
+                    DialogueLine {
+                        member_id: member_id.clone(),
+                        text,
+                        start: t as f64,
+                        duration: dur as f64,
+                    },
+                ));
+            }
         }
     }
 
@@ -1527,11 +1775,26 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
         });
     }
 
+    // Rule 16: the canonical dialogue order is (start,
+    // memberId), regardless of the order the `say` statements
+    // appear in the file. The sort is stable, so lines equal on
+    // both keys (impossible for one member — they would
+    // overlap — and fully ordered across members) keep file
+    // order.
+    let mut dialogue: Vec<DialogueLine> = dialogue.into_iter().map(|(_, l)| l).collect();
+    dialogue.sort_by(|a, b| {
+        a.start
+            .partial_cmp(&b.start)
+            .expect("dialogue starts are finite (parse-checked)")
+            .then_with(|| a.member_id.cmp(&b.member_id))
+    });
+
     Ok(StorySpec {
         name: story_name,
         scene,
         duration,
         tracks,
+        dialogue,
     })
 }
 

@@ -50,3 +50,7 @@ path = "bin/dump_story.rs"
 [[bin]]
 name = "dump_dsl"
 path = "bin/dump_dsl.rs"
+
+[[bin]]
+name = "dump_dialogue"
+path = "bin/dump_dialogue.rs"

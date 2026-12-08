@@ -46,6 +46,16 @@ walk expansion is "pinned to 6 decimals" per PARITY-STORY section
 sin(pi) ~ 1e-16 residues in walkPose agree exactly (0) across
 backends and with the fixture. After that pinning, comparison is
 exact: no tolerance anywhere in this gate.
+
+DIALOGUE batch (Batch 13) normalization: both compilers now emit
+`dialogue: []` for scripts without `say` — the field is part of
+the StorySpec (SPEC-DIALOGUE). dsl-golden.json predates the
+field, so its expectedStory carries no `dialogue` key. Per
+PARITY-DIALOGUE section 7 the fix lives HERE, on the comparator
+side (never in asymmetric compilers, never by silently editing
+the fixture): a missing `dialogue` field in the expected story
+is read as []. A PRESENT field is compared as-is, so a future
+fixture that pins dialogue is gated exactly.
 """
 
 import argparse
@@ -147,7 +157,13 @@ def main():
     with open(args.rust) as f:
         rust = json.load(f)
 
-    expected_canon = canon(fixture["expectedStory"])
+    # Batch 13 normalization (see module docstring): the fixture
+    # predates SPEC-DIALOGUE, so a missing `dialogue` field in the
+    # expected story means [].
+    expected_story = fixture["expectedStory"]
+    if "dialogue" not in expected_story:
+        expected_story = {**expected_story, "dialogue": []}
+    expected_canon = canon(expected_story)
 
     # --- section 3.4: script file identity -------------------------
     with open(os.path.join(args.examples_dir, "the-wave.story"), "rb") as f:

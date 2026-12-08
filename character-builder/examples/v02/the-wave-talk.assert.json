@@ -1,0 +1,1 @@
+{"checks":[{"field":"nosay","member":"adult","t":0.5},{"field":"say","member":"adult","t":2,"text":"Hello!"},{"field":"nosay","member":"kid","t":4.1},{"field":"say","member":"kid","t":4.5,"text":"Hi!"},{"field":"say","member":"adult","t":5.5,"text":"Let's play!"},{"field":"ground","member":"kid","t":6}],"story":"the-wave-talk"}

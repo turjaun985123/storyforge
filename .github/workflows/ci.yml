@@ -663,3 +663,73 @@ jobs:
             character-builder/ts-dsl-v02.json
             character-builder/rust-dsl-v02.json
           if-no-files-found: ignore
+
+  dialogue-parity:
+    name: DIALOGUE — compile parity (canonical JSON incl. dialogue) + active-line sampling + error cases + CLI gate
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate DIALOGUE gate inputs (canonical, error cases, sampling times)
+        run: python3 scripts/compare_dialogue.py --fixtures tests/fixtures/dialogue-golden.json --gen dialogue-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs dialogue-inputs > ts-dialogue.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../dialogue-inputs > ../rust-dialogue.json
+
+      - name: Dump TS dialogue samples (active lines at the 7 fixture times)
+        run: node scripts/dump_dialogue.mjs > ts-dialogue-samples.json
+
+      - name: Dump Rust dialogue samples (active lines at the 7 fixture times)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dialogue -- ../dialogue-inputs/canonical.story ../dialogue-inputs/times.txt > ../rust-dialogue-samples.json
+
+      - name: CLI gate — happy path (compiled story incl. dialogue on stdout)
+        run: node scripts/compile_story.mjs dialogue-inputs/canonical.story > cli-dialogue.json
+
+      - name: Parity comparator (compile + canonical JSON incl. dialogue + sampling + error cases, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_dialogue.py --fixtures tests/fixtures/dialogue-golden.json --ts ts-dialogue.json --rust rust-dialogue.json --cli-out cli-dialogue.json --ts-samples ts-dialogue-samples.json --rust-samples rust-dialogue-samples.json
+
+      - name: Story checker — the-wave-talk (say/nosay assertions)
+        run: node scripts/story_check.mjs examples/v02/the-wave-talk.story examples/v02/the-wave-talk.assert.json
+
+      - name: Upload dialogue artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dialogue-parity
+          path: |
+            character-builder/ts-dialogue.json
+            character-builder/rust-dialogue.json
+            character-builder/cli-dialogue.json
+            character-builder/ts-dialogue-samples.json
+            character-builder/rust-dialogue-samples.json
+          if-no-files-found: ignore

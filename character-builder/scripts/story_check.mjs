@@ -29,6 +29,20 @@
 //       (The footless-only reading this checker first shipped
 //       failed morning-shift's shod worker; §5.1's own definition
 //       is implemented here, as in the bundle comparator.)
+//   { "t": <s>, "member": "<id>", "field": "say", "text": "<line>" }
+//       (Batch 13, SPEC-DIALOGUE) an ACTIVE dialogue line at t
+//       has memberId === member and text === the given string,
+//       exactly. A line is active on [start, start + duration).
+//   { "t": <s>, "member": "<id>", "field": "nosay" }
+//       NO dialogue line is active at t for ANY member (the member
+//       field must still name a real cast member — the harness
+//       validates it — but the verdict ignores who it names).
+//
+// Active dialogue is read from sampleStory's output when it
+// carries a dialogue array (the SPEC-DIALOGUE sampling law);
+// otherwise it is derived from the compiled story's own dialogue
+// array with the same [start, start + duration) rule, so the
+// check means the same thing against either shape.
 //
 // Sampled member states (x / pose) come from the model layer
 // itself: story/interpolate's resolveTrack + sampleTrack over the
@@ -225,6 +239,35 @@ function rigAt(t) {
   return rigCache.get(time);
 }
 
+// The dialogue lines ACTIVE at t (SPEC-DIALOGUE): a line is
+// active on [start, start + duration). Prefer the sampled rig's
+// dialogue array when sampleStory provides one; otherwise derive
+// the same set from the compiled story's dialogue array.
+function activeDialogueAt(t) {
+  const rig = rigAt(t);
+  if (Array.isArray(rig.dialogue)) {
+    return rig.dialogue;
+  }
+  const time = clampTime(t);
+  const all = Array.isArray(story.dialogue) ? story.dialogue : [];
+  return all.filter(
+    (line) =>
+      line &&
+      typeof line.start === 'number' &&
+      typeof line.duration === 'number' &&
+      time >= line.start &&
+      time < line.start + line.duration,
+  );
+}
+
+function describeActiveLines(active) {
+  if (active.length === 0) return 'no active line';
+  return (
+    'active: ' +
+    active.map((l) => `${l.memberId} "${l.text}"`).join('; ')
+  );
+}
+
 // First structural mismatch between two pose-shaped values, or
 // null when deep-equal (numbers compared within 1e-9 — sampled
 // poses at key times/holds are exact copies of library poses, so
@@ -311,8 +354,35 @@ checks.forEach((check, index) => {
         diff <= 1e-6,
         `${supportKind} y = ${supportY}, groundLineY = ${groundY} (diff ${diff})`,
       );
+    } else if (check.field === 'say') {
+      if (typeof check.text !== 'string') {
+        report(false, 'malformed say check (needs a string "text")');
+        return;
+      }
+      const active = activeDialogueAt(check.t);
+      const match = active.find(
+        (line) => line.memberId === check.member && line.text === check.text,
+      );
+      report(
+        match !== undefined,
+        match
+          ? `member '${check.member}' is saying "${check.text}" at t=${check.t}`
+          : `no active line by '${check.member}' with text "${check.text}" ` +
+              `(${describeActiveLines(active)})`,
+      );
+    } else if (check.field === 'nosay') {
+      const active = activeDialogueAt(check.t);
+      report(
+        active.length === 0,
+        active.length === 0
+          ? `no dialogue active at t=${check.t}`
+          : `expected silence at t=${check.t} but ${describeActiveLines(active)}`,
+      );
     } else {
-      report(false, `unknown field '${check.field}' (known: x, pose, ground)`);
+      report(
+        false,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay)`,
+      );
     }
   } catch (err) {
     report(false, `sampling threw: ${err.message}`);

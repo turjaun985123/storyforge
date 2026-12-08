@@ -102,9 +102,11 @@
  * R7. VALIDATION — the assembled StorySpec runs through
  *     validateStory; its error issues become diagnostics (line =
  *     the member's first statement line when the issue names a
- *     track, else the scene/story header line, else 0) and block
- *     the story; its warnings pass through as warning diagnostics
- *     and do not block.
+ *     track, the authoring `say` statement's line when the issue
+ *     names a dialogue line — DIALOGUE batch — else the
+ *     scene/story header line, else 0) and block the story; its
+ *     warnings pass through as warning diagnostics and do not
+ *     block.
  *
  * DSL v0.2 (SPEC-DSL-V02 — additive; R1–R7 unchanged):
  *
@@ -171,12 +173,31 @@
  * id or inline; absent = untracked), replaced by every pose
  * statement, by `place` when it actually carries the scene pose id
  * (R3), and by a walk (the closing generated key's inline pose).
+ *
+ * Dialogue (Batch 13, SPEC-DIALOGUE — additive; R1–R10 unchanged):
+ *
+ * R11. SAY — `say "<text>" for <dur>` appends a DialogueLine
+ *     { memberId, text, start: t, duration: dur } to the story's
+ *     dialogue list. Dialogue is NOT a track: a say statement never
+ *     touches the member's drafts, tracked x/facing/pose, the R5
+ *     hold key, or R9's authored-state condition. Errors: a line
+ *     whose end (t + dur) exceeds the story duration
+ *     (`dsl.sayPastEnd`), and a line overlapping an existing line
+ *     OF THE SAME MEMBER (`dsl.sayOverlap`, both source lines
+ *     named) — lines of DIFFERENT members may overlap freely (the
+ *     caption renderer shows the latest). The emitted list is
+ *     sorted by (start, memberId) regardless of file order, and is
+ *     [] when the script has no say statements, so v0.1/v0.2
+ *     scripts compile byte-identically apart from the (empty)
+ *     dialogue field every story now carries. Text emptiness and
+ *     the remaining dialogue invariants are validateStory's job
+ *     (R7), checked on the assembled story exactly like tracks.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
 import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
-import type { Keyframe, MemberTrack, StorySpec } from '../story/types';
+import type { DialogueLine, Keyframe, MemberTrack, StorySpec } from '../story/types';
 import { validateStory } from '../story/validate';
 import { generateWalkKeys } from '../story/walk';
 import { parse } from './parser';
@@ -237,7 +258,9 @@ export type DslStatement =
   | (DslStatementBase & { verb: 'face'; facing: Facing })
   | (DslStatementBase & { verb: 'scale'; scale: number })
   /** v0.2: `hold <dur>` — repeat the tracked pose at t + duration (R9). */
-  | (DslStatementBase & { verb: 'hold'; duration: number });
+  | (DslStatementBase & { verb: 'hold'; duration: number })
+  /** Batch 13: `say "<text>" for <dur>` — one dialogue line (R11). */
+  | (DslStatementBase & { verb: 'say'; text: string; duration: number });
 
 /** A parsed .story script: the two headers plus the `at` statements. */
 export interface DslScript {
@@ -276,7 +299,19 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     duration?: number;
     holdDuration?: number;
     facing?: Facing;
+    /** Batch 13: the parser's say text + `for <dur>` spellings. */
+    text?: string;
+    forDuration?: number;
+    sayDuration?: number;
   };
+  if (raw.kind === 'say') {
+    return {
+      ...base,
+      verb: 'say',
+      text: raw.text ?? '',
+      duration: raw.duration ?? raw.forDuration ?? raw.sayDuration ?? Number.NaN,
+    };
+  }
   if (raw.kind === 'hold') {
     return {
       ...base,
@@ -330,6 +365,16 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       // handles 'hold' first); present so the switch is exhaustive
       // over the parser's v0.2 statement union.
       return { ...base, verb: 'hold', duration: stmt.duration };
+    case 'say':
+      // Unreachable in practice (the widened early return above
+      // handles 'say' first); present so the switch stays
+      // exhaustive over the parser's Batch-13 statement union.
+      return {
+        ...base,
+        verb: 'say',
+        text: raw.text ?? '',
+        duration: raw.duration ?? raw.forDuration ?? raw.sayDuration ?? Number.NaN,
+      };
   }
 }
 
@@ -550,7 +595,7 @@ function insertTransitionStartKey(
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R7.
+ * for the compilation rules R1–R11.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -641,6 +686,9 @@ export function compile(source: string): CompileResult {
     });
   }
 
+  // -- Dialogue drafts (R11: collected in file order, sorted at emission) ------
+  const dialogueDrafts: { line: DialogueLine; sourceLine: number }[] = [];
+
   // -- Statements (file order — tracked state depends on it, R4) ---------------
   for (const stmt of script.statements) {
     const state = states.get(stmt.member);
@@ -659,6 +707,62 @@ export function compile(source: string): CompileResult {
     const { member } = state;
 
     switch (stmt.verb) {
+      case 'say': {
+        // R11: dialogue only — no drafts, no tracked state, no
+        // stateAuthored. Check order: duration, range, overlap.
+        if (!(stmt.duration > 0)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badSay',
+            message:
+              `say duration for member '${member.id}' must be positive, ` +
+              `got ${stmt.duration}`,
+          });
+        } else if (
+          script.duration !== undefined &&
+          stmt.t + stmt.duration > script.duration
+        ) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.sayPastEnd',
+            message:
+              `say for member '${member.id}' ends at t=${stmt.t + stmt.duration}, ` +
+              `beyond the story duration ${script.duration}`,
+          });
+        } else {
+          const clash = dialogueDrafts.find(
+            (d) =>
+              d.line.memberId === member.id &&
+              stmt.t < d.line.start + d.line.duration &&
+              d.line.start < stmt.t + stmt.duration,
+          );
+          if (clash) {
+            diagnostics.push({
+              line: stmt.line,
+              severity: 'error',
+              code: 'dsl.sayOverlap',
+              message:
+                `say for member '${member.id}' at t=${stmt.t} (line ${stmt.line}) overlaps ` +
+                `the same member's line from line ${clash.sourceLine} at ` +
+                `t=${clash.line.start}..${clash.line.start + clash.line.duration} — ` +
+                `one member cannot speak two lines at once; move one`,
+            });
+          } else {
+            dialogueDrafts.push({
+              line: {
+                memberId: member.id,
+                text: stmt.text,
+                start: stmt.t,
+                duration: stmt.duration,
+              },
+              sourceLine: stmt.line,
+            });
+          }
+        }
+        break;
+      }
       case 'pose': {
         if (!hasPose(stmt.pose)) {
           diagnostics.push({
@@ -905,11 +1009,24 @@ export function compile(source: string): CompileResult {
   if (script.name === undefined || script.duration === undefined) {
     return finish({ diagnostics });
   }
+  // R11: canonical order — by (start, memberId); the sort is stable,
+  // so exact ties keep file order. [] when no say statements ran.
+  // The drafts' source lines are kept in the same sorted order so
+  // R7 can attribute a dialogue validation issue (dialogue[i]...)
+  // to the `say` statement that authored line i.
+  const sortedDialogueDrafts = [...dialogueDrafts].sort(
+    (a, b) =>
+      a.line.start - b.line.start ||
+      (a.line.memberId < b.line.memberId ? -1 : a.line.memberId > b.line.memberId ? 1 : 0),
+  );
+  const dialogue: DialogueLine[] = sortedDialogueDrafts.map((d) => d.line);
+  const dialogueSourceLines: number[] = sortedDialogueDrafts.map((d) => d.sourceLine);
   const story: StorySpec = {
     name: script.name,
     scene,
     duration: script.duration,
     tracks,
+    dialogue,
   };
 
   // -- Validation (R7) -----------------------------------------------------------
@@ -926,9 +1043,15 @@ export function compile(source: string): CompileResult {
   for (const issue of diagnostics.some((d) => d.severity === 'error') ? [] : validateStory(story)) {
     let line = headerLine;
     const trackMatch = /^tracks\[(\d+)\]/.exec(issue.field);
+    const dialogueMatch = /^dialogue\[(\d+)\]/.exec(issue.field);
     if (trackMatch) {
       const track = tracks[Number(trackMatch[1])];
       if (track) line = lineForMember(track.memberId);
+    } else if (dialogueMatch) {
+      // DIALOGUE batch: a dialogue issue names the sorted line
+      // index; its source line is the authoring `say` statement.
+      const sourceLine = dialogueSourceLines[Number(dialogueMatch[1])];
+      if (sourceLine !== undefined) line = sourceLine;
     } else if (issue.field.startsWith('scene')) {
       line = script.sceneLine ?? headerLine;
     }

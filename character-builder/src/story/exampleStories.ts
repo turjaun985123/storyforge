@@ -104,6 +104,8 @@ export const THE_WAVE: StorySpec = {
       ],
     },
   ],
+  // SPEC-DIALOGUE: the-wave predates speech; nobody says anything.
+  dialogue: [],
 };
 
 /** The example story registry, keyed by story id (= story name). */

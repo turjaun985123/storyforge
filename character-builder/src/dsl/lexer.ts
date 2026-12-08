@@ -24,7 +24,15 @@
 //   - A NUMBER is an optional `-`, digits, and an optional single `.`
 //     plus digits: `6`, `1.5`, `0.5`, `-20`. The leading-dot form `.5`
 //     is also accepted. A valid number token carries its parsed value.
-//   - Anything else — a stray `@`, `=`, a quote, a malformed number
+//   - A STRING (Batch 13, SPEC-DIALOGUE) is a double-quoted literal on
+//     ONE line: `say "hello" for 2`. Only two escapes exist — `\"` and
+//     `\\`; any other backslash sequence is an error. A valid string
+//     token carries its DECODED text in `stringValue` (escapes
+//     resolved) alongside the raw source in `text`. `#` inside a
+//     string is an ordinary character, never a comment. A string that
+//     reaches end-of-line unclosed is an `invalid` token plus an
+//     "unterminated string" diagnostic.
+//   - Anything else — a stray `@`, `=`, a malformed number
 //     like `1.2.3` or `12abc` — becomes an `invalid` token AND an error
 //     diagnostic, and scanning continues with the rest of the line, so
 //     one bad character never hides the rest of the script.
@@ -35,7 +43,7 @@
 // script instead of failing on the first one (SPEC-DSL.md, "Rules").
 
 /** The kind of a lexed token. Keywords are words; see the header. */
-export type LexTokenKind = 'word' | 'number' | 'colon' | 'invalid';
+export type LexTokenKind = 'word' | 'number' | 'colon' | 'string' | 'invalid';
 
 /** One token: its exact source text and where it came from. */
 export interface LexToken {
@@ -51,6 +59,12 @@ export interface LexToken {
    * malformed numbers are 'invalid' tokens and carry no value.
    */
   value?: number;
+  /**
+   * The decoded string text (escapes `\"` and `\\` resolved). Present
+   * ONLY when kind is 'string'; unterminated or bad-escape strings are
+   * 'invalid' tokens and carry no stringValue.
+   */
+  stringValue?: string;
 }
 
 /** One source line that contained at least one token. */
@@ -108,6 +122,10 @@ export const DSL_KEYWORDS: readonly string[] = [
   'smooth',
   'left',
   'right',
+  'hold',
+  'in',
+  'say',
+  'for',
 ];
 
 function isDigit(ch: string): boolean {
@@ -170,6 +188,11 @@ function lexLine(
     if (ch === ':') {
       tokens.push({ kind: 'colon', text: ':', line: lineNo, column });
       i++;
+      continue;
+    }
+
+    if (ch === '"') {
+      i = lexString(source, i, lineNo, tokens, diagnostics);
       continue;
     }
 
@@ -266,4 +289,88 @@ function lexNumber(
     value: Number(text),
   });
   return j;
+}
+
+/**
+ * Lex a string starting at the opening `"` at `start` (Batch 13,
+ * SPEC-DIALOGUE). Pushes exactly one token and returns the index just
+ * past it:
+ *
+ * - well-formed: a 'string' token whose `text` is the raw source
+ *   (quotes and escapes included) and whose `stringValue` is the
+ *   decoded text. Only `\"` and `\\` escapes exist.
+ * - unterminated (end of line before the closing quote, a trailing
+ *   backslash included): an 'invalid' token spanning the rest of the
+ *   line plus an "unterminated string" diagnostic.
+ * - bad escape (a backslash before anything but `"` or `\`): an
+ *   'invalid' token spanning the whole literal plus a diagnostic;
+ *   scanning still runs to the closing quote so the literal stays
+ *   ONE token and the rest of the line lexes normally.
+ *
+ * `#` inside the literal is an ordinary character — the comment rule
+ * never fires mid-string.
+ */
+function lexString(
+  source: string,
+  start: number,
+  lineNo: number,
+  tokens: LexToken[],
+  diagnostics: LexDiagnostic[],
+): number {
+  const column = start + 1;
+  let decoded = '';
+  let badEscape: string | null = null;
+  let j = start + 1;
+  while (j < source.length) {
+    const ch = source[j];
+    if (ch === '"') {
+      const text = source.slice(start, j + 1);
+      if (badEscape !== null) {
+        tokens.push({ kind: 'invalid', text, line: lineNo, column });
+        diagnostics.push({
+          severity: 'error',
+          message:
+            `invalid escape '\\${badEscape}' in string ` +
+            `(only \\" and \\\\ are allowed)`,
+          line: lineNo,
+          column,
+        });
+      } else {
+        tokens.push({
+          kind: 'string',
+          text,
+          line: lineNo,
+          column,
+          stringValue: decoded,
+        });
+      }
+      return j + 1;
+    }
+    if (ch === '\\') {
+      const next = source[j + 1];
+      if (next === '"' || next === '\\') {
+        decoded += next;
+        j += 2;
+        continue;
+      }
+      if (next === undefined) {
+        break; // trailing backslash: the string is unterminated
+      }
+      if (badEscape === null) badEscape = next;
+      decoded += next;
+      j += 2;
+      continue;
+    }
+    decoded += ch;
+    j++;
+  }
+  const text = source.slice(start);
+  tokens.push({ kind: 'invalid', text, line: lineNo, column });
+  diagnostics.push({
+    severity: 'error',
+    message: `unterminated string (missing closing '"')`,
+    line: lineNo,
+    column,
+  });
+  return source.length;
 }

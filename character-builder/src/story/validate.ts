@@ -40,6 +40,26 @@
 //       * facing, when authored, 'left' or 'right' (error);
 //       * ease, when authored, 'linear' or 'smooth' (error — those
 //         are the only two easing laws the sampler implements).
+//   - dialogue (SPEC-DIALOGUE): the field may be ABSENT in documents
+//     written before dialogue existed (storyFromJSON defaults it to
+//     []), but when present it must be an array (error), and per line:
+//       * memberId present and non-empty (error) and naming a member
+//         of the scene's cast (error — a line for a character who is
+//         not in the scene can never be captioned);
+//       * text a string that is non-empty after trimming (error — an
+//         empty caption is a broken line, not a pause);
+//       * start a finite number >= 0 (error);
+//       * duration a finite number > 0 (error);
+//       * start + duration within the story duration, with 1e-9 of
+//         slack for float dust (error — a line that runs past the
+//         end of the story is never fully shown);
+//       * two lines for the SAME member never overlap in time
+//         (error — one member cannot say two things at once; lines
+//         for DIFFERENT members may overlap, and touching lines,
+//         where one ends exactly when the next starts, are legal).
+//     The canonical (start, memberId) ordering of the array is the
+//     compiler's output law, NOT a validation rule — validation
+//     accepts any order.
 //
 // Contract: this module RETURNS a list of issues and NEVER throws —
 // bad input (including null / non-object stories from untyped
@@ -178,6 +198,111 @@ export function validateStory(spec: StorySpec): ValidationIssue[] {
         }
       } catch {
         error('scene.validatorFailed', 'scene', 'The scene validator threw unexpectedly on the embedded SceneSpec.');
+      }
+    }
+
+    // --- Dialogue ---------------------------------------------------------------
+    // Checked BEFORE the tracks section: that section returns early
+    // when tracks are malformed, and dialogue findings must not be
+    // lost with it. `duration` and the cast ids are already known
+    // here. Absent dialogue is legal (pre-dialogue documents);
+    // present-but-malformed is not.
+    if (s.dialogue !== undefined) {
+      if (!Array.isArray(s.dialogue)) {
+        error('dialogue.invalid', 'dialogue', 'StorySpec.dialogue must be an array of dialogue lines (use [] when nobody speaks).');
+      } else {
+        const spansByMember = new Map<string, Array<{ start: number; end: number; index: number }>>();
+        s.dialogue.forEach((rawLine, lineIndex) => {
+          const dBase = `dialogue[${lineIndex}]`;
+          if (!isObject(rawLine)) {
+            error('dialogue.lineInvalid', dBase, 'Dialogue line is not an object.');
+            return;
+          }
+          const line = rawLine;
+
+          // memberId: present, non-empty, in the cast.
+          let memberId: string | null = null;
+          if (typeof line.memberId !== 'string' || line.memberId.trim().length === 0) {
+            error('dialogue.memberIdEmpty', `${dBase}.memberId`, 'Dialogue line memberId is missing or empty — a line must name the cast member who speaks it.');
+          } else {
+            memberId = line.memberId;
+            if (castKnown && !castIds.has(line.memberId)) {
+              error(
+                'dialogue.unknownMember',
+                `${dBase}.memberId`,
+                `Dialogue line memberId '${line.memberId}' does not match any cast member in the scene (cast: ${[...castIds].join(', ') || '(empty)'}). A line for a character who is not in the scene can never be captioned.`,
+              );
+            }
+          }
+
+          // text: a string, non-empty after trimming.
+          if (typeof line.text !== 'string' || line.text.trim().length === 0) {
+            error('dialogue.textEmpty', `${dBase}.text`, 'Dialogue line text must be a string that is non-empty after trimming — an empty caption is a broken line, not a pause.');
+          }
+
+          // start: finite, >= 0.
+          let start: number | null = null;
+          if (!isFiniteNumber(line.start) || line.start < 0) {
+            error(
+              'dialogue.startInvalid',
+              `${dBase}.start`,
+              `Dialogue line start must be a finite number >= 0 (seconds), got ${typeof line.start === 'number' ? line.start : typeof line.start}.`,
+            );
+          } else {
+            start = line.start;
+          }
+
+          // duration: finite, > 0.
+          let lineDuration: number | null = null;
+          if (!isFiniteNumber(line.duration) || line.duration <= 0) {
+            error(
+              'dialogue.durationInvalid',
+              `${dBase}.duration`,
+              `Dialogue line duration must be a finite number greater than 0 (seconds), got ${typeof line.duration === 'number' ? line.duration : typeof line.duration}.`,
+            );
+          } else {
+            lineDuration = line.duration;
+          }
+
+          // end bound: the line must finish within the story
+          // (1e-9 of slack for floating-point dust, per SPEC-DIALOGUE).
+          if (start !== null && lineDuration !== null && duration !== null && start + lineDuration > duration + 1e-9) {
+            error(
+              'dialogue.endOutOfRange',
+              dBase,
+              `Dialogue line for member '${memberId ?? '?'}' runs ${start}..${start + lineDuration}, past the story duration ${duration} — a line that outlives the story is never fully shown. Shorten it or start it earlier.`,
+            );
+          }
+
+          // Collect the span for the same-member overlap check. A
+          // line whose member is unknown to the cast is still checked
+          // against its own memberId — overlapping errors stay
+          // attributable even in a broken story.
+          if (memberId !== null && start !== null && lineDuration !== null) {
+            const spans = spansByMember.get(memberId) ?? [];
+            spans.push({ start, end: start + lineDuration, index: lineIndex });
+            spansByMember.set(memberId, spans);
+          }
+        });
+
+        // Same-member overlap: with spans sorted by start, any
+        // overlap shows up between neighbours. Touching spans
+        // (next.start === prev.end) are legal — one line ends
+        // exactly as the next begins.
+        for (const [memberId, spans] of spansByMember) {
+          const sorted = [...spans].sort((a, b) => a.start - b.start);
+          for (let i = 1; i < sorted.length; i++) {
+            const prev = sorted[i - 1];
+            const cur = sorted[i];
+            if (cur.start < prev.end) {
+              error(
+                'dialogue.overlap',
+                `dialogue[${cur.index}]`,
+                `Dialogue lines for member '${memberId}' overlap: the line at dialogue[${prev.index}] runs ${prev.start}..${prev.end} but the line at dialogue[${cur.index}] starts at ${cur.start} — one member cannot speak two lines at once. Move one line or shorten the earlier one.`,
+              );
+            }
+          }
+        }
       }
     }
 

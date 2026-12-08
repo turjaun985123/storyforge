@@ -10,9 +10,17 @@
  * is a scene plus time — the animation core the story agent authors.
  *
  * Scope law (SPEC-STORY): TIMELINE SAMPLING ONLY in the model layer.
- * No renderer playback loop, no dialogue/subtitles, no camera, no audio.
- * Playback (the Three.js player) is a viewer over sampled frames, never
- * part of this data model.
+ * No renderer playback loop, no camera, no audio. Playback (the
+ * Three.js player) is a viewer over sampled frames, never part of
+ * this data model.
+ *
+ * Dialogue (SPEC-DIALOGUE, Batch 13): a story also carries authored
+ * dialogue LINES (DialogueLine below) — who says what, when, for how
+ * long. The lines are plain authored data in this model, validated
+ * with the story and serialised with it; which lines are ACTIVE at a
+ * sample time is derived from them (start <= t < start + duration).
+ * Caption RENDERING (the bar, the speaker prefix) stays a viewer
+ * concern, exactly like playback.
  *
  * Sampling law (canonical, SPEC-STORY — the interpolator implements it,
  * these types pin its inputs and outputs):
@@ -115,6 +123,25 @@ export interface MemberTrack {
 }
 
 /**
+ * One line of spoken dialogue (SPEC-DIALOGUE): a cast member says
+ * `text` starting at `start` seconds, for `duration` seconds. The
+ * line is ACTIVE at sample time t when start <= t < start + duration.
+ * Dialogue never touches the member's track or tracked state — it is
+ * a parallel authored layer over the same timeline, rendered by the
+ * players as a caption.
+ */
+export interface DialogueLine {
+  /** Cast member id who speaks the line (CastMember.id in the scene). */
+  memberId: string;
+  /** The spoken text; must be non-empty after trimming. */
+  text: string;
+  /** Start time in seconds, >= 0. */
+  start: number;
+  /** How long the line stays up, in seconds; must be > 0. */
+  duration: number;
+}
+
+/**
  * A complete, authorable story: a base scene plus a duration plus
  * per-member keyframe tracks. This is the unit the story agent writes
  * per episode segment and the unit both backends sample identically.
@@ -130,6 +157,13 @@ export interface StorySpec {
   duration: number;
   /** At most one track per cast member id; may be empty (a still scene). */
   tracks: MemberTrack[];
+  /**
+   * The story's dialogue lines, in canonical order: sorted by
+   * (start, memberId). Empty when nobody speaks. Required in the
+   * model — stories authored before dialogue existed load with []
+   * (see storyFromJSON in serialize.ts).
+   */
+  dialogue: DialogueLine[];
 }
 
 /**

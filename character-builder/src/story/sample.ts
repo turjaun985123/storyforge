@@ -2,6 +2,15 @@
 // storyforge / character-builder — STORY batch, the sampler:
 // sampleStory(story, t) -> the SceneRig of one frame at time t.
 //
+// DIALOGUE batch addition (SPEC-DIALOGUE): the returned frame also
+// carries `dialogue` — the DialogueLines ACTIVE at the (clamped)
+// sample time, in story order. A line is active iff
+// start <= t < start + duration. The filter is story-level
+// bookkeeping, so it lives here with the clamping, NOT in
+// story/interpolate.ts (which owns per-track resolution /
+// interpolation only). Pure addition: every pre-existing field of
+// the returned rig is exactly as before.
+//
 // A story is a scene + time (SPEC-STORY): per cast member, a track
 // of keyframes animates pose / x / scale / facing over the story's
 // duration. Sampling is DETERMINISTIC and pure: the same (story, t)
@@ -42,7 +51,7 @@ import { assembleScene } from '../scene/assembleScene';
 import type { CastMember, SceneRig, SceneSpec } from '../scene/types';
 import type { CharacterPose } from '../character/types';
 import { resolveTrack, sampleTrack } from './interpolate';
-import type { StorySpec } from './types';
+import type { DialogueLine, StorySpec } from './types';
 
 /** A member's fully sampled state at one instant. */
 export interface SampledMemberState {
@@ -51,6 +60,27 @@ export interface SampledMemberState {
   scale: number;
   facing: 'left' | 'right';
 }
+
+/**
+ * One sampled story frame: the frame's SceneRig plus the dialogue
+ * lines active at the sampled time (SPEC-DIALOGUE). Structurally a
+ * SceneRig — every rig field is present and unchanged — with the
+ * single added `dialogue` field.
+ */
+export interface StoryFrame extends SceneRig {
+  /**
+   * Dialogue lines active at the sampled time, in story order
+   * (the order of StorySpec.dialogue, which is sorted by
+   * (start, memberId)). A line is active iff
+   * start <= t < start + duration, with t the CLAMPED sample time.
+   * Empty when no line is active. Entries are fresh copies, so a
+   * caller can never mutate the authored story through a frame.
+   */
+  dialogue: DialogueLine[];
+}
+
+/** Alias for StoryFrame — one sampled frame of a story. */
+export type SampledStoryFrame = StoryFrame;
 
 /** The story's duration in seconds — the clamp bound for sampling. */
 export function storyDuration(story: StorySpec): number {
@@ -63,7 +93,29 @@ export function clampStoryTime(story: StorySpec, t: number): number {
 }
 
 /**
- * Sample the story at time t and return the frame's SceneRig.
+ * The dialogue lines active at time t in the story, in story
+ * order (SPEC-DIALOGUE): a line is active iff
+ * start <= t < start + duration. t is clamped into
+ * [0, duration] first, exactly as sampleStory clamps it, so this
+ * helper and the `dialogue` field of a sampled frame always agree.
+ * The story's dialogue array order is preserved (it is sorted by
+ * (start, memberId) in the data model); stories with no dialogue —
+ * including pre-dialogue stories whose `dialogue` is absent at
+ * runtime — yield []. Returned lines are fresh copies; the story
+ * is never mutated.
+ */
+export function activeDialogue(story: StorySpec, t: number): DialogueLine[] {
+  const time = clampStoryTime(story, t);
+  const lines: DialogueLine[] = story.dialogue ?? [];
+  return lines
+    .filter((line) => line.start <= time && time < line.start + line.duration)
+    .map((line) => ({ ...line }));
+}
+
+/**
+ * Sample the story at time t and return the frame's StoryFrame:
+ * the frame's SceneRig plus the dialogue lines active at t
+ * (SPEC-DIALOGUE, see StoryFrame.dialogue / activeDialogue).
  *
  * t is clamped into [0, duration]. Each tracked member's state at t
  * (pose, x, scale, facing) overrides the base scene's member; the
@@ -77,7 +129,7 @@ export function clampStoryTime(story: StorySpec, t: number): number {
  * with a track dropped. Errors from pose resolution and scene
  * assembly propagate unchanged.
  */
-export function sampleStory(story: StorySpec, t: number): SceneRig {
+export function sampleStory(story: StorySpec, t: number): StoryFrame {
   const time = clampStoryTime(story, t);
   const scene: SceneSpec = story.scene;
 
@@ -131,7 +183,8 @@ export function sampleStory(story: StorySpec, t: number): SceneRig {
     }),
   };
 
-  return assembleScene(sampledScene);
+  const rig = assembleScene(sampledScene);
+  return { ...rig, dialogue: activeDialogue(story, time) };
 }
 
 /** Alias for sampleStory — one sampled frame of the story. */

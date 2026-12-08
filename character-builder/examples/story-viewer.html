@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  storyforge / character-builder — STORY viewer ('the-wave')
+  storyforge / character-builder — STORY viewer ('the-wave' + 'the-wave-talk')
   UNVERIFIED — CI pending
 
   The human visual gate for SPEC-STORY.md (Batch 9) — the first
@@ -42,12 +42,25 @@
   approach (canonical part formulas copied inline, as in
   scene-viewer.html). Visual review only — the parity contract
   lives in src/.
+
+  Dialogue (SPEC-DIALOGUE, Batch 13): a story carries dialogue
+  lines {memberId, text, start, duration}, and sampleStory also
+  returns the lines ACTIVE at t (start <= t < start + duration),
+  in story order. 'the-wave' carries NO lines (dialogue: []); the
+  selectable second built-in story 'the-wave-talk' is the same
+  story plus 3 say lines (adult 'Hello!' 1.5+2.5, kid 'Hi!'
+  4.2+1.5, adult 'Let's play!' 5+1 — different members may
+  overlap; the adult's own two lines do not). Caption bar follows
+  the SPEC-DIALOGUE player law: the active line with the LATEST
+  start wins (tie: later in story order), speaker prefix
+  '<memberId>: ' in a muted span, no active line -> no bar.
+  Rendering only; sampling/geometry untouched.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>storyforge — Story Viewer (the-wave)</title>
+<title>storyforge — Story Viewer (the-wave / the-wave-talk)</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -74,6 +87,26 @@
     font-size: 13px; font-weight: 600; white-space: nowrap;
     pointer-events: none;
   }
+  .caption-bar {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    /* Just above the ground area: groundLineY 1500 of 1920 -> the
+       ground occupies the bottom 21.875% of the stage. */
+    bottom: calc(21.875% + 14px);
+    max-width: 92%; padding: 10px 18px; border-radius: 12px;
+    background: rgba(0, 0, 0, 0.72); color: #ffffff;
+    font-size: 17px; font-weight: 600; line-height: 1.35;
+    text-align: center; pointer-events: none;
+  }
+  .caption-bar .cap-speaker { color: #9aa3b2; font-weight: 700; }
+  .picker {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 14px; font-size: 14px; color: #9aa3b2;
+  }
+  .picker select {
+    padding: 7px 10px; font-size: 14px;
+    background: #20242c; color: #e8ebf0;
+    border: 1px solid #333a46; border-radius: 8px; cursor: pointer;
+  }
   .controls {
     display: flex; align-items: center; gap: 12px;
     margin-top: 14px; width: min(92vw, 480px);
@@ -96,17 +129,25 @@
 </script>
 </head>
 <body>
-<h1>Story viewer — ‘the-wave’ (SPEC-STORY)</h1>
-<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · UNVERIFIED — CI pending</p>
+<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ (SPEC-STORY + SPEC-DIALOGUE)</h1>
+<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · UNVERIFIED — CI pending</p>
 <div class="stage-wrap" id="stageWrap">
   <canvas id="stageCanvas"></canvas>
+  <div class="caption-bar" id="captionBar" style="display: none"><span class="cap-speaker" id="capSpeaker"></span><span id="capText"></span></div>
+</div>
+<div class="picker">
+  <label for="storySelect">Story</label>
+  <select id="storySelect">
+    <option value="the-wave" selected>the-wave (no dialogue)</option>
+    <option value="the-wave-talk">the-wave-talk (with captions)</option>
+  </select>
 </div>
 <div class="controls">
   <button id="playBtn" type="button">Pause</button>
   <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
   <span class="time-readout" id="timeReadout">t = 0.00 s / 6.00 s</span>
 </div>
-<p class="caption">the-wave — ‘adult’ raises into WAVE_RIGHT (smooth, t 0→1.5), holds, and lowers back to REST (smooth, t 4.5→6) · ‘kid’ walks 940 → 700 facing LEFT (2 cycles, t 0.5→3.5), then settles to REST by t 6 · both ground-snapped onto groundLineY 1500 at every instant</p>
+<p class="caption" id="storyCaption">the-wave — ‘adult’ raises into WAVE_RIGHT (smooth, t 0→1.5), holds, and lowers back to REST (smooth, t 4.5→6) · ‘kid’ walks 940 → 700 facing LEFT (2 cycles, t 0.5→3.5), then settles to REST by t 6 · both ground-snapped onto groundLineY 1500 at every instant · this story has no dialogue lines</p>
 
 <script type="module">
 import * as THREE from 'three';
@@ -493,26 +534,67 @@ const STORY = {
       { t: 6, pose: 'rest', facing: 'left' },
     ] },
   ],
+  // SPEC-DIALOGUE: 'the-wave' gains NO dialogue lines.
+  dialogue: [],
 };
-// Tracks resolved ONCE against the base scene (sampling is pure).
-const RESOLVED_TRACKS = new Map(
-  STORY.tracks.map((track) => [
-    track.memberId,
-    resolveTrack(track, STORY.scene.cast.find((m) => m.id === track.memberId)),
-  ]),
-);
+
+// Second built-in demo story: 'the-wave-talk' — the SAME scene and
+// tracks as 'the-wave', plus 3 say lines. The adult's two lines
+// (1.5..4.0 and 5..6) do not overlap (same-member law); the kid's
+// line (4.2..5.7) overlaps the adult's second line, which different
+// members may do — the caption bar then shows the latest start.
+const THE_WAVE_TALK = {
+  ...STORY,
+  name: 'the-wave-talk',
+  dialogue: [
+    { memberId: 'adult', text: 'Hello!', start: 1.5, duration: 2.5 },
+    { memberId: 'kid', text: 'Hi!', start: 4.2, duration: 1.5 },
+    { memberId: 'adult', text: "Let's play!", start: 5, duration: 1 },
+  ],
+};
+const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK };
+
+// The currently selected story + its tracks, resolved ONCE against
+// the base scene per story (sampling is pure).
+let story = STORY;
+function resolveTracksFor(s) {
+  return new Map(
+    s.tracks.map((track) => [
+      track.memberId,
+      resolveTrack(track, s.scene.cast.find((m) => m.id === track.memberId)),
+    ]),
+  );
+}
+let resolvedTracks = resolveTracksFor(story);
+
+// SPEC-DIALOGUE sampling: the lines ACTIVE at t — start <= t <
+// start + duration — in story order.
+function activeDialogue(s, t) {
+  return (s.dialogue ?? []).filter((line) => line.start <= t && t < line.start + line.duration);
+}
+// Player law: among the active lines the one with the LATEST start
+// is shown; a tie goes to the later line in story order. Null when
+// no line is active (the caption bar is then hidden).
+function captionLineAt(s, t) {
+  let chosen = null;
+  for (const line of activeDialogue(s, t)) {
+    if (!chosen || line.start >= chosen.start) chosen = line;
+  }
+  return chosen;
+}
 
 // sampleStory(t): clamp t, sample each tracked member, apply the
 // states over the base scene (untracked members hold scene state).
+// The sampled story also carries the dialogue lines active at t.
 function sampleStory(t) {
-  const tc = Math.min(Math.max(t, 0), STORY.duration);
-  const cast = STORY.scene.cast.map((member) => {
-    const resolved = RESOLVED_TRACKS.get(member.id);
+  const tc = Math.min(Math.max(t, 0), story.duration);
+  const cast = story.scene.cast.map((member) => {
+    const resolved = resolvedTracks.get(member.id);
     if (!resolved) return member;
     const s = sampleTrack(resolved, tc);
     return { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
   });
-  return { ...STORY.scene, cast };
+  return { ...story.scene, cast, dialogue: activeDialogue(story, tc) };
 }
 
 // =====================================================================
@@ -735,6 +817,11 @@ const canvas = document.getElementById('stageCanvas');
 const playBtn = document.getElementById('playBtn');
 const scrubber = document.getElementById('scrubber');
 const readout = document.getElementById('timeReadout');
+const storySelect = document.getElementById('storySelect');
+const storyCaption = document.getElementById('storyCaption');
+const captionBar = document.getElementById('captionBar');
+const capSpeaker = document.getElementById('capSpeaker');
+const capText = document.getElementById('capText');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setSize(540, 960, false);
 renderer.setPixelRatio(1);
@@ -772,7 +859,19 @@ function renderFrame(t) {
     el.style.top = `${(topStageY / spec.stage.height) * 100}%`;
     wrap.append(el);
   }
-  readout.textContent = `t = ${t.toFixed(2)} s / ${STORY.duration.toFixed(2)} s`;
+  // Caption bar (SPEC-DIALOGUE player law): show the active line
+  // with the latest start from the sampled story's active dialogue;
+  // no active line -> no bar.
+  const caption = captionLineAt(story, Math.min(Math.max(t, 0), story.duration));
+  if (caption) {
+    capSpeaker.textContent = `${caption.memberId}: `;
+    capText.textContent = caption.text;
+    captionBar.style.display = '';
+  } else {
+    captionBar.style.display = 'none';
+  }
+
+  readout.textContent = `t = ${t.toFixed(2)} s / ${story.duration.toFixed(2)} s`;
   if (document.activeElement !== scrubber) scrubber.value = String(t);
 }
 
@@ -785,7 +884,7 @@ function tick(stamp) {
   lastStamp = stamp;
   if (playing) {
     currentT += dt;
-    if (currentT > STORY.duration) currentT %= STORY.duration; // loop
+    if (currentT > story.duration) currentT %= story.duration; // loop
     renderFrame(currentT);
   }
   requestAnimationFrame(tick);
@@ -798,6 +897,22 @@ playBtn.addEventListener('click', () => {
 scrubber.addEventListener('input', () => {
   currentT = Number(scrubber.value);
   renderFrame(currentT);
+});
+
+// Story selector: switch the built-in story, re-resolve its tracks,
+// restart from t 0 (playing state is kept).
+const STORY_CAPTIONS = {
+  'the-wave': 'the-wave — ‘adult’ raises into WAVE_RIGHT (smooth, t 0→1.5), holds, and lowers back to REST (smooth, t 4.5→6) · ‘kid’ walks 940 → 700 facing LEFT (2 cycles, t 0.5→3.5), then settles to REST by t 6 · both ground-snapped onto groundLineY 1500 at every instant · this story has no dialogue lines',
+  'the-wave-talk': 'the-wave-talk — the same motion as ‘the-wave’, plus dialogue: adult “Hello!” (t 1.5→4.0) · kid “Hi!” (t 4.2→5.7) · adult “Let’s play!” (t 5→6) — where lines overlap the caption bar shows the latest start, so the adult’s second line wins from t 5',
+};
+storySelect.addEventListener('change', () => {
+  story = STORIES[storySelect.value];
+  resolvedTracks = resolveTracksFor(story);
+  scrubber.max = String(story.duration);
+  storyCaption.textContent = STORY_CAPTIONS[story.name];
+  currentT = 0;
+  lastStamp = null;
+  renderFrame(0);
 });
 renderFrame(0);
 requestAnimationFrame(tick);

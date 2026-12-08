@@ -1,0 +1,529 @@
+{
+  "fixtureVersion": "0.1",
+  "status": "UNVERIFIED — CI pending",
+  "scope": "DIALOGUE batch only (SPEC-DIALOGUE.md, Batch 13). The canonical 'the-wave' script plus three `say` statements must compile to exactly the story-golden 'the-wave' StorySpec plus the pinned dialogue array; sampleStory must report exactly the pinned active lines at the pinned times; four broken scripts must produce the pinned diagnostics. Nothing here was captured from a compiler or sampler run: the expected story is copied from dsl-golden.json (whose expectedStory is itself the CI-green story-golden story, normalization applied) and the dialogue array, sampling table and error expectations are derived by hand from SPEC-DIALOGUE's data model, interval law and compilation law.",
+  "sourceSpec": "SPEC-DIALOGUE.md",
+  "expectedStorySource": "tests/fixtures/dsl-golden.json -> expectedStory (copied verbatim, including its normalization: '_' annotation keys stripped, scene.resolvedCast omitted), plus the dialogue array pinned by this fixture. The tracks are byte-for-byte the-wave's tracks: `say` never touches member tracks or tracked state (SPEC-DIALOGUE compilation law).",
+  "dialogueLaw": "DialogueLine {memberId, text, start, duration}. StorySpec.dialogue is sorted by (start, memberId) regardless of file order — canonical. A line is ACTIVE at t iff start <= t < start + duration (start inclusive, end exclusive). Same-member lines never overlap; different members' lines MAY overlap. Validation: member exists, text non-empty after trim, duration > 0, start >= 0, start + duration <= story.duration + 1e-9, no same-member overlap.",
+  "dialogue": [
+    {
+      "memberId": "adult",
+      "text": "Hello!",
+      "start": 1.5,
+      "duration": 2.5
+    },
+    {
+      "memberId": "kid",
+      "text": "Hi!",
+      "start": 4.2,
+      "duration": 1.5
+    },
+    {
+      "memberId": "adult",
+      "text": "Let's play!",
+      "start": 5,
+      "duration": 1
+    }
+  ],
+  "dialogueDerivation": [
+    "adult 'Hello!': say at t=1.5 for 2.5 -> {adult, 1.5, 2.5}, active on [1.5, 4.0).",
+    "kid 'Hi!': say at t=4.2 for 1.5 -> {kid, 4.2, 1.5}, active on [4.2, 5.7).",
+    "adult 'Let's play!': say at t=5 for 1 -> {adult, 5, 1}, active on [5, 6). Ends exactly at the story duration 6 — legal (start + duration <= duration + 1e-9).",
+    "Sort by (start, memberId): 1.5 adult, 4.2 kid, 5 adult — the file order already matches, so this fixture pins the values; the sort itself is exercised because the say lines are appended AFTER the t=6 statements in the file yet land in start order in the array.",
+    "Same-member check: adult's lines [1.5,4.0) and [5,6) are disjoint — legal. Cross-member overlap: kid [4.2,5.7) and adult [5,6) overlap on [5,5.7) — legal (different members); both are active at t=5.5 (see sampling table)."
+  ],
+  "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. The dialogue array is part of the canonical bytes: a backend that omits it, orders it by file order, or renames a field fails byte equality.",
+  "script": {
+    "file": "tests/fixtures/dialogue-golden.json (pinned text; also exercised via the dialogue CI job's script file if the coordinator materializes one)",
+    "text": "story the-wave duration 6\nscene first-meeting\n\nat 0: kid place 940 facing left\nat 0: adult pose rest smooth\nat 1.5: adult pose wave-right\nat 4.5: adult pose wave-right smooth\nat 6: adult pose rest\nat 0.5: kid walk to 700 over 3 cycles 2\nat 6: kid pose rest facing left\nat 1.5: adult say \"Hello!\" for 2.5\nat 4.2: kid say \"Hi!\" for 1.5\nat 5: adult say \"Let's play!\" for 1\n",
+    "note": "The first seven statement lines are verbatim dsl-golden.json's canonical the-wave script. The three `say` lines are appended after them in chronological (start) order — the natural way an author adds speech to a finished script. Compilation must still sort the dialogue array by (start, memberId) and must leave every track byte-identical to the-wave's."
+  },
+  "expectedStory": {
+    "name": "the-wave",
+    "duration": 6,
+    "scene": {
+      "name": "first-meeting",
+      "stage": {
+        "width": 1080,
+        "height": 1920
+      },
+      "groundLineY": 1500,
+      "background": {
+        "kind": "horizon",
+        "sky": "#BFE7FF",
+        "ground": "#8ED081",
+        "horizonY": 1500,
+        "sun": {
+          "x": 880,
+          "y": 260,
+          "r": 90,
+          "colour": "#FFD93D"
+        }
+      },
+      "cast": [
+        {
+          "id": "adult",
+          "character": "regular-adult",
+          "pose": "wave-right",
+          "x": 340
+        },
+        {
+          "id": "kid",
+          "character": "kid",
+          "pose": "rest",
+          "x": 700,
+          "facing": "left"
+        }
+      ]
+    },
+    "tracks": [
+      {
+        "memberId": "adult",
+        "keys": [
+          {
+            "t": 0,
+            "pose": "rest",
+            "x": 340,
+            "ease": "smooth"
+          },
+          {
+            "t": 1.5,
+            "pose": "wave-right"
+          },
+          {
+            "t": 4.5,
+            "pose": "wave-right",
+            "ease": "smooth"
+          },
+          {
+            "t": 6,
+            "pose": "rest"
+          }
+        ]
+      },
+      {
+        "memberId": "kid",
+        "keys": [
+          {
+            "t": 0,
+            "pose": "rest",
+            "x": 940,
+            "facing": "left"
+          },
+          {
+            "t": 0.5,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 940.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 0.875,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 910.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 1.25,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 880.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 1.625,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "legRight": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 850.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 2.0,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 820.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 2.375,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 790.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 2.75,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 760.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 3.125,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "legRight": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 730.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 3.5,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 700.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 6,
+            "pose": "rest",
+            "facing": "left"
+          }
+        ]
+      }
+    ],
+    "dialogue": [
+      {
+        "memberId": "adult",
+        "text": "Hello!",
+        "start": 1.5,
+        "duration": 2.5
+      },
+      {
+        "memberId": "kid",
+        "text": "Hi!",
+        "start": 4.2,
+        "duration": 1.5
+      },
+      {
+        "memberId": "adult",
+        "text": "Let's play!",
+        "start": 5,
+        "duration": 1
+      }
+    ]
+  },
+  "expectedTracksSummary": "Identical to dsl-golden.json's expectedTracksSummary: adult 4 keys, kid 11 keys. Any dialogue-induced change to a track (extra key, moved ease, tracked-state leak) fails this fixture by deep-equal against expectedStory.",
+  "samplingLaw": "sampleStory(story, t).dialogue = the lines with start <= t < start + duration, in STORY order (the dialogue array's order — sorted by (start, memberId)), NOT in cast order and not filtered to one line. The caption a player shows is a separate, rendering-only choice (player law): among the active lines, the one with the LATEST start (tie: later in story order). The sampling table pins both: 'active' is the sampler gate; 'caption' records the player-law pick and is informational for the sampler gate.",
+  "sampling": [
+    {
+      "t": 0,
+      "active": [],
+      "caption": null,
+      "why": "No line has started (earliest start is 1.5)."
+    },
+    {
+      "t": 1,
+      "active": [],
+      "caption": null,
+      "why": "Still before adult 'Hello!' at 1.5 — a sampler that activates on start <= t + duration or rounds starts down fails here."
+    },
+    {
+      "t": 2.75,
+      "active": [
+        {
+          "memberId": "adult",
+          "text": "Hello!",
+          "start": 1.5,
+          "duration": 2.5
+        }
+      ],
+      "caption": {
+        "memberId": "adult",
+        "text": "Hello!",
+        "start": 1.5,
+        "duration": 2.5
+      },
+      "why": "1.5 <= 2.75 < 4.0. Kid's line has not started (4.2)."
+    },
+    {
+      "t": 4,
+      "active": [],
+      "caption": null,
+      "why": "End-exclusive boundary: adult 'Hello!' covers [1.5, 4.0), so at exactly t=4 it is OVER; kid 'Hi!' starts at 4.2. The empty gap between the two lines is pinned, not a rounding error."
+    },
+    {
+      "t": 4.5,
+      "active": [
+        {
+          "memberId": "kid",
+          "text": "Hi!",
+          "start": 4.2,
+          "duration": 1.5
+        }
+      ],
+      "caption": {
+        "memberId": "kid",
+        "text": "Hi!",
+        "start": 4.2,
+        "duration": 1.5
+      },
+      "why": "4.2 <= 4.5 < 5.7. Adult's second line starts at 5 — not yet."
+    },
+    {
+      "t": 5.5,
+      "active": [
+        {
+          "memberId": "kid",
+          "text": "Hi!",
+          "start": 4.2,
+          "duration": 1.5
+        },
+        {
+          "memberId": "adult",
+          "text": "Let's play!",
+          "start": 5,
+          "duration": 1
+        }
+      ],
+      "caption": {
+        "memberId": "adult",
+        "text": "Let's play!",
+        "start": 5,
+        "duration": 1
+      },
+      "why": "Cross-member overlap: kid [4.2,5.7) and adult [5,6) are BOTH active, listed in story order (kid's start 4.2 sorts before adult's 5). The player caption shows the latest-start line: adult 'Let's play!'."
+    },
+    {
+      "t": 6,
+      "active": [],
+      "caption": null,
+      "why": "Story end: adult 'Let's play!' covers [5,6) — end-exclusive, so inactive at exactly t=6; kid's line ended at 5.7. Sampling clamps t to duration, it does not extend lines."
+    }
+  ],
+  "errorCases": [
+    {
+      "id": "say-overlap-same-member",
+      "name": "Two lines for the SAME member overlap",
+      "script": "story bad-overlap duration 6\nscene first-meeting\nat 1: adult say \"Hello!\" for 3\nat 2: adult say \"Again!\" for 1\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 4,
+          "contains": [
+            "overlap",
+            "adult"
+          ]
+        }
+      ],
+      "note": "Line 3's line covers [1,4); line 4's covers [2,3) — same member, overlapping. SPEC-DIALOGUE: the diagnostic names BOTH lines (the statement's own line 4 and the line it collides with, line 3); the pinned diagnostic is reported on line 4. Touching intervals (end == start) would NOT overlap — that is the sampling table's t=4 boundary, not this case. The same overlap across DIFFERENT members is legal (see the t=5.5 sample)."
+    },
+    {
+      "id": "say-past-duration-end",
+      "name": "A line ending after the story duration",
+      "script": "story bad-end duration 6\nscene first-meeting\nat 5: adult say \"Too late\" for 2\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 3,
+          "contains": [
+            "adult",
+            "duration"
+          ]
+        }
+      ],
+      "note": "5 + 2 = 7 > 6: the line would end one second after the story. SPEC-DIALOGUE makes end-beyond-duration a compile error (no clamping). Ending exactly AT the duration is legal — the canonical script's 'Let's play!' does exactly that ([5,6) in a 6-second story)."
+    },
+    {
+      "id": "say-empty-text",
+      "name": "Empty spoken text",
+      "script": "story bad-empty duration 6\nscene first-meeting\nat 1: adult say \"\" for 1\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 3,
+          "contains": [
+            "empty"
+          ]
+        }
+      ],
+      "note": "Text must be non-empty after trim (SPEC-DIALOGUE validation). The empty string parses fine — this is a compile/validation error, not a parse error. Whitespace-only text (\" \") fails the same rule by the trim clause."
+    },
+    {
+      "id": "say-unterminated-string",
+      "name": "Unterminated string literal (parser)",
+      "script": "story bad-string duration 6\nscene first-meeting\nat 1: adult say \"Hello for 1\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 3,
+          "contains": [
+            "unterminated"
+          ]
+        }
+      ],
+      "note": "The opening quote on line 3 is never closed (strings cannot span lines — no newlines in text). This is a LEXER/PARSER error, unlike the other three cases: the statement never reaches compilation. Escapes are only \\\" and \\\\ (SPEC-DIALOGUE); any other backslash sequence is likewise a string error, though only the unterminated case is pinned here."
+    }
+  ],
+  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so; otherwise the diagnostic set must be exactly the pinned set. Both backends must satisfy the same expectations independently. (Same law as dsl-golden.json.)"
+}

@@ -4,7 +4,9 @@
   Batch 11 (THE AGENT TEST), Agent 7/10 deliverable; updated in
   Batch 12 (DSL v0.2), Agent 9/10: inline compiler gained the
   SPEC-DSL-V02 features and the selector gained the v0.2 fixture
-  story.
+  story; updated in Batch 13 (DIALOGUE), Agent 8/10: inline
+  compiler gained `say` and the player gained the caption bar
+  (SPEC-DIALOGUE).
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -121,6 +123,15 @@
     font-size: 13px; font-weight: 600; white-space: nowrap;
     pointer-events: none;
   }
+  .caption-bar {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: 3.5%; max-width: 92%;
+    padding: 10px 18px; border-radius: 14px;
+    background: rgba(8, 9, 12, 0.78); color: #ffffff;
+    font-size: 17px; line-height: 1.35; text-align: center;
+    pointer-events: none;
+  }
+  .caption-bar .speaker { color: #9aa3b2; font-weight: 600; }
   .controls {
     display: flex; align-items: center; gap: 12px;
     margin-top: 14px; width: min(92vw, 460px);
@@ -184,13 +195,14 @@
   <div class="stage-pane">
     <div class="stage-wrap" id="stageWrap">
       <canvas id="stageCanvas"></canvas>
+      <div class="caption-bar" id="captionBar" hidden></div>
     </div>
     <div class="controls">
       <button id="playBtn" type="button">Pause</button>
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>), compiled by the inline DSL v0.2 compiler, and played. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>), compiled by the inline compiler (DSL v0.2 + dialogue), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -619,9 +631,35 @@ function sampleTrack(resolvedKeys, t) {
 //   * walk ... [facing <dir>] — without the suffix, the walk's
 //     facing is its travel direction (P7 auto-facing), which also
 //     becomes the tracked facing before the keys are generated.
+// Batch 13 (SPEC-DIALOGUE) addition:
+//   * say "<text>" for <dur> — appends a DialogueLine {memberId,
+//     text, start, duration} to the story's dialogue; touches NO
+//     track or tracked state. Text is a double-quoted string
+//     (escapes: \" and \\ only; '#' inside the quotes is text, not
+//     a comment). Same-member lines may not overlap (an error
+//     naming both lines); a line may not end past the story
+//     duration. Compiled dialogue is sorted by (start, memberId)
+//     and is [] when no 'say' appears. Active lines render as the
+//     caption bar (latest start wins; speaker id prefix, muted).
 // =====================================================================
 const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'];
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+
+// '#' starts a comment — except inside a `say` string, where it is
+// text. The scan is quote-aware (honouring backslash escapes) so a
+// '#' inside "..." survives to the say parser.
+function stripComment(raw) {
+  let inStr = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '#') return raw.slice(0, i);
+  }
+  return raw;
+}
 
 // Pose refs are plain data (an id string or an inline pose object);
 // equality is structural, key order aside.
@@ -644,6 +682,11 @@ function compileStoryScript(text) {
   let storyName = null, storyLine = 0, duration = null;
   let scene = null, sceneLine = 0;
   let sawStatement = false;
+  // Dialogue lines (SPEC-DIALOGUE): collected in file order with
+  // their source line (for the overlap diagnostic), sorted into
+  // canonical (start, memberId) order at finalise. `say` touches no
+  // member track or tracked state.
+  const dialogue = [];
 
   // Per-member compilation state: keys (with the line each field came
   // from, for merge-conflict diagnostics) + tracked x/facing/pose,
@@ -756,8 +799,7 @@ function compileStoryScript(text) {
 
   lines.forEach((raw, idx) => {
     const line = idx + 1;
-    const hash = raw.indexOf('#');
-    const code = (hash >= 0 ? raw.slice(0, hash) : raw).trim();
+    const code = stripComment(raw).trim();
     if (!code) return;
     const tokens = code.split(/\s+/);
     const head = tokens[0];
@@ -829,6 +871,52 @@ function compileStoryScript(text) {
         }
         return { smooth, facing, leftover: rem };
       };
+
+      if (verb === 'say') {
+        // Batch 13 (SPEC-DIALOGUE): at <t>: <member> say "<text>"
+        // for <dur> — parsed from the RAW remainder (m[3]), not the
+        // whitespace-split tokens, so the quoted text keeps its
+        // spaces. Appends a DialogueLine; touches no track/state.
+        const sm = m[3].match(/^say\s+"((?:\\.|[^"\\])*)"\s+for\s+(\S+)\s*$/);
+        if (!sm) {
+          if (/^say\s+"/.test(m[3]) && !/^say\s+"(?:\\.|[^"\\])*"/.test(m[3])) {
+            err(line, `unterminated string in 'say' statement — the text must close with a '"' on the same line`);
+          } else {
+            err(line, `malformed 'say' — expected: say "<text>" for <dur>`);
+          }
+          return;
+        }
+        // Unescape: only \" and \\ are supported escapes.
+        let sayText = '';
+        let badEscape = false;
+        for (let i = 0; i < sm[1].length; i++) {
+          if (sm[1][i] === '\\') {
+            const n = sm[1][i + 1];
+            if (n === '"' || n === '\\') { sayText += n; i++; }
+            else { badEscape = true; break; }
+          } else sayText += sm[1][i];
+        }
+        if (badEscape) {
+          err(line, `'say' text has an unsupported escape — only \" and \\ are allowed`);
+          return;
+        }
+        const sayDur = parseNum(sm[2], line, 'say duration');
+        if (sayDur === null) return;
+        if (sayDur <= 0) { err(line, `'say' duration must be > 0, got ${sayDur}`); return; }
+        if (!sayText.trim()) { err(line, `'say' text must not be empty`); return; }
+        if (duration !== null && t + sayDur > duration + 1e-9) {
+          err(line, `member '${memberId}': 'say' at t=${t} for ${sayDur}s ends at t=${t + sayDur}, past the story duration ${duration}`);
+          return;
+        }
+        const clash = dialogue.find((d) => d.memberId === memberId
+          && t < d.start + d.duration && d.start < t + sayDur);
+        if (clash) {
+          err(line, `member '${memberId}': 'say' at t=${t} overlaps this member's line from line ${clash._line} (t=${clash.start} for ${clash.duration}s) — same-member lines may not overlap`);
+          return;
+        }
+        dialogue.push({ memberId, text: sayText, start: t, duration: sayDur, _line: line });
+        return;
+      }
 
       if (verb === 'pose') {
         const poseId = args[0];
@@ -982,8 +1070,8 @@ function compileStoryScript(text) {
       }
 
       err(line, verb === undefined
-        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale, hold)`
-        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale, hold)`);
+        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale, hold, say)`
+        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale, hold, say)`);
       return;
     }
 
@@ -1012,8 +1100,15 @@ function compileStoryScript(text) {
     tracks.push({ memberId: member.id, keys });
   }
 
+  // Canonical dialogue order: (start, memberId); [] when no 'say'.
+  const dialogueOut = dialogue
+    .slice()
+    .sort((a, b) => a.start - b.start
+      || (a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0))
+    .map(({ _line, ...k }) => k);
+
   return {
-    story: { name: storyName, duration, scene, tracks },
+    story: { name: storyName, duration, scene, tracks, dialogue: dialogueOut },
     errors,
   };
 }
@@ -1036,7 +1131,11 @@ function makeSampler(story) {
       const s = sampleTrack(keys, tc);
       return { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
     });
-    return { ...story.scene, cast };
+    // Active dialogue at t (SPEC-DIALOGUE): start <= t < start +
+    // duration, in story order. Rendering only — geometry untouched.
+    const active = (story.dialogue ?? []).filter(
+      (d) => tc >= d.start && tc < d.start + d.duration);
+    return { ...story.scene, cast, dialogue: active };
   };
 }
 
@@ -1257,6 +1356,28 @@ const scriptBox = document.getElementById('scriptBox');
 const compileBtn = document.getElementById('compileBtn');
 const diagBox = document.getElementById('diagnostics');
 const sourceNote = document.getElementById('sourceNote');
+const captionBar = document.getElementById('captionBar');
+
+// Caption bar (SPEC-DIALOGUE player law): show the ACTIVE line —
+// when lines overlap, the one with the LATEST start wins (ties go
+// to the later line in story order, which the scan's >= keeps).
+// The speaker id prefixes the text in a muted span. No active line
+// -> no bar. Text goes in via text nodes, never innerHTML.
+function updateCaption(active) {
+  if (!active || active.length === 0) {
+    captionBar.hidden = true;
+    captionBar.textContent = '';
+    return;
+  }
+  let winner = active[0];
+  for (const d of active) if (d.start >= winner.start) winner = d;
+  captionBar.textContent = '';
+  const speaker = document.createElement('span');
+  speaker.className = 'speaker';
+  speaker.textContent = `${winner.memberId}: `;
+  captionBar.append(speaker, document.createTextNode(winner.text));
+  captionBar.hidden = false;
+}
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setSize(540, 960, false);
@@ -1303,6 +1424,7 @@ function renderFrame(t) {
   }
   readout.textContent = `t = ${t.toFixed(2)} s / ${currentStory.duration.toFixed(2)} s`;
   if (document.activeElement !== scrubber) scrubber.value = String(t);
+  updateCaption(spec.dialogue ?? []);
 }
 
 function tick(stamp) {
@@ -1349,8 +1471,10 @@ function compileAndPlay() {
   const trackSummary = story.tracks
     .map((tr) => `${tr.memberId} (${tr.keys.length} keys)`)
     .join(', ') || 'no tracks (static scene)';
+  const dialogueSummary = story.dialogue && story.dialogue.length
+    ? `, dialogue: ${story.dialogue.length} line(s)` : '';
   diagBox.innerHTML =
-    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}.</span>`;
+    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}${dialogueSummary}.</span>`;
   renderFrame(0);
 }
 compileBtn.addEventListener('click', compileAndPlay);

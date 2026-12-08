@@ -10,8 +10,8 @@
  *   DslAst --compiler.ts--> StorySpec
  *
  * The parser is purely SYNTACTIC. It knows the grammar (headers, the
- * `at <t>:` statement forms, the seven verbs pose / move / walk / face /
- * scale / place / hold, and the `smooth` / `facing <dir>` suffixes) but
+ * `at <t>:` statement forms, the eight verbs pose / move / walk / face /
+ * scale / place / hold / say, and the `smooth` / `facing <dir>` suffixes) but
  * nothing about scenes, members, poses, or key compilation — name
  * resolution and all compilation law live in compiler.ts, semantic range
  * checks in validateStory. A script that parses clean can still fail
@@ -26,6 +26,12 @@
  *   recorded on WalkStatement.facing.
  * What these MEAN (arrival keys, hold keys, walk auto-facing) is
  * compilation law in compiler.ts, not the parser's business.
+ *
+ * Batch 13 addition (SPEC-DIALOGUE, additive):
+ * - `say "<text>" for <dur>`: a new SayStatement (kind 'say') carrying
+ *   the DECODED string text and the duration. What a say compiles to
+ *   (a DialogueLine; same-member overlap and story-end checks) is
+ *   compilation/validation law, not the parser's business.
  *
  * Error law (SPEC-DSL): errors are diagnostics with line numbers, never
  * stack traces. parse() collects ALL errors — it never throws and never
@@ -42,11 +48,13 @@
  *   LexResult = { lines: LexedLine[], diagnostics: LexDiagnostic[] }
  *   LexedLine = { line: number, source: string, tokens: LexToken[] }
  *   LexToken = {
- *     kind: 'word' | 'number' | 'colon' | 'invalid',
+ *     kind: 'word' | 'number' | 'colon' | 'string' | 'invalid',
  *     text: string,        // raw source text of the token
  *     line: number,        // 1-based
  *     column: number,      // 1-based, first character of the token
  *     value?: number,      // present on 'number' tokens
+ *     stringValue?: string // present on 'string' tokens: the DECODED
+ *                          // text (escapes \" and \\ resolved)
  *   }
  *
  * - '#' comments and blank lines produce no LexedLine, but line
@@ -58,6 +66,11 @@
  *   (e.g. `1.2.3`) arrives as an 'invalid' token plus a lexer
  *   diagnostic, and the parser reports "expected a number" where one
  *   is required.
+ * - 'string' is a well-formed double-quoted literal (Batch 13); its
+ *   decoded text rides on `stringValue`. An unterminated string or a
+ *   bad escape arrives as an 'invalid' token plus a lexer diagnostic,
+ *   and the parser reports "expected a quoted string" where one is
+ *   required.
  * - The ':' after `at <t>` is its own 'colon' token, never glued to
  *   the number.
  * - Lexer diagnostics are folded into the parse diagnostics, so a
@@ -181,6 +194,20 @@ export interface HoldStatement extends StatementBase {
   duration: number;
 }
 
+/**
+ * `at <t>: <member> say "<text>" for <dur>` (Batch 13, SPEC-DIALOGUE)
+ * A dialogue line spoken by the member from t for `duration` seconds.
+ * `text` is the DECODED string (the lexer resolved the only escapes,
+ * `\"` and `\\`). The parser records it verbatim — the non-empty-text
+ * check, the same-member overlap check and the story-end check are
+ * validation/compilation law, not syntax.
+ */
+export interface SayStatement extends StatementBase {
+  kind: 'say';
+  text: string;
+  duration: number;
+}
+
 /** `at <t>: <member> face left|right` — a facing key at t. */
 export interface FaceStatement extends StatementBase {
   kind: 'face';
@@ -211,7 +238,8 @@ export type DslStatement =
   | FaceStatement
   | ScaleStatement
   | PlaceStatement
-  | HoldStatement;
+  | HoldStatement
+  | SayStatement;
 
 /**
  * The parsed script. `story` / `scene` are null when the header is
@@ -234,7 +262,7 @@ export interface ParseResult {
 // Per-line cursor
 // ---------------------------------------------------------------------------
 
-const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold'] as const;
+const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold', 'say'] as const;
 
 /**
  * A cursor over the tokens of ONE source line. Every failed expectation
@@ -268,6 +296,15 @@ class LineCursor {
     this.ok = false;
     const at = token ?? this.peek();
     if (at) {
+      // An 'invalid' token was already diagnosed by the lexer
+      // (unterminated string, bad escape, malformed number): the
+      // line is poisoned, but the expectation that tripped over
+      // the token does not report it a second time. One problem,
+      // one diagnostic — the lexer's. (DIALOGUE batch: this is
+      // what makes an unterminated `say` string yield exactly the
+      // lexer's diagnostic, matching the Rust compiler, whose
+      // tokenizer drops the line with its single diagnostic.)
+      if (at.kind === 'invalid') return;
       this.diagnostics.push({ line: at.line, column: at.column, message });
     } else {
       this.diagnostics.push({ line: this.line, message });
@@ -307,6 +344,22 @@ class LineCursor {
       }
     }
     this.fail(`expected ${what} (a number) but found ${describe(tok)}`, tok);
+    return null;
+  }
+
+  /**
+   * Consume a string token as `what` and return its DECODED text,
+   * else fail. An unterminated / bad-escape literal arrives as an
+   * 'invalid' token (the lexer already diagnosed it) and fails here
+   * like any other wrong token.
+   */
+  string(what: string): string | null {
+    const tok = this.peek();
+    if (tok && tok.kind === 'string' && tok.stringValue !== undefined) {
+      this.pos++;
+      return tok.stringValue;
+    }
+    this.fail(`expected ${what} (a quoted string) but found ${describe(tok)}`, tok);
     return null;
   }
 
@@ -441,7 +494,7 @@ function parseStatement(cur: LineCursor): DslStatement | null {
   cur.colon(`':' after the time`);
   const member = cur.word('a cast member name');
   const verbTok = cur.peek();
-  const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold)');
+  const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold, say)');
 
   if (verb === null || t === null || member === null) return null;
   const base: StatementBase = { t, member, line };
@@ -503,6 +556,18 @@ function parseStatement(cur: LineCursor): DslStatement | null {
       cur.endOfLine('the hold statement');
       if (!cur.ok || duration === null) return null;
       return { ...base, kind: 'hold', duration };
+    }
+    case 'say': {
+      const text = cur.string('a dialogue text');
+      cur.keyword('for', `'for'`);
+      const durTok = cur.peek();
+      const duration = cur.number('a say duration in seconds');
+      if (duration !== null && duration <= 0) {
+        cur.fail(`say duration must be positive (got ${durTok?.text ?? '?'})`, durTok);
+      }
+      cur.endOfLine('the say statement');
+      if (!cur.ok || text === null || duration === null) return null;
+      return { ...base, kind: 'say', text, duration };
     }
     case 'face': {
       const facing = cur.facing('a facing direction');

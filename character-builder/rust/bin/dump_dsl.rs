@@ -33,7 +33,7 @@ use storyforge_head::dsl::compile;
 use storyforge_head::scene::{
     BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned, SceneSpec,
 };
-use storyforge_head::story::{Ease, Keyframe, StorySpec};
+use storyforge_head::story::{DialogueLine, Ease, Keyframe, StorySpec};
 
 fn esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -209,6 +209,27 @@ fn key_json(k: &Keyframe) -> String {
     out
 }
 
+fn dialogue_json(lines: &[DialogueLine]) -> String {
+    // SPEC-DIALOGUE: the dialogue array is part of the compiled
+    // story's canonical bytes (sorted by (start, memberId) by the
+    // compiler); a backend that omits it fails byte equality
+    // against the TS compiler, which always emits it ([] when no
+    // `say` statements ran).
+    let lines: Vec<String> = lines
+        .iter()
+        .map(|l| {
+            format!(
+                "{{\"duration\":{},\"memberId\":{},\"start\":{},\"text\":{}}}",
+                num64(l.duration),
+                esc(&l.member_id),
+                num64(l.start),
+                esc(&l.text)
+            )
+        })
+        .collect();
+    format!("[{}]", lines.join(","))
+}
+
 fn story_json(s: &StorySpec) -> String {
     let tracks: Vec<String> = s
         .tracks
@@ -223,7 +244,8 @@ fn story_json(s: &StorySpec) -> String {
         })
         .collect();
     format!(
-        "{{\"duration\":{},\"name\":{},\"scene\":{},\"tracks\":[{}]}}",
+        "{{\"dialogue\":{},\"duration\":{},\"name\":{},\"scene\":{},\"tracks\":[{}]}}",
+        dialogue_json(&s.dialogue),
         num(s.duration),
         esc(&s.name),
         scene_json(&s.scene),

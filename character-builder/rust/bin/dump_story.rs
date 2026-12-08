@@ -141,6 +141,8 @@ fn the_wave() -> StorySpec {
                 keys: kid_keys,
             },
         ],
+        // SPEC-DIALOGUE: the-wave predates speech; nobody says anything.
+        dialogue: vec![],
     }
 }
 

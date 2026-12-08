@@ -1,7 +1,8 @@
 # StoryForge `.story` DSL — Agent Authoring Guide
 
-Status: v0.2. Normative sources: `SPEC-DSL.md` (v0.1 core) and
-`SPEC-DSL-V02.md` (v0.2 additions). If this guide and a spec
+Status: v0.2, plus dialogue (Batch 13). Normative sources: `SPEC-DSL.md`
+(v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions) and `SPEC-DIALOGUE.md`
+(the `say` verb, §3.9). If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
 
@@ -30,10 +31,11 @@ Hard limits (unchanged in v0.2):
 
 - Scenes: only the two built-in example scenes (§6). No custom scenes,
   no custom characters, no inline poses.
-- No dialogue, no camera, no props, no verbs beyond §3 and §11. If a
-  story needs one of those, it cannot be expressed — say so instead
-  of improvising syntax. Invented syntax is a compile error, not a
-  feature.
+- No camera, no props, no verbs beyond §3 and §11. Dialogue is the
+  `say` verb only (§3.9): timed caption text — no lip sync, no
+  volume, no styling. If a story needs something beyond that, it
+  cannot be expressed — say so instead of improvising syntax.
+  Invented syntax is a compile error, not a feature.
 
 ## 2. File structure
 
@@ -292,6 +294,66 @@ Rules and failure cases:
   compile to the same track. Prefer `hold` when the point is "stay
   as you are"; prefer writing the pose twice when the held pose is
   itself the point of the beat.
+
+### 3.9 `say` — give a member a spoken line (Batch 13)
+
+```
+at <t>: <member> say "<text>" for <dur>
+```
+
+Example:
+
+```
+at 1.5: adult say "Hello!" for 2.5
+```
+
+The member "speaks" the text from `t` for `dur` seconds. Speech is
+**not a keyframe**: `say` creates no key, changes no pose, x, facing
+or scale, and does not touch the member's track or tracked state —
+a member can speak while walking, waving, or holding still, and the
+motion compiles exactly as if the `say` line were absent. What the
+compiler produces is a separate list on the story, `dialogue`, of
+`{memberId, text, start, duration}` entries.
+
+The text:
+
+- Is a double-quoted string on the same line. No newlines inside.
+- The only escapes are `\"` (a literal quote) and `\\` (a literal
+  backslash). An apostrophe needs no escape: `say "Let's play!"`.
+- Must be non-empty after trimming — `say ""` and `say " "` are
+  errors. An unterminated quote is a parse error on that line.
+
+Timing rules:
+
+- The line is **active** on the half-open interval
+  `[t, t + dur)`: it appears exactly at `t` and is gone at `t + dur`.
+  A following line for the same member may start at exactly
+  `t + dur` — touching is not overlapping.
+- `t + dur` must not exceed the story `duration` (ending exactly at
+  `duration` is fine). There is no clamping — past the end is an
+  error.
+- **Same member: lines may never overlap.** A second `say` whose
+  interval intersects an existing line *of the same member* is a
+  compile error naming both lines. Plan a member's speech as a
+  sequence, not a stack.
+- **Different members may overlap freely.** Both lines are active at
+  once (see the caption rule below for what the audience reads).
+
+You may write `say` statements in any file order; the compiled
+`dialogue` list is always sorted by `(start, memberId)`. Write them
+in story order anyway — the next reader is you.
+
+**Captions — what the audience sees (player law).** Every player
+draws the active speech as a caption bar at the bottom of the stage:
+a rounded, semi-transparent black bar with white text, prefixed by
+the speaker's id (`adult: ` in a muted colour). When two members'
+lines are active at once, the bar shows the line with the **latest
+start** (ties: the later line in the sorted list). When no line is
+active, there is no bar. So overlapping another member's line does
+not hide yours from the *model* — both stay active — but the newer
+line takes the caption. If two characters must be read one after the
+other, stagger their starts; if one must not be interrupted, do not
+start the other member's line until the first has ended.
 
 ## 4. The ease rule (`smooth`) — two patterns
 
@@ -716,7 +778,11 @@ the compiler prints, not the table below.)
 | Unknown scene id | `scene park` | the `scene` line: unknown scene (only `first-meeting`, `worker-at-dawn` exist) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
-| Unknown verb | `at 1: adult jump` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`) |
+| Unknown verb | `at 1: adult jump` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`) |
+| Overlapping speech | two `say` lines for the same member whose intervals intersect | the second statement's line: dialogue overlap, naming both lines (§3.9) |
+| Speech past the end | `at 5: adult say "Too late" for 2` in a 6-second story | the statement's line: the line ends after the story duration (§3.9) |
+| Empty speech | `say ""` (or only spaces) | the statement's line: dialogue text is empty |
+| Unterminated string | `say "Hello for 1` (no closing quote) | the statement's line: unterminated string |
 | Malformed statement | `at 1 adult pose rest` (missing `:`), `move 300 over 2` (missing `to`) | the statement's line: expected form of the verb |
 | Bad number | `at x: ...`, `duration six` | the statement's line: expected a number |
 | Time out of range | `at 7: ...` in a 6-second story; a `move`/`walk` ending after `duration` | the statement's line: time outside `[0, duration]` |
@@ -793,6 +859,7 @@ at <t>: <member> face left|right
 at <t>: <member> scale <s>
 at <t>: <member> place <x> [facing left|right]
 at <t>: <member> hold <dur>                                             (v0.2)
+at <t>: <member> say "<text>" for <dur>                                 (dialogue)
 ```
 
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`.

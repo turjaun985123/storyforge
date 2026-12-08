@@ -9,9 +9,12 @@
 //! [`sample_story`], which evaluates a story at one instant and
 //! returns the STAGE-SPACE [`SceneRig`] for that instant by
 //! delegating to `scene::assemble_scene`. There is deliberately NO
-//! playback loop, dialogue, camera, or audio work in the model
-//! layer (out of scope for the story batch — the Three.js player
-//! is a viewer, not part of the model).
+//! playback loop, camera, or audio work in the model layer (out of
+//! scope for the story batch — the Three.js player is a viewer,
+//! not part of the model). Dialogue IS part of the model since
+//! Batch 13 (SPEC-DIALOGUE): a story carries [`DialogueLine`]s and
+//! sampling reports the lines active at `t` (see DIALOGUE below);
+//! only the caption RENDERING lives in the players.
 //!
 //! A STORY = a scene + time: a base [`SceneSpec`] plus, per cast
 //! member, at most one keyframe track. Sampling is DETERMINISTIC:
@@ -91,6 +94,24 @@
 //! cast are ignored by [`sample_story`] (the TS validator flags
 //! them as errors at authoring time; the sampler stays total).
 //!
+//! DIALOGUE (Batch 13, SPEC-DIALOGUE): a story carries a list of
+//! [`DialogueLine`]s — who says what, from when, for how long —
+//! kept sorted by `(start, memberId)` (the DSL compiler emits
+//! them in that canonical order regardless of file order; a story
+//! with no speech carries an empty list). Sampling gains the
+//! ACTIVE lines at `t`: a line is active on the half-open window
+//! `start <= t < start + duration`, with `t` clamped exactly as
+//! for track sampling, and the active lines are returned in story
+//! order (the list's stored order). [`validate_dialogue`] mirrors
+//! the TS `validateStory` dialogue rules: the member must exist
+//! in the scene cast; the text must be non-empty after trimming;
+//! `duration` must be finite and `> 0`; `start` must be finite
+//! and `>= 0`; `start + duration` must not exceed the story
+//! duration (with the spec's 1e-9 slack); and two lines of the
+//! SAME member never overlap (different members may — the players
+//! show the latest-starting active line). Dialogue never touches
+//! member tracks or sampling geometry.
+//!
 //! No crates beyond `serde`. No local builds/tests were run for
 //! this file (workspace law: CI is the only judge).
 
@@ -164,9 +185,42 @@ pub struct MemberTrack {
     pub keys: Vec<Keyframe>,
 }
 
+/// One line of dialogue (SPEC-DIALOGUE): `member_id` speaks
+/// `text` from `start` seconds for `duration` seconds. The line
+/// is ACTIVE on the half-open window `[start, start + duration)`.
+/// `start` / `duration` are f64 for the same reason keyframe `t`
+/// and `x` are (see NUMERICS in the header): they are authored
+/// times on the DSL's canonical-compilation surface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueLine {
+    /// Must exist in `scene.cast` (checked by [`validate_dialogue`]).
+    pub member_id: String,
+    /// The spoken text; non-empty after trimming (validation).
+    pub text: String,
+    /// Seconds from the story start, `>= 0`.
+    pub start: f64,
+    /// Seconds the line stays active, `> 0`.
+    pub duration: f64,
+}
+
+impl DialogueLine {
+    /// The first instant the line is no longer active.
+    pub fn end(&self) -> f64 {
+        self.start + self.duration
+    }
+
+    /// Whether the line is active at time `t` (seconds): the
+    /// half-open window law, `start <= t < start + duration`.
+    pub fn is_active(&self, t: f64) -> bool {
+        t >= self.start && t < self.end()
+    }
+}
+
 /// StorySpec: a scene + time (spec) — the base scene, the total
-/// duration in seconds (`> 0`), and at most one track per cast
-/// member.
+/// duration in seconds (`> 0`), at most one track per cast
+/// member, and the story's dialogue lines (SPEC-DIALOGUE),
+/// sorted by `(start, memberId)`; empty when nobody speaks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorySpec {
@@ -174,6 +228,12 @@ pub struct StorySpec {
     pub scene: SceneSpec,
     pub duration: f32,
     pub tracks: Vec<MemberTrack>,
+    /// Dialogue lines in canonical `(start, memberId)` order.
+    /// `#[serde(default)]`: stories authored before Batch 13 (and
+    /// v0.1/v0.2 DSL output, which sets this to `[]`) deserialize
+    /// with no dialogue.
+    #[serde(default)]
+    pub dialogue: Vec<DialogueLine>,
 }
 
 /// A member's fully resolved state at one instant: the output of
@@ -560,4 +620,136 @@ pub fn sample_story(story: &StorySpec, t: f32) -> SceneRig {
         }
     }
     assemble_scene(&scene)
+}
+
+// ---------------------------------------------------------------------------
+// Dialogue (Batch 13, SPEC-DIALOGUE — see the header)
+// ---------------------------------------------------------------------------
+
+/// Validate a story's dialogue against the SPEC-DIALOGUE rules,
+/// mirroring the TS `validateStory` dialogue checks. Returns one
+/// human-readable message per problem found (empty = valid); it
+/// NEVER panics, whatever shape the lines are in.
+///
+/// Rules, per line (index `i` in `story.dialogue`):
+///   * `member_id` names a member of `scene.cast`;
+///   * `text` is non-empty after trimming;
+///   * `duration` is finite and `> 0`;
+///   * `start` is finite and `>= 0`;
+///   * `start + duration <= story.duration + 1e-9`;
+/// and across lines: two lines of the SAME member never overlap
+/// (active windows are half-open, so a line starting exactly when
+/// the same member's previous line ends is legal). Different
+/// members may overlap freely.
+pub fn validate_dialogue(story: &StorySpec) -> Vec<String> {
+    let mut issues: Vec<String> = Vec::new();
+    let cast_ids: Vec<&str> = story.scene.cast.iter().map(|m| m.id.as_str()).collect();
+    let story_duration = story.duration as f64;
+
+    for (i, line) in story.dialogue.iter().enumerate() {
+        let base = format!("dialogue[{i}]");
+        if !cast_ids.contains(&line.member_id.as_str()) {
+            issues.push(format!(
+                "{base}.memberId: dialogue memberId '{}' does not match any cast member in the scene (cast: {}). A line spoken by a character who is not in the scene can never be shown.",
+                line.member_id,
+                if cast_ids.is_empty() {
+                    "(empty)".to_string()
+                } else {
+                    cast_ids.join(", ")
+                },
+            ));
+        }
+        if line.text.trim().is_empty() {
+            issues.push(format!(
+                "{base}.text: dialogue text is empty — a say line needs something to say."
+            ));
+        }
+        if !line.duration.is_finite() || line.duration <= 0.0 {
+            issues.push(format!(
+                "{base}.duration: dialogue duration must be a finite number greater than 0 (seconds), got {}.",
+                line.duration,
+            ));
+        }
+        if !line.start.is_finite() || line.start < 0.0 {
+            issues.push(format!(
+                "{base}.start: dialogue start must be a finite number >= 0 (seconds), got {}.",
+                line.start,
+            ));
+        }
+        if line.start.is_finite()
+            && line.duration.is_finite()
+            && line.end() > story_duration + 1e-9
+        {
+            issues.push(format!(
+                "{base}: dialogue line for member '{}' ends at {}s, past the story duration {}s — the end of the line would never be sampled.",
+                line.member_id,
+                line.end(),
+                story_duration,
+            ));
+        }
+    }
+
+    // Same-member overlap: half-open windows [start, end) overlap
+    // iff each starts before the other ends. Lines with non-finite
+    // times were already flagged above and are skipped here.
+    for i in 0..story.dialogue.len() {
+        for j in (i + 1)..story.dialogue.len() {
+            let (a, b) = (&story.dialogue[i], &story.dialogue[j]);
+            if a.member_id != b.member_id {
+                continue;
+            }
+            if !a.start.is_finite() || !a.duration.is_finite() || !b.start.is_finite() || !b.duration.is_finite() {
+                continue;
+            }
+            if a.start < b.end() && b.start < a.end() {
+                issues.push(format!(
+                    "dialogue[{i}] / dialogue[{j}]: lines for member '{}' overlap ({}..{}s and {}..{}s) — one member cannot say two things at once. Different members may overlap; the same member may not.",
+                    a.member_id,
+                    a.start,
+                    a.end(),
+                    b.start,
+                    b.end(),
+                ));
+            }
+        }
+    }
+
+    issues
+}
+
+/// The dialogue lines ACTIVE at time `t` in `story`, in story
+/// order (the stored order of `story.dialogue`). `t` is clamped
+/// into `[0, duration]` exactly as for track sampling, and a line
+/// is active on its half-open window `[start, start + duration)`.
+/// This is the dialogue half of the sample output: the players
+/// pick the latest-starting of these lines for the caption bar.
+pub fn active_dialogue(story: &StorySpec, t: f32) -> Vec<DialogueLine> {
+    let t = clamp_t(story, t) as f64;
+    story
+        .dialogue
+        .iter()
+        .filter(|line| line.is_active(t))
+        .cloned()
+        .collect()
+}
+
+/// One sampled story frame: the stage-space scene rig (exactly
+/// [`sample_story`]'s output) plus the dialogue lines active at
+/// the same instant, in story order. This is the Rust mirror of
+/// the TS sample output gaining `dialogue` (SPEC-DIALOGUE).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SampledStory {
+    pub rig: SceneRig,
+    pub dialogue: Vec<DialogueLine>,
+}
+
+/// Sample the story at time `t`, returning the scene rig AND the
+/// active dialogue together. `sample_story`'s behaviour is
+/// unchanged; this is the same sampling with the dialogue half
+/// attached. The story is never mutated.
+pub fn sample_story_with_dialogue(story: &StorySpec, t: f32) -> SampledStory {
+    SampledStory {
+        rig: sample_story(story, t),
+        dialogue: active_dialogue(story, t),
+    }
 }

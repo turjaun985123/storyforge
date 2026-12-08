@@ -3,16 +3,17 @@
  *
  * UNVERIFIED — CI pending.
  *
- * Source of truth: SPEC-DSL.md (v0.1 grammar + compilation law) and
- * SPEC-DSL-V02.md (v0.2 additive syntax), with ONE pinned
+ * Source of truth: SPEC-DSL.md (v0.1 grammar + compilation law),
+ * SPEC-DSL-V02.md (v0.2 additive syntax) and SPEC-DIALOGUE.md (Batch 13:
+ * the `say` verb), with ONE pinned
  * resolution where the spec text and the canonical fixture disagree — see
  * "Ease semantics" below. This module is the SINGLE SOURCE for verb shapes:
  * the lexer/parser, the compiler, diagnostics and the agent-facing docs
  * (DSL.md) all read verb argument patterns from here instead of re-pinning
  * them, so a verb's shape can only drift in one place.
  *
- * The language (SPEC-DSL v0.1 + SPEC-DSL-V02 additive extensions — no
- * dialogue, no camera): line-based; `#` starts a comment; blank lines are
+ * The language (SPEC-DSL v0.1 + SPEC-DSL-V02 additive extensions +
+ * SPEC-DIALOGUE `say` — no camera): line-based; `#` starts a comment; blank lines are
  * ignored; indentation is insignificant; tokens are separated by
  * whitespace. v0.2 changes are ADDITIVE only: every v0.1 pattern below is
  * unchanged, and v0.1 scripts compile to identical output.
@@ -27,6 +28,7 @@
  *   at <t>: <member> scale <s>
  *   at <t>: <member> place <x> [facing <dir>]
  *   at <t>: <member> hold <dur>
+ *   at <t>: <member> say "<text>" for <dur>
  *
  * v0.2 additions (SPEC-DSL-V02, from AGENT-TEST-REPORT proposals):
  * - P1/P2 transition sugar: `pose ... in <dur>` ARRIVES at the pose at t;
@@ -69,12 +71,14 @@ export type KnownIdSource = 'pose-library' | 'example-scenes' | 'scene-cast';
  * - 'number'     any finite number (seconds, stage x, scale)
  * - 'integer'    a whole number >= 1 (walk cycles)
  * - 'keyword'    the exact literal in `literal` ('duration', 'to', 'over',
- *                'cycles', 'facing', 'in')
+ *                'cycles', 'facing', 'in', 'for')
  * - 'pose-id'    an id from the pose library (known-id source)
  * - 'scene-id'   an id from the example-scene registry (known-id source)
  * - 'member-id'  a cast member id of the compiled scene (known-id source)
  * - 'facing'     the literal 'left' or 'right'
  * - 'ease'       the optional literal 'smooth' (ease suffix)
+ * - 'string'     a double-quoted string literal (say text; the only
+ *                escapes are `\"` and `\\` — lexer law in lexer.ts)
  */
 export type DslArgKind =
   | 'name'
@@ -85,7 +89,8 @@ export type DslArgKind =
   | 'scene-id'
   | 'member-id'
   | 'facing'
-  | 'ease';
+  | 'ease'
+  | 'string';
 
 export interface DslArgPattern {
   /** Slot name, used in diagnostics ("expected <seconds> after 'duration'"). */
@@ -240,6 +245,21 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
       'the inline pose), so the state at t holds unchanged until t + dur; ' +
       'x and facing carry forward naturally and are never overwritten.',
     args: [{ name: 'seconds', kind: 'number' }],
+  },
+  {
+    verb: 'say',
+    syntax: 'say "<text>" for <dur>',
+    summary:
+      'Dialogue (Batch 13, SPEC-DIALOGUE): appends a DialogueLine ' +
+      '{ memberId, text, start: t, duration: dur } to the story; players ' +
+      'caption it while it is active. Touches NO member track or tracked ' +
+      'state. Same-member lines must not overlap and the line must end ' +
+      'by the story duration (compiler law).',
+    args: [
+      { name: 'text', kind: 'string' },
+      { name: 'for', kind: 'keyword', literal: 'for' },
+      { name: 'seconds', kind: 'number' },
+    ],
   },
 ];
 
