@@ -238,10 +238,10 @@
   "ERROR-CASE WORDING: the two new-verb error cases pin verdict + no-story only; their diagnostic codes are DERIVE until the coordinator pins them from the landed compilers."
  ],
  "pendingCoordinator": [
-  "Wire the TRANSITIONS CI job (29th job) per PARITY-TRANSITIONS.md: five-compiler compile of the-recital (INLINE corpus gains it), sampling + cameraSampling rows exact in both backends, story_check >= 12 checks, 3 error cases (verdict parity).",
-  "Discharge openDerivationRisks — above all the leading-cut reading — against the landed tree before the first push.",
-  "Adopt tests/fixtures/render/the-recital-t5.svg under the PARITY-RENDER section 2 protocol (agreement + read-verify) and pin sha256/byteLength in render-golden.json.",
-  "Write INTEGRATION-TRANSITIONS.md; flip this fixture's status and PARITY-TRANSITIONS.md to CI-GREEN; update PLAYER-COVERAGE.md and the README batch table."
+  "DISCHARGED (Batch 30 coordinator, CI-green close-out): the TRANSITIONS CI job (29th job) is wired per PARITY-TRANSITIONS.md — five-compiler compile of the-recital (INLINE corpus gained it and proved agreement incl. the leading-cut seed key in run 48022436009), sampling + cameraSampling rows exact in both backends, story_check 20 checks, 3 error cases (verdict parity). Final green: run 48051641760 (29/29 jobs).",
+  "DISCHARGED: openDerivationRisks — the leading-cut reading was discharged by the parent ruling (compiler seeding in all five compilers; see openDerivationRisks[0] and INTEGRATION-TRANSITIONS.md).",
+  "DISCHARGED: tests/fixtures/render/the-recital-t5.svg ADOPTED under the PARITY-RENDER section 2 protocol from run 48022882150's RENDER job (TS == Rust byte-identical, 28353 bytes, sha256 2f7ed83c0738d438cf359e1b09de938405835558692b9e6982906cf974a7f428; coordinator read-verify recorded in INTEGRATION-TRANSITIONS.md) and pinned in render-golden.json.",
+  "DISCHARGED: INTEGRATION-TRANSITIONS.md written; this fixture's status and PARITY-TRANSITIONS.md flipped to CI-GREEN; PLAYER-COVERAGE.md gained the Batch-30 rows during the batch; the README batch table is updated in the close-out commit."
  ],
  "sampling": [
   {
@@ -460,7 +460,7 @@
   "text": "story the-recital duration 12\nscene first-meeting\n\nat 1: adult face sad\nat 2: kid dance for 5\nat 4: adult face happy blend 2\nat 7: camera cut to 620 1100 zoom 1.7\nat 8: kid say \"Did you see?\" for 2\nat 10: camera reset\nat 10.5: kid pose bow\n"
  },
  "sourceSpec": "SPEC-TRANSITIONS.md",
- "status": "IN FLIGHT — CI pending (Batch 30). Fixture hand-derived from SPEC-TRANSITIONS.md + the canonical laws it builds on; the CI coordinator cross-checks every pin against the landed backends and discharges openDerivationRisks before flipping this status.",
+ "status": "CI-GREEN — Batch 30 (TRANSITIONS) closed: run 48051641760 SUCCESS, 29/29 jobs step-verified (compile gate vs this hand-derived fixture incl. the leading-cut seed key, blend/dance/camera sampling rows exact in both backends, story_check 20/20, 3 error verdicts), and the-recital-t5.svg adopted + pinned in render-golden.json. One checker fix was needed (fix round 3, commit e8f9cef): story_check's face reader now prefers the sampled rig's head face — sampleStory's blend-resolved face — over sampleTrack's step-law state, so its face checks see Batch-30 blends; no fixture row moved. See INTEGRATION-TRANSITIONS.md.",
  "storyCheckPlan": {
   "assertFile": "examples/v13/the-recital.assert.json (landed with this batch by the example agent)",
   "law": "scripts/story_check.mjs runs the shipped assert file; the gate requires >= 12 checks (SPEC-TRANSITIONS section 4) and all passing against both backends' sampled stories (PARITY-TRANSITIONS.md section 5).",

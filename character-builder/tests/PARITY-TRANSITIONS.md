@@ -1,8 +1,10 @@
 # Transitions Parity — How Face Blends, the Dance Sugar and Camera Cuts Are Checked in CI
 
-Status: **IN FLIGHT — Batch 30** (fixture hand-derived; CI wiring,
-DERIVE discharge and frame adoption are the coordinator's, per
-`transitions-golden.json` `pendingCoordinator`).
+Status: **CI-GREEN — Batch 30 closed** (run 48051641760 SUCCESS,
+29/29 jobs step-verified; the fixture's `pendingCoordinator` items
+are all discharged — see `transitions-golden.json` and
+INTEGRATION-TRANSITIONS.md; `the-recital-t5.svg` is adopted and
+pinned in `render-golden.json`).
 
 Batch 30 (SPEC-TRANSITIONS.md) adds three smoothness features:
 (1) **face blends** — a face key may carry `faceBlend` seconds, and
