@@ -14,3 +14,7 @@ version = "0.1.0"
 [[bin]]
 name = "dump_outlines"
 path = "bin/dump_outlines.rs"
+
+[[bin]]
+name = "dump_torso_outlines"
+path = "bin/dump_torso_outlines.rs"

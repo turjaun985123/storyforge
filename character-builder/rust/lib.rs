@@ -7,3 +7,6 @@
 
 #[path = "../src/wgpu/head.rs"]
 pub mod head;
+
+#[path = "../src/wgpu/torso.rs"]
+pub mod torso;

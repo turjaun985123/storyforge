@@ -1,0 +1,2302 @@
+{
+  "fixtureVersion": "0.1",
+  "spec": "SPEC-TORSO.md (Shared Contract v0.1, TORSO batch / Batch 2)",
+  "status": "UNVERIFIED \u2014 CI pending",
+  "toleranceRigUnits": 0.5,
+  "coordinateLaw": "Torso local space: origin = neck point (0,0), +x right, +y DOWN (screen space), units = rig units.",
+  "spineLaw": "Spine is the quadratic Bezier from neck P0=(0,0) to hipCentre P2=(lean*length, length) with control point C=(bend*length, length/2) (forward bend pushes the control point toward +x). All fixtures use bend=0 and lean=0, so C=(0, length/2) and the spine degenerates to the straight segment S(t)=(0, t*length) exactly, for ANY control-point x convention that keeps C_y=length/2 \u2014 these fixtures therefore do not depend on the bend sign/scale convention, which a future bend fixture must pin.",
+  "profileLaw": "Base width fraction wBase(t) = widthTop + (widthBottom - widthTop)*t (linear in t). Profile multiplier m(t) is piecewise-linear through (0, top), (0.55, waist), (1, bottom) using the canonical per-type multipliers in SPEC-TORSO.md \u2014 except round-belly, see assumedFormulas. Full width at t is wBase(t)*m(t)*length; the width offset is applied in screen-space x (spec v0.1 allowance), i.e. left(t) = (S_x(t) - halfW(t), S_y(t)), right(t) = (S_x(t) + halfW(t), S_y(t)) with halfW = full width / 2.",
+  "samplingLaw": "sampleTorsoOutline(spec, segments=64): 32 points down the LEFT edge then 32 points up the RIGHT edge. Left point k (0..31) is at t_k = k/31 (t=0 shoulder, t=1 hip); right point j (0..31, outline indices 32..63) is at t = 1 - j/31 (t=1 hip, t=0 shoulder). The path is closed implicitly (point 63 = shoulderR connects back to point 0 = shoulderL across the neck); there is NO duplicate closing point.",
+  "howComputed": "Every expected point was computed directly from the formulas in each fixture's formula field (spine + width profile above), NOT captured from any renderer. A renderer that disagrees with these numbers is wrong, or the formula in this file must be amended as a spec change \u2014 never silently re-golden a fixture from renderer output.",
+  "defaultsLaw": "All fixtures use the spec defaults bend=0, lean=0, widthTop=0.42, widthBottom=0.34 and length=130, EXCEPT kid, whose spec default length is 85. Per-type differences are purely the intrinsic profile multipliers (and kid length). fill/outline/outlineWidth in the input are authored paint values and do not affect outline points.",
+  "assumedFormulas": [
+    {
+      "appliesTo": "round-belly bulge",
+      "status": "ASSUMED by the fixture agent \u2014 SPEC-TORSO.md says only 'gaussian-ish bulge centred t=0.62' with peak multiplier 1.35; it does not pin sigma or how the bulge composes with the piecewise profile. This assumption must be confirmed or replaced by a SPEC-TORSO.md amendment, and the TS/Rust geometry implemented to match the amended text.",
+      "assumedFormula": "m(t) = m_base(t) + A * exp(-((t - 0.62)^2) / (2 * sigma^2)), where m_base(t) = profileTop + (profileBottom - profileTop) * t (straight top->bottom interpolation; the 1.35 waist value is NOT a piecewise knot for this type), sigma = 0.13, and A = 1.35 - m_base(0.62) = 1.35 - 0.981 = 0.369, so m(0.62) = 1.35 exactly (the canonical peak). Consequence: m(0) = 0.953 and m(1) = 1.016, not exactly 0.95 / 1.00 \u2014 the gaussian tail lifts the endpoints slightly; shoulder/hip expected points in this fixture reflect that."
+    },
+    {
+      "appliesTo": "spine control point",
+      "status": "STATED, not load-bearing for these fixtures: with bend=0 and lean=0 every reasonable control-point convention gives the same straight spine, so no fixture value depends on it.",
+      "assumedFormula": "Quadratic Bezier control point C = (bend * length, length / 2); hipCentre = (lean * length, length)."
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "torso-slim-default",
+      "type": "slim",
+      "formula": {
+        "kind": "spine+profile, piecewise-linear profile multiplier",
+        "params": {
+          "length": 130.0,
+          "widthTop": 0.42,
+          "widthBottom": 0.34,
+          "profileTop": 0.85,
+          "profileWaist": 0.8,
+          "profileBottom": 0.85,
+          "waistT": 0.55
+        },
+        "equation": "spine S(t)=(0, t*L) at bend=0, lean=0; wBase(t)=widthTop+(widthBottom-widthTop)*t; m(t) = piecewise-linear through (0, profileTop), (0.55, profileWaist), (1, profileBottom); halfW(t) = wBase(t)*m(t)*L/2; left(t)=(-halfW(t), t*L), right(t)=(+halfW(t), t*L)"
+      },
+      "input": {
+        "type": "slim",
+        "length": 130.0,
+        "widthTop": 0.42,
+        "widthBottom": 0.34,
+        "bend": 0.0,
+        "lean": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5,
+        "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); expected.keyPoints are the computed anchors for this input and are checked by the anchor gate in PARITY-TORSO.md, separately from outline parity."
+      },
+      "expected": {
+        "segments": 64,
+        "keyPoints": {
+          "neck": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "shoulderL": {
+            "x": -23.205,
+            "y": 0.0
+          },
+          "shoulderR": {
+            "x": 23.205,
+            "y": 0.0
+          },
+          "waistL": {
+            "x": -19.552,
+            "y": 71.5
+          },
+          "waistR": {
+            "x": 19.552,
+            "y": 71.5
+          },
+          "hipL": {
+            "x": -18.785,
+            "y": 130.0
+          },
+          "hipR": {
+            "x": 18.785,
+            "y": 130.0
+          },
+          "hipCentre": {
+            "x": 0.0,
+            "y": 130.0
+          },
+          "chest": {
+            "x": 0.0,
+            "y": 39.0
+          }
+        },
+        "keyPointOutlineIndices": {
+          "shoulderL": 0,
+          "hipL": 31,
+          "hipR": 32,
+          "shoulderR": 63,
+          "_note": "waist (t=0.55), neck, hipCentre and chest are anchors, not outline samples: sampled t values are k/31, and 0.55 is not one of them (nearest samples t=17/31 and 18/31)."
+        },
+        "first8": [
+          {
+            "x": -23.205,
+            "y": 0.0
+          },
+          {
+            "x": -22.983,
+            "y": 4.194
+          },
+          {
+            "x": -22.762,
+            "y": 8.387
+          },
+          {
+            "x": -22.542,
+            "y": 12.581
+          },
+          {
+            "x": -22.322,
+            "y": 16.774
+          },
+          {
+            "x": -22.104,
+            "y": 20.968
+          },
+          {
+            "x": -21.887,
+            "y": 25.161
+          },
+          {
+            "x": -21.671,
+            "y": 29.355
+          }
+        ],
+        "last": {
+          "x": 23.205,
+          "y": 0.0
+        },
+        "points64": [
+          {
+            "x": -23.205,
+            "y": 0.0
+          },
+          {
+            "x": -22.983,
+            "y": 4.194
+          },
+          {
+            "x": -22.762,
+            "y": 8.387
+          },
+          {
+            "x": -22.542,
+            "y": 12.581
+          },
+          {
+            "x": -22.322,
+            "y": 16.774
+          },
+          {
+            "x": -22.104,
+            "y": 20.968
+          },
+          {
+            "x": -21.887,
+            "y": 25.161
+          },
+          {
+            "x": -21.671,
+            "y": 29.355
+          },
+          {
+            "x": -21.455,
+            "y": 33.548
+          },
+          {
+            "x": -21.241,
+            "y": 37.742
+          },
+          {
+            "x": -21.028,
+            "y": 41.935
+          },
+          {
+            "x": -20.815,
+            "y": 46.129
+          },
+          {
+            "x": -20.604,
+            "y": 50.323
+          },
+          {
+            "x": -20.394,
+            "y": 54.516
+          },
+          {
+            "x": -20.184,
+            "y": 58.71
+          },
+          {
+            "x": -19.976,
+            "y": 62.903
+          },
+          {
+            "x": -19.769,
+            "y": 67.097
+          },
+          {
+            "x": -19.562,
+            "y": 71.29
+          },
+          {
+            "x": -19.507,
+            "y": 75.484
+          },
+          {
+            "x": -19.459,
+            "y": 79.677
+          },
+          {
+            "x": -19.409,
+            "y": 83.871
+          },
+          {
+            "x": -19.359,
+            "y": 88.065
+          },
+          {
+            "x": -19.307,
+            "y": 92.258
+          },
+          {
+            "x": -19.253,
+            "y": 96.452
+          },
+          {
+            "x": -19.199,
+            "y": 100.645
+          },
+          {
+            "x": -19.144,
+            "y": 104.839
+          },
+          {
+            "x": -19.087,
+            "y": 109.032
+          },
+          {
+            "x": -19.029,
+            "y": 113.226
+          },
+          {
+            "x": -18.97,
+            "y": 117.419
+          },
+          {
+            "x": -18.909,
+            "y": 121.613
+          },
+          {
+            "x": -18.848,
+            "y": 125.806
+          },
+          {
+            "x": -18.785,
+            "y": 130.0
+          },
+          {
+            "x": 18.785,
+            "y": 130.0
+          },
+          {
+            "x": 18.848,
+            "y": 125.806
+          },
+          {
+            "x": 18.909,
+            "y": 121.613
+          },
+          {
+            "x": 18.97,
+            "y": 117.419
+          },
+          {
+            "x": 19.029,
+            "y": 113.226
+          },
+          {
+            "x": 19.087,
+            "y": 109.032
+          },
+          {
+            "x": 19.144,
+            "y": 104.839
+          },
+          {
+            "x": 19.199,
+            "y": 100.645
+          },
+          {
+            "x": 19.253,
+            "y": 96.452
+          },
+          {
+            "x": 19.307,
+            "y": 92.258
+          },
+          {
+            "x": 19.359,
+            "y": 88.065
+          },
+          {
+            "x": 19.409,
+            "y": 83.871
+          },
+          {
+            "x": 19.459,
+            "y": 79.677
+          },
+          {
+            "x": 19.507,
+            "y": 75.484
+          },
+          {
+            "x": 19.562,
+            "y": 71.29
+          },
+          {
+            "x": 19.769,
+            "y": 67.097
+          },
+          {
+            "x": 19.976,
+            "y": 62.903
+          },
+          {
+            "x": 20.184,
+            "y": 58.71
+          },
+          {
+            "x": 20.394,
+            "y": 54.516
+          },
+          {
+            "x": 20.604,
+            "y": 50.323
+          },
+          {
+            "x": 20.815,
+            "y": 46.129
+          },
+          {
+            "x": 21.028,
+            "y": 41.935
+          },
+          {
+            "x": 21.241,
+            "y": 37.742
+          },
+          {
+            "x": 21.455,
+            "y": 33.548
+          },
+          {
+            "x": 21.671,
+            "y": 29.355
+          },
+          {
+            "x": 21.887,
+            "y": 25.161
+          },
+          {
+            "x": 22.104,
+            "y": 20.968
+          },
+          {
+            "x": 22.322,
+            "y": 16.774
+          },
+          {
+            "x": 22.542,
+            "y": 12.581
+          },
+          {
+            "x": 22.762,
+            "y": 8.387
+          },
+          {
+            "x": 22.983,
+            "y": 4.194
+          },
+          {
+            "x": 23.205,
+            "y": 0.0
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -23.205,
+          "maxX": 23.205,
+          "minY": 0.0,
+          "maxY": 130.0
+        }
+      }
+    },
+    {
+      "id": "torso-regular-default",
+      "type": "regular",
+      "formula": {
+        "kind": "spine+profile, piecewise-linear profile multiplier",
+        "params": {
+          "length": 130.0,
+          "widthTop": 0.42,
+          "widthBottom": 0.34,
+          "profileTop": 1.0,
+          "profileWaist": 0.92,
+          "profileBottom": 0.95,
+          "waistT": 0.55
+        },
+        "equation": "spine S(t)=(0, t*L) at bend=0, lean=0; wBase(t)=widthTop+(widthBottom-widthTop)*t; m(t) = piecewise-linear through (0, profileTop), (0.55, profileWaist), (1, profileBottom); halfW(t) = wBase(t)*m(t)*L/2; left(t)=(-halfW(t), t*L), right(t)=(+halfW(t), t*L)"
+      },
+      "input": {
+        "type": "regular",
+        "length": 130.0,
+        "widthTop": 0.42,
+        "widthBottom": 0.34,
+        "bend": 0.0,
+        "lean": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5,
+        "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); expected.keyPoints are the computed anchors for this input and are checked by the anchor gate in PARITY-TORSO.md, separately from outline parity."
+      },
+      "expected": {
+        "segments": 64,
+        "keyPoints": {
+          "neck": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "shoulderL": {
+            "x": -27.3,
+            "y": 0.0
+          },
+          "shoulderR": {
+            "x": 27.3,
+            "y": 0.0
+          },
+          "waistL": {
+            "x": -22.485,
+            "y": 71.5
+          },
+          "waistR": {
+            "x": 22.485,
+            "y": 71.5
+          },
+          "hipL": {
+            "x": -20.995,
+            "y": 130.0
+          },
+          "hipR": {
+            "x": 20.995,
+            "y": 130.0
+          },
+          "hipCentre": {
+            "x": 0.0,
+            "y": 130.0
+          },
+          "chest": {
+            "x": 0.0,
+            "y": 39.0
+          }
+        },
+        "keyPointOutlineIndices": {
+          "shoulderL": 0,
+          "hipL": 31,
+          "hipR": 32,
+          "shoulderR": 63,
+          "_note": "waist (t=0.55), neck, hipCentre and chest are anchors, not outline samples: sampled t values are k/31, and 0.55 is not one of them (nearest samples t=17/31 and 18/31)."
+        },
+        "first8": [
+          {
+            "x": -27.3,
+            "y": 0.0
+          },
+          {
+            "x": -27.005,
+            "y": 4.194
+          },
+          {
+            "x": -26.711,
+            "y": 8.387
+          },
+          {
+            "x": -26.42,
+            "y": 12.581
+          },
+          {
+            "x": -26.129,
+            "y": 16.774
+          },
+          {
+            "x": -25.84,
+            "y": 20.968
+          },
+          {
+            "x": -25.553,
+            "y": 25.161
+          },
+          {
+            "x": -25.268,
+            "y": 29.355
+          }
+        ],
+        "last": {
+          "x": 27.3,
+          "y": 0.0
+        },
+        "points64": [
+          {
+            "x": -27.3,
+            "y": 0.0
+          },
+          {
+            "x": -27.005,
+            "y": 4.194
+          },
+          {
+            "x": -26.711,
+            "y": 8.387
+          },
+          {
+            "x": -26.42,
+            "y": 12.581
+          },
+          {
+            "x": -26.129,
+            "y": 16.774
+          },
+          {
+            "x": -25.84,
+            "y": 20.968
+          },
+          {
+            "x": -25.553,
+            "y": 25.161
+          },
+          {
+            "x": -25.268,
+            "y": 29.355
+          },
+          {
+            "x": -24.984,
+            "y": 33.548
+          },
+          {
+            "x": -24.701,
+            "y": 37.742
+          },
+          {
+            "x": -24.42,
+            "y": 41.935
+          },
+          {
+            "x": -24.141,
+            "y": 46.129
+          },
+          {
+            "x": -23.863,
+            "y": 50.323
+          },
+          {
+            "x": -23.587,
+            "y": 54.516
+          },
+          {
+            "x": -23.313,
+            "y": 58.71
+          },
+          {
+            "x": -23.04,
+            "y": 62.903
+          },
+          {
+            "x": -22.768,
+            "y": 67.097
+          },
+          {
+            "x": -22.498,
+            "y": 71.29
+          },
+          {
+            "x": -22.388,
+            "y": 75.484
+          },
+          {
+            "x": -22.285,
+            "y": 79.677
+          },
+          {
+            "x": -22.181,
+            "y": 83.871
+          },
+          {
+            "x": -22.077,
+            "y": 88.065
+          },
+          {
+            "x": -21.972,
+            "y": 92.258
+          },
+          {
+            "x": -21.867,
+            "y": 96.452
+          },
+          {
+            "x": -21.76,
+            "y": 100.645
+          },
+          {
+            "x": -21.653,
+            "y": 104.839
+          },
+          {
+            "x": -21.545,
+            "y": 109.032
+          },
+          {
+            "x": -21.437,
+            "y": 113.226
+          },
+          {
+            "x": -21.327,
+            "y": 117.419
+          },
+          {
+            "x": -21.217,
+            "y": 121.613
+          },
+          {
+            "x": -21.106,
+            "y": 125.806
+          },
+          {
+            "x": -20.995,
+            "y": 130.0
+          },
+          {
+            "x": 20.995,
+            "y": 130.0
+          },
+          {
+            "x": 21.106,
+            "y": 125.806
+          },
+          {
+            "x": 21.217,
+            "y": 121.613
+          },
+          {
+            "x": 21.327,
+            "y": 117.419
+          },
+          {
+            "x": 21.437,
+            "y": 113.226
+          },
+          {
+            "x": 21.545,
+            "y": 109.032
+          },
+          {
+            "x": 21.653,
+            "y": 104.839
+          },
+          {
+            "x": 21.76,
+            "y": 100.645
+          },
+          {
+            "x": 21.867,
+            "y": 96.452
+          },
+          {
+            "x": 21.972,
+            "y": 92.258
+          },
+          {
+            "x": 22.077,
+            "y": 88.065
+          },
+          {
+            "x": 22.181,
+            "y": 83.871
+          },
+          {
+            "x": 22.285,
+            "y": 79.677
+          },
+          {
+            "x": 22.388,
+            "y": 75.484
+          },
+          {
+            "x": 22.498,
+            "y": 71.29
+          },
+          {
+            "x": 22.768,
+            "y": 67.097
+          },
+          {
+            "x": 23.04,
+            "y": 62.903
+          },
+          {
+            "x": 23.313,
+            "y": 58.71
+          },
+          {
+            "x": 23.587,
+            "y": 54.516
+          },
+          {
+            "x": 23.863,
+            "y": 50.323
+          },
+          {
+            "x": 24.141,
+            "y": 46.129
+          },
+          {
+            "x": 24.42,
+            "y": 41.935
+          },
+          {
+            "x": 24.701,
+            "y": 37.742
+          },
+          {
+            "x": 24.984,
+            "y": 33.548
+          },
+          {
+            "x": 25.268,
+            "y": 29.355
+          },
+          {
+            "x": 25.553,
+            "y": 25.161
+          },
+          {
+            "x": 25.84,
+            "y": 20.968
+          },
+          {
+            "x": 26.129,
+            "y": 16.774
+          },
+          {
+            "x": 26.42,
+            "y": 12.581
+          },
+          {
+            "x": 26.711,
+            "y": 8.387
+          },
+          {
+            "x": 27.005,
+            "y": 4.194
+          },
+          {
+            "x": 27.3,
+            "y": 0.0
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -27.3,
+          "maxX": 27.3,
+          "minY": 0.0,
+          "maxY": 130.0
+        }
+      }
+    },
+    {
+      "id": "torso-broad-default",
+      "type": "broad",
+      "formula": {
+        "kind": "spine+profile, piecewise-linear profile multiplier",
+        "params": {
+          "length": 130.0,
+          "widthTop": 0.42,
+          "widthBottom": 0.34,
+          "profileTop": 1.25,
+          "profileWaist": 1.05,
+          "profileBottom": 1.05,
+          "waistT": 0.55
+        },
+        "equation": "spine S(t)=(0, t*L) at bend=0, lean=0; wBase(t)=widthTop+(widthBottom-widthTop)*t; m(t) = piecewise-linear through (0, profileTop), (0.55, profileWaist), (1, profileBottom); halfW(t) = wBase(t)*m(t)*L/2; left(t)=(-halfW(t), t*L), right(t)=(+halfW(t), t*L)"
+      },
+      "input": {
+        "type": "broad",
+        "length": 130.0,
+        "widthTop": 0.42,
+        "widthBottom": 0.34,
+        "bend": 0.0,
+        "lean": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5,
+        "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); expected.keyPoints are the computed anchors for this input and are checked by the anchor gate in PARITY-TORSO.md, separately from outline parity."
+      },
+      "expected": {
+        "segments": 64,
+        "keyPoints": {
+          "neck": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "shoulderL": {
+            "x": -34.125,
+            "y": 0.0
+          },
+          "shoulderR": {
+            "x": 34.125,
+            "y": 0.0
+          },
+          "waistL": {
+            "x": -25.662,
+            "y": 71.5
+          },
+          "waistR": {
+            "x": 25.662,
+            "y": 71.5
+          },
+          "hipL": {
+            "x": -23.205,
+            "y": 130.0
+          },
+          "hipR": {
+            "x": 23.205,
+            "y": 130.0
+          },
+          "hipCentre": {
+            "x": 0.0,
+            "y": 130.0
+          },
+          "chest": {
+            "x": 0.0,
+            "y": 39.0
+          }
+        },
+        "keyPointOutlineIndices": {
+          "shoulderL": 0,
+          "hipL": 31,
+          "hipR": 32,
+          "shoulderR": 63,
+          "_note": "waist (t=0.55), neck, hipCentre and chest are anchors, not outline samples: sampled t values are k/31, and 0.55 is not one of them (nearest samples t=17/31 and 18/31)."
+        },
+        "first8": [
+          {
+            "x": -34.125,
+            "y": 0.0
+          },
+          {
+            "x": -33.597,
+            "y": 4.194
+          },
+          {
+            "x": -33.073,
+            "y": 8.387
+          },
+          {
+            "x": -32.553,
+            "y": 12.581
+          },
+          {
+            "x": -32.037,
+            "y": 16.774
+          },
+          {
+            "x": -31.525,
+            "y": 20.968
+          },
+          {
+            "x": -31.016,
+            "y": 25.161
+          },
+          {
+            "x": -30.512,
+            "y": 29.355
+          }
+        ],
+        "last": {
+          "x": 34.125,
+          "y": 0.0
+        },
+        "points64": [
+          {
+            "x": -34.125,
+            "y": 0.0
+          },
+          {
+            "x": -33.597,
+            "y": 4.194
+          },
+          {
+            "x": -33.073,
+            "y": 8.387
+          },
+          {
+            "x": -32.553,
+            "y": 12.581
+          },
+          {
+            "x": -32.037,
+            "y": 16.774
+          },
+          {
+            "x": -31.525,
+            "y": 20.968
+          },
+          {
+            "x": -31.016,
+            "y": 25.161
+          },
+          {
+            "x": -30.512,
+            "y": 29.355
+          },
+          {
+            "x": -30.012,
+            "y": 33.548
+          },
+          {
+            "x": -29.515,
+            "y": 37.742
+          },
+          {
+            "x": -29.023,
+            "y": 41.935
+          },
+          {
+            "x": -28.534,
+            "y": 46.129
+          },
+          {
+            "x": -28.049,
+            "y": 50.323
+          },
+          {
+            "x": -27.569,
+            "y": 54.516
+          },
+          {
+            "x": -27.092,
+            "y": 58.71
+          },
+          {
+            "x": -26.619,
+            "y": 62.903
+          },
+          {
+            "x": -26.15,
+            "y": 67.097
+          },
+          {
+            "x": -25.685,
+            "y": 71.29
+          },
+          {
+            "x": -25.495,
+            "y": 75.484
+          },
+          {
+            "x": -25.319,
+            "y": 79.677
+          },
+          {
+            "x": -25.142,
+            "y": 83.871
+          },
+          {
+            "x": -24.966,
+            "y": 88.065
+          },
+          {
+            "x": -24.79,
+            "y": 92.258
+          },
+          {
+            "x": -24.614,
+            "y": 96.452
+          },
+          {
+            "x": -24.438,
+            "y": 100.645
+          },
+          {
+            "x": -24.262,
+            "y": 104.839
+          },
+          {
+            "x": -24.086,
+            "y": 109.032
+          },
+          {
+            "x": -23.91,
+            "y": 113.226
+          },
+          {
+            "x": -23.733,
+            "y": 117.419
+          },
+          {
+            "x": -23.557,
+            "y": 121.613
+          },
+          {
+            "x": -23.381,
+            "y": 125.806
+          },
+          {
+            "x": -23.205,
+            "y": 130.0
+          },
+          {
+            "x": 23.205,
+            "y": 130.0
+          },
+          {
+            "x": 23.381,
+            "y": 125.806
+          },
+          {
+            "x": 23.557,
+            "y": 121.613
+          },
+          {
+            "x": 23.733,
+            "y": 117.419
+          },
+          {
+            "x": 23.91,
+            "y": 113.226
+          },
+          {
+            "x": 24.086,
+            "y": 109.032
+          },
+          {
+            "x": 24.262,
+            "y": 104.839
+          },
+          {
+            "x": 24.438,
+            "y": 100.645
+          },
+          {
+            "x": 24.614,
+            "y": 96.452
+          },
+          {
+            "x": 24.79,
+            "y": 92.258
+          },
+          {
+            "x": 24.966,
+            "y": 88.065
+          },
+          {
+            "x": 25.142,
+            "y": 83.871
+          },
+          {
+            "x": 25.319,
+            "y": 79.677
+          },
+          {
+            "x": 25.495,
+            "y": 75.484
+          },
+          {
+            "x": 25.685,
+            "y": 71.29
+          },
+          {
+            "x": 26.15,
+            "y": 67.097
+          },
+          {
+            "x": 26.619,
+            "y": 62.903
+          },
+          {
+            "x": 27.092,
+            "y": 58.71
+          },
+          {
+            "x": 27.569,
+            "y": 54.516
+          },
+          {
+            "x": 28.049,
+            "y": 50.323
+          },
+          {
+            "x": 28.534,
+            "y": 46.129
+          },
+          {
+            "x": 29.023,
+            "y": 41.935
+          },
+          {
+            "x": 29.515,
+            "y": 37.742
+          },
+          {
+            "x": 30.012,
+            "y": 33.548
+          },
+          {
+            "x": 30.512,
+            "y": 29.355
+          },
+          {
+            "x": 31.016,
+            "y": 25.161
+          },
+          {
+            "x": 31.525,
+            "y": 20.968
+          },
+          {
+            "x": 32.037,
+            "y": 16.774
+          },
+          {
+            "x": 32.553,
+            "y": 12.581
+          },
+          {
+            "x": 33.073,
+            "y": 8.387
+          },
+          {
+            "x": 33.597,
+            "y": 4.194
+          },
+          {
+            "x": 34.125,
+            "y": 0.0
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -34.125,
+          "maxX": 34.125,
+          "minY": 0.0,
+          "maxY": 130.0
+        }
+      }
+    },
+    {
+      "id": "torso-round-belly-default",
+      "type": "round-belly",
+      "formula": {
+        "kind": "spine+profile with ASSUMED gaussian belly bulge (see assumedFormulas)",
+        "params": {
+          "length": 130.0,
+          "widthTop": 0.42,
+          "widthBottom": 0.34,
+          "profileTop": 0.95,
+          "profileWaistPeak": 1.35,
+          "profileBottom": 1.0,
+          "bulgeCentre": 0.62,
+          "bulgeSigma": 0.13,
+          "bulgeAmplitude": 0.369
+        },
+        "equation": "spine S(t)=(0, t*L) at bend=0, lean=0; wBase(t)=widthTop+(widthBottom-widthTop)*t; m(t) = (top+(bottom-top)*t) + A*exp(-((t-0.62)^2)/(2*0.13^2)), A = 1.35 - m_base(0.62); halfW(t) = wBase(t)*m(t)*L/2; left(t)=(-halfW(t), t*L), right(t)=(+halfW(t), t*L)"
+      },
+      "input": {
+        "type": "round-belly",
+        "length": 130.0,
+        "widthTop": 0.42,
+        "widthBottom": 0.34,
+        "bend": 0.0,
+        "lean": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5,
+        "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); expected.keyPoints are the computed anchors for this input and are checked by the anchor gate in PARITY-TORSO.md, separately from outline parity."
+      },
+      "expected": {
+        "segments": 64,
+        "keyPoints": {
+          "neck": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "shoulderL": {
+            "x": -25.935,
+            "y": 0.0
+          },
+          "shoulderR": {
+            "x": 25.935,
+            "y": 0.0
+          },
+          "waistL": {
+            "x": -31.691,
+            "y": 71.5
+          },
+          "waistR": {
+            "x": 31.691,
+            "y": 71.5
+          },
+          "hipL": {
+            "x": -22.214,
+            "y": 130.0
+          },
+          "hipR": {
+            "x": 22.214,
+            "y": 130.0
+          },
+          "hipCentre": {
+            "x": 0.0,
+            "y": 130.0
+          },
+          "chest": {
+            "x": 0.0,
+            "y": 39.0
+          }
+        },
+        "keyPointOutlineIndices": {
+          "shoulderL": 0,
+          "hipL": 31,
+          "hipR": 32,
+          "shoulderR": 63,
+          "_note": "waist (t=0.55), neck, hipCentre and chest are anchors, not outline samples: sampled t values are k/31, and 0.55 is not one of them (nearest samples t=17/31 and 18/31)."
+        },
+        "first8": [
+          {
+            "x": -25.935,
+            "y": 0.0
+          },
+          {
+            "x": -25.82,
+            "y": 4.194
+          },
+          {
+            "x": -25.704,
+            "y": 8.387
+          },
+          {
+            "x": -25.59,
+            "y": 12.581
+          },
+          {
+            "x": -25.477,
+            "y": 16.774
+          },
+          {
+            "x": -25.371,
+            "y": 20.968
+          },
+          {
+            "x": -25.278,
+            "y": 25.161
+          },
+          {
+            "x": -25.212,
+            "y": 29.355
+          }
+        ],
+        "last": {
+          "x": 25.935,
+          "y": 0.0
+        },
+        "points64": [
+          {
+            "x": -25.935,
+            "y": 0.0
+          },
+          {
+            "x": -25.82,
+            "y": 4.194
+          },
+          {
+            "x": -25.704,
+            "y": 8.387
+          },
+          {
+            "x": -25.59,
+            "y": 12.581
+          },
+          {
+            "x": -25.477,
+            "y": 16.774
+          },
+          {
+            "x": -25.371,
+            "y": 20.968
+          },
+          {
+            "x": -25.278,
+            "y": 25.161
+          },
+          {
+            "x": -25.212,
+            "y": 29.355
+          },
+          {
+            "x": -25.194,
+            "y": 33.548
+          },
+          {
+            "x": -25.257,
+            "y": 37.742
+          },
+          {
+            "x": -25.445,
+            "y": 41.935
+          },
+          {
+            "x": -25.807,
+            "y": 46.129
+          },
+          {
+            "x": -26.387,
+            "y": 50.323
+          },
+          {
+            "x": -27.207,
+            "y": 54.516
+          },
+          {
+            "x": -28.247,
+            "y": 58.71
+          },
+          {
+            "x": -29.43,
+            "y": 62.903
+          },
+          {
+            "x": -30.622,
+            "y": 67.097
+          },
+          {
+            "x": -31.648,
+            "y": 71.29
+          },
+          {
+            "x": -32.33,
+            "y": 75.484
+          },
+          {
+            "x": -32.531,
+            "y": 79.677
+          },
+          {
+            "x": -32.192,
+            "y": 83.871
+          },
+          {
+            "x": -31.352,
+            "y": 88.065
+          },
+          {
+            "x": -30.134,
+            "y": 92.258
+          },
+          {
+            "x": -28.711,
+            "y": 96.452
+          },
+          {
+            "x": -27.262,
+            "y": 100.645
+          },
+          {
+            "x": -25.931,
+            "y": 104.839
+          },
+          {
+            "x": -24.81,
+            "y": 109.032
+          },
+          {
+            "x": -23.928,
+            "y": 113.226
+          },
+          {
+            "x": -23.271,
+            "y": 117.419
+          },
+          {
+            "x": -22.799,
+            "y": 121.613
+          },
+          {
+            "x": -22.461,
+            "y": 125.806
+          },
+          {
+            "x": -22.214,
+            "y": 130.0
+          },
+          {
+            "x": 22.214,
+            "y": 130.0
+          },
+          {
+            "x": 22.461,
+            "y": 125.806
+          },
+          {
+            "x": 22.799,
+            "y": 121.613
+          },
+          {
+            "x": 23.271,
+            "y": 117.419
+          },
+          {
+            "x": 23.928,
+            "y": 113.226
+          },
+          {
+            "x": 24.81,
+            "y": 109.032
+          },
+          {
+            "x": 25.931,
+            "y": 104.839
+          },
+          {
+            "x": 27.262,
+            "y": 100.645
+          },
+          {
+            "x": 28.711,
+            "y": 96.452
+          },
+          {
+            "x": 30.134,
+            "y": 92.258
+          },
+          {
+            "x": 31.352,
+            "y": 88.065
+          },
+          {
+            "x": 32.192,
+            "y": 83.871
+          },
+          {
+            "x": 32.531,
+            "y": 79.677
+          },
+          {
+            "x": 32.33,
+            "y": 75.484
+          },
+          {
+            "x": 31.648,
+            "y": 71.29
+          },
+          {
+            "x": 30.622,
+            "y": 67.097
+          },
+          {
+            "x": 29.43,
+            "y": 62.903
+          },
+          {
+            "x": 28.247,
+            "y": 58.71
+          },
+          {
+            "x": 27.207,
+            "y": 54.516
+          },
+          {
+            "x": 26.387,
+            "y": 50.323
+          },
+          {
+            "x": 25.807,
+            "y": 46.129
+          },
+          {
+            "x": 25.445,
+            "y": 41.935
+          },
+          {
+            "x": 25.257,
+            "y": 37.742
+          },
+          {
+            "x": 25.194,
+            "y": 33.548
+          },
+          {
+            "x": 25.212,
+            "y": 29.355
+          },
+          {
+            "x": 25.278,
+            "y": 25.161
+          },
+          {
+            "x": 25.371,
+            "y": 20.968
+          },
+          {
+            "x": 25.477,
+            "y": 16.774
+          },
+          {
+            "x": 25.59,
+            "y": 12.581
+          },
+          {
+            "x": 25.704,
+            "y": 8.387
+          },
+          {
+            "x": 25.82,
+            "y": 4.194
+          },
+          {
+            "x": 25.935,
+            "y": 0.0
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -32.531,
+          "maxX": 32.531,
+          "minY": 0.0,
+          "maxY": 130.0
+        }
+      }
+    },
+    {
+      "id": "torso-athletic-default",
+      "type": "athletic",
+      "formula": {
+        "kind": "spine+profile, piecewise-linear profile multiplier",
+        "params": {
+          "length": 130.0,
+          "widthTop": 0.42,
+          "widthBottom": 0.34,
+          "profileTop": 1.2,
+          "profileWaist": 0.78,
+          "profileBottom": 0.9,
+          "waistT": 0.55
+        },
+        "equation": "spine S(t)=(0, t*L) at bend=0, lean=0; wBase(t)=widthTop+(widthBottom-widthTop)*t; m(t) = piecewise-linear through (0, profileTop), (0.55, profileWaist), (1, profileBottom); halfW(t) = wBase(t)*m(t)*L/2; left(t)=(-halfW(t), t*L), right(t)=(+halfW(t), t*L)"
+      },
+      "input": {
+        "type": "athletic",
+        "length": 130.0,
+        "widthTop": 0.42,
+        "widthBottom": 0.34,
+        "bend": 0.0,
+        "lean": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5,
+        "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); expected.keyPoints are the computed anchors for this input and are checked by the anchor gate in PARITY-TORSO.md, separately from outline parity."
+      },
+      "expected": {
+        "segments": 64,
+        "keyPoints": {
+          "neck": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "shoulderL": {
+            "x": -32.76,
+            "y": 0.0
+          },
+          "shoulderR": {
+            "x": 32.76,
+            "y": 0.0
+          },
+          "waistL": {
+            "x": -19.063,
+            "y": 71.5
+          },
+          "waistR": {
+            "x": 19.063,
+            "y": 71.5
+          },
+          "hipL": {
+            "x": -19.89,
+            "y": 130.0
+          },
+          "hipR": {
+            "x": 19.89,
+            "y": 130.0
+          },
+          "hipCentre": {
+            "x": 0.0,
+            "y": 130.0
+          },
+          "chest": {
+            "x": 0.0,
+            "y": 39.0
+          }
+        },
+        "keyPointOutlineIndices": {
+          "shoulderL": 0,
+          "hipL": 31,
+          "hipR": 32,
+          "shoulderR": 63,
+          "_note": "waist (t=0.55), neck, hipCentre and chest are anchors, not outline samples: sampled t values are k/31, and 0.55 is not one of them (nearest samples t=17/31 and 18/31)."
+        },
+        "first8": [
+          {
+            "x": -32.76,
+            "y": 0.0
+          },
+          {
+            "x": -31.89,
+            "y": 4.194
+          },
+          {
+            "x": -31.029,
+            "y": 8.387
+          },
+          {
+            "x": -30.176,
+            "y": 12.581
+          },
+          {
+            "x": -29.331,
+            "y": 16.774
+          },
+          {
+            "x": -28.494,
+            "y": 20.968
+          },
+          {
+            "x": -27.666,
+            "y": 25.161
+          },
+          {
+            "x": -26.846,
+            "y": 29.355
+          }
+        ],
+        "last": {
+          "x": 32.76,
+          "y": 0.0
+        },
+        "points64": [
+          {
+            "x": -32.76,
+            "y": 0.0
+          },
+          {
+            "x": -31.89,
+            "y": 4.194
+          },
+          {
+            "x": -31.029,
+            "y": 8.387
+          },
+          {
+            "x": -30.176,
+            "y": 12.581
+          },
+          {
+            "x": -29.331,
+            "y": 16.774
+          },
+          {
+            "x": -28.494,
+            "y": 20.968
+          },
+          {
+            "x": -27.666,
+            "y": 25.161
+          },
+          {
+            "x": -26.846,
+            "y": 29.355
+          },
+          {
+            "x": -26.034,
+            "y": 33.548
+          },
+          {
+            "x": -25.231,
+            "y": 37.742
+          },
+          {
+            "x": -24.435,
+            "y": 41.935
+          },
+          {
+            "x": -23.648,
+            "y": 46.129
+          },
+          {
+            "x": -22.87,
+            "y": 50.323
+          },
+          {
+            "x": -22.099,
+            "y": 54.516
+          },
+          {
+            "x": -21.337,
+            "y": 58.71
+          },
+          {
+            "x": -20.583,
+            "y": 62.903
+          },
+          {
+            "x": -19.837,
+            "y": 67.097
+          },
+          {
+            "x": -19.1,
+            "y": 71.29
+          },
+          {
+            "x": -19.137,
+            "y": 75.484
+          },
+          {
+            "x": -19.213,
+            "y": 79.677
+          },
+          {
+            "x": -19.285,
+            "y": 83.871
+          },
+          {
+            "x": -19.354,
+            "y": 88.065
+          },
+          {
+            "x": -19.421,
+            "y": 92.258
+          },
+          {
+            "x": -19.485,
+            "y": 96.452
+          },
+          {
+            "x": -19.545,
+            "y": 100.645
+          },
+          {
+            "x": -19.603,
+            "y": 104.839
+          },
+          {
+            "x": -19.658,
+            "y": 109.032
+          },
+          {
+            "x": -19.71,
+            "y": 113.226
+          },
+          {
+            "x": -19.76,
+            "y": 117.419
+          },
+          {
+            "x": -19.806,
+            "y": 121.613
+          },
+          {
+            "x": -19.849,
+            "y": 125.806
+          },
+          {
+            "x": -19.89,
+            "y": 130.0
+          },
+          {
+            "x": 19.89,
+            "y": 130.0
+          },
+          {
+            "x": 19.849,
+            "y": 125.806
+          },
+          {
+            "x": 19.806,
+            "y": 121.613
+          },
+          {
+            "x": 19.76,
+            "y": 117.419
+          },
+          {
+            "x": 19.71,
+            "y": 113.226
+          },
+          {
+            "x": 19.658,
+            "y": 109.032
+          },
+          {
+            "x": 19.603,
+            "y": 104.839
+          },
+          {
+            "x": 19.545,
+            "y": 100.645
+          },
+          {
+            "x": 19.485,
+            "y": 96.452
+          },
+          {
+            "x": 19.421,
+            "y": 92.258
+          },
+          {
+            "x": 19.354,
+            "y": 88.065
+          },
+          {
+            "x": 19.285,
+            "y": 83.871
+          },
+          {
+            "x": 19.213,
+            "y": 79.677
+          },
+          {
+            "x": 19.137,
+            "y": 75.484
+          },
+          {
+            "x": 19.1,
+            "y": 71.29
+          },
+          {
+            "x": 19.837,
+            "y": 67.097
+          },
+          {
+            "x": 20.583,
+            "y": 62.903
+          },
+          {
+            "x": 21.337,
+            "y": 58.71
+          },
+          {
+            "x": 22.099,
+            "y": 54.516
+          },
+          {
+            "x": 22.87,
+            "y": 50.323
+          },
+          {
+            "x": 23.648,
+            "y": 46.129
+          },
+          {
+            "x": 24.435,
+            "y": 41.935
+          },
+          {
+            "x": 25.231,
+            "y": 37.742
+          },
+          {
+            "x": 26.034,
+            "y": 33.548
+          },
+          {
+            "x": 26.846,
+            "y": 29.355
+          },
+          {
+            "x": 27.666,
+            "y": 25.161
+          },
+          {
+            "x": 28.494,
+            "y": 20.968
+          },
+          {
+            "x": 29.331,
+            "y": 16.774
+          },
+          {
+            "x": 30.176,
+            "y": 12.581
+          },
+          {
+            "x": 31.029,
+            "y": 8.387
+          },
+          {
+            "x": 31.89,
+            "y": 4.194
+          },
+          {
+            "x": 32.76,
+            "y": 0.0
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -32.76,
+          "maxX": 32.76,
+          "minY": 0.0,
+          "maxY": 130.0
+        }
+      }
+    },
+    {
+      "id": "torso-kid-default",
+      "type": "kid",
+      "formula": {
+        "kind": "spine+profile, piecewise-linear profile multiplier",
+        "params": {
+          "length": 85.0,
+          "widthTop": 0.42,
+          "widthBottom": 0.34,
+          "profileTop": 0.95,
+          "profileWaist": 0.95,
+          "profileBottom": 0.95,
+          "waistT": 0.55
+        },
+        "equation": "spine S(t)=(0, t*L) at bend=0, lean=0; wBase(t)=widthTop+(widthBottom-widthTop)*t; m(t) = piecewise-linear through (0, profileTop), (0.55, profileWaist), (1, profileBottom); halfW(t) = wBase(t)*m(t)*L/2; left(t)=(-halfW(t), t*L), right(t)=(+halfW(t), t*L)"
+      },
+      "input": {
+        "type": "kid",
+        "length": 85.0,
+        "widthTop": 0.42,
+        "widthBottom": 0.34,
+        "bend": 0.0,
+        "lean": 0.0,
+        "fill": "#4472C4",
+        "outline": "#111111",
+        "outlineWidth": 5,
+        "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); expected.keyPoints are the computed anchors for this input and are checked by the anchor gate in PARITY-TORSO.md, separately from outline parity."
+      },
+      "expected": {
+        "segments": 64,
+        "keyPoints": {
+          "neck": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "shoulderL": {
+            "x": -16.957,
+            "y": 0.0
+          },
+          "shoulderR": {
+            "x": 16.957,
+            "y": 0.0
+          },
+          "waistL": {
+            "x": -15.181,
+            "y": 46.75
+          },
+          "waistR": {
+            "x": 15.181,
+            "y": 46.75
+          },
+          "hipL": {
+            "x": -13.728,
+            "y": 85.0
+          },
+          "hipR": {
+            "x": 13.728,
+            "y": 85.0
+          },
+          "hipCentre": {
+            "x": 0.0,
+            "y": 85.0
+          },
+          "chest": {
+            "x": 0.0,
+            "y": 25.5
+          }
+        },
+        "keyPointOutlineIndices": {
+          "shoulderL": 0,
+          "hipL": 31,
+          "hipR": 32,
+          "shoulderR": 63,
+          "_note": "waist (t=0.55), neck, hipCentre and chest are anchors, not outline samples: sampled t values are k/31, and 0.55 is not one of them (nearest samples t=17/31 and 18/31)."
+        },
+        "first8": [
+          {
+            "x": -16.957,
+            "y": 0.0
+          },
+          {
+            "x": -16.853,
+            "y": 2.742
+          },
+          {
+            "x": -16.749,
+            "y": 5.484
+          },
+          {
+            "x": -16.645,
+            "y": 8.226
+          },
+          {
+            "x": -16.541,
+            "y": 10.968
+          },
+          {
+            "x": -16.437,
+            "y": 13.71
+          },
+          {
+            "x": -16.332,
+            "y": 16.452
+          },
+          {
+            "x": -16.228,
+            "y": 19.194
+          }
+        ],
+        "last": {
+          "x": 16.957,
+          "y": 0.0
+        },
+        "points64": [
+          {
+            "x": -16.957,
+            "y": 0.0
+          },
+          {
+            "x": -16.853,
+            "y": 2.742
+          },
+          {
+            "x": -16.749,
+            "y": 5.484
+          },
+          {
+            "x": -16.645,
+            "y": 8.226
+          },
+          {
+            "x": -16.541,
+            "y": 10.968
+          },
+          {
+            "x": -16.437,
+            "y": 13.71
+          },
+          {
+            "x": -16.332,
+            "y": 16.452
+          },
+          {
+            "x": -16.228,
+            "y": 19.194
+          },
+          {
+            "x": -16.124,
+            "y": 21.935
+          },
+          {
+            "x": -16.02,
+            "y": 24.677
+          },
+          {
+            "x": -15.916,
+            "y": 27.419
+          },
+          {
+            "x": -15.811,
+            "y": 30.161
+          },
+          {
+            "x": -15.707,
+            "y": 32.903
+          },
+          {
+            "x": -15.603,
+            "y": 35.645
+          },
+          {
+            "x": -15.499,
+            "y": 38.387
+          },
+          {
+            "x": -15.395,
+            "y": 41.129
+          },
+          {
+            "x": -15.29,
+            "y": 43.871
+          },
+          {
+            "x": -15.186,
+            "y": 46.613
+          },
+          {
+            "x": -15.082,
+            "y": 49.355
+          },
+          {
+            "x": -14.978,
+            "y": 52.097
+          },
+          {
+            "x": -14.874,
+            "y": 54.839
+          },
+          {
+            "x": -14.769,
+            "y": 57.581
+          },
+          {
+            "x": -14.665,
+            "y": 60.323
+          },
+          {
+            "x": -14.561,
+            "y": 63.065
+          },
+          {
+            "x": -14.457,
+            "y": 65.806
+          },
+          {
+            "x": -14.353,
+            "y": 68.548
+          },
+          {
+            "x": -14.248,
+            "y": 71.29
+          },
+          {
+            "x": -14.144,
+            "y": 74.032
+          },
+          {
+            "x": -14.04,
+            "y": 76.774
+          },
+          {
+            "x": -13.936,
+            "y": 79.516
+          },
+          {
+            "x": -13.832,
+            "y": 82.258
+          },
+          {
+            "x": -13.728,
+            "y": 85.0
+          },
+          {
+            "x": 13.728,
+            "y": 85.0
+          },
+          {
+            "x": 13.832,
+            "y": 82.258
+          },
+          {
+            "x": 13.936,
+            "y": 79.516
+          },
+          {
+            "x": 14.04,
+            "y": 76.774
+          },
+          {
+            "x": 14.144,
+            "y": 74.032
+          },
+          {
+            "x": 14.248,
+            "y": 71.29
+          },
+          {
+            "x": 14.353,
+            "y": 68.548
+          },
+          {
+            "x": 14.457,
+            "y": 65.806
+          },
+          {
+            "x": 14.561,
+            "y": 63.065
+          },
+          {
+            "x": 14.665,
+            "y": 60.323
+          },
+          {
+            "x": 14.769,
+            "y": 57.581
+          },
+          {
+            "x": 14.874,
+            "y": 54.839
+          },
+          {
+            "x": 14.978,
+            "y": 52.097
+          },
+          {
+            "x": 15.082,
+            "y": 49.355
+          },
+          {
+            "x": 15.186,
+            "y": 46.613
+          },
+          {
+            "x": 15.29,
+            "y": 43.871
+          },
+          {
+            "x": 15.395,
+            "y": 41.129
+          },
+          {
+            "x": 15.499,
+            "y": 38.387
+          },
+          {
+            "x": 15.603,
+            "y": 35.645
+          },
+          {
+            "x": 15.707,
+            "y": 32.903
+          },
+          {
+            "x": 15.811,
+            "y": 30.161
+          },
+          {
+            "x": 15.916,
+            "y": 27.419
+          },
+          {
+            "x": 16.02,
+            "y": 24.677
+          },
+          {
+            "x": 16.124,
+            "y": 21.935
+          },
+          {
+            "x": 16.228,
+            "y": 19.194
+          },
+          {
+            "x": 16.332,
+            "y": 16.452
+          },
+          {
+            "x": 16.437,
+            "y": 13.71
+          },
+          {
+            "x": 16.541,
+            "y": 10.968
+          },
+          {
+            "x": 16.645,
+            "y": 8.226
+          },
+          {
+            "x": 16.749,
+            "y": 5.484
+          },
+          {
+            "x": 16.853,
+            "y": 2.742
+          },
+          {
+            "x": 16.957,
+            "y": 0.0
+          }
+        ],
+        "sampledBoundingBox": {
+          "minX": -16.957,
+          "maxX": 16.957,
+          "minY": 0.0,
+          "maxY": 85.0
+        }
+      }
+    }
+  ]
+}

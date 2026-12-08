@@ -56,3 +56,54 @@ jobs:
             character-builder/ts-outlines.json
             character-builder/rust-outlines.json
           if-no-files-found: ignore
+
+  torso-parity:
+    name: TORSO — typecheck, cargo check, outline + anchor parity
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS torso outlines + anchors
+        run: node scripts/dump_torso_outlines.mjs > ts-torso-outlines.json
+
+      - name: Cargo check (Rust torso mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust torso outlines + anchors
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_torso_outlines > ../rust-torso-outlines.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixtures + anchor gate)
+        run: python3 scripts/compare_torso.py --fixtures tests/fixtures/torso-golden.json --ts ts-torso-outlines.json --rust rust-torso-outlines.json
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: torso-parity
+          path: |
+            character-builder/ts-torso-outlines.json
+            character-builder/rust-torso-outlines.json
+          if-no-files-found: ignore
