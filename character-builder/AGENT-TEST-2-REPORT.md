@@ -201,9 +201,94 @@ adopted under render-golden's prepared name
 `the-lost-kite-final.svg`, and the episode fixture was amended
 to match.
 
-## Close-out addendum
+## Close-out addendum (Batch 22, 2026-12-08)
 
-PENDING — CI run ids, per-story five-compiler results,
-story_check results, the measured width/height table, and the
-adoption record land here at close-out, with the fixture status
-flips.
+**Verdict: CI-GREEN.** Run **47995739625** (commit `0fb3bcc`)
+step-verified **22/22 jobs success**, including the new EPISODE
+job and the extended INLINE job (9 stories). The close-out
+commit's own run re-verifies the adopted frames as pinned
+golden in the RENDER job.
+
+**Five-compiler results (per story).** For each of the 5 stories
+the TS, Rust and CLI compilers produce the canonical story and
+the two inline page compilers (playground + agent-stories)
+agree with the canonical fixture — gated in the EPISODE job
+(comparator step) and the INLINE job respectively:
+
+| Story | Compilers | story_check |
+|---|---|---|
+| showcase `the-lost-kite` | TS == Rust == CLI == hand-derived `expectedStory` (byte-exact); inline pages agree | **42/42 pass** |
+| A `the-lost-kite` | TS == Rust == CLI byte-exact; inline pages agree | **15/15 pass** |
+| B `first-day` | TS == Rust == CLI byte-exact; inline pages agree | **19/19 pass** |
+| C `the-rainy-day` | TS == Rust == CLI byte-exact; inline pages agree | **17/17 pass** |
+| D `grandpas-garden` | TS == Rust == CLI byte-exact; inline pages agree | **18/18 pass** |
+
+Showcase brief requirements verified from the compiled story:
+45 s, exactly 3 built scenes with cuts at 16 and 29, 8 dialogue
+lines, ≥1 walk per scene, jump + surprised beat, camera move +
+reset + final zoom.
+
+**Failures found by the gate, classified (honesty protocol):**
+
+1. **One real compiler bug — the two inline page compilers**
+   (`examples/dsl-playground.html`, `examples/agent-stories.html`)
+   implemented the superseded walk-facing rule (stamp travel
+   facing on every walk key). Batch 21's corpus never exposed it;
+   Batch 22's plain agreeing walks did. Fixed at the root in both
+   pages (canonical `facingAuthored` flag + the R4/R10 walk rule
+   verbatim). No story was edited; the canonical compilers were
+   never wrong.
+2. **Two story_check harness bugs** (checker predates
+   multi-scene stories): (a) the ground check read the OPENING
+   scene's `groundLineY` — showcase check 25 (t=20, home-yard
+   1500) was judged against the park's 1450 while the kid's
+   support ankle was correctly at 1500; fixed with an
+   active-scene `groundLineYAt(t)` helper. (b) the member
+   registry read the opening scene's cast only and rejected
+   author B's `pal` (first cast in scene 2); fixed by building
+   the registry from all scenes, first appearance winning (the
+   SPEC-SCENES seeding law).
+3. **Four coordinator derivation errors** in the hand-derived
+   `expectedStory` (R5 walk-first hold key; gran's pose gap-lerp;
+   camera gap-lerp; gran's tracked x in park-evening). TS, Rust
+   and CLI agreed with each other at every differing byte — the
+   fixture was wrong, not the code. Each correction cites its
+   law in the fixture's `expectedStoryDerivation`. Never
+   re-captured.
+4. **Author errors (guide-gap T1 induced):** 9 assert checks
+   across the four author files used the uniform key `value`
+   where the canonical format names `poseId` (pose) or `text`
+   (say) — the format was undocumented when the authors wrote.
+   Fixed by key rename only; every pose id, line text, time and
+   member is unchanged in intent. No `.story` file was edited
+   for any failure in this batch. Author A's disclosed brief
+   deviation (adult stays on stage repairing) stands as
+   accepted, recorded in A's notes.
+
+**Guide fix round (g) — measured preset table.** The EPISODE
+job's measurement dumpers (TS + Rust, agreement within 0.5)
+measured all six presets at REST in CI (run 47995739625,
+`episode-parity` artifact): heights regular-adult 408.175, kid
+304.749, elder 445.802, broad-worker 419.185, round-belly-dad
+408.175, tall-slim 499.459; widths 160.409 / 120.000 / 146.438 /
+188.904 / 155.209 / 157.169 (the two fixture-pinned widths match
+exactly). The table is now in `examples/v02/guide-data.md` and
+DSL.md §7.3, marked measured-in-CI.
+
+**Adoption record.** The 3 showcase frames (gust t=12.5 /
+sad t=23 / final t=43) were produced byte-agreeing (TS == Rust)
+by run 47993851457's RENDER job and read in full by the
+coordinator before pinning: gust 45,517 B sha256
+`a2556c23…81bb` (kid airborne −110, surprised, camera scale
+1.2625 NON-identity); sad 28,225 B sha256 `3cb69ab2…03eb`
+(home-yard, sad face, sit pose, caption active); final
+42,648 B sha256 `bd32e2d1…f514` (zoom-2 transform, all happy,
+no caption — the last dialogue windows close before t=43).
+Bytes pinned in `tests/fixtures/render/`; hashes recorded in
+`render-golden.json` and `episode-golden.json`.
+
+**Run history.** 47993784621 (workflow YAML colon — zero jobs
+ran; fixed), 47993851457 (INLINE + EPISODE comparators failed:
+items 1 + 3 above), 47994593466 (story_check ground bug, item
+2a), 47995008236 (author assert keys, item 4), 47995376646
+(member registry, item 2b), 47995739625 **GREEN 22/22**.

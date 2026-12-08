@@ -1310,28 +1310,31 @@ table when picking x positions: two members read as standing side by
 side, not overlapping, when their ground points are at least the sum
 of their half-widths apart.
 
-Character widths per preset (full width and half-width at REST,
-from the assembly bounding boxes in
-`tests/fixtures/assembly-golden.json`; computed in
-`examples/v02/guide-data.md`):
+Character widths and heights per preset (at REST, scale 1).
+`regular-adult` and `kid` widths come from the fixture-pinned
+assembly bounding boxes in `tests/fixtures/assembly-golden.json`;
+**all six presets' widths and heights were measured in CI in
+Batch 22** (the assembly dumpers in TS and Rust, agreeing within
+0.5 units; the two fixture widths match the measured ones
+exactly). Full table and method: `examples/v02/guide-data.md`.
 
-| Preset id | Full width | Half-width |
-|---|---|---|
-| `regular-adult` | 160.409 | 80.204 |
-| `kid` | 120.000 | 60.000 |
-| `elder` | *not yet measured* | *not yet measured* |
-| `broad-worker` | *not yet measured* | *not yet measured* |
-| `round-belly-dad` | *not yet measured* | *not yet measured* |
-| `tall-slim` | *not yet measured* | *not yet measured* |
+| Preset id | Full width | Half-width | Height |
+|---|---|---|---|
+| `regular-adult` | 160.409 | 80.204 | 408.175 |
+| `kid` | 120.000 | 60.000 | 304.749 |
+| `elder` | 146.438 | 73.219 | 445.802 |
+| `broad-worker` | 188.904 | 94.452 | 419.185 |
+| `round-belly-dad` | 155.209 | 77.604 | 408.175 |
+| `tall-slim` | 157.169 | 78.584 | 499.459 |
 
-Only `regular-adult` and `kid` have fixture-pinned REST bounding
-boxes today; the other four presets' widths are honestly **not yet
-measured** — do not invent a number for them. (A per-part width
-breakdown — head, torso, arm span — is likewise not yet measured
-for any preset.) Worked example from the measured pair: an adult
-and a kid side by side need their ground points at least
-80.204 + 60.000 = **140.204** units apart to not touch at REST;
-in `first-meeting` they stand 360 apart, comfortably clear.
+Height is the full painted height at REST (ground point to the
+top of the head) — use it when judging whether a member fits
+under a prop or inside a frame. (A per-part width breakdown —
+head, torso, arm span — is not measured for any preset.) Worked
+example: an adult and a kid side by side need their ground
+points at least 80.204 + 60.000 = **140.204** units apart to not
+touch at REST; in `first-meeting` they stand 360 apart,
+comfortably clear.
 
 ### 7.4 Walk pacing
 

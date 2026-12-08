@@ -138,47 +138,44 @@
    "t": 8
   },
   {
-   "byteLength": null,
+   "byteLength": 45517,
    "file": "the-lost-kite-gust.svg",
    "path": "tests/fixtures/render/the-lost-kite-gust.svg",
    "pins": [
-    "NEW frame (EPISODE batch, Batch 22) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
-    "TIME PENDING: the showcase story (examples/showcase/the-lost-kite.story) had not landed when this entry was prepared, so t is null — the exact frame time is the showcase author's choice, pinned on the EPISODE batch's own fixture/assert surface; the coordinator fills t (and may rename the file to the -t<time> form) before the adoption run.",
+    "ADOPTED (Batch 22): bytes produced by the RENDER job of run 47993851457, TS == Rust byte-for-byte (adoption protocol step 1), then read in full by the coordinator against every pin below; the close-out run re-verifies these bytes as golden. Read-through: park scene; world transform translate(540 960) scale(1.2625) translate(-610 -995) NON-identity (sampled camera mid-lerp); kid airborne (ground point 1340 = 1450 - 110) in the jump pose with the surprised face; adult surprised; NO caption (no dialogue window covers t=12.5); no kite drawn.",
     "Beat: the WIND GUST in the park (scene 1 of 3). The wind takes the kite: the kid is AIRBORNE in the jump/reach beat (jump pose, sampled yOff < 0, ground contact intentionally broken) wearing face SURPRISED (surprised-o eyes, open-o mouth, raised brows) — the brief's jump + surprised pin.",
     "NO KITE IS DRAWN: the prop registry has no kite and stories must not invent props (SPEC-EPISODE.md records this as a language gap); the gust beat is carried by dialogue + the jump/reach. Any kite-like prop element in this frame is a failure.",
     "Background, props and cast are the showcase's park scene as authored (kid + adult on stage; the story carries >= 3 characters across its scenes); face entries present after every head path. Caption and camera state are whatever the compiled showcase pins at that t — the coordinator verifies both against the compiled story during the adoption read-through."
    ],
-   "sha256": null,
+   "sha256": "a2556c23e18f4244c954072336bb326a6765f273cc97fb3b637c441bdc3881bb",
    "story": "the-lost-kite",
    "t": 12.5
   },
   {
-   "byteLength": null,
+   "byteLength": 28225,
    "file": "the-lost-kite-sad.svg",
    "path": "tests/fixtures/render/the-lost-kite-sad.svg",
    "pins": [
-    "NEW frame (EPISODE batch, Batch 22) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
-    "TIME PENDING: t is null for the same reason as the gust frame above — the showcase story had not landed when this entry was prepared; the coordinator fills t from the showcase author's pinned frame times before the adoption run.",
+    "ADOPTED (Batch 22): bytes produced by the RENDER job of run 47993851457, TS == Rust byte-for-byte, then read in full by the coordinator against every pin below; the close-out run re-verifies these bytes as golden. Read-through: home-yard scene (house scale 2.2 at x 240, ground line 1500, lamp front at 880), identity camera transform; kid seated and grounded with the sad face; adult present with the thinking face; gran absent; caption 'adult: Wait here. I have an idea.' active at t=23; no kite drawn.",
     "Beat: the SAD HOME beat (scene 2 of 3, after the cut home). The kid wears face SAD (sad mouth, worried brows — the expressions registry 'sad' combo), grounded (yOff 0; no jump in this beat); the adult is present in the home scene.",
     "Background, props and cast are the showcase's HOME scene as authored — NOT the park scene of the gust frame: the cut between the two pinned beats must be visible in the frame's scene content.",
     "The lost kite is absent — nothing kite-like may be drawn (no kite prop exists). Caption and camera state per the compiled showcase at that t, verified against it during the adoption read-through."
    ],
-   "sha256": null,
+   "sha256": "3cb69ab247f6e58ad5223357f1c0ad9d13c88a69369f48fa61db0064865503eb",
    "story": "the-lost-kite",
    "t": 23
   },
   {
-   "byteLength": null,
+   "byteLength": 42648,
    "file": "the-lost-kite-final.svg",
    "path": "tests/fixtures/render/the-lost-kite-final.svg",
    "pins": [
-    "NEW frame (EPISODE batch, Batch 22) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
-    "TIME PENDING: t is null for the same reason as the gust frame above — the showcase story had not landed when this entry was prepared; the coordinator fills t from the showcase author's pinned frame times before the adoption run.",
+    "ADOPTED (Batch 22): bytes produced by the RENDER job of run 47993851457, TS == Rust byte-for-byte, then read in full by the coordinator against every pin below; the close-out run re-verifies these bytes as golden. Read-through: park-evening scene; world transform translate(540 960) scale(2) translate(-660 -1050) NON-identity (zoom 2 at the clamped centre); adult, kid and gran all wearing the happy face; NO caption — verified explicitly: the last dialogue windows (kid [38, 41), gran [36, 38.5)) are closed before t=43, so no caption is the correct state; no kite drawn.",
     "Beat: the FINAL beat — the adult has returned with the repaired/new kite and the story resolves happy: the kid wears face HAPPY (happy-arc eyes, grin mouth, raised brows); the closing dialogue is the author's timing (the coordinator pins the exact caption expectation once t is fixed).",
     "CAMERA ZOOM ACTIVE: the brief pins a camera zoom on the final beat, so this is the programme's first NON-STATIC pinned frame — the world group transform carries the sampled camera (scale(z) with z != 1 and the clamped centre per SPEC-CAMERA.md), NOT the identity transform pinned by every earlier frame.",
     "Caption, when a dialogue line is active, stays SCREEN-space outside the world group (the caption law is unchanged by zoom); face entries present after every head path; scene content is the showcase's final scene as authored."
    ],
-   "sha256": null,
+   "sha256": "bd32e2d1872a2d95e55662340c259f54b83624aa7c44d8afa0bfda426ff0f514",
    "story": "the-lost-kite",
    "t": 43
   }
@@ -197,7 +194,7 @@
  "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) added one further frame, the-news-t3 (story 'the-news', see theNewsScript), ADOPTED under the PARITY-RENDER section 2 protocol via PARITY-EXPRESSIONS section 7: run 47984209333 generated it fresh in both backends (TS == Rust byte-for-byte, 30164 bytes), and the coordinator read the frame in full before pinning — identity transform; first-meeting horizon background with sun at 880,260 r 90; draw order background -> adult -> kid -> caption; face entries immediately after each head, 5 per member, the kid's matching the surprised signature [9, 9, 48, 48, 24] and correctly mirrored for its left facing (browLeft on screen-right), the adult's the neutral signature [2, 2, 24, 24, 17] (its happy key is at 4.5); kid at rest x 700, adult wave-right x 340; caption PRESENT outside the world group reading 'adult: We won a prize!'; canonical numbers and the final newline. The five Batch-17 frames remain pinned exactly as recorded; this frame changed none of their bytes.",
  "statusNoteBatch19": "Batch 19 (POSES+): the-jump-t2.5.svg ADOPTED by the coordinator under the section 2 protocol — TS and Rust agreed byte-for-byte in run 47986004254 (28368 bytes, sha256 ea200de4...), and the coordinator read the frame in full before pinning: identity transform; first-meeting horizon + sun; kid airborne (ground point 1410, tucked jump pose, arms up, nothing touching the 1500 line); adult grounded with the right arm at the u=0.5 mid-lerp between point-right and rest (shoulder -40/elbow 4, NOT the pure pose); neutral faces on both members, kid's mirrored for left facing; no caption (the-jump has no dialogue). The six earlier frames stayed byte-identical.",
  "statusNoteBatch20": "Batch 20 (MULTI-SCENE): the-outing-t8 ADOPTED from run 47988717844 — TS and Rust agreed byte-for-byte (28498 bytes, sha256 e2ddd787…) and the coordinator's full read-through verified the PARK scene (sky #CDEAC0 / ground #74C365 at horizon 1450, tree + bush present, home house absent), the kid at x 660 in walkPose(0.5) facing right and grounded on 1450 with the happy face carried across the cut (face entries [9, 9, 17, 17, 21] after its head), the adult at x 300 in rest with the neutral face ([2, 2, 24, 24, 17]), caption absent, identity transform. The seven earlier frames stayed byte-identical, as expected.",
- "statusNoteBatch22": "Batch 22 (EPISODE): three frames for the showcase story 'the-lost-kite' (gust / sad / final beats) are PREPARED but NOT adopted — sha256/byteLength null and t null on all three, because the showcase story (examples/showcase/the-lost-kite.story) had not landed when the entries were written. The frame times are the showcase author's choices, pinned on the EPISODE batch's own fixture surface; when the story lands, the coordinator fills each frame's t, records theKiteScript.text verbatim, and adopts the frames under the section 2 protocol (TS == Rust byte-for-byte first, full read-through against the pins). The final frame is expected to be the programme's first NON-STATIC (zoomed) pinned frame. The eight earlier frames stay byte-identical.",
+ "statusNoteBatch22": "Batch 22 (EPISODE): the three showcase frames (gust t=12.5 / sad t=23 / final t=43) are ADOPTED. Bytes from run 47993851457's RENDER job (TS == Rust byte-for-byte), each read in full by the coordinator against its pins before pinning (see the ADOPTED pin on each frame entry); theKiteScript.text holds the landed showcase script verbatim; the final frame IS the programme's first NON-STATIC pinned frame (zoom 2), and the gust frame's camera is also non-identity (scale 1.2625 mid-lerp). The eight earlier frames stay byte-identical.",
  "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
  "theJumpScript": {
   "file": "examples/v05/the-jump.story",

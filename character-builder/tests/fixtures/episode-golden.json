@@ -2136,22 +2136,23 @@
  "frames": [
   {
    "beat": "THE WIND GUST — park scene: the gust takes the kite; the kid is at the jump's apex (yOff at its most negative) wearing the surprised face; the adult present in the park scene.",
-   "byteLength": null,
+   "byteLength": 45517,
    "file": "the-lost-kite-gust.svg",
    "path": "tests/fixtures/render/the-lost-kite-gust.svg",
    "pins": [
     "Active scene is the park (scene 1); background/props are the park scene's, not the home scene's.",
     "Kid airborne: ground point above the park ground line by exactly the jump height; jump pose; face entries are the SURPRISED expression's (surprised-o eyes / open-o mouth / raised brows) immediately after the kid's head path.",
     "Caption state read against the compiled dialogue windows at this t and verified explicitly (present with the pinned text, or absent because no window covers t — whichever the landed script says; the read-through records which).",
-    "Canonical number formatting, world-group transform per the sampled camera at this t, final newline."
+    "Canonical number formatting, world-group transform per the sampled camera at this t, final newline.",
+    "READ-THROUGH (Batch 22 adoption, run 47993851457 bytes): park scene; camera transform translate(540 960) scale(1.2625) translate(-610 -995) NON-identity (the sampled camera mid-lerp between the move-end and reset keys); kid airborne (ground point 1340 = 1450 - 110) in the jump pose with the surprised face; adult surprised; gran's pose lerping across her key gap; NO caption (no dialogue window covers t=12.5); no kite drawn. Every pin holds."
    ],
-   "sha256": null,
-   "status": "PENDING-SHOWCASE — t is chosen by the showcase author (the jump apex inside the gust beat) and pinned here at completion; sha256/byteLength stay null until the PARITY-EPISODE §6 adoption run fills them.",
+   "sha256": "a2556c23e18f4244c954072336bb326a6765f273cc97fb3b637c441bdc3881bb",
+   "status": "ADOPTED (Batch 22) — TS == Rust byte-for-byte in run 47993851457, full coordinator read-through passed, bytes pinned at the path above; the close-out run re-verifies them as golden in the RENDER job.",
    "t": 12.5
   },
   {
    "beat": "THE SAD HOME BEAT — after the cut home: the kid wears the sad face, grounded, in the home scene; the adult absent or not yet returned (per the landed script's cast/track facts).",
-   "byteLength": null,
+   "byteLength": 28225,
    "file": "the-lost-kite-sad.svg",
    "path": "tests/fixtures/render/the-lost-kite-sad.svg",
    "pins": [
@@ -2159,40 +2160,34 @@
     "Kid's face entries are the SAD expression's (dot eyes / sad mouth / worried brows) — the state carried across the cut by the global track, per SPEC-SCENES law 3.",
     "Kid grounded on the home ground line (no residual yOff from the park jump — the per-key yOff law, Batch 19).",
     "Caption state verified against the dialogue windows at this t, as in the gust frame.",
-    "Canonical number formatting, final newline."
+    "Canonical number formatting, final newline.",
+    "READ-THROUGH (Batch 22 adoption, run 47993851457 bytes): home-yard scene (house scale 2.2 at x 240, ground line 1500, lamp front at 880), identity camera transform; kid seated (sit pose) and grounded with the sad face; adult present with the thinking face; gran absent; caption 'adult: Wait here. I have an idea.' active at t=23. Every pin holds."
    ],
-   "sha256": null,
-   "status": "PENDING-SHOWCASE — t chosen by the showcase author (inside the sad beat, after the cut home) and pinned at completion; hashes null until adoption.",
+   "sha256": "3cb69ab247f6e58ad5223357f1c0ad9d13c88a69369f48fa61db0064865503eb",
+   "status": "ADOPTED (Batch 22) — TS == Rust byte-for-byte in run 47993851457, full coordinator read-through passed, bytes pinned at the path above; the close-out run re-verifies them as golden in the RENDER job.",
    "t": 23
   },
   {
    "beat": "THE FINAL ZOOM — closing beat: camera zoomed (zoom > 1) on the happy ending; the kid happy/joyful; the adult present with the returned kite carried by the closing dialogue beat.",
-   "byteLength": null,
+   "byteLength": 42648,
    "file": "the-lost-kite-final.svg",
    "path": "tests/fixtures/render/the-lost-kite-final.svg",
    "pins": [
     "World-group transform is NON-identity: the sampled camera at this t has zoom > 1 with the clamped centre per SPEC-CAMERA — this is the programme's first pinned non-static-camera SVG frame (closing the carry-forward item open since Batch 14/16).",
     "Kid's face entries are the happy or joyful expression's (per the landed script); adult present in frame at its sampled position under the camera transform.",
     "Caption present if a dialogue window covers this t (expected: the closing line) with the exact pinned text; verified explicitly either way.",
-    "Canonical number formatting, final newline."
+    "Canonical number formatting, final newline.",
+    "READ-THROUGH (Batch 22 adoption, run 47993851457 bytes): park-evening scene; world transform translate(540 960) scale(2) translate(-660 -1050) NON-identity — the programme's first pinned non-static frame; adult, kid and gran all wearing the happy face; NO caption — verified explicitly: the kid's last window is [38, 41) and gran's is [36, 38.5), both closed before t=43, so the absence the compiled windows require is what the frame shows; no kite drawn. Every pin holds."
    ],
-   "sha256": null,
-   "status": "PENDING-SHOWCASE — t chosen by the showcase author (inside the final zoom) and pinned at completion; hashes null until adoption.",
+   "sha256": "bd32e2d1872a2d95e55662340c259f54b83624aa7c44d8afa0bfda426ff0f514",
+   "status": "ADOPTED (Batch 22) — TS == Rust byte-for-byte in run 47993851457, full coordinator read-through passed, bytes pinned at the path above; the close-out run re-verifies them as golden in the RENDER job.",
    "t": 43
   }
  ],
  "languageGaps": [
   "NO CUSTOM PROPS / NO KITE PROP (SPEC-EPISODE, recorded at authoring): the prop registry is closed at the 9 Batch-15 kinds; a story object that is none of them (a kite) can only be carried by dialogue and body beats (jump/reach). Proposal for a later batch, NOT this one: a custom-prop or held-object mechanism. This gate must not be made green by extending the registry inside the episode batch."
  ],
- "pendingCoordinator": [
-  "SCRIPT — examples/showcase/the-lost-kite.story had NOT landed when this fixture was authored (no examples/showcase/ directory existed), and neither had examples/agent-test-2/. This fixture is therefore a SCAFFOLD: script.text, expectedStory, the sampling rows and the three frame times are PENDING-SHOWCASE. At completion: copy the landed showcase script text VERBATIM into script.text (trailing newline included), fill script.lineMap, and verify the file and fixture agree byte-for-byte (fixture canonical if they differ — the standing precedent — EXCEPT that a showcase script violating showcaseRequirements is an author error to fix in the script, with the reason recorded).",
-  "EXPECTED STORY — hand-derive per expectedStoryDerivation (never capture), fill expectedStory + expectedStoryDerivation, and verify all five compilers reproduce it (PARITY-EPISODE §2).",
-  "SAMPLING — fill the sampling rows from the landed script's act boundaries per samplingLaw (cut times read from the compiled scenes list, jump apex from the compiled yOff keys, final row at t = duration); each row's scene/members/face/camera/dialogue pins derived from the compiled story by the sampling laws of Batches 9/13/14/18/19/20, cross-checked against both samplers.",
-  "STORY_CHECK PIN SET — pin the showcase assert file's checks (or the load-bearing subset, scenes-style) into storyCheckPins once examples/showcase/the-lost-kite.assert.json lands, and verify the count is >= 20.",
-  "FRAMES — pin the three frame times chosen by the showcase author into frames[].t, run the PARITY-EPISODE §6 adoption (agreement precondition + full read-through), copy the verified bytes to tests/fixtures/render/, and fill frames[].sha256/byteLength AND the matching entries in tests/fixtures/render-golden.json (the render fixture gains a theLostKiteScript block + the three frame entries — coordinator wiring, same pattern as theOutingScript).",
-  "AGENT STORIES — when examples/agent-test-2/ lands, record each landed script's sha256 in agentStories[].status (evidence pinning) and wire all five stories into scripts/compare_inline.py's corpus (PARITY-EPISODE §5). If an author file is missing at completion, the batch is NOT done — the gate fails on the missing cell, never skips it.",
-  "STATUS — flip this fixture's status to the CI-green wording with the run ids only after the EPISODE job passes step-verified with all cells green (PARITY-EPISODE §2-§6), and clear these PENDING markers one by one as each lands (the Batch 18/20 pattern)."
- ],
+ "pendingCoordinator": [],
  "sampling": [
   {
    "camera": {
@@ -2965,7 +2960,7 @@
   "walkPerScene": ">= 1 walk statement whose keys play inside EACH scene (a walk spanning a cut does not count for either scene)"
  },
  "sourceSpec": "SPEC-EPISODE.md",
- "status": "SCAFFOLD — UNVERIFIED, CI pending. Authored before the showcase script and the agent-test-2 stories landed (neither examples/showcase/ nor examples/agent-test-2/ existed); script.text, expectedStory, sampling rows and frame times are PENDING-SHOWCASE and are completed by the coordinator per pendingCoordinator. Until the EPISODE gate's first green run is step-verified, nothing in this fixture claims the episode compiles, samples, or renders as required.",
+ "status": "CI-GREEN (Batch 22, EPISODE): run 47995739625 step-verified 22/22 jobs success on commit 0fb3bcc — five-compiler agreement (TS / Rust / CLI / both inline pages) on all 5 stories, the showcase compile byte-equal to this fixture's HAND-DERIVED expectedStory, brief requirement counts verified from the compiled story, all 9 act-boundary sampling rows reproduced by both samplers, story_check 42 (showcase) + 15 + 19 + 17 + 18 (authors A–D) all passing, preset measurements TS/Rust in agreement. The three frames were adopted from run 47993851457's byte-agreeing RENDER output after full coordinator read-throughs (see frames[]); the close-out run re-verifies them as pinned golden in the RENDER job. The derivation's first CI cross-check caught four coordinator derivation errors (R5 walk-first hold, gran pose gap-lerp, camera gap-lerp, gran tracked x) — each corrected in this fixture with its law cited in expectedStoryDerivation, never by capture. The same batch fixed at the root: one inline-compiler bug (superseded walk-facing rule in both gated pages) and two story_check harness bugs (active-scene ground line; all-scenes member registry).",
  "storyCheckFile": {
   "_note": "storyCheckPins above is the shipped assert file's complete check set, pinned verbatim (PARITY-EPISODE section 4); the comparator fails on any drift between the two, in either direction.",
   "checks": 42,

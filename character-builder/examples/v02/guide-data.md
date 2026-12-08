@@ -45,13 +45,33 @@ REST need their ground points ≥ 80.204 + 60.000 = **140.204** units
 apart to not touch; in the `first-meeting` scene they stand at
 x = 340 and x = 700 (360 apart), comfortably clear.
 
-**Coverage note (honest):** `assembly-golden.json` pins exactly
-these two presets at REST. The other four presets (`elder`,
-`broad-worker`, `round-belly-dad`, `tall-slim`) have no fixture bbox
-yet, so no width is quoted for them here — quoting one would be a
-guess, and this file's rule is computed-or-nothing. Their leg data
-*is* available and appears in the pacing table below (legs come from
-the registry, not from a bbox fixture).
+### All six presets — measured in CI (Batch 22)
+
+The remaining four presets' widths, and **all six presets'
+heights**, were measured in CI in Batch 22 (PARITY-EPISODE §8):
+the assembly dumpers (`scripts/dump_measurements.mjs` and
+`rust/bin/dump_measurements.rs`) assemble every preset at REST,
+scale 1, and read the assembled bbox — width = maxX − minX over
+all part outlines, height = groundY − bbox minY (the full painted
+height, ground point to top of head). TS and Rust agreed within
+0.5 units on every preset (CI run 47995739625, EPISODE job), and
+the two fixture-pinned widths above match the measured ones
+exactly (160.409 / 120.000), cross-validating the method.
+
+| Preset | Height | Full width | Half-width |
+|---|---|---|---|
+| `regular-adult` | 408.175 | 160.409 | 80.204 |
+| `kid` | 304.749 | 120.000 | 60.000 |
+| `elder` | 445.802 | 146.438 | 73.219 |
+| `broad-worker` | 419.185 | 188.904 | 94.452 |
+| `round-belly-dad` | 408.175 | 155.209 | 77.604 |
+| `tall-slim` | 499.459 | 157.169 | 78.584 |
+
+Note the elder is the second-tallest preset (445.802) despite its
+name — that is what the model measures (its head/torso dims), not
+a typo. The other four presets' leg data also appears in the
+pacing table below (legs come from the registry, not from a bbox
+fixture).
 
 ---
 
@@ -146,10 +166,15 @@ about 0.5–1.0 cycles/s reads as a natural walk for these rigs.
 - `tests/fixtures/assembly-golden.json` — REST bboxes for
   `regular-adult` (minX −80.204432, maxX 80.204432) and `kid`
   (minX −60, maxX 60).
+- Batch 22 CI measurements (run 47995739625, EPISODE job,
+  `episode-parity` artifact `measurements-output.txt`) — REST
+  heights and widths for all six presets, TS and Rust dumpers
+  agreeing within 0.5.
 - `src/story/walk.ts` — `WALK_HIP_AMPLITUDE = 20` (degrees),
   `walkPose` / `generateWalkKeys` laws.
 - `src/parts/leg/registry.ts` — effective registry defaults per leg
   type (thigh/shin above).
 - `src/character/presets.ts` — preset → leg-type mapping.
 
-Status: UNVERIFIED — CI pending (guide data for DSL v0.2, Batch 12).
+Status: widths/pacing verified in CI since Batch 12; the all-six
+width + height table measured in CI in Batch 22 (run 47995739625).

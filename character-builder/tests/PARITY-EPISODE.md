@@ -11,15 +11,22 @@ stack carries real stories, written by agents who read only the
 guide, and gates one of them to the standard of every earlier
 batch's example.
 
-Status of this document: **SCAFFOLD — UNVERIFIED, CI pending.**
-The fixture was authored before the showcase script and the
-agent-test-2 stories landed (neither `examples/showcase/` nor
-`examples/agent-test-2/` existed at authoring time). The
-fixture's `script.text`, `expectedStory`, sampling rows and
-frame times are `PENDING-SHOWCASE`; the coordinator completes
-them per the fixture's `pendingCoordinator` list and §10 below.
-Until the EPISODE job's first green run is step-verified, this
-gate claims nothing about the episodes' behaviour.
+Status of this document: **CI-GREEN (Batch 22).** The EPISODE
+job passed step-verified in run **47995739625** (22/22 jobs
+success on commit `0fb3bcc`): five-compiler agreement on all 5
+stories, the showcase compile byte-equal to the fixture's
+hand-derived `expectedStory`, brief requirement counts, all 9
+act-boundary sampling rows, story_check 42 + 15 + 19 + 17 + 18
+checks all passing, and the preset-measurement comparator. The
+three showcase frames were adopted under §6 from run
+47993851457's byte-agreeing RENDER output after full coordinator
+read-throughs, and the close-out run re-verifies them as pinned
+golden. The completion protocol of §10 was followed throughout:
+the expectedStory was hand-derived (four derivation errors found
+by the first cross-check were corrected with their laws cited,
+never by capture), and every CI failure in the batch was
+classified before it was fixed — see `INTEGRATION-EPISODE.md`
+and `AGENT-TEST-2-REPORT.md`.
 
 Fixture: `tests/fixtures/episode-golden.json`.
 
