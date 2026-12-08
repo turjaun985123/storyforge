@@ -1,8 +1,8 @@
 # Integration Report — Batch 28: POSES+2 + REGISTRY DERIVATION
 
-Status: **CI-GREEN — 27/27 jobs** (run `48014388500`, step-verified;
-the close-out run confirming the adopted frame in full byte-gate
-mode is recorded at the end of this file once it lands).
+Status: **CI-GREEN — 27/27 jobs** (runs `48014388500` + `48014935536`,
+both step-verified; the second is the close-out run confirming the
+adopted frame byte-gated in full mode, no pending frames left).
 
 Batch 28 (SPEC-POSES2.md) did three things: appended six poses to
 the library, killed the hand-kept `PROP_KINDS` copies in both DSL
