@@ -18,15 +18,20 @@ frame of the follow (t=3, zoom 1.6, kid centred) is adopted under the
 render protocol. Part 2 of the batch (story-viewer completion) is
 gated by §9's coverage update, not by this document's compile gates.
 
-Status of this document: **UNVERIFIED — CI pending** (written with the
-batch; no local builds/tests were run). The expected keys, member x
-values, and sampled states in the fixture are derived by hand from
-SPEC-CAMERA-FOLLOW, SPEC-CAMERA, and the STORY/DSL walk laws — never
-captured from a compiler, sampler, or player run. Three derivation
-risks are recorded openly in the fixture's `openDerivationRisks`
-(chiefly: whether a `move` out of a follow state writes its start key
-as a follow key); the coordinator's cross-check duty is defined there
-and in §3.1.
+Status of this document: **CI-GREEN (Batch 24)** — runs 47999910009
+(first run: sampling table exact in both backends and the round-trip
+gate green; the compile byte failed only on the t=1 nominal-x DERIVE
+item) and 48000374689 (SUCCESS, step-verified 23/23 jobs, commit
+2afd153), plus the close-out confirming run. The expected keys,
+member x values, and sampled states in the fixture are derived by
+hand from SPEC-CAMERA-FOLLOW, SPEC-CAMERA, and the STORY/DSL walk
+laws — never captured from a compiler, sampler, or player run. The
+derivation risks recorded in the fixture's `openDerivationRisks`
+are all RESOLVED: the `move`-out-of-follow start key landed on this
+fixture's reading in all five compilers, and the t=1 nominal-x
+reading was resolved against the fixture's first derivation under
+§3.1/§10 (spec amended first; see §1.1 and
+INTEGRATION-CAMERA-FOLLOW.md).
 
 ## 1. The law being enforced
 
