@@ -177,13 +177,13 @@
   "heldRenderEntry": {
     "anchor": {
       "x": 658.404115,
-      "y": 1410.685607
+      "y": 1410.685606
     },
-    "anchorSource": "The kid's sampled handAnchorR at t=6.5. The kid's placement at t=6.5 is EXACTLY its first-meeting scene placement (x 700, pose rest, facing left, scale 1, groundLineY 1500 — no kid key moves it: the t=5 key only completes the same x 700, the t=5.5 key is a face), so the anchor is the one already pinned in scene-golden.json (expected members[1] joints.handAnchorR = {x: 658.404115, y: 1410.685607}). The sampler must reproduce that value; if it does not, the sampler disagrees with scene-golden, not with this fixture.",
+    "anchorSource": "The kid's sampled handAnchorR at t=6.5. The kid's placement at t=6.5 is EXACTLY its first-meeting scene placement (x 700, pose rest, facing left, scale 1, groundLineY 1500 — no kid key moves it: the t=5 key only completes the same x 700, the t=5.5 key is a face), so the anchor is the one already pinned in scene-golden.json (expected members[1] joints.handAnchorR = {x: 658.404115, y: 1410.685607}). DERIVATION CORRECTION (Batch 26 coordinator, run 48006196410): scene-golden's pin is the 6dp-rounded DISPLAY of the anchor; the full-precision value both backends compute is 1410.68560608..., which pins to 1410.685606 — 1e-6 below the rounded display this derivation first consumed. The x is unaffected (658.404115 exact at the pin). Both backends agreed with each other exactly; only this fixture's y digits moved (anchor y, and the two rect y values derived from it), no code did — the Batch 20/25 derivation-correction precedent.",
     "derivation": [
       "Transform law (SPEC-HELD Render): s = 0.55 x member scale (1) = 0.55; stage point = (anchorX + facingSign * lx * s, anchorY - ly * s) with facingSign = -1 (the kid faces left).",
-      "Cover rect, local (lx in [-26, 26], ly in [0, 64]): stage x range = 658.404115 -/+ 26*0.55 = [644.104115, 672.704115] -> x 644.104115, w 28.6; stage y range = [1410.685607 - 64*0.55, 1410.685607] = [1375.485607, 1410.685607] -> y 1375.485607 (top), h 35.2.",
-      "Pages rect, local (lx in [-21, 21], ly in [5, 59]): stage x range = 658.404115 -/+ 21*0.55 = [646.854115, 669.954115] -> x 646.854115, w 23.1; stage y range = [1410.685607 - 59*0.55, 1410.685607 - 5*0.55] = [1378.235607, 1407.935607] -> y 1378.235607 (top), h 29.7.",
+      "Cover rect, local (lx in [-26, 26], ly in [0, 64]): stage x range = 658.404115 -/+ 26*0.55 = [644.104115, 672.704115] -> x 644.104115, w 28.6; stage y range = [1410.685606 - 64*0.55, 1410.685606] = [1375.485606, 1410.685606] -> y 1375.485606 (top), h 35.2. (Anchor y corrected from 1410.685607 — see anchorSource.)",
+      "Pages rect, local (lx in [-21, 21], ly in [5, 59]): stage x range = 658.404115 -/+ 21*0.55 = [646.854115, 669.954115] -> x 646.854115, w 23.1; stage y range = [1410.685606 - 59*0.55, 1410.685606 - 5*0.55] = [1378.235606, 1407.935606] -> y 1378.235606 (top), h 29.7.",
       "MIRROR NOTE: both book rects are symmetric about the local centre line (lx ranges are [-a, a]), so the facing-left mirror does not change these numbers — the mirror is applied and happens to be invisible for THIS kind. A non-symmetric kind (e.g. watering-can) would flip; nobody should read this fixture as evidence the mirror was skipped.",
       "Rect primitives stay rects under this transform (axis-aligned scale + mirror, no rotation), in the placed-primitive shape of props-golden.json's placedProps (type/x/y/w/h/color), in registry draw order (cover first, pages on top)."
     ],
@@ -205,7 +205,7 @@
         "type": "rect",
         "w": 28.6,
         "x": 644.104115,
-        "y": 1375.485607
+        "y": 1375.485606
       },
       {
         "color": "#FFF4E6",
@@ -213,7 +213,7 @@
         "type": "rect",
         "w": 23.1,
         "x": 646.854115,
-        "y": 1378.235607
+        "y": 1378.235606
       }
     ],
     "registrySource": "Book primitives verbatim from src/props/registry.ts (Batch 23): cover rect {x: -26, y: 0, w: 52, h: 64, color: '#6741D9'}, pages rect {x: -21, y: 5, w: 42, h: 54, color: '#FFF4E6'} — the same two primitives pinned in props-golden.json's registry.",
@@ -232,12 +232,12 @@
     {
       "id": 1,
       "item": "First-key x-completion for HOLD-created keys. The adult t=0 key {hold, x:340} and the kid t=5 key {hold, x:700} assume hold keys pass through the same first-key funnel as face keys (the-news pins x-completion for a face-created first key; Batch 21 generalised the funnel on the pages). If the landed compilers emit hold first keys WITHOUT x, all five compilers will agree with each other and disagree with this fixture at exactly those two keys. Discharge per PARITY-HELD section 3.1: the funnel reading is the programme's established law (insertKey completes the first key), so the expected resolution is the compilers align to the fixture — but the coordinator records which side moved and why.",
-      "status": "DERIVE — coordinator cross-check at the compile gate's first run"
+      "status": "DISCHARGED at the compile gate's first run (run 48006196410): all five compilers (TS, Rust, CLI, playground, agent-stories) compile the-gift byte-equal to this fixture — the hold-created first keys DO carry the funnel-completed x (adult t=0 x 340, kid t=5 x 700). The fixture stood; no side moved."
     },
     {
       "id": 2,
       "item": "Held render entry composition. heldRenderEntry pins the primitive numbers and the entry id 'held:book'; the landed render list's exact field layout for the entry is the coordinator's alignment duty (PARITY-HELD section 5.1). Numbers do not move during that alignment.",
-      "status": "DERIVE — coordinator cross-check at the render-list gate's first run"
+      "status": "DISCHARGED at coordinator inspection (Batch 26 wiring) + the render-list gate's first run: the landed entry shape is exactly {name, kind, primitives} (see heldRenderEntry.status); at run 48006196410 both backends produced the entry at the pinned position with primitives matching after the recorded 1e-6 anchor-y derivation correction (see anchorSource)."
     },
     {
       "id": 3,

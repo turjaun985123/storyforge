@@ -107,14 +107,23 @@ if (errors.length > 0 || !result.story) {
 }
 
 // --- pre-Batch-26 story: round-trip stays hold-free -------------
+// The Batch 10 fixture predates dialogue: its expectedStory has
+// no `dialogue` field, and the serializer's document law writes
+// `dialogue: []` for an absent array (the Batch 13 ruling:
+// missing-dialogue normalization lives in the comparators, not
+// the compilers/fixtures). The expectation is therefore the
+// fixture story WITH that one normalization applied — the same
+// reading every comparator gives it — and nothing else may move.
 const preHeld = dslFixture.expectedStory;
+const preExpected = { ...preHeld };
+if (preExpected.dialogue === undefined) preExpected.dialogue = [];
 const preText = serializeMod.storyToJSON(preHeld);
 if (preText.includes('"hold"')) {
   fail('serializing the pre-Batch-26 the-wave story mentions "hold" — a field was synthesized');
 }
 const preBack = serializeMod.storyFromJSON(preText);
-if (canon(preBack) !== canon(preHeld)) {
-  fail('the-wave (pre-Batch-26) round-trip does not reproduce the story exactly');
+if (canon(preBack) !== canon(preExpected)) {
+  fail('the-wave (pre-Batch-26) round-trip does not reproduce the story exactly (beyond the dialogue normalization)');
 }
 
 if (failures.length > 0) {
