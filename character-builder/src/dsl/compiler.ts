@@ -103,7 +103,7 @@
 
 import { hasPose, listPoseIds } from '../character/poses';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
-import type { CastMember, Facing, SceneSpec } from '../scene/types';
+import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
 import type { Keyframe, MemberTrack, StorySpec } from '../story/types';
 import { validateStory } from '../story/validate';
 import { generateWalkKeys } from '../story/walk';
@@ -284,7 +284,7 @@ function insertKey(
     if (value === undefined) continue;
     const current = existing.key[field];
     if (current === undefined) {
-      (existing.key as Record<string, unknown>)[field] = value;
+      (existing.key as unknown as Record<string, unknown>)[field] = value;
     } else if (!fieldValuesEqual(current, value)) {
       diagnostics.push({
         line,
@@ -300,7 +300,7 @@ function insertKey(
 }
 
 /** The member's scene pose id, when the scene authored it as a plain id (R3/R5). */
-function scenePoseId(member: CastMember): string | undefined {
+function scenePoseId(member: CastMember): PoseRef | undefined {
   return typeof member.pose === 'string' ? member.pose : undefined;
 }
 
