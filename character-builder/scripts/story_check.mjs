@@ -166,15 +166,23 @@
 // scene x, pose is the authored scene pose.
 //
 // The sampled face (Batch 18) is read with the same prefer-the-
-// sampler, derive-if-absent pattern as dialogue and camera: the
-// sampler's own state when it carries a face (sampleTrack's
-// sampled state, or the placed character's head face in the
-// sampled rig — sampleStory replaces the head face with the
-// active one), otherwise derived from the compiled story's own
-// track keys under SPEC-EXPRESSIONS' step law (latest key at or
-// before t carrying a face wins; no such key means the
-// character's own head face, read from the sampled rig), so the
-// check means the same thing against either shape.
+// sampler, derive-if-absent pattern as dialogue and camera —
+// with one Batch-30 refinement of the preference order: the
+// placed character's head face in the sampled rig comes FIRST.
+// sampleStory resolves the active face (including the Batch-30
+// faceBlend cross-fade, which is story-level bookkeeping in
+// story/sample) into the rig's head face, while sampleTrack's
+// member state carries only the step-law face — so inside a
+// blend window the rig is the only source that means the
+// blended face. Outside a blend window all sources agree: the
+// active face is the latest key's face, and before any face key
+// it is the character's own head face (which the rig also
+// carries). When the rig yields no style-complete face (e.g.
+// the member is not placed in the active scene), the checker
+// falls back to sampleTrack's sampled state, then derives from
+// the compiled story's own track keys under SPEC-EXPRESSIONS'
+// step law, so the check means the same thing against either
+// shape.
 //
 // The sampled yOff (Batch 19) is read with the same prefer-
 // the-sampler, derive-if-absent pattern: sampleTrack's sampled
@@ -578,20 +586,27 @@ function faceStyleIds(face) {
   return null;
 }
 
-// The member's sampled FULL face at t (SPEC-EXPRESSIONS): the
-// complete FaceSpec of the active face — a STEP, the latest
-// keyframe (t_key <= t) carrying a full face, or the
-// character's own head face before any such key. Sources, in
-// preference order (see the header): the sampler's member
-// state, the compiled track keys, and the sampled rig's placed
-// character (whose head face sampleStory sets to the active
-// face, and which carries the character's own face when no
-// face key has landed yet). A source counts only when it
-// yields a style-complete face (faceStyleIds non-null) — the
-// same acceptance the style reader always applied. Returns
-// null when no source yields a face — a face check then fails
-// loud.
+// The member's sampled FULL face at t (SPEC-EXPRESSIONS +
+// SPEC-TRANSITIONS): the complete FaceSpec of the active
+// face — the latest keyframe (t_key <= t) carrying a full
+// face, cross-faded under the Batch-30 blend law when that
+// key carries faceBlend, or the character's own head face
+// before any such key. Sources, in preference order (see the
+// header): the sampled rig's placed character FIRST (its
+// head face is sampleStory's resolved active face — the
+// blend-resolved face inside a blend window, the active
+// face otherwise, and the character's own face when no face
+// key has landed yet), then the sampler's member state, then
+// the compiled track keys under the step law. A source
+// counts only when it yields a style-complete face
+// (faceStyleIds non-null) — the same acceptance the style
+// reader always applied. Returns null when no source yields
+// a face — a face check then fails loud.
 function sampledFaceFull(member, t) {
+  const placed = rigAt(t).cast.find((m) => m.id === member.id);
+  const fromRig = placed?.character?.head?.face;
+  if (faceStyleIds(fromRig)) return fromRig;
+
   const fromState = memberStateAt(member, t).face;
   if (faceStyleIds(fromState)) return fromState;
 
@@ -605,9 +620,7 @@ function sampledFaceFull(member, t) {
     if (faceStyleIds(active)) return active;
   }
 
-  const placed = rigAt(t).cast.find((m) => m.id === member.id);
-  const fromRig = placed?.character?.head?.face;
-  return faceStyleIds(fromRig) ? fromRig : null;
+  return null;
 }
 
 // The member's sampled face style ids at t: the style-id
