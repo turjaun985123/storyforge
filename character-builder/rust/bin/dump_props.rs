@@ -36,7 +36,7 @@ use storyforge_head::scene::{
 
 /// Pin to 6 decimals, then print integral values without a decimal
 /// point and the rest as the shortest round-trip decimal.
-fn num(v: f32) -> String {
+fn num(v: f64) -> String {
     let r = (v as f64 * 1e6).round() / 1e6;
     if r == r.trunc() {
         format!("{}", r as i64)
@@ -58,7 +58,7 @@ fn esc(s: &str) -> String {
     out
 }
 
-fn points_json(points: &[(f32, f32)]) -> String {
+fn points_json(points: &[(f64, f64)]) -> String {
     let inner: Vec<String> = points
         .iter()
         .map(|(x, y)| format!("[{},{}]", num(*x), num(*y)))

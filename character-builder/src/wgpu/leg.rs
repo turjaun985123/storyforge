@@ -133,21 +133,21 @@ pub const DEFAULT_SEGMENTS: usize = 64;
 
 /// Stub length past the ankle where the feet batch will attach
 /// (spec: `footAnchor = ankle + dirShin * 6`).
-pub const FOOT_STUB: f32 = 6.0;
+pub const FOOT_STUB: f64 = 6.0;
 
 /// Generic default thigh length before type multipliers (spec).
-pub const DEFAULT_THIGH_LENGTH: f32 = 85.0;
+pub const DEFAULT_THIGH_LENGTH: f64 = 85.0;
 /// Generic default shin length before type multipliers (spec).
-pub const DEFAULT_SHIN_LENGTH: f32 = 82.0;
+pub const DEFAULT_SHIN_LENGTH: f64 = 82.0;
 /// Generic default base half-width at the hip (spec).
-pub const DEFAULT_THICKNESS: f32 = 10.0;
+pub const DEFAULT_THICKNESS: f64 = 10.0;
 
 /// Taper at the hip (s = 0).
-pub const TAPER_HIP: f32 = 1.00;
+pub const TAPER_HIP: f64 = 1.00;
 /// Taper at the knee (s = sKnee).
-pub const TAPER_KNEE: f32 = 0.85;
+pub const TAPER_KNEE: f64 = 0.85;
 /// Taper at the ankle (s = 1).
-pub const TAPER_ANKLE: f32 = 0.60;
+pub const TAPER_ANKLE: f64 = 0.60;
 
 // ---------------------------------------------------------------------------
 // Registry ids
@@ -172,7 +172,7 @@ impl LegType {
     /// defaults, from the spec table. See the module header. For
     /// `kid` these are nominal only — its registry defaults are
     /// pinned absolutes (see the `default_*` methods below).
-    pub fn multipliers(self) -> (f32, f32, f32) {
+    pub fn multipliers(self) -> (f64, f64, f64) {
         match self {
             LegType::Slim => (1.00, 1.00, 0.78),
             LegType::Regular => (1.00, 1.00, 1.00),
@@ -186,7 +186,7 @@ impl LegType {
     /// Spec default thigh length for the type: the multiplier
     /// product, EXCEPT `kid`, whose registry-pinned absolute
     /// default (56) wins.
-    pub fn default_thigh_length(self) -> f32 {
+    pub fn default_thigh_length(self) -> f64 {
         match self {
             LegType::Kid => 56.0,
             _ => DEFAULT_THIGH_LENGTH * self.multipliers().0,
@@ -196,7 +196,7 @@ impl LegType {
     /// Spec default shin length for the type: the multiplier
     /// product, EXCEPT `kid`, whose registry-pinned absolute
     /// default (52) wins.
-    pub fn default_shin_length(self) -> f32 {
+    pub fn default_shin_length(self) -> f64 {
         match self {
             LegType::Kid => 52.0,
             _ => DEFAULT_SHIN_LENGTH * self.multipliers().1,
@@ -206,7 +206,7 @@ impl LegType {
     /// Spec default thickness (base half-width at the hip) for the
     /// type: `DEFAULT_THICKNESS * thickness multiplier`, EXCEPT
     /// `kid`, whose registry-pinned absolute default (8.5) wins.
-    pub fn default_thickness(self) -> f32 {
+    pub fn default_thickness(self) -> f64 {
         match self {
             LegType::Kid => 8.5,
             _ => DEFAULT_THICKNESS * self.multipliers().2,
@@ -232,16 +232,16 @@ pub enum LegSide {
 /// A 2D point in rig units, serialised as `{ x, y }` like the TS model.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
     /// Array form used by the outline / vertex data.
-    pub const fn to_array(self) -> [f32; 2] {
+    pub const fn to_array(self) -> [f64; 2] {
         [self.x, self.y]
     }
 }
@@ -261,27 +261,27 @@ pub struct LegSpec {
     pub side: LegSide,
     /// Hip->knee length in rig units, default 85 (kid: 56),
     /// range 50..115.
-    pub thigh_length: f32,
+    pub thigh_length: f64,
     /// Knee->ankle length in rig units, default 82 (kid: 52),
     /// range 48..110.
-    pub shin_length: f32,
+    pub shin_length: f64,
     /// Base half-width at the hip, rig units, default 10
     /// (kid: 8.5), range 6..17 (before the type multiplier at
     /// creation time).
-    pub thickness: f32,
+    pub thickness: f64,
     /// Degrees: 0 = straight down, + = outward from body centre,
     /// range -15..60. Default 8 (pose A standing stance).
-    pub hip_angle: f32,
+    pub hip_angle: f64,
     /// Degrees: 0 = straight, + = shin bends backward (sign law:
     /// shin angle = hipAngle - kneeBend), range -10..120.
     /// Default 0.
-    pub knee_bend: f32,
+    pub knee_bend: f64,
     /// Hex colour.
     pub fill: String,
     /// Hex colour.
     pub outline: String,
     /// Rig units, default 5.
-    pub outline_width: f32,
+    pub outline_width: f64,
 }
 
 /// Computed joint positions in leg local space (origin = hip).
@@ -334,13 +334,13 @@ impl Default for LegSpec {
 // ---------------------------------------------------------------------------
 
 /// Degrees -> radians (spec: `rad = deg * PI / 180`).
-fn rad(deg: f32) -> f32 {
-    deg * std::f32::consts::PI / 180.0
+fn rad(deg: f64) -> f64 {
+    deg * std::f64::consts::PI / 180.0
 }
 
 /// Thigh bone direction: the +y axis rotated toward +x by
 /// `hip_angle` — `(sin(a), cos(a))` with `a` in radians.
-pub fn dir_thigh(spec: &LegSpec) -> [f32; 2] {
+pub fn dir_thigh(spec: &LegSpec) -> [f64; 2] {
     let a = rad(spec.hip_angle);
     [a.sin(), a.cos()]
 }
@@ -348,7 +348,7 @@ pub fn dir_thigh(spec: &LegSpec) -> [f32; 2] {
 /// Shin bone direction: same convention at the angle given by the
 /// spec SIGN LAW, `hip_angle - knee_bend` (a positive bend
 /// subtracts, swinging the shin backward / inward).
-pub fn dir_shin(spec: &LegSpec) -> [f32; 2] {
+pub fn dir_shin(spec: &LegSpec) -> [f64; 2] {
     let a = rad(spec.hip_angle - spec.knee_bend);
     [a.sin(), a.cos()]
 }
@@ -356,7 +356,7 @@ pub fn dir_shin(spec: &LegSpec) -> [f32; 2] {
 /// perpLeft of a bone direction, exactly as pinned in the module
 /// header (verbatim from the spec / ARMS law): for dir `(dx, dy)`,
 /// `perpLeft = (dy, -dx)`.
-pub fn perp_left(dir: [f32; 2]) -> [f32; 2] {
+pub fn perp_left(dir: [f64; 2]) -> [f64; 2] {
     [dir[1], -dir[0]]
 }
 
@@ -391,13 +391,13 @@ pub fn compute_joints(spec: &LegSpec) -> LegJoints {
 // ---------------------------------------------------------------------------
 
 /// Total path length along the two bones: `thighLength + shinLength`.
-pub fn path_length(spec: &LegSpec) -> f32 {
+pub fn path_length(spec: &LegSpec) -> f64 {
     spec.thigh_length + spec.shin_length
 }
 
 /// Arc-length fraction of the knee: `thighLength / Lt`
 /// (0 when the total length is 0).
-pub fn knee_fraction(spec: &LegSpec) -> f32 {
+pub fn knee_fraction(spec: &LegSpec) -> f64 {
     let lt = path_length(spec);
     if lt > 0.0 {
         spec.thigh_length / lt
@@ -409,7 +409,7 @@ pub fn knee_fraction(spec: &LegSpec) -> f32 {
 /// Taper multiplier at arc-length fraction `s` (clamped to 0..1):
 /// piecewise-linear 1.00 (hip) -> 0.85 (knee) -> 0.60 (ankle),
 /// as defined in the module header.
-pub fn taper(spec: &LegSpec, s: f32) -> f32 {
+pub fn taper(spec: &LegSpec, s: f64) -> f64 {
     let s = s.clamp(0.0, 1.0);
     let sk = knee_fraction(spec);
     if sk <= 0.0 || sk >= 1.0 {
@@ -427,7 +427,7 @@ pub fn taper(spec: &LegSpec, s: f32) -> f32 {
 /// Half width in rig units at arc-length fraction `s`:
 /// `thickness * taper(s)`. Consumes the spec's `thickness`
 /// directly (effective-values law — no type multiplier here).
-pub fn half_width(spec: &LegSpec, s: f32) -> f32 {
+pub fn half_width(spec: &LegSpec, s: f64) -> f64 {
     spec.thickness * taper(spec, s)
 }
 
@@ -435,7 +435,7 @@ pub fn half_width(spec: &LegSpec, s: f32) -> f32 {
 /// together with the local bone direction at that point (the
 /// thigh bone for arc distance `d <= thighLength` — including the
 /// knee point itself, per spec — otherwise the shin bone).
-fn path_point(spec: &LegSpec, joints: &LegJoints, s: f32) -> ([f32; 2], [f32; 2]) {
+fn path_point(spec: &LegSpec, joints: &LegJoints, s: f64) -> ([f64; 2], [f64; 2]) {
     let s = s.clamp(0.0, 1.0);
     let d = s * path_length(spec);
     if d <= spec.thigh_length {
@@ -469,7 +469,7 @@ fn path_point(spec: &LegSpec, joints: &LegJoints, s: f32) -> ([f32; 2], [f32; 2]
 ///
 /// This function is a pure function of the spec: same input, same
 /// points, on both render backends.
-pub fn sample_leg_outline(spec: &LegSpec, segments: usize) -> Vec<[f32; 2]> {
+pub fn sample_leg_outline(spec: &LegSpec, segments: usize) -> Vec<[f64; 2]> {
     if segments < 4 {
         return Vec::new();
     }
@@ -483,7 +483,7 @@ pub fn sample_leg_outline(spec: &LegSpec, segments: usize) -> Vec<[f32; 2]> {
     let mut right = Vec::with_capacity(n);
     for i in 0..n {
         let s = if n > 1 {
-            (i as f32) / ((n - 1) as f32)
+            (i as f64) / ((n - 1) as f64)
         } else {
             0.0
         };
@@ -515,7 +515,7 @@ pub fn sample_leg_outline(spec: &LegSpec, segments: usize) -> Vec<[f32; 2]> {
 
 /// Sample the outline at the spec default of 64 segments
 /// (66 emitted points including the two caps).
-pub fn sample_leg_outline_default(spec: &LegSpec) -> Vec<[f32; 2]> {
+pub fn sample_leg_outline_default(spec: &LegSpec) -> Vec<[f64; 2]> {
     sample_leg_outline(spec, DEFAULT_SEGMENTS)
 }
 
@@ -530,7 +530,7 @@ pub fn sample_leg_outline_default(spec: &LegSpec) -> Vec<[f32; 2]> {
 /// closing the fan from the last point back to the first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TriangleFan {
-    pub vertices: Vec<[f32; 2]>,
+    pub vertices: Vec<[f64; 2]>,
     pub indices: Vec<u32>,
 }
 
@@ -540,16 +540,16 @@ pub struct TriangleFan {
 /// L / V silhouette whose centroid can fall OUTSIDE the outline,
 /// in which case the renderer batch — not this data helper — must
 /// triangulate differently.
-pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
+pub fn outline_centroid(outline: &[[f64; 2]]) -> [f64; 2] {
     if outline.is_empty() {
         return [0.0, 0.0];
     }
-    let mut sum = [0.0f32, 0.0f32];
+    let mut sum = [0.0f64, 0.0f64];
     for p in outline {
         sum[0] += p[0];
         sum[1] += p[1];
     }
-    let n = outline.len() as f32;
+    let n = outline.len() as f64;
     [sum[0] / n, sum[1] / n]
 }
 
@@ -558,7 +558,7 @@ pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
 /// order; the consuming wgpu pipeline must pick its front-face /
 /// cull settings accordingly — that choice belongs to the renderer
 /// batch, not this data helper.
-pub fn outline_to_triangle_fan(outline: &[[f32; 2]]) -> TriangleFan {
+pub fn outline_to_triangle_fan(outline: &[[f64; 2]]) -> TriangleFan {
     if outline.len() < 3 {
         return TriangleFan {
             vertices: Vec::new(),

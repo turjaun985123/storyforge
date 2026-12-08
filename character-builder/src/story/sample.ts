@@ -190,6 +190,9 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
       scene.background.kind === 'horizon' && scene.background.sun !== undefined
         ? { ...scene.background, sun: { ...scene.background.sun } }
         : { ...scene.background },
+    ...(scene.props !== undefined
+      ? { props: scene.props.map((prop) => ({ ...prop })) }
+      : {}),
     cast: scene.cast.map((member) => {
       const sampled = sampledById.get(member.id);
       if (sampled === undefined) {

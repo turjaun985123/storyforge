@@ -354,9 +354,9 @@
 //!     semantic phase (tracked state, member lookup, sampling
 //!     seeds) then runs against the built scene exactly as it
 //!     runs against an example scene.
-//! NUMERICS: times and values are parsed as f32 (the story
+//! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
-//! diagnostics. Key-time equality for merging is exact f32
+//! diagnostics. Key-time equality for merging is exact f64
 //! equality — authored decimal times and the walk generator's
 //! quarter-cycle times are the values scripts actually produce.
 //!
@@ -471,27 +471,27 @@ enum Action {
     Pose {
         pose_id: String,
         /// v0.2 transition duration (`in <dur>`), when authored.
-        in_dur: Option<f32>,
+        in_dur: Option<f64>,
         smooth: bool,
         facing: Option<Facing>,
     },
     /// v0.2 `hold <dur>` (rule 14).
     Hold {
-        dur: f32,
+        dur: f64,
     },
     Place {
-        x: f32,
+        x: f64,
         facing: Option<Facing>,
     },
     Move {
-        to_x: f32,
-        dur: f32,
+        to_x: f64,
+        dur: f64,
         smooth: bool,
     },
     Walk {
-        to_x: f32,
-        dur: f32,
-        cycles: f32,
+        to_x: f64,
+        dur: f64,
+        cycles: f64,
         /// v0.2 explicit `facing <dir>` suffix, when authored.
         facing: Option<Facing>,
     },
@@ -499,30 +499,30 @@ enum Action {
         facing: Facing,
     },
     Scale {
-        scale: f32,
+        scale: f64,
     },
     /// DIALOGUE batch `say "<text>" for <dur>` (rule 16): the
     /// decoded string contents and the line's duration.
     Say {
         text: String,
-        dur: f32,
+        dur: f64,
     },
     /// CAMERA batch `camera set <x> <y> zoom <z>` (rule 17):
     /// one camera key at t with frame centre (x, y) and zoom.
     /// `camera reset` also parses to this shape (540, 960, 1).
     CameraSet {
-        x: f32,
-        y: f32,
-        zoom: f32,
+        x: f64,
+        y: f64,
+        zoom: f64,
     },
     /// CAMERA batch `camera move to <x> <y> zoom <z> over
     /// <dur> [smooth]` (rule 17): a move to frame centre
     /// (x, y) and zoom over `dur` seconds.
     CameraMove {
-        x: f32,
-        y: f32,
-        zoom: f32,
-        dur: f32,
+        x: f64,
+        y: f64,
+        zoom: f64,
+        dur: f64,
         smooth: bool,
     },
 }
@@ -530,30 +530,30 @@ enum Action {
 /// One parsed statement, with its 1-based physical line number.
 #[derive(Debug, Clone, PartialEq)]
 enum Stmt {
-    Story { line: usize, name: String, duration: f32 },
+    Story { line: usize, name: String, duration: f64 },
     Scene { line: usize, id: String },
     /// PROPS batch: `scene new <name>` (rule 18) — opens a
     /// custom scene block instead of naming an example scene.
     SceneNew { line: usize, name: String },
     /// Scene-block lines (rule 18): `ground <y>`.
-    BlockGround { line: usize, y: f32 },
+    BlockGround { line: usize, y: f64 },
     /// Scene-block lines (rule 18): `sky <#hex>`.
     BlockSky { line: usize, colour: String },
     /// Scene-block lines (rule 18): `groundcolor <#hex>`.
     BlockGroundColour { line: usize, colour: String },
     /// Scene-block lines (rule 18): `horizon <y>`.
-    BlockHorizon { line: usize, y: f32 },
+    BlockHorizon { line: usize, y: f64 },
     /// Scene-block lines (rule 18): `sun <x> <y> <r> <#hex>`.
-    BlockSun { line: usize, x: f32, y: f32, r: f32, colour: String },
+    BlockSun { line: usize, x: f64, y: f64, r: f64, colour: String },
     /// Scene-block lines (rule 18):
     /// `prop <kind> as <id> at <x> <y> [scale <s>] [front]`.
     BlockProp {
         line: usize,
         kind: String,
         id: String,
-        x: f32,
-        y: f32,
-        scale: Option<f32>,
+        x: f64,
+        y: f64,
+        scale: Option<f64>,
         front: bool,
     },
     /// Scene-block lines (rule 18): `cast <preset-id> as
@@ -562,11 +562,11 @@ enum Stmt {
         line: usize,
         preset: String,
         id: String,
-        x: f32,
+        x: f64,
         pose: Option<String>,
         facing: Option<Facing>,
     },
-    At { line: usize, t: f32, member: String, action: Action },
+    At { line: usize, t: f64, member: String, action: Action },
 }
 
 /// The physical line of any statement (header bookkeeping in
@@ -652,15 +652,15 @@ const PRESET_IDS: [&str; 6] = [
 ];
 
 /// Format a time/value the way diagnostics quote it (shortest
-/// f32 rendering: 0.5 -> "0.5", 6 -> "6").
-fn fmt_num(v: f32) -> String {
+/// f64 rendering: 0.5 -> "0.5", 6 -> "6").
+fn fmt_num(v: f64) -> String {
     format!("{v}")
 }
 
-/// Parse a finite f32 token; `None` when unparseable or
+/// Parse a finite f64 token; `None` when unparseable or
 /// non-finite (NaN / infinity are diagnostics, never values).
-fn parse_num(tok: &str) -> Option<f32> {
-    tok.parse::<f32>().ok().filter(|v| v.is_finite())
+fn parse_num(tok: &str) -> Option<f64> {
+    tok.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 fn parse_facing(tok: &str) -> Option<Facing> {
@@ -1014,7 +1014,7 @@ fn parse_block_prop(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Opti
             return None;
         }
     };
-    let mut scale: Option<f32> = None;
+    let mut scale: Option<f64> = None;
     let mut front = false;
     let mut i = 7;
     while i < toks.len() {
@@ -1267,7 +1267,7 @@ fn parse_pose(
         return None;
     }
     let pose_id = rest[0].text().to_string();
-    let mut in_dur: Option<f32> = None;
+    let mut in_dur: Option<f64> = None;
     let mut smooth = false;
     let mut facing: Option<Facing> = None;
     let mut j = 1;
@@ -1402,14 +1402,14 @@ fn parse_camera_frame(
     line: usize,
     action: &str,
     errors: &mut Vec<String>,
-) -> Option<(f32, f32, f32, usize)> {
+) -> Option<(f64, f64, f64, usize)> {
     if toks.len() < 4 || toks[2].text() != "zoom" {
         errors.push(format!(
             "line {line}: malformed 'camera {action}' (expected '<x> <y> zoom <z>')"
         ));
         return None;
     }
-    let mut nums = [0.0f32; 3];
+    let mut nums = [0.0f64; 3];
     for (slot, idx) in [(0usize, 0usize), (1, 1), (2, 3)] {
         match parse_num(toks[idx].text()) {
             Some(v) => nums[slot] = v,
@@ -1568,7 +1568,7 @@ fn parse_to_over(
     member: &str,
     verb: &str,
     errors: &mut Vec<String>,
-) -> Option<(f32, f32, usize)> {
+) -> Option<(f64, f64, usize)> {
     // rest: ["to", "<x>", "over", "<dur>", ...tail]
     if rest.len() < 4 || rest[0].text() != "to" || rest[2].text() != "over" {
         errors.push(format!(
@@ -1694,7 +1694,7 @@ struct KeyBuilder {
     generated: bool,
 }
 
-fn blank_key(t: f32) -> Keyframe {
+fn blank_key(t: f64) -> Keyframe {
     Keyframe {
         t: t as f64,
         pose: None,
@@ -1738,7 +1738,7 @@ fn merge_key(
     let mut conflict = |field: &str, errors: &mut Vec<String>| {
         errors.push(format!(
             "line {line}: conflicting {field} for member '{member}' at t={} (already set on line {first_line})",
-            fmt_num(t as f32)
+            fmt_num(t as f64)
         ));
     };
     // The merged key's carried-pose flag after this merge, when
@@ -1813,9 +1813,9 @@ struct CameraKeyBuilder {
     line: usize,
 }
 
-/// Convert an authored camera number (parsed as f32) to the
+/// Convert an authored camera number (parsed as f64) to the
 /// f64 stored on a CameraKey, pinned to the canonical 6-decimal
-/// surface. A raw `as f64` cast carries the f32 representation
+/// surface. A raw `as f64` cast carries the f64 representation
 /// error up (1.6 -> 1.60000002384...), which the 6dp canonical
 /// pin in the dumpers hides for compiled bytes but the SAMPLER
 /// then multiplies through: the PARITY-CAMERA section 5 screen
@@ -1824,11 +1824,11 @@ struct CameraKeyBuilder {
 /// numbers live on the 6dp surface (the same doctrine as
 /// dump_dsl.rs's num64 pinning and the AGENT-TEST F5 f64
 /// ruling), so pin at conversion time.
-fn cam_num(v: f32) -> f64 {
+fn cam_num(v: f64) -> f64 {
     ((v as f64) * 1e6).round() / 1e6
 }
 
-fn blank_camera_key(t: f32) -> CameraKey {
+fn blank_camera_key(t: f64) -> CameraKey {
     CameraKey {
         t: cam_num(t),
         x: 0.0,
@@ -1867,19 +1867,19 @@ fn merge_camera_key(
     if ek.x != new_key.x {
         errors.push(format!(
             "line {line}: conflicting x for camera at t={} (already set on line {first_line})",
-            fmt_num(t as f32)
+            fmt_num(t as f64)
         ));
     }
     if ek.y != new_key.y {
         errors.push(format!(
             "line {line}: conflicting y for camera at t={} (already set on line {first_line})",
-            fmt_num(t as f32)
+            fmt_num(t as f64)
         ));
     }
     if ek.zoom != new_key.zoom {
         errors.push(format!(
             "line {line}: conflicting zoom for camera at t={} (already set on line {first_line})",
-            fmt_num(t as f32)
+            fmt_num(t as f64)
         ));
     }
     if let Some(ease) = new_key.ease {
@@ -1887,7 +1887,7 @@ fn merge_camera_key(
             Some(ee) if ee != ease => {
                 errors.push(format!(
                     "line {line}: conflicting ease for camera at t={} (already set on line {first_line})",
-                    fmt_num(t as f32)
+                    fmt_num(t as f64)
                 ));
             }
             Some(_) => {}
@@ -1908,7 +1908,7 @@ fn scene_pose_ref(member: &CastMember) -> Option<PoseRefOwned> {
 /// Per-member compile-time state (rule 3).
 struct MemberWork {
     /// Tracked x: seeded from the scene, updated in file order.
-    tracked_x: f32,
+    tracked_x: f64,
     /// Tracked facing: the AUTHORED facing only (scene or
     /// statement); `None` while nothing has authored one.
     tracked_facing: Option<Facing>,
@@ -1930,7 +1930,7 @@ struct MemberWork {
     first_key_created: bool,
     /// The member's first walk (file order), for the hold key
     /// (rule 10): (fromX, facing used, startT).
-    first_walk: Option<(f32, Option<Facing>, f32)>,
+    first_walk: Option<(f64, Option<Facing>, f64)>,
     keys: Vec<KeyBuilder>,
 }
 
@@ -1979,10 +1979,10 @@ fn build_custom_scene(
     first_at_line: Option<usize>,
     errors: &mut Vec<String>,
 ) -> SceneSpec {
-    let mut ground: Option<(usize, f32)> = None;
+    let mut ground: Option<(usize, f64)> = None;
     let mut sky: Option<(usize, String)> = None;
     let mut ground_colour: Option<(usize, String)> = None;
-    let mut horizon: Option<(usize, f32)> = None;
+    let mut horizon: Option<(usize, f64)> = None;
     let mut sun: Option<(usize, SunSpec)> = None;
     let mut props: Vec<PropPlacement> = Vec::new();
     let mut cast: Vec<CastMember> = Vec::new();
@@ -2223,7 +2223,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     let (stmts, mut errors) = parse_script(script);
 
     // --- Headers (rule 1) --------------------------------------
-    let mut story_hdr: Option<(usize, String, f32)> = None;
+    let mut story_hdr: Option<(usize, String, f64)> = None;
     let mut scene_hdr: Option<(usize, String)> = None;
     // PROPS batch (rule 18): the custom-scene form of the
     // scene statement. Either form may appear at most once,
@@ -2400,7 +2400,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     // tracked current frame (file order), seeded at the static
     // full-stage frame { x: 540, y: 960, zoom: 1 }.
     let mut cam_keys: Vec<CameraKeyBuilder> = Vec::new();
-    let mut cam_tracked: (f32, f32, f32) = (540.0, 960.0, 1.0);
+    let mut cam_tracked: (f64, f64, f64) = (540.0, 960.0, 1.0);
 
     for stmt in &stmts {
         let (line, t, member_id, action) = match stmt {
@@ -2845,7 +2845,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 // active for start <= t < start + duration).
                 // The diagnostic names BOTH lines. The comparison
                 // runs in f64, the DialogueLine fields' type (the
-                // statement's own t/dur are f32 and convert up —
+                // statement's own t/dur are f64 and convert up —
                 // the same values the pushed line stores).
                 let new_start = t as f64;
                 let new_end = new_start + dur as f64;
@@ -2858,8 +2858,8 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                         errors.push(format!(
                             "line {line}: say for member '{member_id}' at t={} overlaps the say for the same member on line {other_line} (t={} for {}); one member's dialogue lines may not overlap",
                             fmt_num(t),
-                            fmt_num(other.start as f32),
-                            fmt_num(other.duration as f32)
+                            fmt_num(other.start as f64),
+                            fmt_num(other.duration as f64)
                         ));
                         overlapped = true;
                         break;
@@ -2981,7 +2981,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
 /// range. Returns false (after pushing exactly one diagnostic)
 /// when the zoom is unusable; the whole camera statement is
 /// then dropped (no key, no tracked-state change).
-fn check_camera_zoom(line: usize, zoom: f32, errors: &mut Vec<String>) -> bool {
+fn check_camera_zoom(line: usize, zoom: f64, errors: &mut Vec<String>) -> bool {
     if !(0.5..=4.0).contains(&zoom) {
         errors.push(format!(
             "line {line}: camera zoom {} is outside the range 0.5..=4",
@@ -2997,9 +2997,9 @@ fn check_camera_zoom(line: usize, zoom: f32, errors: &mut Vec<String>) -> bool {
 /// pushing exactly one diagnostic) when the span is unusable.
 fn check_span(
     line: usize,
-    t: f32,
-    dur: f32,
-    duration: f32,
+    t: f64,
+    dur: f64,
+    duration: f64,
     verb: &str,
     errors: &mut Vec<String>,
 ) -> bool {

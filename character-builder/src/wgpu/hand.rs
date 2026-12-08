@@ -123,27 +123,27 @@ pub const DEFAULT_SEGMENTS: usize = 48;
 
 /// Generic default hand radius in rig units (spec: default 13,
 /// range 8..20).
-pub const DEFAULT_SIZE: f32 = 13.0;
+pub const DEFAULT_SIZE: f64 = 13.0;
 
 /// Registry default hand radius for `kid-round` (spec: smaller
 /// hand, absolute default — creation time only).
-pub const KID_DEFAULT_SIZE: f32 = 10.0;
+pub const KID_DEFAULT_SIZE: f64 = 10.0;
 
 /// Hand centre offset from the wrist origin, as a fraction of
 /// `size` (spec: centre = (0, size * 0.72); the wrist overlaps
 /// the shape's top by ~28% of size so the joint never gaps).
-pub const CENTRE_Y_FACTOR: f32 = 0.72;
+pub const CENTRE_Y_FACTOR: f64 = 0.72;
 
 /// Superellipse exponent for `soft-square` (spec: n = 3.2).
-pub const SOFT_SQUARE_EXPONENT: f32 = 3.2;
+pub const SOFT_SQUARE_EXPONENT: f64 = 3.2;
 
 /// Mitten thumb circle radius, as a fraction of `size` (spec: 0.42).
-pub const THUMB_RADIUS_FACTOR: f32 = 0.42;
+pub const THUMB_RADIUS_FACTOR: f64 = 0.42;
 /// Mitten thumb centre x offset, as a fraction of `size` (spec: +0.78).
-pub const THUMB_OFFSET_X_FACTOR: f32 = 0.78;
+pub const THUMB_OFFSET_X_FACTOR: f64 = 0.78;
 /// Mitten thumb centre y offset from the hand centre, as a
 /// fraction of `size` (spec: centre.y - 0.10 * size).
-pub const THUMB_OFFSET_Y_FACTOR: f32 = -0.10;
+pub const THUMB_OFFSET_Y_FACTOR: f64 = -0.10;
 
 // ---------------------------------------------------------------------------
 // Registry ids
@@ -167,7 +167,7 @@ impl HandType {
     /// Intrinsic shape factors `(fx, fy)` of the sampling formula
     /// (spec table in the module header). These are part of the
     /// outline maths, applied by the sampler on both backends.
-    pub fn shape_factors(self) -> (f32, f32) {
+    pub fn shape_factors(self) -> (f64, f64) {
         match self {
             HandType::Round => (1.00, 1.00),
             HandType::Oval => (0.88, 1.12),
@@ -181,7 +181,7 @@ impl HandType {
     /// Registry default `size` for the type (creation time only):
     /// the generic default 13, EXCEPT `kid-round`, whose spec
     /// default is the absolute 10.
-    pub fn default_size(self) -> f32 {
+    pub fn default_size(self) -> f64 {
         match self {
             HandType::KidRound => KID_DEFAULT_SIZE,
             _ => DEFAULT_SIZE,
@@ -196,16 +196,16 @@ impl HandType {
 /// A 2D point in rig units, serialised as `{ x, y }` like the TS model.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
     /// Array form used by the outline / vertex data.
-    pub const fn to_array(self) -> [f32; 2] {
+    pub const fn to_array(self) -> [f64; 2] {
         [self.x, self.y]
     }
 }
@@ -222,17 +222,17 @@ pub struct HandSpec {
     pub hand_type: HandType,
     /// Hand radius in rig units, default 13 (kid-round: 10),
     /// range 8..20.
-    pub size: f32,
+    pub size: f64,
     /// Horizontal squash, default 1.0, range 0.8..1.25.
-    pub squash_x: f32,
+    pub squash_x: f64,
     /// Vertical squash, default 1.0, range 0.8..1.3.
-    pub squash_y: f32,
+    pub squash_y: f64,
     /// Hex colour.
     pub fill: String,
     /// Hex colour.
     pub outline: String,
     /// Rig units, default 5.
-    pub outline_width: f32,
+    pub outline_width: f64,
 }
 
 impl HandSpec {
@@ -277,7 +277,7 @@ pub fn hand_centre(spec: &HandSpec) -> Point {
 /// perpLeft of a direction, exactly as pinned in the ARMS batch
 /// (and restated in SPEC-HANDS.md): for dir `(dx, dy)`,
 /// `perpLeft = (dy, -dx)`.
-pub fn perp_left(dir: [f32; 2]) -> [f32; 2] {
+pub fn perp_left(dir: [f64; 2]) -> [f64; 2] {
     [dir[1], -dir[0]]
 }
 
@@ -285,7 +285,7 @@ pub fn perp_left(dir: [f32; 2]) -> [f32; 2] {
 /// `centre + r * u`, or `None` when the ray misses the circle or
 /// the far intersection lies behind the centre. See the module
 /// header for the exact merge rule this feeds.
-fn thumb_radius(spec: &HandSpec, cos: f32, sin: f32) -> Option<f32> {
+fn thumb_radius(spec: &HandSpec, cos: f64, sin: f64) -> Option<f64> {
     let rt = THUMB_RADIUS_FACTOR * spec.size;
     // d = T - centre, with T = (+0.78 * size, centre.y - 0.10 * size)
     // and centre.x = 0, so d = (0.78 * size, -0.10 * size).
@@ -309,7 +309,7 @@ fn thumb_radius(spec: &HandSpec, cos: f32, sin: f32) -> Option<f32> {
 
 /// One outline point at angle `theta` (radians) for `spec`,
 /// following the per-type formulae in the module header.
-fn outline_point(spec: &HandSpec, centre: Point, theta: f32) -> [f32; 2] {
+fn outline_point(spec: &HandSpec, centre: Point, theta: f64) -> [f64; 2] {
     let cos = theta.cos();
     let sin = theta.sin();
     let (fx, fy) = spec.hand_type.shape_factors();
@@ -353,21 +353,21 @@ fn outline_point(spec: &HandSpec, centre: Point, theta: f32) -> [f32; 2] {
 ///
 /// This function is a pure function of the spec: same input, same
 /// points, on both render backends.
-pub fn sample_hand_outline(spec: &HandSpec, segments: usize) -> Vec<[f32; 2]> {
+pub fn sample_hand_outline(spec: &HandSpec, segments: usize) -> Vec<[f64; 2]> {
     if segments < 3 {
         return Vec::new();
     }
     let centre = hand_centre(spec);
     let mut points = Vec::with_capacity(segments);
     for i in 0..segments {
-        let theta = 2.0 * std::f32::consts::PI * (i as f32) / (segments as f32);
+        let theta = 2.0 * std::f64::consts::PI * (i as f64) / (segments as f64);
         points.push(outline_point(spec, centre, theta));
     }
     points
 }
 
 /// Sample the outline at the spec default of 48 segments.
-pub fn sample_hand_outline_default(spec: &HandSpec) -> Vec<[f32; 2]> {
+pub fn sample_hand_outline_default(spec: &HandSpec) -> Vec<[f64; 2]> {
     sample_hand_outline(spec, DEFAULT_SEGMENTS)
 }
 
@@ -385,10 +385,10 @@ pub fn sample_hand_outline_default(spec: &HandSpec) -> Vec<[f32; 2]> {
 /// runs along the forearm outward, so the sampled hand outline
 /// grows out of the wrist with the ~28% overlap intact.
 pub fn local_to_arm_space(
-    local: [f32; 2],
-    hand_anchor: [f32; 2],
-    fore_dir: [f32; 2],
-) -> [f32; 2] {
+    local: [f64; 2],
+    hand_anchor: [f64; 2],
+    fore_dir: [f64; 2],
+) -> [f64; 2] {
     let x_axis = perp_left(fore_dir);
     [
         hand_anchor[0] + x_axis[0] * local[0] + fore_dir[0] * local[1],
@@ -399,10 +399,10 @@ pub fn local_to_arm_space(
 /// Map a whole sampled hand outline into arm space with
 /// [`local_to_arm_space`], preserving point order.
 pub fn outline_to_arm_space(
-    outline: &[[f32; 2]],
-    hand_anchor: [f32; 2],
-    fore_dir: [f32; 2],
-) -> Vec<[f32; 2]> {
+    outline: &[[f64; 2]],
+    hand_anchor: [f64; 2],
+    fore_dir: [f64; 2],
+) -> Vec<[f64; 2]> {
     outline
         .iter()
         .map(|p| local_to_arm_space(*p, hand_anchor, fore_dir))
@@ -414,9 +414,9 @@ pub fn outline_to_arm_space(
 pub fn hand_outline_arm_space(
     spec: &HandSpec,
     segments: usize,
-    hand_anchor: [f32; 2],
-    fore_dir: [f32; 2],
-) -> Vec<[f32; 2]> {
+    hand_anchor: [f64; 2],
+    fore_dir: [f64; 2],
+) -> Vec<[f64; 2]> {
     outline_to_arm_space(
         &sample_hand_outline(spec, segments),
         hand_anchor,
@@ -435,7 +435,7 @@ pub fn hand_outline_arm_space(
 /// closing the fan from the last point back to the first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TriangleFan {
-    pub vertices: Vec<[f32; 2]>,
+    pub vertices: Vec<[f64; 2]>,
     pub indices: Vec<u32>,
 }
 
@@ -444,16 +444,16 @@ pub struct TriangleFan {
 /// and the centroid lies inside the shape, which is what a
 /// triangle fan requires; the mitten's single thumb bump does
 /// not change that.
-pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
+pub fn outline_centroid(outline: &[[f64; 2]]) -> [f64; 2] {
     if outline.is_empty() {
         return [0.0, 0.0];
     }
-    let mut sum = [0.0f32, 0.0f32];
+    let mut sum = [0.0f64, 0.0f64];
     for p in outline {
         sum[0] += p[0];
         sum[1] += p[1];
     }
-    let n = outline.len() as f32;
+    let n = outline.len() as f64;
     [sum[0] / n, sum[1] / n]
 }
 
@@ -462,7 +462,7 @@ pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
 /// order; the consuming wgpu pipeline must pick its front-face /
 /// cull settings accordingly — that choice belongs to the renderer
 /// batch, not this data helper.
-pub fn outline_to_triangle_fan(outline: &[[f32; 2]]) -> TriangleFan {
+pub fn outline_to_triangle_fan(outline: &[[f64; 2]]) -> TriangleFan {
     if outline.len() < 3 {
         return TriangleFan {
             vertices: Vec::new(),

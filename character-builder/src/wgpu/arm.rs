@@ -130,21 +130,21 @@ pub const DEFAULT_SEGMENTS: usize = 64;
 
 /// Stub length past the wrist where the hand batch will attach
 /// (spec: `handAnchor = wrist + dirFore * 6`).
-pub const HAND_STUB: f32 = 6.0;
+pub const HAND_STUB: f64 = 6.0;
 
 /// Generic default upper-arm length before type multipliers (spec).
-pub const DEFAULT_UPPER_LENGTH: f32 = 78.0;
+pub const DEFAULT_UPPER_LENGTH: f64 = 78.0;
 /// Generic default forearm length before type multipliers (spec).
-pub const DEFAULT_FORE_LENGTH: f32 = 70.0;
+pub const DEFAULT_FORE_LENGTH: f64 = 70.0;
 /// Generic default base half-width at the shoulder (spec).
-pub const DEFAULT_THICKNESS: f32 = 9.0;
+pub const DEFAULT_THICKNESS: f64 = 9.0;
 
 /// Taper at the shoulder (s = 0).
-pub const TAPER_SHOULDER: f32 = 1.00;
+pub const TAPER_SHOULDER: f64 = 1.00;
 /// Taper at the elbow (s = sElbow).
-pub const TAPER_ELBOW: f32 = 0.88;
+pub const TAPER_ELBOW: f64 = 0.88;
 /// Taper at the wrist (s = 1).
-pub const TAPER_WRIST: f32 = 0.62;
+pub const TAPER_WRIST: f64 = 0.62;
 
 // ---------------------------------------------------------------------------
 // Registry ids
@@ -167,7 +167,7 @@ pub enum ArmType {
 impl ArmType {
     /// Type multipliers `(upper, fore, thickness)` on the generic
     /// defaults, from the spec table. See the module header.
-    pub fn multipliers(self) -> (f32, f32, f32) {
+    pub fn multipliers(self) -> (f64, f64, f64) {
         match self {
             ArmType::Slim => (1.00, 1.00, 0.75),
             ArmType::Regular => (1.00, 1.00, 1.00),
@@ -181,7 +181,7 @@ impl ArmType {
     /// Spec default upper-arm length for the type: the multiplier
     /// product, EXCEPT `kid`, whose registry-pinned absolute
     /// default (54) wins over 78 * 0.68 = 53.04.
-    pub fn default_upper_length(self) -> f32 {
+    pub fn default_upper_length(self) -> f64 {
         match self {
             ArmType::Kid => 54.0,
             _ => DEFAULT_UPPER_LENGTH * self.multipliers().0,
@@ -191,7 +191,7 @@ impl ArmType {
     /// Spec default forearm length for the type: the multiplier
     /// product, EXCEPT `kid`, whose registry-pinned absolute
     /// default (46) wins over 70 * 0.65 = 45.5.
-    pub fn default_fore_length(self) -> f32 {
+    pub fn default_fore_length(self) -> f64 {
         match self {
             ArmType::Kid => 46.0,
             _ => DEFAULT_FORE_LENGTH * self.multipliers().1,
@@ -200,7 +200,7 @@ impl ArmType {
 
     /// Spec default thickness (base half-width at the shoulder)
     /// for the type: `DEFAULT_THICKNESS * thickness multiplier`.
-    pub fn default_thickness(self) -> f32 {
+    pub fn default_thickness(self) -> f64 {
         DEFAULT_THICKNESS * self.multipliers().2
     }
 }
@@ -223,16 +223,16 @@ pub enum ArmSide {
 /// A 2D point in rig units, serialised as `{ x, y }` like the TS model.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
     /// Array form used by the outline / vertex data.
-    pub const fn to_array(self) -> [f32; 2] {
+    pub const fn to_array(self) -> [f64; 2] {
         [self.x, self.y]
     }
 }
@@ -250,25 +250,25 @@ pub struct ArmSpec {
     pub side: ArmSide,
     /// Shoulder->elbow length in rig units, default 78 (kid: 54),
     /// range 45..110.
-    pub upper_length: f32,
+    pub upper_length: f64,
     /// Elbow->wrist length in rig units, default 70 (kid: 46),
     /// range 40..100.
-    pub fore_length: f32,
+    pub fore_length: f64,
     /// Base half-width at the shoulder, rig units, default 9,
     /// range 5..16 (before the type multiplier at creation time).
-    pub thickness: f32,
+    pub thickness: f64,
     /// Degrees: 0 = hanging straight down, + = raised outward
     /// from the body, range -20..170. Default 0.
-    pub shoulder_angle: f32,
+    pub shoulder_angle: f64,
     /// Degrees: 0 = straight, + = forearm bends forward/inward,
     /// range 0..150. Default 0.
-    pub elbow_bend: f32,
+    pub elbow_bend: f64,
     /// Hex colour.
     pub fill: String,
     /// Hex colour.
     pub outline: String,
     /// Rig units, default 5.
-    pub outline_width: f32,
+    pub outline_width: f64,
 }
 
 /// Computed joint positions in arm local space (origin = shoulder).
@@ -320,20 +320,20 @@ impl Default for ArmSpec {
 // ---------------------------------------------------------------------------
 
 /// Degrees -> radians (spec: `rad = deg * PI / 180`).
-fn rad(deg: f32) -> f32 {
-    deg * std::f32::consts::PI / 180.0
+fn rad(deg: f64) -> f64 {
+    deg * std::f64::consts::PI / 180.0
 }
 
 /// Upper-arm bone direction: the +y axis rotated toward +x by
 /// `shoulder_angle` — `(sin(a), cos(a))` with `a` in radians.
-pub fn dir_upper(spec: &ArmSpec) -> [f32; 2] {
+pub fn dir_upper(spec: &ArmSpec) -> [f64; 2] {
     let a = rad(spec.shoulder_angle);
     [a.sin(), a.cos()]
 }
 
 /// Forearm bone direction: same convention at the accumulated
 /// angle `shoulder_angle + elbow_bend`.
-pub fn dir_fore(spec: &ArmSpec) -> [f32; 2] {
+pub fn dir_fore(spec: &ArmSpec) -> [f64; 2] {
     let a = rad(spec.shoulder_angle + spec.elbow_bend);
     [a.sin(), a.cos()]
 }
@@ -341,7 +341,7 @@ pub fn dir_fore(spec: &ArmSpec) -> [f32; 2] {
 /// perpLeft of a bone direction, exactly as pinned in the module
 /// header (verbatim from SPEC-ARMS.md): for dir `(dx, dy)`,
 /// `perpLeft = (dy, -dx)`.
-pub fn perp_left(dir: [f32; 2]) -> [f32; 2] {
+pub fn perp_left(dir: [f64; 2]) -> [f64; 2] {
     [dir[1], -dir[0]]
 }
 
@@ -376,13 +376,13 @@ pub fn compute_joints(spec: &ArmSpec) -> ArmJoints {
 // ---------------------------------------------------------------------------
 
 /// Total path length along the two bones: `upperLength + foreLength`.
-pub fn path_length(spec: &ArmSpec) -> f32 {
+pub fn path_length(spec: &ArmSpec) -> f64 {
     spec.upper_length + spec.fore_length
 }
 
 /// Arc-length fraction of the elbow: `upperLength / Lt`
 /// (0 when the total length is 0).
-pub fn elbow_fraction(spec: &ArmSpec) -> f32 {
+pub fn elbow_fraction(spec: &ArmSpec) -> f64 {
     let lt = path_length(spec);
     if lt > 0.0 {
         spec.upper_length / lt
@@ -394,7 +394,7 @@ pub fn elbow_fraction(spec: &ArmSpec) -> f32 {
 /// Taper multiplier at arc-length fraction `s` (clamped to 0..1):
 /// piecewise-linear 1.00 (shoulder) -> 0.88 (elbow) -> 0.62
 /// (wrist), as defined in the module header.
-pub fn taper(spec: &ArmSpec, s: f32) -> f32 {
+pub fn taper(spec: &ArmSpec, s: f64) -> f64 {
     let s = s.clamp(0.0, 1.0);
     let se = elbow_fraction(spec);
     if se <= 0.0 || se >= 1.0 {
@@ -411,7 +411,7 @@ pub fn taper(spec: &ArmSpec, s: f32) -> f32 {
 
 /// Half width in rig units at arc-length fraction `s`:
 /// `thickness * taper(s)`.
-pub fn half_width(spec: &ArmSpec, s: f32) -> f32 {
+pub fn half_width(spec: &ArmSpec, s: f64) -> f64 {
     spec.thickness * taper(spec, s)
 }
 
@@ -419,7 +419,7 @@ pub fn half_width(spec: &ArmSpec, s: f32) -> f32 {
 /// together with the local bone direction at that point (the
 /// upper bone for arc distance `d <= upperLength` — including the
 /// elbow point itself — otherwise the forearm bone).
-fn path_point(spec: &ArmSpec, joints: &ArmJoints, s: f32) -> ([f32; 2], [f32; 2]) {
+fn path_point(spec: &ArmSpec, joints: &ArmJoints, s: f64) -> ([f64; 2], [f64; 2]) {
     let s = s.clamp(0.0, 1.0);
     let d = s * path_length(spec);
     if d <= spec.upper_length {
@@ -449,7 +449,7 @@ fn path_point(spec: &ArmSpec, joints: &ArmJoints, s: f32) -> ([f32; 2], [f32; 2]
 ///
 /// This function is a pure function of the spec: same input, same
 /// points, on both render backends.
-pub fn sample_arm_outline(spec: &ArmSpec, segments: usize) -> Vec<[f32; 2]> {
+pub fn sample_arm_outline(spec: &ArmSpec, segments: usize) -> Vec<[f64; 2]> {
     if segments < 4 {
         return Vec::new();
     }
@@ -463,7 +463,7 @@ pub fn sample_arm_outline(spec: &ArmSpec, segments: usize) -> Vec<[f32; 2]> {
     let mut right = Vec::with_capacity(n);
     for i in 0..n {
         let s = if n > 1 {
-            (i as f32) / ((n - 1) as f32)
+            (i as f64) / ((n - 1) as f64)
         } else {
             0.0
         };
@@ -495,7 +495,7 @@ pub fn sample_arm_outline(spec: &ArmSpec, segments: usize) -> Vec<[f32; 2]> {
 
 /// Sample the outline at the spec default of 64 segments
 /// (66 emitted points including the two caps).
-pub fn sample_arm_outline_default(spec: &ArmSpec) -> Vec<[f32; 2]> {
+pub fn sample_arm_outline_default(spec: &ArmSpec) -> Vec<[f64; 2]> {
     sample_arm_outline(spec, DEFAULT_SEGMENTS)
 }
 
@@ -510,7 +510,7 @@ pub fn sample_arm_outline_default(spec: &ArmSpec) -> Vec<[f32; 2]> {
 /// closing the fan from the last point back to the first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TriangleFan {
-    pub vertices: Vec<[f32; 2]>,
+    pub vertices: Vec<[f64; 2]>,
     pub indices: Vec<u32>,
 }
 
@@ -520,16 +520,16 @@ pub struct TriangleFan {
 /// L / V silhouette whose centroid can fall OUTSIDE the outline,
 /// in which case the renderer batch — not this data helper — must
 /// triangulate differently.
-pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
+pub fn outline_centroid(outline: &[[f64; 2]]) -> [f64; 2] {
     if outline.is_empty() {
         return [0.0, 0.0];
     }
-    let mut sum = [0.0f32, 0.0f32];
+    let mut sum = [0.0f64, 0.0f64];
     for p in outline {
         sum[0] += p[0];
         sum[1] += p[1];
     }
-    let n = outline.len() as f32;
+    let n = outline.len() as f64;
     [sum[0] / n, sum[1] / n]
 }
 
@@ -538,7 +538,7 @@ pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
 /// order; the consuming wgpu pipeline must pick its front-face /
 /// cull settings accordingly — that choice belongs to the renderer
 /// batch, not this data helper.
-pub fn outline_to_triangle_fan(outline: &[[f32; 2]]) -> TriangleFan {
+pub fn outline_to_triangle_fan(outline: &[[f64; 2]]) -> TriangleFan {
     if outline.len() < 3 {
         return TriangleFan {
             vertices: Vec::new(),

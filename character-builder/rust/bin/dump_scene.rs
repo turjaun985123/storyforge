@@ -162,8 +162,8 @@ fn rig_json(rig: &SceneRig) -> String {
         // headCentre: midpoint of the placed head outline's bbox
         // (same derivation as the TS dumper).
         let head = &m.outlines.head;
-        let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
-        let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+        let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
         for p in head {
             min_x = min_x.min(p.x);
             min_y = min_y.min(p.y);
@@ -206,13 +206,13 @@ fn rig_json(rig: &SceneRig) -> String {
 
         // Drawn sole line, read from the placed foot outlines (their
         // lowest points). Footless members omit the field.
-        let mut sole: Option<f32> = None;
+        let mut sole: Option<f64> = None;
         for outline in [&m.outlines.foot_left, &m.outlines.foot_right]
             .into_iter()
             .flatten()
         {
             for p in outline {
-                sole = Some(sole.map_or(p.y, |s: f32| s.max(p.y)));
+                sole = Some(sole.map_or(p.y, |s: f64| s.max(p.y)));
             }
         }
         if let Some(sole) = sole {

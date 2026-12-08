@@ -113,22 +113,22 @@ impl PropKind {
 pub enum PropPrimitive {
     /// (x, y) = bottom-left corner; w/h extend right/up.
     Rect {
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
         color: String,
     },
     /// (cx, cy) = centre.
     Circle {
-        cx: f32,
-        cy: f32,
-        r: f32,
+        cx: f64,
+        cy: f64,
+        r: f64,
         color: String,
     },
     /// Closed polygon; points are (x, y) pairs in local coords.
     Poly {
-        points: Vec<(f32, f32)>,
+        points: Vec<(f64, f64)>,
         color: String,
     },
 }
@@ -153,13 +153,13 @@ pub struct PropPlacement {
     pub id: String,
     pub kind: PropKind,
     /// Stage x of the ground contact point.
-    pub x: f32,
+    pub x: f64,
     /// Stage y of the ground contact point (normally the ground line).
-    pub y: f32,
+    pub y: f64,
     /// Default 1; authored range 0.25..=4 (range is a validation
     /// concern, not enforced here — the model stays permissive).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<f32>,
+    pub scale: Option<f64>,
     /// Default `back`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<PropLayer>,
@@ -167,7 +167,7 @@ pub struct PropPlacement {
 
 impl PropPlacement {
     /// Effective scale (authored value or the default 1).
-    pub fn scale(&self) -> f32 {
+    pub fn scale(&self) -> f64 {
         self.scale.unwrap_or(1.0)
     }
 
@@ -245,7 +245,7 @@ pub fn prop_registry() -> Vec<(PropKind, Vec<PropPrimitive>)> {
 
 /// Map one local-box point to stage space under a placement:
 /// `(x + lx * scale, y - ly * scale)`.
-pub fn place_point(placement: &PropPlacement, lx: f32, ly: f32) -> (f32, f32) {
+pub fn place_point(placement: &PropPlacement, lx: f64, ly: f64) -> (f64, f64) {
     let s = placement.scale();
     (placement.x + lx * s, placement.y - ly * s)
 }
@@ -260,20 +260,20 @@ pub fn place_point(placement: &PropPlacement, lx: f32, ly: f32) -> (f32, f32) {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum PlacedPrimitive {
     Rect {
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
         color: String,
     },
     Poly {
-        points: Vec<(f32, f32)>,
+        points: Vec<(f64, f64)>,
         color: String,
     },
     Circle {
-        cx: f32,
-        cy: f32,
-        r: f32,
+        cx: f64,
+        cy: f64,
+        r: f64,
         color: String,
     },
 }

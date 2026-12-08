@@ -112,7 +112,7 @@
 //!    no outline passed (the assembly default) the two agree.
 //! 4. EACH PART MODULE DEFINES ITS OWN `Point` type; this file
 //!    defines the assembly-level [`Point`] and converts via each
-//!    module's `to_array()` / the `[f32; 2]` outline form.
+//!    module's `to_array()` / the `[f64; 2]` outline form.
 //!
 //! No crates beyond `serde`. No local builds/tests were run for
 //! this file (workspace law: CI is the only judge).
@@ -128,7 +128,7 @@ use crate::torso::{self, TorsoSpec};
 
 /// Head-neck overlap fraction (TS attachHead law: the head is
 /// pushed 0.12 * radius INTO the torso past neck-on-neck contact).
-pub const HEAD_NECK_OVERLAP_FRACTION: f32 = 0.12;
+pub const HEAD_NECK_OVERLAP_FRACTION: f64 = 0.12;
 
 // ---------------------------------------------------------------------------
 // Assembly-level point / bbox (see API gap 4 in the module header)
@@ -137,22 +137,22 @@ pub const HEAD_NECK_OVERLAP_FRACTION: f32 = 0.12;
 /// A 2D point in BODY space, rig units, serialised as `{ x, y }`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
     /// Array form, matching the part modules' outline points.
-    pub const fn to_array(self) -> [f32; 2] {
+    pub const fn to_array(self) -> [f64; 2] {
         [self.x, self.y]
     }
 }
 
-impl From<[f32; 2]> for Point {
-    fn from(p: [f32; 2]) -> Self {
+impl From<[f64; 2]> for Point {
+    fn from(p: [f64; 2]) -> Self {
         Self::new(p[0], p[1])
     }
 }
@@ -207,8 +207,8 @@ pub struct CharacterSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArmPose {
-    pub shoulder_angle: f32,
-    pub elbow_bend: f32,
+    pub shoulder_angle: f64,
+    pub elbow_bend: f64,
 }
 
 /// Pose for one leg (degrees; overwrites the leg spec's fields on
@@ -216,8 +216,8 @@ pub struct ArmPose {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LegPose {
-    pub hip_angle: f32,
-    pub knee_bend: f32,
+    pub hip_angle: f64,
+    pub knee_bend: f64,
 }
 
 /// CharacterPose: per-limb angles plus torso bend / lean, all in
@@ -230,8 +230,8 @@ pub struct CharacterPose {
     pub arm_right: ArmPose,
     pub leg_left: LegPose,
     pub leg_right: LegPose,
-    pub torso_bend: f32,
-    pub torso_lean: f32,
+    pub torso_bend: f64,
+    pub torso_lean: f64,
 }
 
 /// The spec's REST_POSE: arms (10, 8) on both sides (slight natural
@@ -341,9 +341,9 @@ pub struct CharacterRig {
     pub outlines: CharacterOutlines,
     pub joints: CharacterJoints,
     /// Derived ground line (see GROUND in the module header).
-    pub ground_y: f32,
+    pub ground_y: f64,
     /// `ground_y` minus the highest (min-y) outline point.
-    pub height: f32,
+    pub height: f64,
     pub bbox: BBox,
     /// Paint order: legs (behind the torso hem), feet, torso,
     /// arms, hands, head last / on top. Foot entries appear only
@@ -357,7 +357,7 @@ pub struct CharacterRig {
 
 /// Mirror factor for a side: left limbs mirror local +x (outward)
 /// onto body -x; right limbs are unmirrored.
-fn mirror_x_left(is_left: bool) -> f32 {
+fn mirror_x_left(is_left: bool) -> f64 {
     if is_left {
         -1.0
     } else {
@@ -367,12 +367,12 @@ fn mirror_x_left(is_left: bool) -> f32 {
 
 /// Apply a limb attach transform (mirror in x, then translate) to
 /// one local point — the shared arm / leg attach law.
-fn attach_point(p: [f32; 2], translate: Point, mirror_x: f32) -> Point {
+fn attach_point(p: [f64; 2], translate: Point, mirror_x: f64) -> Point {
     Point::new(translate.x + mirror_x * p[0], translate.y + p[1])
 }
 
 /// Apply a limb attach transform to a whole outline.
-fn attach_outline(outline: &[[f32; 2]], translate: Point, mirror_x: f32) -> Vec<Point> {
+fn attach_outline(outline: &[[f64; 2]], translate: Point, mirror_x: f64) -> Vec<Point> {
     outline
         .iter()
         .map(|p| attach_point(*p, translate, mirror_x))
@@ -381,7 +381,7 @@ fn attach_outline(outline: &[[f32; 2]], translate: Point, mirror_x: f32) -> Vec<
 
 /// Convert a part module's `Point` (each module defines its own —
 /// API gap 4) into the assembly [`Point`] via its array form.
-fn conv<P: Into<[f32; 2]>>(p: P) -> Point {
+fn conv<P: Into<[f64; 2]>>(p: P) -> Point {
     Point::from(p.into())
 }
 
@@ -420,7 +420,7 @@ fn assemble_arm(
 
     let mirror_x = mirror_x_left(is_left);
     let local_joints = arm::compute_joints(&posed);
-    let to_body = |p: [f32; 2]| attach_point(p, shoulder_anchor, mirror_x);
+    let to_body = |p: [f64; 2]| attach_point(p, shoulder_anchor, mirror_x);
 
     // Hand: sample in hand local space, map into ARM space with the
     // hand module's own attach mapping (origin on the arm-local
@@ -457,7 +457,7 @@ struct LegAssembly {
     foot_outline: Option<Vec<Point>>,
     /// Drawn sole line for this side's foot, when present:
     /// `footAnchorBody.y + foot soleY` (FEET ruling 2).
-    sole_line: Option<f32>,
+    sole_line: Option<f64>,
 }
 
 fn assemble_leg(
@@ -478,7 +478,7 @@ fn assemble_leg(
 
     let mirror_x = mirror_x_left(is_left);
     let local_joints = leg::compute_joints(&posed);
-    let to_body = |p: [f32; 2]| attach_point(p, hip_anchor, mirror_x);
+    let to_body = |p: [f64; 2]| attach_point(p, hip_anchor, mirror_x);
     let foot_anchor = to_body(local_joints.foot_anchor.to_array());
 
     // Foot: ground-aligned frame — origin on the BODY-space
@@ -594,10 +594,10 @@ pub fn assemble_character(spec: &CharacterSpec, pose: &CharacterPose) -> Charact
     };
 
     // --- BBox + height over ALL outlines ---
-    let mut min_x = f32::INFINITY;
-    let mut min_y = f32::INFINITY;
-    let mut max_x = f32::NEG_INFINITY;
-    let mut max_y = f32::NEG_INFINITY;
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
     let mut absorb = |outline: &[Point]| {
         for p in outline {
             min_x = min_x.min(p.x);

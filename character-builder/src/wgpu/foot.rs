@@ -90,34 +90,34 @@ pub const DEFAULT_SEGMENTS: usize = 48;
 
 /// Generic default foot length (heel -> toe) in rig units
 /// (spec: default 27, range 16..40).
-pub const DEFAULT_LENGTH: f32 = 27.0;
+pub const DEFAULT_LENGTH: f64 = 27.0;
 
 /// Generic default foot height (sole -> top at ankle) in rig
 /// units (spec: default 12, range 7..20).
-pub const DEFAULT_HEIGHT: f32 = 12.0;
+pub const DEFAULT_HEIGHT: f64 = 12.0;
 
 /// Registry default foot length for `kid-shoe` (spec: smaller
 /// foot, absolute default — creation time only).
-pub const KID_DEFAULT_LENGTH: f32 = 19.0;
+pub const KID_DEFAULT_LENGTH: f64 = 19.0;
 
 /// Registry default foot height for `boot` (spec: 26, shaft
 /// included — creation time only; taller than the generic
 /// 7..20 height range because the shaft rises above the ankle).
-pub const BOOT_DEFAULT_HEIGHT: f32 = 26.0;
+pub const BOOT_DEFAULT_HEIGHT: f64 = 26.0;
 
 /// Distance from the ankle attach point (origin) down to the
 /// sole line inside the shoe, in rig units (spec: ankleDrop = 4;
 /// soleY = height - ANKLE_DROP).
-pub const ANKLE_DROP: f32 = 4.0;
+pub const ANKLE_DROP: f64 = 4.0;
 
 /// Blob centre x offset from the ankle origin, as a fraction of
 /// `length` (spec: C.x = 0.16 * length — the blob sits mostly
 /// forward of the ankle, toward the toe).
-pub const CENTRE_X_FACTOR: f32 = 0.16;
+pub const CENTRE_X_FACTOR: f64 = 0.16;
 
 /// Blob horizontal radius, as a fraction of `length`
 /// (spec: rx = 0.60 * length).
-pub const RADIUS_X_FACTOR: f32 = 0.60;
+pub const RADIUS_X_FACTOR: f64 = 0.60;
 
 // ---------------------------------------------------------------------------
 // Registry ids
@@ -143,7 +143,7 @@ impl FootType {
     /// exponent and the vertical radius as a fraction of `height`.
     /// These are part of the outline maths, applied by the sampler
     /// on both backends.
-    pub fn shape_factors(self) -> (f32, f32) {
+    pub fn shape_factors(self) -> (f64, f64) {
         match self {
             FootType::RoundToe => (2.4, 0.52),
             FootType::Shoe => (3.0, 0.55),
@@ -157,7 +157,7 @@ impl FootType {
     /// Registry default `length` for the type (creation time
     /// only): the generic default 27, EXCEPT `kid-shoe`, whose
     /// spec default is the absolute 19.
-    pub fn default_length(self) -> f32 {
+    pub fn default_length(self) -> f64 {
         match self {
             FootType::KidShoe => KID_DEFAULT_LENGTH,
             _ => DEFAULT_LENGTH,
@@ -167,7 +167,7 @@ impl FootType {
     /// Registry default `height` for the type (creation time
     /// only): the generic default 12, EXCEPT `boot`, whose spec
     /// default is the absolute 26 (shaft included).
-    pub fn default_height(self) -> f32 {
+    pub fn default_height(self) -> f64 {
         match self {
             FootType::Boot => BOOT_DEFAULT_HEIGHT,
             _ => DEFAULT_HEIGHT,
@@ -182,16 +182,16 @@ impl FootType {
 /// A 2D point in rig units, serialised as `{ x, y }` like the TS model.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
     /// Array form used by the outline / vertex data.
-    pub const fn to_array(self) -> [f32; 2] {
+    pub const fn to_array(self) -> [f64; 2] {
         [self.x, self.y]
     }
 }
@@ -208,16 +208,16 @@ pub struct FootSpec {
     pub foot_type: FootType,
     /// Heel -> toe length in rig units, default 27 (kid-shoe: 19),
     /// range 16..40.
-    pub length: f32,
+    pub length: f64,
     /// Sole -> top height at the ankle in rig units, default 12
     /// (boot: 26, shaft included), range 7..20 for non-boot types.
-    pub height: f32,
+    pub height: f64,
     /// Hex colour.
     pub fill: String,
     /// Hex colour.
     pub outline: String,
     /// Rig units, default 5.
-    pub outline_width: f32,
+    pub outline_width: f64,
 }
 
 impl FootSpec {
@@ -236,7 +236,7 @@ impl FootSpec {
     }
 
     /// This foot's sole line in local space. See [`sole_y`].
-    pub fn sole_y(&self) -> f32 {
+    pub fn sole_y(&self) -> f64 {
         sole_y(self)
     }
 
@@ -261,7 +261,7 @@ impl Default for FootSpec {
 /// (4 rig units) above this line inside the shoe, and the sampled
 /// outline never extends below it (sole clamp in
 /// [`sample_foot_outline`]).
-pub fn sole_y(spec: &FootSpec) -> f32 {
+pub fn sole_y(spec: &FootSpec) -> f64 {
     spec.height - ANKLE_DROP
 }
 
@@ -282,7 +282,7 @@ pub fn foot_centre(spec: &FootSpec) -> Point {
 /// following the canonical formula in the module header:
 /// superellipse sample around the blob centre, then the flat
 /// sole clamp (`p.y` never exceeds `soleY`).
-fn outline_point(spec: &FootSpec, centre: Point, theta: f32) -> [f32; 2] {
+fn outline_point(spec: &FootSpec, centre: Point, theta: f64) -> [f64; 2] {
     let cos = theta.cos();
     let sin = theta.sin();
     let (n, ry_factor) = spec.foot_type.shape_factors();
@@ -310,21 +310,21 @@ fn outline_point(spec: &FootSpec, centre: Point, theta: f32) -> [f32; 2] {
 ///
 /// This function is a pure function of the spec: same input, same
 /// points, on both render backends.
-pub fn sample_foot_outline(spec: &FootSpec, segments: usize) -> Vec<[f32; 2]> {
+pub fn sample_foot_outline(spec: &FootSpec, segments: usize) -> Vec<[f64; 2]> {
     if segments < 3 {
         return Vec::new();
     }
     let centre = foot_centre(spec);
     let mut points = Vec::with_capacity(segments);
     for i in 0..segments {
-        let theta = 2.0 * std::f32::consts::PI * (i as f32) / (segments as f32);
+        let theta = 2.0 * std::f64::consts::PI * (i as f64) / (segments as f64);
         points.push(outline_point(spec, centre, theta));
     }
     points
 }
 
 /// Sample the outline at the spec default of 48 segments.
-pub fn sample_foot_outline_default(spec: &FootSpec) -> Vec<[f32; 2]> {
+pub fn sample_foot_outline_default(spec: &FootSpec) -> Vec<[f64; 2]> {
     sample_foot_outline(spec, DEFAULT_SEGMENTS)
 }
 
@@ -339,7 +339,7 @@ pub fn sample_foot_outline_default(spec: &FootSpec) -> Vec<[f32; 2]> {
 /// closing the fan from the last point back to the first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TriangleFan {
-    pub vertices: Vec<[f32; 2]>,
+    pub vertices: Vec<[f64; 2]>,
     pub indices: Vec<u32>,
 }
 
@@ -348,16 +348,16 @@ pub struct TriangleFan {
 /// with a half-plane) keeps it convex, so the centroid of the
 /// sampled points lies inside the shape for every foot type in
 /// this batch, which is what a triangle fan requires.
-pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
+pub fn outline_centroid(outline: &[[f64; 2]]) -> [f64; 2] {
     if outline.is_empty() {
         return [0.0, 0.0];
     }
-    let mut sum = [0.0f32, 0.0f32];
+    let mut sum = [0.0f64, 0.0f64];
     for p in outline {
         sum[0] += p[0];
         sum[1] += p[1];
     }
-    let n = outline.len() as f32;
+    let n = outline.len() as f64;
     [sum[0] / n, sum[1] / n]
 }
 
@@ -366,7 +366,7 @@ pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
 /// order; the consuming wgpu pipeline must pick its front-face /
 /// cull settings accordingly — that choice belongs to the renderer
 /// batch, not this data helper.
-pub fn outline_to_triangle_fan(outline: &[[f32; 2]]) -> TriangleFan {
+pub fn outline_to_triangle_fan(outline: &[[f64; 2]]) -> TriangleFan {
     if outline.len() < 3 {
         return TriangleFan {
             vertices: Vec::new(),

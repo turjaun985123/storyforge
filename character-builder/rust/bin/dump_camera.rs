@@ -64,10 +64,10 @@ fn main() {
     let source = fs::read_to_string(&script_path).expect("dump_camera: cannot read script file");
     let times_text = fs::read_to_string(&times_path).expect("dump_camera: cannot read times file");
     let joint_text = fs::read_to_string(&joint_path).expect("dump_camera: cannot read joint file");
-    let times: Vec<f32> = times_text
+    let times: Vec<f64> = times_text
         .split(|c: char| c == ',' || c.is_whitespace())
         .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<f32>().expect("dump_camera: bad time in times file"))
+        .map(|s| s.parse::<f64>().expect("dump_camera: bad time in times file"))
         .collect();
     let joint: Vec<f64> = joint_text
         .split_whitespace()

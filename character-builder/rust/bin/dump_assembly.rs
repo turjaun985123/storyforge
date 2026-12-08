@@ -143,8 +143,8 @@ fn dump(preset: &str, spec: &CharacterSpec) -> String {
     // translation of the local outline — same derivation as the TS
     // dumper).
     let head = &rig.outlines.head;
-    let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
-    let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     for p in head {
         min_x = min_x.min(p.x);
         min_y = min_y.min(p.y);

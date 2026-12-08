@@ -78,12 +78,12 @@
 //! every walk key states it.)
 //!
 //! NUMERICS: interpolation is computed in f64. Sampled RESULTS
-//! are stored as f32 (poses, member state), mirroring the scene
+//! are stored as f64 (poses, member state), mirroring the scene
 //! module's practice; the residual backend drift sits far inside
 //! the parity gate (PARITY-STORY). Keyframe `t` and `x` are the
 //! exception — they are f64, because they are the DSL's
 //! canonical-compilation surface: at stage magnitudes (~574) an
-//! f32 grid step is ~6e-5, which exceeds the canonical JSON
+//! f64 grid step is ~6e-5, which exceeds the canonical JSON
 //! law's 6-decimal pin and made compiled stories diverge
 //! byte-wise from the f64 TS compiler on inexact walk fractions
 //! (AGENT-TEST fix round: morning-shift's 540→950 walk in
@@ -196,7 +196,7 @@ pub struct Keyframe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<f32>,
+    pub scale: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facing: Option<Facing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -292,7 +292,7 @@ impl DialogueLine {
 pub struct StorySpec {
     pub name: String,
     pub scene: SceneSpec,
-    pub duration: f32,
+    pub duration: f64,
     pub tracks: Vec<MemberTrack>,
     /// Dialogue lines in canonical `(start, memberId)` order.
     /// `#[serde(default)]`: stories authored before Batch 13 (and
@@ -317,8 +317,8 @@ pub struct StorySpec {
 #[serde(rename_all = "camelCase")]
 pub struct MemberState {
     pub pose: CharacterPose,
-    pub x: f32,
-    pub scale: f32,
+    pub x: f64,
+    pub scale: f64,
     pub facing: Facing,
 }
 
@@ -413,23 +413,23 @@ fn lerp(a: f64, b: f64, u: f64) -> f64 {
 /// Interpolate two poses field by field with progress `u`
 /// (spec: every numeric field of `CharacterPose` lerps with the
 /// same eased progress; plain lerp, no angle wrapping).
-pub fn lerp_pose(a: &CharacterPose, b: &CharacterPose, u: f32) -> CharacterPose {
+pub fn lerp_pose(a: &CharacterPose, b: &CharacterPose, u: f64) -> CharacterPose {
     let u = u as f64;
     let arm = |p: &ArmPose, q: &ArmPose| ArmPose {
-        shoulder_angle: lerp(p.shoulder_angle as f64, q.shoulder_angle as f64, u) as f32,
-        elbow_bend: lerp(p.elbow_bend as f64, q.elbow_bend as f64, u) as f32,
+        shoulder_angle: lerp(p.shoulder_angle as f64, q.shoulder_angle as f64, u) as f64,
+        elbow_bend: lerp(p.elbow_bend as f64, q.elbow_bend as f64, u) as f64,
     };
     let leg = |p: &LegPose, q: &LegPose| LegPose {
-        hip_angle: lerp(p.hip_angle as f64, q.hip_angle as f64, u) as f32,
-        knee_bend: lerp(p.knee_bend as f64, q.knee_bend as f64, u) as f32,
+        hip_angle: lerp(p.hip_angle as f64, q.hip_angle as f64, u) as f64,
+        knee_bend: lerp(p.knee_bend as f64, q.knee_bend as f64, u) as f64,
     };
     CharacterPose {
         arm_left: arm(&a.arm_left, &b.arm_left),
         arm_right: arm(&a.arm_right, &b.arm_right),
         leg_left: leg(&a.leg_left, &b.leg_left),
         leg_right: leg(&a.leg_right, &b.leg_right),
-        torso_bend: lerp(a.torso_bend as f64, b.torso_bend as f64, u) as f32,
-        torso_lean: lerp(a.torso_lean as f64, b.torso_lean as f64, u) as f32,
+        torso_bend: lerp(a.torso_bend as f64, b.torso_bend as f64, u) as f64,
+        torso_lean: lerp(a.torso_lean as f64, b.torso_lean as f64, u) as f64,
     }
 }
 
@@ -443,8 +443,8 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
     if t <= first.t {
         return MemberState {
             pose: first.pose,
-            x: first.x as f32,
-            scale: first.scale as f32,
+            x: first.x as f64,
+            scale: first.scale as f64,
             facing: first.facing,
         };
     }
@@ -452,8 +452,8 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
     if t >= last.t {
         return MemberState {
             pose: last.pose,
-            x: last.x as f32,
-            scale: last.scale as f32,
+            x: last.x as f64,
+            scale: last.scale as f64,
             facing: last.facing,
         };
     }
@@ -468,9 +468,9 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
     let u = if span > 0.0 { (t - a.t) / span } else { 0.0 };
     let eased = a.ease.apply(u);
     MemberState {
-        pose: lerp_pose(&a.pose, &b.pose, eased as f32),
-        x: lerp(a.x, b.x, eased) as f32,
-        scale: lerp(a.scale, b.scale, eased) as f32,
+        pose: lerp_pose(&a.pose, &b.pose, eased as f64),
+        x: lerp(a.x, b.x, eased) as f64,
+        scale: lerp(a.scale, b.scale, eased) as f64,
         // STEP function: the starting key's facing holds.
         facing: a.facing,
     }
@@ -480,7 +480,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
 /// `[0, duration]`): its track state when it has a non-empty
 /// track, else its authored scene state. Returns `None` when no
 /// cast member carries `member_id`.
-pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f32) -> Option<MemberState> {
+pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f64) -> Option<MemberState> {
     let member = story.scene.cast.iter().find(|m| m.id == member_id)?;
     let base = member_base_state(&story.name, member);
     let t = clamp_t(story, t) as f64;
@@ -492,7 +492,7 @@ pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f32) -> Option
     }
 }
 
-fn clamp_t(story: &StorySpec, t: f32) -> f32 {
+fn clamp_t(story: &StorySpec, t: f64) -> f64 {
     if t.is_nan() {
         0.0
     } else {
@@ -526,7 +526,7 @@ pub struct SegmentInfo {
 /// (clamped into `[0, duration]`), or `None` when the member does
 /// not exist or has no (non-empty) track. See [`SegmentInfo`] for
 /// the reporting convention.
-pub fn sample_segment(story: &StorySpec, member_id: &str, t: f32) -> Option<SegmentInfo> {
+pub fn sample_segment(story: &StorySpec, member_id: &str, t: f64) -> Option<SegmentInfo> {
     let member = story.scene.cast.iter().find(|m| m.id == member_id)?;
     let track = story.tracks.iter().find(|tr| tr.member_id == member_id)?;
     if track.keys.is_empty() {
@@ -590,25 +590,25 @@ pub fn sample_segment(story: &StorySpec, member_id: &str, t: f32) -> Option<Segm
 /// The canonical walk pose at `phase` cycles (any real number;
 /// `p = phase mod 1` in the mathematical sense, via
 /// `rem_euclid`, so negative phases wrap like positive ones).
-pub fn walk_pose(phase: f32) -> CharacterPose {
+pub fn walk_pose(phase: f64) -> CharacterPose {
     let p = (phase as f64).rem_euclid(1.0);
     let s = (TAU * p).sin();
     CharacterPose {
         arm_left: ArmPose {
-            shoulder_angle: (10.0 - 12.0 * s) as f32,
+            shoulder_angle: (10.0 - 12.0 * s) as f64,
             elbow_bend: 8.0,
         },
         arm_right: ArmPose {
-            shoulder_angle: (10.0 + 12.0 * s) as f32,
+            shoulder_angle: (10.0 + 12.0 * s) as f64,
             elbow_bend: 8.0,
         },
         leg_left: LegPose {
-            hip_angle: (20.0 * s) as f32,
-            knee_bend: (30.0 * (-s).max(0.0)) as f32,
+            hip_angle: (20.0 * s) as f64,
+            knee_bend: (30.0 * (-s).max(0.0)) as f64,
         },
         leg_right: LegPose {
-            hip_angle: (-20.0 * s) as f32,
-            knee_bend: (30.0 * s.max(0.0)) as f32,
+            hip_angle: (-20.0 * s) as f64,
+            knee_bend: (30.0 * s.max(0.0)) as f64,
         },
         torso_bend: 0.04,
         torso_lean: 0.0,
@@ -620,13 +620,13 @@ pub fn walk_pose(phase: f32) -> CharacterPose {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WalkKeyParams {
-    pub from_x: f32,
-    pub to_x: f32,
-    pub start_t: f32,
-    pub duration: f32,
+    pub from_x: f64,
+    pub to_x: f64,
+    pub start_t: f64,
+    pub duration: f64,
     /// Whole walk cycles across `duration` (fractional values
     /// round to the nearest quarter-cycle boundary count).
-    pub cycles: f32,
+    pub cycles: f64,
     /// Optional facing for the walk: when present, EVERY generated
     /// key carries it (ruling 3); when absent, no key does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -652,7 +652,7 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
         let phase = i as f64 / 4.0;
         keys.push(Keyframe {
             t: params.start_t as f64 + params.duration as f64 * fraction,
-            pose: Some(PoseRefOwned::Inline(walk_pose(phase as f32))),
+            pose: Some(PoseRefOwned::Inline(walk_pose(phase as f64))),
             x: Some(lerp(params.from_x as f64, params.to_x as f64, fraction)),
             scale: None,
             facing: params.facing,
@@ -679,7 +679,7 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
 /// mutated. Panics with a named error on an unknown pose id
 /// (member or keyframe) or character preset id (via the scene
 /// module's resolution).
-pub fn sample_story(story: &StorySpec, t: f32) -> SceneRig {
+pub fn sample_story(story: &StorySpec, t: f64) -> SceneRig {
     let t = clamp_t(story, t);
     let mut scene: SceneSpec = story.scene.clone();
     for member in scene.cast.iter_mut() {
@@ -798,7 +798,7 @@ pub fn validate_dialogue(story: &StorySpec) -> Vec<String> {
 /// is active on its half-open window `[start, start + duration)`.
 /// This is the dialogue half of the sample output: the players
 /// pick the latest-starting of these lines for the caption bar.
-pub fn active_dialogue(story: &StorySpec, t: f32) -> Vec<DialogueLine> {
+pub fn active_dialogue(story: &StorySpec, t: f64) -> Vec<DialogueLine> {
     let t = clamp_t(story, t) as f64;
     story
         .dialogue
@@ -822,7 +822,7 @@ pub struct SampledStory {
 /// active dialogue together. `sample_story`'s behaviour is
 /// unchanged; this is the same sampling with the dialogue half
 /// attached. The story is never mutated.
-pub fn sample_story_with_dialogue(story: &StorySpec, t: f32) -> SampledStory {
+pub fn sample_story_with_dialogue(story: &StorySpec, t: f64) -> SampledStory {
     SampledStory {
         rig: sample_story(story, t),
         dialogue: active_dialogue(story, t),
@@ -924,7 +924,7 @@ fn sample_camera_raw(keys: &[CameraKey], t: f64) -> CameraState {
 /// sample-time clamp law. A story with no camera (absent field
 /// or an empty list) samples to [`STATIC_CAMERA`] at every `t`.
 /// The story is never mutated.
-pub fn sample_camera(story: &StorySpec, t: f32) -> CameraState {
+pub fn sample_camera(story: &StorySpec, t: f64) -> CameraState {
     let keys: &[CameraKey] = story.camera.as_deref().unwrap_or(&[]);
     if keys.is_empty() {
         return STATIC_CAMERA;

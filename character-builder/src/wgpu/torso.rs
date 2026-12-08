@@ -97,15 +97,15 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_SEGMENTS: usize = 64;
 
 /// t of the waist anchor in the width profile (spec: 55% length).
-pub const WAIST_T: f32 = 0.55;
+pub const WAIST_T: f64 = 0.55;
 /// t of the chest anchor (spec: 30% length, prop/badge attach).
-pub const CHEST_T: f32 = 0.30;
+pub const CHEST_T: f64 = 0.30;
 /// Centre of the round-belly gaussian bulge (spec: belly peak).
-pub const BELLY_PEAK_T: f32 = 0.62;
+pub const BELLY_PEAK_T: f64 = 0.62;
 /// Sigma of the round-belly gaussian bulge (canonical, fixture formula).
-pub const BELLY_SIGMA: f32 = 0.13;
+pub const BELLY_SIGMA: f64 = 0.13;
 /// Peak multiplier of the round-belly profile at `BELLY_PEAK_T`.
-pub const BELLY_PEAK: f32 = 1.35;
+pub const BELLY_PEAK: f64 = 1.35;
 
 // ---------------------------------------------------------------------------
 // Registry ids
@@ -128,7 +128,7 @@ pub enum TorsoType {
 impl TorsoType {
     /// Intrinsic width profile multipliers `(top, waist, bottom)`
     /// from the spec table. See the module header.
-    pub fn profile_multipliers(self) -> (f32, f32, f32) {
+    pub fn profile_multipliers(self) -> (f64, f64, f64) {
         match self {
             TorsoType::Slim => (0.85, 0.80, 0.85),
             TorsoType::Regular => (1.00, 0.92, 0.95),
@@ -141,7 +141,7 @@ impl TorsoType {
 
     /// Spec default length for the type: `kid` is shorter (85),
     /// every other type uses the generic default (130).
-    pub fn default_length(self) -> f32 {
+    pub fn default_length(self) -> f64 {
         match self {
             TorsoType::Kid => 85.0,
             _ => 130.0,
@@ -156,16 +156,16 @@ impl TorsoType {
 /// A 2D point in rig units, serialised as `{ x, y }` like the TS model.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
     /// Array form used by the outline / vertex data.
-    pub const fn to_array(self) -> [f32; 2] {
+    pub const fn to_array(self) -> [f64; 2] {
         [self.x, self.y]
     }
 }
@@ -181,24 +181,24 @@ pub struct TorsoSpec {
     pub torso_type: TorsoType,
     /// Neck->hip distance in rig units, default 130 (kid: 85),
     /// range 80..180.
-    pub length: f32,
+    pub length: f64,
     /// Shoulder width as a fraction of length, default 0.42,
     /// range 0.25..0.65.
-    pub width_top: f32,
+    pub width_top: f64,
     /// Hip width as a fraction of length, default 0.34,
     /// range 0.20..0.60.
-    pub width_bottom: f32,
+    pub width_bottom: f64,
     /// Spine forward bend, -0.3..0.6 (0 straight, >0 hunched/elder),
     /// default 0.
-    pub bend: f32,
+    pub bend: f64,
     /// Sideways lean, -0.3..0.3, default 0.
-    pub lean: f32,
+    pub lean: f64,
     /// Hex colour: clothing / base colour of the torso shape.
     pub fill: String,
     /// Hex colour.
     pub outline: String,
     /// Rig units, default 5.
-    pub outline_width: f32,
+    pub outline_width: f64,
 }
 
 /// Computed anchor points on the torso (later-part attachment).
@@ -254,14 +254,14 @@ impl Default for TorsoSpec {
 // ---------------------------------------------------------------------------
 
 /// Clamp a profile parameter to the spine's 0..1 range.
-fn clamp_t(t: f32) -> f32 {
+fn clamp_t(t: f64) -> f64 {
     t.clamp(0.0, 1.0)
 }
 
 /// Point on the quadratic spine at `t` (0 = neck, 1 = hipCentre).
 /// See the module header for the curve definition; y is exactly
 /// `length * t`.
-pub fn spine_point(spec: &TorsoSpec, t: f32) -> [f32; 2] {
+pub fn spine_point(spec: &TorsoSpec, t: f64) -> [f64; 2] {
     let t = clamp_t(t);
     let x = spec.length
         * (2.0 * (1.0 - t) * t * (spec.bend + spec.lean / 2.0) + t * t * spec.lean);
@@ -273,7 +273,7 @@ pub fn spine_point(spec: &TorsoSpec, t: f32) -> [f32; 2] {
 /// top (t = 0) -> waist (t = 0.55) -> bottom (t = 1) for every type
 /// EXCEPT `round-belly`, whose base is the plain linear interpolation
 /// top -> bottom (no waist knot; canonical, ruling 4).
-pub fn profile_multiplier(spec: &TorsoSpec, t: f32) -> f32 {
+pub fn profile_multiplier(spec: &TorsoSpec, t: f64) -> f64 {
     let t = clamp_t(t);
     let (top, waist, bottom) = spec.torso_type.profile_multipliers();
     if spec.torso_type == TorsoType::RoundBelly {
@@ -289,7 +289,7 @@ pub fn profile_multiplier(spec: &TorsoSpec, t: f32) -> f32 {
 /// Round-belly gaussian at `t` (unit peak at `BELLY_PEAK_T`):
 ///
 ///   gauss(t) = exp( -((t - 0.62)^2) / (2 * 0.13^2) )
-pub fn belly_gauss(t: f32) -> f32 {
+pub fn belly_gauss(t: f64) -> f64 {
     let d = clamp_t(t) - BELLY_PEAK_T;
     (-(d * d) / (2.0 * BELLY_SIGMA * BELLY_SIGMA)).exp()
 }
@@ -299,7 +299,7 @@ pub fn belly_gauss(t: f32) -> f32 {
 ///
 ///   m(t) = m_base(t) + A * gauss(t),
 ///   A = BELLY_PEAK - m_base(BELLY_PEAK_T) = 0.369, so m(0.62) = 1.35.
-pub fn width_multiplier(spec: &TorsoSpec, t: f32) -> f32 {
+pub fn width_multiplier(spec: &TorsoSpec, t: f64) -> f64 {
     let m = profile_multiplier(spec, t);
     match spec.torso_type {
         TorsoType::RoundBelly => {
@@ -311,21 +311,21 @@ pub fn width_multiplier(spec: &TorsoSpec, t: f32) -> f32 {
 
 /// Authored width fraction at `t`, linearly interpolated from
 /// `width_top` (t = 0) to `width_bottom` (t = 1).
-pub fn width_fraction(spec: &TorsoSpec, t: f32) -> f32 {
+pub fn width_fraction(spec: &TorsoSpec, t: f64) -> f64 {
     let t = clamp_t(t);
     spec.width_top + (spec.width_bottom - spec.width_top) * t
 }
 
 /// Half width in rig units at `t`:
 /// `length * width_fraction(t) * width_multiplier(t) / 2`.
-pub fn half_width(spec: &TorsoSpec, t: f32) -> f32 {
+pub fn half_width(spec: &TorsoSpec, t: f64) -> f64 {
     spec.length * width_fraction(spec, t) * width_multiplier(spec, t) * 0.5
 }
 
 /// Outline point on one edge at `t`: the spine point offset by the
 /// half width in screen-space x. `side` is -1 for the left edge,
 /// +1 for the right edge (spec v0.1 screen-space offset).
-fn edge_point(spec: &TorsoSpec, t: f32, side: f32) -> [f32; 2] {
+fn edge_point(spec: &TorsoSpec, t: f64, side: f64) -> [f64; 2] {
     let [sx, sy] = spine_point(spec, t);
     [sx + side * half_width(spec, t), sy]
 }
@@ -344,7 +344,7 @@ fn edge_point(spec: &TorsoSpec, t: f32, side: f32) -> [f32; 2] {
 ///
 /// This function is a pure function of the spec: same input, same
 /// points, on both render backends.
-pub fn sample_torso_outline(spec: &TorsoSpec, segments: usize) -> Vec<[f32; 2]> {
+pub fn sample_torso_outline(spec: &TorsoSpec, segments: usize) -> Vec<[f64; 2]> {
     if segments < 4 {
         return Vec::new();
     }
@@ -354,7 +354,7 @@ pub fn sample_torso_outline(spec: &TorsoSpec, segments: usize) -> Vec<[f32; 2]> 
     // Left edge: neck-left -> hip-left, endpoint-inclusive (t = j/(k-1)).
     for j in 0..left_count {
         let t = if left_count > 1 {
-            (j as f32) / ((left_count - 1) as f32)
+            (j as f64) / ((left_count - 1) as f64)
         } else {
             0.0
         };
@@ -363,7 +363,7 @@ pub fn sample_torso_outline(spec: &TorsoSpec, segments: usize) -> Vec<[f32; 2]> 
     // Right edge: hip-right -> neck-right, endpoint-inclusive.
     for j in 0..right_count {
         let t = if right_count > 1 {
-            1.0 - (j as f32) / ((right_count - 1) as f32)
+            1.0 - (j as f64) / ((right_count - 1) as f64)
         } else {
             1.0
         };
@@ -373,7 +373,7 @@ pub fn sample_torso_outline(spec: &TorsoSpec, segments: usize) -> Vec<[f32; 2]> 
 }
 
 /// Sample the outline at the spec default of 64 segments.
-pub fn sample_torso_outline_default(spec: &TorsoSpec) -> Vec<[f32; 2]> {
+pub fn sample_torso_outline_default(spec: &TorsoSpec) -> Vec<[f64; 2]> {
     sample_torso_outline(spec, DEFAULT_SEGMENTS)
 }
 
@@ -392,7 +392,7 @@ pub fn sample_torso_outline_default(spec: &TorsoSpec) -> Vec<[f32; 2]> {
 ///   waistL/R    = spine(0.55) -/+ half width at t = 0.55
 ///   chest       = spine(0.30)                 (centre, no offset)
 pub fn compute_anchors(spec: &TorsoSpec) -> TorsoAnchors {
-    let pair = |t: f32| -> (Point, Point) {
+    let pair = |t: f64| -> (Point, Point) {
         let [sx, sy] = spine_point(spec, t);
         let hw = half_width(spec, t);
         (Point::new(sx - hw, sy), Point::new(sx + hw, sy))
@@ -427,7 +427,7 @@ pub fn compute_anchors(spec: &TorsoSpec) -> TorsoAnchors {
 /// closing the fan from the last point back to the first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TriangleFan {
-    pub vertices: Vec<[f32; 2]>,
+    pub vertices: Vec<[f64; 2]>,
     pub indices: Vec<u32>,
 }
 
@@ -437,16 +437,16 @@ pub struct TriangleFan {
 /// (extreme bend + lean) can push it outside, in which case the
 /// renderer batch — not this data helper — must triangulate
 /// differently.
-pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
+pub fn outline_centroid(outline: &[[f64; 2]]) -> [f64; 2] {
     if outline.is_empty() {
         return [0.0, 0.0];
     }
-    let mut sum = [0.0f32, 0.0f32];
+    let mut sum = [0.0f64, 0.0f64];
     for p in outline {
         sum[0] += p[0];
         sum[1] += p[1];
     }
-    let n = outline.len() as f32;
+    let n = outline.len() as f64;
     [sum[0] / n, sum[1] / n]
 }
 
@@ -455,7 +455,7 @@ pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
 /// order (clockwise in +y-down screen space); the consuming wgpu
 /// pipeline must pick its front-face / cull settings accordingly —
 /// that choice belongs to the renderer batch, not this data helper.
-pub fn outline_to_triangle_fan(outline: &[[f32; 2]]) -> TriangleFan {
+pub fn outline_to_triangle_fan(outline: &[[f64; 2]]) -> TriangleFan {
     if outline.len() < 3 {
         return TriangleFan {
             vertices: Vec::new(),

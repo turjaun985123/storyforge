@@ -40,7 +40,7 @@ use storyforge_head::story::{
     Keyframe, MemberTrack, StorySpec, WalkKeyParams,
 };
 
-const SAMPLE_TIMES: [f32; 7] = [0.0, 0.75, 1.5, 2.0, 3.5, 5.25, 6.0];
+const SAMPLE_TIMES: [f64; 7] = [0.0, 0.75, 1.5, 2.0, 3.5, 5.25, 6.0];
 const MEMBER_IDS: [&str; 2] = ["adult", "kid"];
 
 fn first_meeting() -> SceneSpec {
@@ -286,7 +286,7 @@ fn main() {
         ));
     }
     out.push_str("],\"walkPosePins\":{");
-    for (i, phase) in [0.0f32, 0.25, 0.5, 1.25].iter().enumerate() {
+    for (i, phase) in [0.0f64, 0.25, 0.5, 1.25].iter().enumerate() {
         if i > 0 {
             out.push(',');
         }

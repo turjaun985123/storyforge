@@ -43,11 +43,11 @@ must be requested. The CI coordinator wires the producers.
       M (default D/manifest.json) is the manifest written by
       scripts/export_frames.mjs: {story, duration, fps,
       frames: [{file, t}]}. fps comes from the manifest, else --fps.
-      The pinned count law: grid frames are t = i/fps for
-      i = 0 .. floor(duration*fps) - 1, PLUS one final frame at
-      exactly t = duration when duration is not on the grid
-      (duration*fps not an integer, 1e-9 tolerance) — so the frame
-      count is floor(duration*fps), +1 when duration is off-grid.
+      The pinned count law (SPEC-RENDER / PARITY-RENDER section
+      5): grid frames are t = i/fps WHILE t < duration — duration
+      itself is never a grid time — PLUS one final frame at
+      exactly t = duration, always added. Homecoming (7s @ fps 8)
+      is 56 grid frames + 1 final = 57 frames.
       Checks: the manifest's frame count and each frame's t (in
       order, 1e-9 tolerance) match that law; every listed file
       exists under the manifest's directory, is non-empty, and is
@@ -255,9 +255,17 @@ FRAME_NAME_RE = re.compile(r"^frame-(\d{4})\.svg$")
 
 
 def expected_frame_times(duration, fps):
-    grid_count = math.floor(duration * fps + EPS)
-    times = [i / fps for i in range(grid_count)]
-    if abs(duration * fps - round(duration * fps)) > EPS:
+    # SPEC-RENDER / PARITY-RENDER section 5 frame-count law: grid
+    # frames are t = i/fps WHILE t < duration (so duration itself is
+    # never a grid time), plus ONE final frame at exactly
+    # t = duration — always added. Homecoming (7s @ fps 8): 56 grid
+    # frames (t = 0 .. 6.875) + the final frame = 57.
+    times = []
+    i = 0
+    while i / fps < duration - EPS:
+        times.append(i / fps)
+        i += 1
+    if not times or abs(times[-1] - duration) > EPS:
         times.append(duration)
     return times
 
@@ -280,8 +288,7 @@ def check_frames_manifest(args, failures):
     if len(frames) != len(expected):
         failures.append(
             f"frames manifest: frame count {len(frames)} != expected {len(expected)} "
-            f"(floor(duration*fps) = {math.floor(duration * fps + EPS)}"
-            f"{'' if abs(duration * fps - round(duration * fps)) <= EPS else ', +1 for the off-grid final frame at t=duration'}) "
+            f"(grid frames with t < duration, plus the final frame at t=duration) "
             f"for duration={duration}, fps={fps}"
         )
     for i, frame in enumerate(frames):

@@ -271,7 +271,7 @@ fn member_elements(member: &PlacedMember, out: &mut Vec<String>) {
 /// (SPEC-RENDER — see the module header for the full formatting
 /// law). `t` is clamped by the samplers, exactly as in the TS
 /// sample path. The story is never mutated.
-pub fn render_frame_svg(story: &StorySpec, t: f32) -> String {
+pub fn render_frame_svg(story: &StorySpec, t: f64) -> String {
     let rig: SceneRig = sample_story(story, t);
     let camera = sample_camera(story, t);
 

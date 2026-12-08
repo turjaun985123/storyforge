@@ -54,7 +54,7 @@
 //! file (workspace law: CI is the only judge).
 
 use serde::{Deserialize, Serialize};
-use std::f32::consts::TAU;
+use std::f64::consts::TAU;
 
 /// Default outline sample count (spec: `segments = 64`).
 pub const DEFAULT_SEGMENTS: usize = 64;
@@ -79,7 +79,7 @@ pub enum HeadType {
 impl HeadType {
     /// Per-type base radius factors `(type_rx, type_ry)`, applied
     /// before the authored squash. See the module header for the table.
-    pub fn radius_factors(self) -> (f32, f32) {
+    pub fn radius_factors(self) -> (f64, f64) {
         match self {
             HeadType::Round => (1.00, 1.00),
             HeadType::OvalTall => (0.85, 1.20),
@@ -106,16 +106,16 @@ pub type BrowStyleId = String;
 /// A 2D point in rig units, serialised as `{ x, y }` like the TS model.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
     /// Array form used by the outline / vertex data.
-    pub const fn to_array(self) -> [f32; 2] {
+    pub const fn to_array(self) -> [f64; 2] {
         [self.x, self.y]
     }
 }
@@ -127,15 +127,15 @@ impl Point {
 pub struct EyesSpec {
     pub style: EyeStyleId,
     /// 0 = closed, 1 = fully open.
-    pub openness: f32,
+    pub openness: f64,
     /// Gaze direction, -1..1 on each axis.
-    pub gaze_x: f32,
-    pub gaze_y: f32,
+    pub gaze_x: f64,
+    pub gaze_y: f64,
     /// Centre-to-centre distance between the eyes, as a radius
     /// fraction (each eye sits at +/- spacing / 2).
-    pub spacing: f32,
+    pub spacing: f64,
     /// Vertical position, radius fraction.
-    pub y: f32,
+    pub y: f64,
 }
 
 /// Mouth sub-spec.
@@ -143,11 +143,11 @@ pub struct EyesSpec {
 #[serde(rename_all = "camelCase")]
 pub struct MouthSpec {
     pub style: MouthStyleId,
-    pub openness: f32,
+    pub openness: f64,
     /// Width as a radius fraction.
-    pub width: f32,
+    pub width: f64,
     /// Vertical position, radius fraction.
-    pub y: f32,
+    pub y: f64,
 }
 
 /// Brows sub-spec.
@@ -156,9 +156,9 @@ pub struct MouthSpec {
 pub struct BrowsSpec {
     pub style: BrowStyleId,
     /// -1 = lowered, +1 = raised.
-    pub raise: f32,
+    pub raise: f64,
     /// Vertical position, radius fraction.
-    pub y: f32,
+    pub y: f64,
 }
 
 /// FaceSpec: eyes + mouth + brows, all relative to the head centre.
@@ -195,17 +195,17 @@ pub struct HeadSpec {
     #[serde(rename = "type")]
     pub head_type: HeadType,
     /// Base radius in rig units, default 60, range 40..80.
-    pub radius: f32,
+    pub radius: f64,
     /// Vertical scale, 0.65..1.10, default 1.0.
-    pub squash_y: f32,
+    pub squash_y: f64,
     /// Horizontal scale, 0.80..1.25, default 1.0.
-    pub squash_x: f32,
+    pub squash_x: f64,
     /// Hex colour, e.g. `"#FFFFFF"`.
     pub fill: String,
     /// Hex colour.
     pub outline: String,
     /// Rig units, default 5.
-    pub outline_width: f32,
+    pub outline_width: f64,
     pub face: FaceSpec,
     pub anchors: HeadAnchors,
 }
@@ -263,7 +263,7 @@ impl HeadSpec {
     }
 
     /// Effective radii `(rx, ry)` after type factors and squash.
-    pub fn effective_radii(&self) -> (f32, f32) {
+    pub fn effective_radii(&self) -> (f64, f64) {
         let (type_rx, type_ry) = self.head_type.radius_factors();
         (
             self.radius * type_rx * self.squash_x,
@@ -289,7 +289,7 @@ impl Default for HeadSpec {
 // ---------------------------------------------------------------------------
 
 /// `sign(v) * |v|^exp`, the superellipse helper. Returns 0 at v = 0.
-fn signed_pow(v: f32, exp: f32) -> f32 {
+fn signed_pow(v: f64, exp: f64) -> f64 {
     if v == 0.0 {
         0.0
     } else {
@@ -305,14 +305,14 @@ fn signed_pow(v: f32, exp: f32) -> f32 {
 ///
 /// This function is a pure function of the spec: same input, same
 /// points, on both render backends.
-pub fn sample_outline(spec: &HeadSpec, segments: usize) -> Vec<[f32; 2]> {
+pub fn sample_outline(spec: &HeadSpec, segments: usize) -> Vec<[f64; 2]> {
     if segments < 3 {
         return Vec::new();
     }
     let (rx, ry) = spec.effective_radii();
     let mut points = Vec::with_capacity(segments);
     for i in 0..segments {
-        let angle = TAU * (i as f32) / (segments as f32);
+        let angle = TAU * (i as f64) / (segments as f64);
         let (s, c) = angle.sin_cos();
         let point = match spec.head_type {
             HeadType::Round
@@ -340,7 +340,7 @@ pub fn sample_outline(spec: &HeadSpec, segments: usize) -> Vec<[f32; 2]> {
 }
 
 /// Sample the outline at the spec default of 64 segments.
-pub fn sample_outline_default(spec: &HeadSpec) -> Vec<[f32; 2]> {
+pub fn sample_outline_default(spec: &HeadSpec) -> Vec<[f64; 2]> {
     sample_outline(spec, DEFAULT_SEGMENTS)
 }
 
@@ -362,10 +362,10 @@ pub fn compute_anchors(spec: &HeadSpec) -> HeadAnchors {
     let mut left = Point::new(0.0, 0.0);
     let mut right = Point::new(0.0, 0.0);
     let mut chin = Point::new(0.0, 0.0);
-    let mut min_x = f32::INFINITY;
-    let mut max_x = f32::NEG_INFINITY;
-    let mut min_y = f32::INFINITY;
-    let mut max_y = f32::NEG_INFINITY;
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
     for p in &outline {
         if p[1] < top.y {
             top = Point::new(p[0], p[1]);
@@ -407,23 +407,23 @@ pub fn compute_anchors(spec: &HeadSpec) -> HeadAnchors {
 /// closing the fan from the last point back to the first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TriangleFan {
-    pub vertices: Vec<[f32; 2]>,
+    pub vertices: Vec<[f64; 2]>,
     pub indices: Vec<u32>,
 }
 
 /// Arithmetic mean of the outline points. For the convex and
 /// near-convex silhouettes in this registry the centroid lies inside
 /// the shape, which is what a triangle fan requires.
-pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
+pub fn outline_centroid(outline: &[[f64; 2]]) -> [f64; 2] {
     if outline.is_empty() {
         return [0.0, 0.0];
     }
-    let mut sum = [0.0f32, 0.0f32];
+    let mut sum = [0.0f64, 0.0f64];
     for p in outline {
         sum[0] += p[0];
         sum[1] += p[1];
     }
-    let n = outline.len() as f32;
+    let n = outline.len() as f64;
     [sum[0] / n, sum[1] / n]
 }
 
@@ -432,7 +432,7 @@ pub fn outline_centroid(outline: &[[f32; 2]]) -> [f32; 2] {
 /// order (clockwise in +y-down screen space); the consuming wgpu
 /// pipeline must pick its front-face / cull settings accordingly —
 /// that choice belongs to the renderer batch, not this data helper.
-pub fn outline_to_triangle_fan(outline: &[[f32; 2]]) -> TriangleFan {
+pub fn outline_to_triangle_fan(outline: &[[f64; 2]]) -> TriangleFan {
     if outline.len() < 3 {
         return TriangleFan {
             vertices: Vec::new(),

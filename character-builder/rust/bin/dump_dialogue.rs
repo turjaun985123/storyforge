@@ -71,10 +71,10 @@ fn main() {
     let times_path = env::args().nth(2).expect("usage: dump_dialogue <script-file> <times-file>");
     let source = fs::read_to_string(&script_path).expect("dump_dialogue: cannot read script file");
     let times_text = fs::read_to_string(&times_path).expect("dump_dialogue: cannot read times file");
-    let times: Vec<f32> = times_text
+    let times: Vec<f64> = times_text
         .split(|c: char| c == ',' || c.is_whitespace())
         .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<f32>().expect("dump_dialogue: bad time in times file"))
+        .map(|s| s.parse::<f64>().expect("dump_dialogue: bad time in times file"))
         .collect();
 
     let story = compile(&source)

@@ -53,14 +53,14 @@ fn esc(s: &str) -> String {
     out
 }
 
-fn num(v: f32) -> String {
+fn num(v: f64) -> String {
     num64(v as f64)
 }
 
 fn num64(v: f64) -> String {
     // Pin to 6 decimals (the canonical law's precision) BEFORE
     // printing. The shortest-round-trip text of a float can sit
-    // exactly on a 6dp rounding boundary — e.g. the f32 nearest
+    // exactly on a 6dp rounding boundary — e.g. the f64 nearest
     // 5.0833333… is 5.083333492279053, whose shortest text is
     // "5.0833335", which the canonical pin then rounds UP to
     // 5.083334 while the f64 backend pins the true value DOWN

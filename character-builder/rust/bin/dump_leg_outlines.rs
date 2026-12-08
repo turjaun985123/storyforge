@@ -26,7 +26,7 @@ fn main() {
         LegType::ElderThin,
     ];
     let names = ["slim", "regular", "long", "muscular", "kid", "elder-thin"];
-    let poses = [("A", 8.0f32, 0.0f32), ("B", 18.0f32, 25.0f32)];
+    let poses = [("A", 8.0f64, 0.0f64), ("B", 18.0f64, 25.0f64)];
     let mut out = String::from("[");
     let mut first = true;
     for (i, leg_type) in types.iter().enumerate() {

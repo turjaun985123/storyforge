@@ -26,7 +26,7 @@ fn main() {
         ArmType::ElderThin,
     ];
     let names = ["slim", "regular", "long", "muscular", "kid", "elder-thin"];
-    let poses = [("A", 0.0f32, 0.0f32), ("B", 25.0f32, 35.0f32)];
+    let poses = [("A", 0.0f64, 0.0f64), ("B", 25.0f64, 35.0f64)];
     let mut out = String::from("[");
     let mut first = true;
     for (i, arm_type) in types.iter().enumerate() {

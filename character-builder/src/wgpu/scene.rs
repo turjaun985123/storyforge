@@ -117,16 +117,16 @@ use crate::torso::{TorsoSpec, TorsoType};
 /// (9:16 portrait); a scene carries its own size.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct StageSpec {
-    pub width: f32,
-    pub height: f32,
+    pub width: f64,
+    pub height: f64,
 }
 
 /// Optional sun for a horizon background (stage-space disc).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SunSpec {
-    pub x: f32,
-    pub y: f32,
-    pub r: f32,
+    pub x: f64,
+    pub y: f64,
+    pub r: f64,
     pub colour: String,
 }
 
@@ -143,7 +143,7 @@ pub enum BackgroundSpec {
     Horizon {
         sky: String,
         ground: String,
-        horizon_y: f32,
+        horizon_y: f64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sun: Option<SunSpec>,
     },
@@ -181,11 +181,11 @@ pub struct CastMember {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pose: Option<PoseRefOwned>,
     /// Stage x of the character's ground point.
-    pub x: f32,
+    pub x: f64,
     /// Default 1; authored range 0.3..=3 (range is a validation
     /// concern, not enforced here — the model stays permissive).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<f32>,
+    pub scale: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facing: Option<Facing>,
 }
@@ -256,22 +256,22 @@ impl PropKind {
 pub enum PropPrimitive {
     #[serde(rename_all = "camelCase")]
     Rect {
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
         color: String,
     },
     #[serde(rename_all = "camelCase")]
     Circle {
-        cx: f32,
-        cy: f32,
-        r: f32,
+        cx: f64,
+        cy: f64,
+        r: f64,
         color: String,
     },
     #[serde(rename_all = "camelCase")]
     Poly {
-        points: Vec<(f32, f32)>,
+        points: Vec<(f64, f64)>,
         color: String,
     },
 }
@@ -286,14 +286,14 @@ pub struct PropPlacement {
     pub id: String,
     pub kind: PropKind,
     /// Stage x of the prop's ground contact point.
-    pub x: f32,
+    pub x: f64,
     /// Stage y of the prop's ground contact point (authors
     /// normally use the scene's ground line).
-    pub y: f32,
+    pub y: f64,
     /// Default 1; authored range 0.25..=4 (range is a validation
     /// concern — see [`validate_scene_props`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<f32>,
+    pub scale: Option<f64>,
     /// Default `back`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<PropLayer>,
@@ -307,7 +307,7 @@ pub struct SceneSpec {
     pub stage: StageSpec,
     /// Authored stage-space ground line; every member's ground is
     /// snapped onto it exactly (see PLACEMENT in the header).
-    pub ground_line_y: f32,
+    pub ground_line_y: f64,
     pub background: BackgroundSpec,
     pub cast: Vec<CastMember>,
     /// Placed props (SPEC-PROPS.md). Absent = no props, and
@@ -334,18 +334,18 @@ pub enum BackgroundShape {
     #[serde(rename_all = "camelCase")]
     Rect {
         role: String,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
         fill: String,
     },
     #[serde(rename_all = "camelCase")]
     Circle {
         role: String,
-        cx: f32,
-        cy: f32,
-        r: f32,
+        cx: f64,
+        cy: f64,
+        r: f64,
         fill: String,
     },
 }
@@ -365,7 +365,7 @@ pub struct PlacedMember {
     pub outlines: crate::character::CharacterOutlines,
     pub joints: crate::character::CharacterJoints,
     /// Always the scene's `ground_line_y` (placement law).
-    pub ground_y: f32,
+    pub ground_y: f64,
     pub bbox: BBox,
 }
 
@@ -373,7 +373,7 @@ pub struct PlacedMember {
 /// `rect`: (x, y) is the TOP-LEFT corner (converted from the
 /// local bottom-left / y-up form). `circle`: (cx, cy) centre.
 /// `poly`: stage-space points in authored order. Coordinates are
-/// f64: an f32 round-trip cannot represent e.g. 216.4 to the
+/// f64: an f64 round-trip cannot represent e.g. 216.4 to the
 /// canonical 6 decimal places the cross-backend dumps pin at.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -418,7 +418,7 @@ pub struct PlacedProp {
 pub struct SceneRig {
     pub name: String,
     pub stage: StageSpec,
-    pub ground_line_y: f32,
+    pub ground_line_y: f64,
     /// Background geometry in paint order (see header).
     pub background: Vec<BackgroundShape>,
     /// Cast members in authored order (later = in front).
@@ -453,7 +453,7 @@ pub struct SceneRig {
 /// The broad row is the one the SCENE worker gate caught:
 /// ::new's 130 / 0.42 / 0.34 vs the registry's 132 / 0.52 / 0.40
 /// moved the worker's shoulders by 8.775 and its ground by 2.)
-fn registry_torso_dims(torso: TorsoType) -> (f32, f32, f32) {
+fn registry_torso_dims(torso: TorsoType) -> (f64, f64, f64) {
     match torso {
         TorsoType::Slim => (135.0, 0.38, 0.30),
         TorsoType::Regular => (130.0, 0.42, 0.34),
@@ -564,12 +564,12 @@ pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
 /// unknown id.
 pub fn resolve_pose(id: &str) -> Option<CharacterPose> {
     fn pose(
-        arm_left: (f32, f32),
-        arm_right: (f32, f32),
-        leg_left: (f32, f32),
-        leg_right: (f32, f32),
-        torso_bend: f32,
-        torso_lean: f32,
+        arm_left: (f64, f64),
+        arm_right: (f64, f64),
+        leg_left: (f64, f64),
+        leg_right: (f64, f64),
+        torso_bend: f64,
+        torso_lean: f64,
     ) -> CharacterPose {
         CharacterPose {
             arm_left: ArmPose {
@@ -694,7 +694,7 @@ fn background_shapes(spec: &SceneSpec) -> Vec<BackgroundShape> {
 /// identical to the TS registry — the props fixture is a dump of
 /// it, compared canonically.
 pub fn prop_primitives(kind: PropKind) -> Vec<PropPrimitive> {
-    fn rect(x: f32, y: f32, w: f32, h: f32, color: &str) -> PropPrimitive {
+    fn rect(x: f64, y: f64, w: f64, h: f64, color: &str) -> PropPrimitive {
         PropPrimitive::Rect {
             x,
             y,
@@ -703,7 +703,7 @@ pub fn prop_primitives(kind: PropKind) -> Vec<PropPrimitive> {
             color: color.to_string(),
         }
     }
-    fn circle(cx: f32, cy: f32, r: f32, color: &str) -> PropPrimitive {
+    fn circle(cx: f64, cy: f64, r: f64, color: &str) -> PropPrimitive {
         PropPrimitive::Circle {
             cx,
             cy,
@@ -711,7 +711,7 @@ pub fn prop_primitives(kind: PropKind) -> Vec<PropPrimitive> {
             color: color.to_string(),
         }
     }
-    fn poly(points: &[(f32, f32)], color: &str) -> PropPrimitive {
+    fn poly(points: &[(f64, f64)], color: &str) -> PropPrimitive {
         PropPrimitive::Poly {
             points: points.to_vec(),
             color: color.to_string(),
@@ -824,22 +824,22 @@ pub fn validate_scene_props(spec: &SceneSpec) -> Vec<String> {
 /// y-down: the stage top edge is the image of the local TOP edge
 /// (`y + h`), so stage y = `py - (y + h) * scale`.
 fn place_prop(placement: &PropPlacement) -> PlacedProp {
-    // Authored f32 values are pinned to 6 decimal places as they
+    // Authored f64 values are pinned to 6 decimal places as they
     // widen to f64 (the same doctrine as the DSL compiler's
-    // cam_num): 2.2f32 widens to 2.20000004768…, which would put
+    // cam_num): 2.2f64 widens to 2.20000004768…, which would put
     // placed coordinates ~2e-6 off the TS/fixture values — beyond
     // the canonical 6dp pinning the dumps compare at.
-    let pin6 = |v: f32| (v as f64 * 1e6).round() / 1e6;
+    let pin6 = |v: f64| (v as f64 * 1e6).round() / 1e6;
     let scale = pin6(placement.scale.unwrap_or(1.0));
     let px = pin6(placement.x);
     let py = pin6(placement.y);
     // Stage coordinates stay in f64 (StagePropPrimitive fields):
-    // an f32 round-trip cannot represent e.g. 216.4 to the
+    // an f64 round-trip cannot represent e.g. 216.4 to the
     // canonical 6 decimal places the cross-backend dumps pin at
-    // (216.4f32 = 216.39999389648…), the same reason the DSL
+    // (216.4f64 = 216.39999389648…), the same reason the DSL
     // compiler's keyframe numbers are f64.
-    let sx = |lx: f32| px + lx as f64 * scale;
-    let sy = |ly: f32| py - ly as f64 * scale;
+    let sx = |lx: f64| px + lx as f64 * scale;
+    let sy = |ly: f64| py - ly as f64 * scale;
     let primitives = prop_primitives(placement.kind)
         .into_iter()
         .map(|prim| match prim {
@@ -879,17 +879,17 @@ fn place_prop(placement: &PropPlacement) -> PlacedProp {
 /// Place one body-space point by the placement law.
 ///
 /// The translation is computed in f64 and only the RESULT is
-/// stored as f32: the ground snap is exact by construction
+/// stored as f64: the ground snap is exact by construction
 /// (`ty = ground_line_y - s * rig.ground_y`, so the ground point's
-/// placed y IS `ground_line_y`), and computing `ty` in f32 would
-/// round it off the line by up to an f32 ulp at stage magnitudes
+/// placed y IS `ground_line_y`), and computing `ty` in f64 would
+/// round it off the line by up to an f64 ulp at stage magnitudes
 /// (~1.2e-4 at 1500) — larger than the 1e-6 ground-contact gate
 /// (PARITY-SCENE section 4). With the f64 translation, a body point
 /// whose y equals `rig.ground_y` lands on the line exactly.
 fn place_point(p: Point, tx: f64, ty: f64, mirror: f64, scale: f64) -> Point {
     Point::new(
-        (tx + mirror * scale * p.x as f64) as f32,
-        (ty + scale * p.y as f64) as f32,
+        (tx + mirror * scale * p.x as f64) as f64,
+        (ty + scale * p.y as f64) as f64,
     )
 }
 
@@ -946,10 +946,10 @@ fn place_member(spec: &SceneSpec, member: &CastMember) -> PlacedMember {
     };
 
     // Stage-space bbox over all placed outlines.
-    let mut min_x = f32::INFINITY;
-    let mut min_y = f32::INFINITY;
-    let mut max_x = f32::NEG_INFINITY;
-    let mut max_y = f32::NEG_INFINITY;
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
     let mut absorb = |outline: &[Point]| {
         for p in outline {
             min_x = min_x.min(p.x);
