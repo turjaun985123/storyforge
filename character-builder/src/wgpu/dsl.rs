@@ -3435,7 +3435,7 @@ fn build_custom_scene(
                 }
             }
             Stmt::BlockWeather { kind, intensity, .. } => {
-                if let Some((_first, _)) = weather {
+                if let Some((_first, _, _)) = weather {
                     errors.push(format!(
                         "line {line}: duplicate 'weather' line in the scene block (at most one is allowed)"
                     ));
@@ -4560,7 +4560,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 w.state_authored = true; // rule 14, like the face verbs
                 let mut key = blank_key(t);
                 key.hold = Some(kind.clone());
-                key.hold_flip = Some(*flip);
+                key.hold_flip = Some(flip);
                 push_key(w, key, line, &member_id, false, false, &mut errors);
             }
             Action::Place { x, facing } => {
