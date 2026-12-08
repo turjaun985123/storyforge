@@ -158,3 +158,54 @@ jobs:
             character-builder/ts-arm-outlines.json
             character-builder/rust-arm-outlines.json
           if-no-files-found: ignore
+
+  hands-parity:
+    name: HANDS — typecheck, cargo check, outline + centre/tip parity
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS hand outlines + centre/tip
+        run: node scripts/dump_hand_outlines.mjs > ts-hand-outlines.json
+
+      - name: Cargo check (Rust hand mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust hand outlines + centre/tip
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_hand_outlines > ../rust-hand-outlines.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixtures + centre/tip gate)
+        run: python3 scripts/compare_hands.py --fixtures tests/fixtures/hand-golden.json --ts ts-hand-outlines.json --rust rust-hand-outlines.json
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hands-parity
+          path: |
+            character-builder/ts-hand-outlines.json
+            character-builder/rust-hand-outlines.json
+          if-no-files-found: ignore

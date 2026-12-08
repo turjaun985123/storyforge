@@ -13,3 +13,6 @@ pub mod torso;
 
 #[path = "../src/wgpu/arm.rs"]
 pub mod arm;
+
+#[path = "../src/wgpu/hand.rs"]
+pub mod hand;
