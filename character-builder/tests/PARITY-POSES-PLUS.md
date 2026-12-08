@@ -11,14 +11,17 @@ five poses and every member was glued to the ground line; this gate
 pins the new poses' assembled geometry, the compiled jump arc, and
 the sampled vertical offset at its boundaries.
 
-Status of this document: **UNVERIFIED — CI pending.** One item was
-open at authoring and is named, not hidden: the `jump` pose's
-assembled height/bbox is unpinned (§3). The second authoring-open
-item — the jump error cases' exact diagnostic wording (§8) — has
-since been closed by the coordinator completion pin recorded in
-§8: both landed compilers' wording was read from CI (run
-47986004254, TS and Rust in verbatim agreement) and pinned into
-the fixture with the match law extended to message equality.
+Status of this document: **CI-GREEN — Batch 19 closed** (runs
+47986332418 pinned verification + the confirming report run,
+19/19 jobs step-verified; assembled joints worst distance
+0.000000, sampling angle pins worst diff 3.33e-07). One item was
+open at authoring and remains open, named not hidden: the `jump`
+pose's assembled height/bbox is unpinned (§3). The second
+authoring-open item — the jump error cases' exact diagnostic
+wording (§8) — was closed by the coordinator completion pin
+recorded in §8: both landed compilers' wording was read from CI
+(run 47986004254, TS and Rust in verbatim agreement) and pinned
+into the fixture with the match law extended to message equality.
 
 Fixture: `tests/fixtures/poses-plus-golden.json`.
 

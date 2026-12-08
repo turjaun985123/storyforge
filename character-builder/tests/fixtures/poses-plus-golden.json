@@ -1,6 +1,6 @@
 {
  "fixtureVersion": "0.1",
- "status": "UNVERIFIED — CI pending final confirmation. The section 8 completion pin has LANDED (both compilers' jump error wording pinned exactly, parser layer, run 47986004254) and the the-jump t=2.5 SVG frame has been ADOPTED (TS/Rust byte agreement + coordinator read-verify, run 47986004254; pinned in render-golden.json). Only the jump pose height/bbox remains unpinned (see pendingCoordinator).",
+ "status": "CI-GREEN — Batch 19 closed: runs 47986332418 (pinned verification) + the confirming report run SUCCESS, 19/19 jobs step-verified. Assembled joints worst distance 0.000000; sampling angle pins worst diff 3.33e-07. The section 8 completion pin landed (both compilers' jump error wording pinned exactly, parser layer) and the-jump t=2.5 SVG frame was adopted under the PARITY-RENDER protocol (pinned in render-golden.json). Only the jump pose height/bbox remains unpinned (see pendingCoordinator).",
  "scope": "POSES+ batch only (SPEC-POSES-PLUS.md, Batch 19): the six new library poses (sit, kneel, crouch, point-right, run, jump) assembled on regular-adult; Keyframe.yOff and its sampling/placement law; the DSL `jump` sugar; the example story the-jump; the story_check `yoff` kind. Layered on Batches 1-18 — no earlier fixture's bytes are re-pinned here.",
  "sourceSpec": "SPEC-POSES-PLUS.md",
  "toleranceRigUnits": 0.5,
