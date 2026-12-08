@@ -46,3 +46,7 @@ path = "bin/dump_scene.rs"
 [[bin]]
 name = "dump_story"
 path = "bin/dump_story.rs"
+
+[[bin]]
+name = "dump_dsl"
+path = "bin/dump_dsl.rs"

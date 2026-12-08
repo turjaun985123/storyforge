@@ -1,0 +1,555 @@
+/**
+ * storyforge / character-builder — story DSL: parser (text -> AST).
+ *
+ * UNVERIFIED — CI pending.
+ *
+ * Source of truth: SPEC-DSL.md, "Grammar" + the canonical example.
+ * This module is the SECOND stage of the DSL pipeline:
+ *
+ *   script text --lexer.ts--> Token[] --parser.ts (this file)--> DslAst
+ *   DslAst --compiler.ts--> StorySpec
+ *
+ * The parser is purely SYNTACTIC. It knows the grammar (headers, the
+ * `at <t>:` statement forms, the six verbs pose / move / walk / face /
+ * scale / place, and the `smooth` / `facing <dir>` suffixes) but nothing
+ * about scenes, members, poses, or key compilation — name resolution and
+ * all compilation law live in compiler.ts, semantic range checks in
+ * validateStory. A script that parses clean can still fail compilation.
+ *
+ * Error law (SPEC-DSL): errors are diagnostics with line numbers, never
+ * stack traces. parse() collects ALL errors — it never throws and never
+ * fails fast. Each malformed line yields one or more diagnostics and is
+ * dropped from the AST (no partial statements); parsing resumes at the
+ * next line. Callers MUST treat any non-empty diagnostics list as "no
+ * AST worth compiling" (the compiler refuses on diagnostics, so no
+ * partial StorySpec can escape).
+ *
+ * LEXER CONTRACT (the landed lexer.ts API, aligned in the DSL CI
+ * round — INTEGRATION-DSL seam 1):
+ *
+ *   tokenize(source: string): LexResult
+ *   LexResult = { lines: LexedLine[], diagnostics: LexDiagnostic[] }
+ *   LexedLine = { line: number, source: string, tokens: LexToken[] }
+ *   LexToken = {
+ *     kind: 'word' | 'number' | 'colon' | 'invalid',
+ *     text: string,        // raw source text of the token
+ *     line: number,        // 1-based
+ *     column: number,      // 1-based, first character of the token
+ *     value?: number,      // present on 'number' tokens
+ *   }
+ *
+ * - '#' comments and blank lines produce no LexedLine, but line
+ *   numbers always refer to the original script.
+ * - 'word' covers identifiers AND keywords: pose ids like
+ *   `wave-right` and member names are single word tokens. Keywords
+ *   are recognised by the parser from word text, not by the lexer.
+ * - 'number' is a well-formed numeric literal; a malformed numeral
+ *   (e.g. `1.2.3`) arrives as an 'invalid' token plus a lexer
+ *   diagnostic, and the parser reports "expected a number" where one
+ *   is required.
+ * - The ':' after `at <t>` is its own 'colon' token, never glued to
+ *   the number.
+ * - Lexer diagnostics are folded into the parse diagnostics, so a
+ *   caller sees every problem in one list.
+ */
+
+import type { Facing } from '../scene/types';
+import { tokenize } from './lexer';
+import type { LexToken } from './lexer';
+
+/** The parser's token type: the lexer's LexToken, verbatim. */
+type Token = LexToken;
+
+export type { Facing } from '../scene/types';
+
+// ---------------------------------------------------------------------------
+// Diagnostics
+// ---------------------------------------------------------------------------
+
+/**
+ * One parse problem. `line` is 1-based (the source line that caused it);
+ * `column` is 1-based when a specific token is at fault, absent for
+ * whole-script problems (e.g. a missing header).
+ */
+export interface DslDiagnostic {
+  line: number;
+  message: string;
+  column?: number;
+}
+
+// ---------------------------------------------------------------------------
+// AST
+// ---------------------------------------------------------------------------
+
+/** `story <name> duration <seconds>` — exactly one, first statement. */
+export interface StoryHeader {
+  kind: 'story';
+  name: string;
+  /** Story length in seconds, as authored (semantic range: compiler/validator). */
+  duration: number;
+  line: number;
+}
+
+/** `scene <example-scene-id>` — exactly one (v0.1: example scenes only). */
+export interface SceneHeader {
+  kind: 'scene';
+  sceneId: string;
+  line: number;
+}
+
+/** Common head of every `at <t>: <member> <verb> ...` statement. */
+export interface StatementBase {
+  /** Absolute time in seconds of the key this statement creates. */
+  t: number;
+  /** Cast member id the statement acts on (resolved by the compiler). */
+  member: string;
+  /** 1-based source line, kept so compilation diagnostics can point back. */
+  line: number;
+}
+
+/**
+ * `at <t>: <member> pose <pose-id> [smooth] [facing <dir>]`
+ * The two suffixes may appear in either order, each at most once.
+ * `smooth` is recorded as authored; WHERE the ease lands is compilation
+ * law (SPEC-DSL), not the parser's business.
+ */
+export interface PoseStatement extends StatementBase {
+  kind: 'pose';
+  pose: string;
+  smooth: boolean;
+  facing?: Facing;
+}
+
+/**
+ * `at <t>: <member> move to <x> over <dur> [smooth]`
+ * An x move starting at t: keys at t (current x) and t + duration.
+ */
+export interface MoveStatement extends StatementBase {
+  kind: 'move';
+  toX: number;
+  duration: number;
+  smooth: boolean;
+}
+
+/**
+ * `at <t>: <member> walk to <x> over <dur> cycles <n>`
+ * Compiles via generateWalkKeys (compiler's job); `cycles` is a
+ * positive integer count of full walk cycles.
+ */
+export interface WalkStatement extends StatementBase {
+  kind: 'walk';
+  toX: number;
+  duration: number;
+  cycles: number;
+}
+
+/** `at <t>: <member> face left|right` — a facing key at t. */
+export interface FaceStatement extends StatementBase {
+  kind: 'face';
+  facing: Facing;
+}
+
+/** `at <t>: <member> scale <s>` — a scale key at t. */
+export interface ScaleStatement extends StatementBase {
+  kind: 'scale';
+  scale: number;
+}
+
+/**
+ * `at <t>: <member> place <x> [facing <dir>]`
+ * An instant x (+ optional facing) key at t — teleport/placement, no
+ * motion segment of its own.
+ */
+export interface PlaceStatement extends StatementBase {
+  kind: 'place';
+  x: number;
+  facing?: Facing;
+}
+
+export type DslStatement =
+  | PoseStatement
+  | MoveStatement
+  | WalkStatement
+  | FaceStatement
+  | ScaleStatement
+  | PlaceStatement;
+
+/**
+ * The parsed script. `story` / `scene` are null when the header is
+ * missing or too malformed to recover (a diagnostic always accompanies
+ * a null). `statements` preserves FILE order — sorting keys by time is
+ * compilation law, not parse order.
+ */
+export interface DslAst {
+  story: StoryHeader | null;
+  scene: SceneHeader | null;
+  statements: DslStatement[];
+}
+
+export interface ParseResult {
+  ast: DslAst;
+  diagnostics: DslDiagnostic[];
+}
+
+// ---------------------------------------------------------------------------
+// Per-line cursor
+// ---------------------------------------------------------------------------
+
+const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place'] as const;
+
+/**
+ * A cursor over the tokens of ONE source line. Every failed expectation
+ * records a diagnostic and poisons the line (`ok` -> false); the line's
+ * statement is then dropped, but the cursor keeps consuming so a single
+ * line can report more than one problem where that is unambiguous.
+ */
+class LineCursor {
+  private pos = 0;
+  ok = true;
+
+  constructor(
+    private readonly tokens: Token[],
+    private readonly diagnostics: DslDiagnostic[],
+  ) {}
+
+  get done(): boolean {
+    return this.pos >= this.tokens.length;
+  }
+
+  peek(): Token | undefined {
+    return this.tokens[this.pos];
+  }
+
+  /** The line number shared by this line's tokens (1 for an empty stream). */
+  get line(): number {
+    return this.tokens.length > 0 ? this.tokens[0].line : 1;
+  }
+
+  fail(message: string, token?: Token): void {
+    this.ok = false;
+    const at = token ?? this.peek();
+    if (at) {
+      this.diagnostics.push({ line: at.line, column: at.column, message });
+    } else {
+      this.diagnostics.push({ line: this.line, message });
+    }
+  }
+
+  /** Consume the next token if it is exactly this keyword, else fail. */
+  keyword(word: string, what: string): boolean {
+    const tok = this.peek();
+    if (tok && tok.kind === 'word' && tok.text === word) {
+      this.pos++;
+      return true;
+    }
+    this.fail(`expected ${what} but found ${describe(tok)}`, tok);
+    return false;
+  }
+
+  /** Consume any word token (identifier / id) as `what`, else fail. */
+  word(what: string): string | null {
+    const tok = this.peek();
+    if (tok && tok.kind === 'word') {
+      this.pos++;
+      return tok.text;
+    }
+    this.fail(`expected ${what} but found ${describe(tok)}`, tok);
+    return null;
+  }
+
+  /** Consume a number token as `what`, else fail (bad / missing number). */
+  number(what: string): number | null {
+    const tok = this.peek();
+    if (tok && tok.kind === 'number') {
+      const value = tok.value ?? Number(tok.text);
+      if (Number.isFinite(value)) {
+        this.pos++;
+        return value;
+      }
+    }
+    this.fail(`expected ${what} (a number) but found ${describe(tok)}`, tok);
+    return null;
+  }
+
+  /** Consume the ':' token, else fail. */
+  colon(what: string): boolean {
+    const tok = this.peek();
+    if (tok && tok.kind === 'colon') {
+      this.pos++;
+      return true;
+    }
+    this.fail(`expected ${what} but found ${describe(tok)}`, tok);
+    return false;
+  }
+
+  /** Consume `left` or `right` as a facing value, else fail. */
+  facing(what: string): Facing | null {
+    const tok = this.peek();
+    if (tok && tok.kind === 'word' && (tok.text === 'left' || tok.text === 'right')) {
+      this.pos++;
+      return tok.text;
+    }
+    this.fail(`expected ${what} ('left' or 'right') but found ${describe(tok)}`, tok);
+    return null;
+  }
+
+  /** Fail if anything is left on the line (trailing junk). */
+  endOfLine(context: string): void {
+    const tok = this.peek();
+    if (tok) {
+      this.fail(`unexpected ${describe(tok)} after ${context}`, tok);
+    }
+  }
+}
+
+function describe(tok: Token | undefined): string {
+  if (!tok) return 'end of line';
+  if (tok.kind === 'colon') return `':'`;
+  return `'${tok.text}'`;
+}
+
+// ---------------------------------------------------------------------------
+// Line splitting
+// ---------------------------------------------------------------------------
+
+// The lexer is line-based: each LexedLine already carries exactly one
+// source line's tokens, so there is nothing to split — parse() maps
+// LexedLine[] to token lists directly.
+
+// ---------------------------------------------------------------------------
+// Headers
+// ---------------------------------------------------------------------------
+
+function parseStoryHeader(cur: LineCursor): StoryHeader | null {
+  const line = cur.line;
+  cur.keyword('story', `'story'`);
+  const name = cur.word('a story name');
+  cur.keyword('duration', `'duration'`);
+  const duration = cur.number('a story duration in seconds');
+  cur.endOfLine('the story header');
+  if (!cur.ok || name === null || duration === null) return null;
+  return { kind: 'story', name, duration, line };
+}
+
+function parseSceneHeader(cur: LineCursor): SceneHeader | null {
+  const line = cur.line;
+  cur.keyword('scene', `'scene'`);
+  const sceneId = cur.word('a scene id');
+  cur.endOfLine('the scene header');
+  if (!cur.ok || sceneId === null) return null;
+  return { kind: 'scene', sceneId, line };
+}
+
+// ---------------------------------------------------------------------------
+// Statements
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse the suffixes of a `pose` statement: `[smooth] [facing <dir>]`
+ * in either order, each at most once. Returns null on error.
+ */
+function parsePoseSuffixes(
+  cur: LineCursor,
+): { smooth: boolean; facing?: Facing } | null {
+  let smooth = false;
+  let facing: Facing | undefined;
+  while (!cur.done) {
+    const tok = cur.peek();
+    if (tok && tok.kind === 'word' && tok.text === 'smooth' && !smooth) {
+      cur.keyword('smooth', `'smooth'`);
+      smooth = true;
+    } else if (tok && tok.kind === 'word' && tok.text === 'facing' && facing === undefined) {
+      cur.keyword('facing', `'facing'`);
+      const dir = cur.facing('a facing direction');
+      if (dir === null) return null;
+      facing = dir;
+    } else {
+      break;
+    }
+  }
+  cur.endOfLine('the pose statement');
+  if (!cur.ok) return null;
+  return facing === undefined ? { smooth } : { smooth, facing };
+}
+
+function parseStatement(cur: LineCursor): DslStatement | null {
+  const line = cur.line;
+  cur.keyword('at', `'at'`);
+  const t = cur.number('a time in seconds');
+  if (t !== null && t < 0) {
+    cur.fail(`time must not be negative (got ${t})`);
+  }
+  cur.colon(`':' after the time`);
+  const member = cur.word('a cast member name');
+  const verbTok = cur.peek();
+  const verb = cur.word('a verb (pose, move, walk, face, scale, place)');
+
+  if (verb === null || t === null || member === null) return null;
+  const base: StatementBase = { t, member, line };
+
+  switch (verb) {
+    case 'pose': {
+      const pose = cur.word('a pose id');
+      const suffix = parsePoseSuffixes(cur);
+      if (!cur.ok || pose === null || suffix === null) return null;
+      return { ...base, kind: 'pose', pose, ...suffix };
+    }
+    case 'move': {
+      cur.keyword('to', `'to'`);
+      const toX = cur.number('a target x');
+      cur.keyword('over', `'over'`);
+      const duration = cur.number('a move duration in seconds');
+      let smooth = false;
+      if (!cur.done) {
+        if (cur.peek()?.text === 'smooth') {
+          cur.keyword('smooth', `'smooth'`);
+          smooth = true;
+        }
+      }
+      cur.endOfLine('the move statement');
+      if (!cur.ok || toX === null || duration === null) return null;
+      return { ...base, kind: 'move', toX, duration, smooth };
+    }
+    case 'walk': {
+      cur.keyword('to', `'to'`);
+      const toX = cur.number('a target x');
+      cur.keyword('over', `'over'`);
+      const duration = cur.number('a walk duration in seconds');
+      cur.keyword('cycles', `'cycles'`);
+      const cyclesTok = cur.peek();
+      const cycles = cur.number('a cycle count');
+      if (cycles !== null && (!Number.isInteger(cycles) || cycles <= 0)) {
+        cur.fail(`cycles must be a positive integer (got ${cyclesTok?.text ?? '?'})`, cyclesTok);
+      }
+      cur.endOfLine('the walk statement');
+      if (!cur.ok || toX === null || duration === null || cycles === null) return null;
+      return { ...base, kind: 'walk', toX, duration, cycles };
+    }
+    case 'face': {
+      const facing = cur.facing('a facing direction');
+      cur.endOfLine('the face statement');
+      if (!cur.ok || facing === null) return null;
+      return { ...base, kind: 'face', facing };
+    }
+    case 'scale': {
+      const scale = cur.number('a scale factor');
+      cur.endOfLine('the scale statement');
+      if (!cur.ok || scale === null) return null;
+      return { ...base, kind: 'scale', scale };
+    }
+    case 'place': {
+      const x = cur.number('an x position');
+      let facing: Facing | undefined;
+      if (!cur.done) {
+        if (cur.peek()?.text === 'facing') {
+          cur.keyword('facing', `'facing'`);
+          const dir = cur.facing('a facing direction');
+          if (dir === null) return null;
+          facing = dir;
+        }
+      }
+      cur.endOfLine('the place statement');
+      if (!cur.ok || x === null) return null;
+      return facing === undefined
+        ? { ...base, kind: 'place', x }
+        : { ...base, kind: 'place', x, facing };
+    }
+    default: {
+      cur.fail(
+        `unknown verb '${verb}' (expected one of: ${VERBS.join(', ')})`,
+        verbTok,
+      );
+      return null;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse a DSL script into an AST plus all diagnostics found.
+ *
+ * Header law enforced here (structure only, per SPEC-DSL):
+ * - exactly one `story` header, and it must be the first statement;
+ * - exactly one `scene` header, after the story header;
+ * - no `at` statement before both headers have appeared.
+ * Violations are diagnostics; well-formed statements are still parsed
+ * and returned so the caller sees the full picture, but any diagnostic
+ * means the AST must not be compiled.
+ */
+export function parse(script: string): ParseResult {
+  const diagnostics: DslDiagnostic[] = [];
+  const ast: DslAst = { story: null, scene: null, statements: [] };
+
+  const lexed = tokenize(script);
+  for (const d of lexed.diagnostics) {
+    diagnostics.push({ line: d.line, column: d.column, message: d.message });
+  }
+  const lines: Token[][] = lexed.lines.map((l) => l.tokens);
+  let seenStory = false;
+  let seenScene = false;
+
+  for (const lineTokens of lines) {
+    const first = lineTokens[0];
+    const cur = new LineCursor(lineTokens, diagnostics);
+
+    if (first.kind === 'word' && first.text === 'story') {
+      if (seenStory) {
+        cur.fail(`duplicate 'story' header (exactly one is allowed)`, first);
+        continue;
+      }
+      if (seenScene || ast.statements.length > 0) {
+        cur.fail(`'story' header must be the first statement in the script`, first);
+      }
+      seenStory = true;
+      const header = parseStoryHeader(cur);
+      if (header && !ast.story) ast.story = header;
+      continue;
+    }
+
+    if (first.kind === 'word' && first.text === 'scene') {
+      if (seenScene) {
+        cur.fail(`duplicate 'scene' header (exactly one is allowed)`, first);
+        continue;
+      }
+      if (!seenStory) {
+        cur.fail(`'scene' header appears before the 'story' header`, first);
+      }
+      if (ast.statements.length > 0) {
+        cur.fail(`'scene' header must come before all statements`, first);
+      }
+      seenScene = true;
+      const header = parseSceneHeader(cur);
+      if (header && !ast.scene) ast.scene = header;
+      continue;
+    }
+
+    if (first.kind === 'word' && first.text === 'at') {
+      if (!seenStory) {
+        cur.fail(`statement before the 'story' header`, first);
+      } else if (!seenScene) {
+        cur.fail(`statement before the 'scene' header`, first);
+      }
+      const statement = parseStatement(cur);
+      if (statement) ast.statements.push(statement);
+      continue;
+    }
+
+    cur.fail(
+      `unrecognised line starting with ${describe(first)} ` +
+        `(expected 'story', 'scene', or 'at')`,
+      first,
+    );
+  }
+
+  if (!seenStory) {
+    diagnostics.push({ line: 1, message: `missing 'story' header` });
+  }
+  if (!seenScene) {
+    diagnostics.push({ line: 1, message: `missing 'scene' header` });
+  }
+
+  return { ast, diagnostics };
+}

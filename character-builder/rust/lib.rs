@@ -31,3 +31,6 @@ pub mod scene;
 
 #[path = "../src/wgpu/story.rs"]
 pub mod story;
+
+#[path = "../src/wgpu/dsl.rs"]
+pub mod dsl;

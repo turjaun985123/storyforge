@@ -1,0 +1,467 @@
+{
+  "fixtureVersion": "0.1",
+  "status": "UNVERIFIED — CI pending",
+  "scope": "DSL batch only (SPEC-DSL.md, Shared Contract v0.1, Batch 10). One canonical script ('the-wave.story') that must compile to exactly the story pinned in story-golden.json, plus pinned compile-error cases. Nothing here was captured from a compiler run; the expected story is copied from story-golden.json (the CI-green STORY batch fixture) and the error expectations are derived from SPEC-DSL's grammar and compilation law.",
+  "sourceSpec": "SPEC-DSL.md",
+  "expectedStorySource": "tests/fixtures/story-golden.json -> story (copied verbatim, then the normalization below applied).",
+  "normalization": [
+    "Keys whose name starts with '_' are fixture annotations, not model data (story-golden carries them on the kid hold key and on scene cast members). They are stripped from expectedStory and MUST be stripped/ignored by comparators on both sides.",
+    "story.scene.resolvedCast in story-golden is a STORY-fixture derivation (the fully resolved member specs, pinned for the sampler gate), NOT part of the authored StorySpec. The DSL compiler emits the scene exactly as the scene layer defines first-meeting, so resolvedCast is omitted from expectedStory.",
+    "Everything else — every keyframe field, every float — is byte-for-byte the story-golden story. In particular the kid hold key keeps pose 'rest' explicitly (SPEC-DSL pin: place keys carry the member's scene pose id) and the adult eases sit on keys t=0 and t=4.5 (starting-key ease law)."
+  ],
+  "canonicalJsonLaw": "Canonical JSON (the byte-equality form for §3 of PARITY-DSL): UTF-8, object keys sorted lexicographically by Unicode code point, arrays in authored order, separators ',' and ':' with NO whitespace, strings JSON-escaped minimally (only \", \\, and control characters). Numbers: a number whose value is integral is written with no decimal point and no exponent (940, not 940.0); any other number is written in the shortest decimal form that round-trips to the same IEEE-754 double (0.875, 1.5, 0.04). Both backends canonicalize their compiler output through this form before byte comparison; the comparison is on the canonical bytes, not on either backend's native serializer output.",
+  "script": {
+    "file": "examples/the-wave.story",
+    "text": "story the-wave duration 6\nscene first-meeting\n\nat 0: kid place 940 facing left\nat 0: adult pose rest smooth\nat 1.5: adult pose wave-right\nat 4.5: adult pose wave-right smooth\nat 6: adult pose rest\nat 0.5: kid walk to 700 over 3 cycles 2\nat 6: kid pose rest facing left\n",
+    "note": "Statement lines are verbatim the canonical example in SPEC-DSL.md. SPEC-DSL's code block carries two trailing spec-editor comments (after the kid place line and after the final line); comments are stripped by the lexer, so they are omitted from the canonical file text — the compiled output is identical with or without them."
+  },
+  "expectedStory": {
+    "name": "the-wave",
+    "duration": 6,
+    "scene": {
+      "name": "first-meeting",
+      "stage": {
+        "width": 1080,
+        "height": 1920
+      },
+      "groundLineY": 1500,
+      "background": {
+        "kind": "horizon",
+        "sky": "#BFE7FF",
+        "ground": "#8ED081",
+        "horizonY": 1500,
+        "sun": {
+          "x": 880,
+          "y": 260,
+          "r": 90,
+          "colour": "#FFD93D"
+        }
+      },
+      "cast": [
+        {
+          "id": "adult",
+          "character": "regular-adult",
+          "pose": "wave-right",
+          "x": 340
+        },
+        {
+          "id": "kid",
+          "character": "kid",
+          "pose": "rest",
+          "x": 700,
+          "facing": "left"
+        }
+      ]
+    },
+    "tracks": [
+      {
+        "memberId": "adult",
+        "keys": [
+          {
+            "t": 0,
+            "pose": "rest",
+            "x": 340,
+            "ease": "smooth"
+          },
+          {
+            "t": 1.5,
+            "pose": "wave-right"
+          },
+          {
+            "t": 4.5,
+            "pose": "wave-right",
+            "ease": "smooth"
+          },
+          {
+            "t": 6,
+            "pose": "rest"
+          }
+        ]
+      },
+      {
+        "memberId": "kid",
+        "keys": [
+          {
+            "t": 0,
+            "pose": "rest",
+            "x": 940,
+            "facing": "left"
+          },
+          {
+            "t": 0.5,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 940.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 0.875,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 910.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 1.25,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 880.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 1.625,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "legRight": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 850.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 2.0,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 820.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 2.375,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 790.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 2.75,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 760.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 3.125,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 22.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": -2.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": -20.0,
+                "kneeBend": 30.0
+              },
+              "legRight": {
+                "hipAngle": 20.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 730.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 3.5,
+            "pose": {
+              "armLeft": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "armRight": {
+                "shoulderAngle": 10.0,
+                "elbowBend": 8.0
+              },
+              "legLeft": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "legRight": {
+                "hipAngle": 0.0,
+                "kneeBend": 0.0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0.0
+            },
+            "x": 700.0,
+            "facing": "left",
+            "ease": "linear"
+          },
+          {
+            "t": 6,
+            "pose": "rest",
+            "facing": "left"
+          }
+        ]
+      }
+    ]
+  },
+  "expectedTracksSummary": {
+    "adult": "4 keys: {t 0, pose rest, x 340, ease smooth} {t 1.5, pose wave-right} {t 4.5, pose wave-right, ease smooth} {t 6, pose rest}. The script's 'smooth' on the t=0 and t=4.5 statements lands as ease on those very keys (starting-key ease law, INTEGRATION-STORY ruling 1): the t=0 statement's smooth governs the 0->1.5 rise; the t=4.5 statement's smooth governs the 4.5->6 settle.",
+    "kid": "11 keys: {t 0, pose rest, x 940, facing left} (the place key, carrying the scene pose id per the SPEC-DSL pin) + the 9 generateWalkKeys keys (t 0.5..3.5, x 940->700, facing left on every key, ease linear) + {t 6, pose rest, facing left}."
+  },
+  "errorCases": [
+    {
+      "id": "unknown-pose",
+      "name": "Unknown pose id",
+      "script": "story bad-pose duration 4\nscene first-meeting\n\nat 1: adult pose backflip\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 4,
+          "contains": [
+            "unknown pose",
+            "backflip"
+          ]
+        }
+      ],
+      "note": "Pose ids resolve against the pose library (rest, wave-right, step, sit-prep, think). 'backflip' is not one; the diagnostic names the offending id."
+    },
+    {
+      "id": "unknown-member",
+      "name": "Unknown cast member",
+      "script": "story bad-member duration 4\nscene first-meeting\nat 1: ghost pose rest\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 3,
+          "contains": [
+            "unknown member",
+            "ghost"
+          ]
+        }
+      ],
+      "note": "Members resolve against the scene's cast ids (first-meeting: adult, kid). 'ghost' is not in the cast."
+    },
+    {
+      "id": "unknown-scene",
+      "name": "Unknown example scene id",
+      "script": "story bad-scene duration 4\nscene mars-base\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 2,
+          "contains": [
+            "unknown scene",
+            "mars-base"
+          ]
+        }
+      ],
+      "note": "v0.1 scenes are example scenes only (first-meeting, worker-at-dawn). 'mars-base' does not exist."
+    },
+    {
+      "id": "duplicate-t-conflict",
+      "name": "Two keys at the same t setting the same field",
+      "script": "story dup-keys duration 6\nscene first-meeting\nat 2: adult pose rest\nat 2: adult pose wave-right\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 4,
+          "contains": [
+            "conflicting",
+            "adult",
+            "2"
+          ]
+        }
+      ],
+      "note": "Equal-t keys for one member MERGE only when they set disjoint fields (SPEC-DSL compilation law). Two poses at t=2 conflict; the diagnostic is reported on the SECOND statement's line and names the member. The first statement (line 3) is not itself an error."
+    },
+    {
+      "id": "walk-cycles-zero",
+      "name": "Walk with cycles 0",
+      "script": "story bad-walk duration 6\nscene first-meeting\nat 1: kid walk to 700 over 2 cycles 0\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 3,
+          "contains": [
+            "cycles",
+            "positive"
+          ]
+        }
+      ],
+      "note": "generateWalkKeys requires cycles >= 1 (cycles*4+1 keys). cycles 0 would emit a single key and no walk; rejected at compile time, naming the cycles argument."
+    },
+    {
+      "id": "statement-before-header",
+      "name": "Action statement before the story header",
+      "script": "at 0: adult pose rest\nstory late-header duration 4\nscene first-meeting\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 1,
+          "contains": [
+            "before",
+            "story"
+          ]
+        }
+      ],
+      "note": "The story header must be the FIRST statement (SPEC-DSL grammar). Line 1 is an action with no story to attach to. Line 2's header arriving late does not rescue it; a compiler may additionally flag the misplaced header, but the line-1 diagnostic is the pinned one."
+    },
+    {
+      "id": "collect-all-errors",
+      "name": "Multiple independent errors are ALL collected (no fail-fast)",
+      "script": "story many-errors duration 6\nscene first-meeting\nat 1: adult pose backflip\nat 2: ghost pose rest\nat 3: kid walk to 700 over 2 cycles 0\n",
+      "expectStory": null,
+      "expectDiagnostics": [
+        {
+          "line": 3,
+          "contains": [
+            "unknown pose",
+            "backflip"
+          ]
+        },
+        {
+          "line": 4,
+          "contains": [
+            "unknown member",
+            "ghost"
+          ]
+        },
+        {
+          "line": 5,
+          "contains": [
+            "cycles",
+            "positive"
+          ]
+        }
+      ],
+      "note": "SPEC-DSL: compilation collects ALL errors and returns them; no partial StorySpec. All three diagnostics must appear, in line order, from BOTH backends. A fail-fast compiler stops at line 3 and fails this case."
+    }
+  ],
+  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so; otherwise the diagnostic set must be exactly the pinned set. Both backends must satisfy the same expectations independently."
+}

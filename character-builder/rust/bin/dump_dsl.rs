@@ -1,0 +1,265 @@
+//! storyforge / character-builder — Rust DSL dumper (CI harness).
+//! UNVERIFIED — CI pending
+//!
+//! Usage: cargo run --bin dump_dsl -- <inputs-dir>
+//!
+//! Compiles every *.story file in <inputs-dir> (sorted by file
+//! name) with the Rust DSL compiler (src/wgpu/dsl.rs) and prints
+//! one JSON object to stdout in the same shape as the TS dumper
+//! (scripts/dump_dsl.mjs):
+//!
+//!   { "<stem>": { "story": <StorySpec|null>,
+//!                 "diagnostics": [{ "line", "message" }] }, ... }
+//!
+//! Each script is compiled TWICE and the two serialized results
+//! must be byte-identical — the determinism half of PARITY-DSL
+//! section 6 lives here; a mismatch panics (non-zero exit).
+//!
+//! This crate depends on serde only (no serde_json), so the story
+//! is serialized by the small hand-rolled writer below, mirroring
+//! the dump_story.rs pattern. It covers exactly the shapes the
+//! DSL v0.1 compiler can emit: scenes are example scenes, whose
+//! cast members reference characters by preset id and poses by id;
+//! keyframe poses may additionally be inline CharacterPoses (the
+//! walk expansion). An inline CharacterSpec in a cast member is
+//! unreachable from example scenes and panics loudly if met.
+
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+
+use storyforge_head::character::CharacterPose;
+use storyforge_head::dsl::compile;
+use storyforge_head::scene::{
+    BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned, SceneSpec,
+};
+use storyforge_head::story::{Ease, Keyframe, StorySpec};
+
+fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn num(v: f32) -> String {
+    if v == v.trunc() && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        format!("{}", v)
+    }
+}
+
+fn facing_json(f: Facing) -> &'static str {
+    match f {
+        Facing::Left => "\"left\"",
+        Facing::Right => "\"right\"",
+    }
+}
+
+fn pose_json(p: &CharacterPose) -> String {
+    format!(
+        "{{\"armLeft\":{{\"elbowBend\":{},\"shoulderAngle\":{}}},\"armRight\":{{\"elbowBend\":{},\"shoulderAngle\":{}}},\"legLeft\":{{\"hipAngle\":{},\"kneeBend\":{}}},\"legRight\":{{\"hipAngle\":{},\"kneeBend\":{}}},\"torsoBend\":{},\"torsoLean\":{}}}",
+        num(p.arm_left.elbow_bend),
+        num(p.arm_left.shoulder_angle),
+        num(p.arm_right.elbow_bend),
+        num(p.arm_right.shoulder_angle),
+        num(p.leg_left.hip_angle),
+        num(p.leg_left.knee_bend),
+        num(p.leg_right.hip_angle),
+        num(p.leg_right.knee_bend),
+        num(p.torso_bend),
+        num(p.torso_lean),
+    )
+}
+
+fn pose_ref_json(p: &PoseRefOwned) -> String {
+    match p {
+        PoseRefOwned::Id(id) => esc(id),
+        PoseRefOwned::Inline(pose) => pose_json(pose),
+    }
+}
+
+fn background_json(b: &BackgroundSpec) -> String {
+    match b {
+        BackgroundSpec::Flat { colour } => {
+            format!("{{\"colour\":{},\"kind\":\"flat\"}}", esc(colour))
+        }
+        BackgroundSpec::Horizon {
+            sky,
+            ground,
+            horizon_y,
+            sun,
+        } => {
+            let sun_json = match sun {
+                Some(s) => format!(
+                    ",\"sun\":{{\"colour\":{},\"r\":{},\"x\":{},\"y\":{}}}",
+                    esc(&s.colour),
+                    num(s.r),
+                    num(s.x),
+                    num(s.y)
+                ),
+                None => String::new(),
+            };
+            format!(
+                "{{\"ground\":{},\"horizonY\":{},\"kind\":\"horizon\",\"sky\":{}{}}}",
+                esc(ground),
+                num(*horizon_y),
+                esc(sky),
+                sun_json
+            )
+        }
+    }
+}
+
+fn member_json(m: &CastMember) -> String {
+    let character = match &m.character {
+        CharacterRef::Preset(id) => esc(id),
+        CharacterRef::Inline(_) => {
+            panic!("dump_dsl: inline CharacterSpec in a cast member is unreachable from example scenes")
+        }
+    };
+    let mut out = format!("{{\"character\":{},\"id\":{}", character, esc(&m.id));
+    if let Some(pose) = &m.pose {
+        out.push_str(&format!(",\"pose\":{}", pose_ref_json(pose)));
+    }
+    out.push_str(&format!(",\"x\":{}", num(m.x)));
+    if let Some(scale) = m.scale {
+        out.push_str(&format!(",\"scale\":{}", num(scale)));
+    }
+    if let Some(facing) = m.facing {
+        out.push_str(&format!(",\"facing\":{}", facing_json(facing)));
+    }
+    out.push('}');
+    out
+}
+
+fn scene_json(s: &SceneSpec) -> String {
+    let cast: Vec<String> = s.cast.iter().map(member_json).collect();
+    format!(
+        "{{\"background\":{},\"cast\":[{}],\"groundLineY\":{},\"name\":{},\"stage\":{{\"height\":{},\"width\":{}}}}}",
+        background_json(&s.background),
+        cast.join(","),
+        num(s.ground_line_y),
+        esc(&s.name),
+        num(s.stage.height),
+        num(s.stage.width),
+    )
+}
+
+fn key_json(k: &Keyframe) -> String {
+    let mut out = String::from("{");
+    let mut first = true;
+    let mut push = |out: &mut String, field: &str, value: String| {
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        out.push_str(&format!("\"{}\":{}", field, value));
+    };
+    push(&mut out, "t", num(k.t));
+    if let Some(pose) = &k.pose {
+        push(&mut out, "pose", pose_ref_json(pose));
+    }
+    if let Some(x) = k.x {
+        push(&mut out, "x", num(x));
+    }
+    if let Some(scale) = k.scale {
+        push(&mut out, "scale", num(scale));
+    }
+    if let Some(facing) = k.facing {
+        push(&mut out, "facing", facing_json(facing).to_string());
+    }
+    if let Some(ease) = k.ease {
+        push(
+            &mut out,
+            "ease",
+            match ease {
+                Ease::Linear => "\"linear\"".to_string(),
+                Ease::Smooth => "\"smooth\"".to_string(),
+            },
+        );
+    }
+    out.push('}');
+    out
+}
+
+fn story_json(s: &StorySpec) -> String {
+    let tracks: Vec<String> = s
+        .tracks
+        .iter()
+        .map(|t| {
+            let keys: Vec<String> = t.keys.iter().map(key_json).collect();
+            format!(
+                "{{\"keys\":[{}],\"memberId\":{}}}",
+                keys.join(","),
+                esc(&t.member_id)
+            )
+        })
+        .collect();
+    format!(
+        "{{\"duration\":{},\"name\":{},\"scene\":{},\"tracks\":[{}]}}",
+        num(s.duration),
+        esc(&s.name),
+        scene_json(&s.scene),
+        tracks.join(",")
+    )
+}
+
+/// Parse a `line N: message` diagnostic string into (line, message).
+fn diag_json(d: &str) -> String {
+    if let Some(rest) = d.strip_prefix("line ") {
+        if let Some((line, message)) = rest.split_once(": ") {
+            return format!("{{\"line\":{},\"message\":{}}}", line, esc(message));
+        }
+    }
+    format!("{{\"line\":0,\"message\":{}}}", esc(d))
+}
+
+fn main() {
+    let dir = env::args().nth(1).expect("usage: dump_dsl <inputs-dir>");
+    let mut paths: Vec<PathBuf> = fs::read_dir(&dir)
+        .expect("dump_dsl: cannot read inputs dir")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().map(|x| x == "story").unwrap_or(false))
+        .collect();
+    paths.sort();
+
+    let mut entries: Vec<String> = Vec::new();
+    for path in &paths {
+        let stem = path
+            .file_stem()
+            .expect("story file stem")
+            .to_string_lossy()
+            .into_owned();
+        let source = fs::read_to_string(path).expect("dump_dsl: cannot read story file");
+        let render = |result: &Result<StorySpec, Vec<String>>| -> String {
+            match result {
+                Ok(story) => format!(
+                    "{{\"diagnostics\":[],\"story\":{}}}",
+                    story_json(story)
+                ),
+                Err(diags) => {
+                    let ds: Vec<String> = diags.iter().map(|d| diag_json(d)).collect();
+                    format!("{{\"diagnostics\":[{}],\"story\":null}}", ds.join(","))
+                }
+            }
+        };
+        let first = render(&compile(&source));
+        let second = render(&compile(&source));
+        assert_eq!(first, second, "dump_dsl: nondeterministic compile for {stem}");
+        entries.push(format!("{}:{}", esc(&stem), first));
+    }
+    println!("{{{}}}", entries.join(","));
+}

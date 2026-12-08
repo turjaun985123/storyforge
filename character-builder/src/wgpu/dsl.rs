@@ -1,0 +1,1112 @@
+//! UNVERIFIED — CI pending
+//!
+//! storyforge / character-builder — STORY DSL (Batch 10),
+//! wgpu (Rust) mirror.
+//!
+//! This file is the Rust half of the `.story` script compiler
+//! defined in `SPEC-DSL.md`: it lexes, parses, and compiles a
+//! tiny line-based script into the crate's [`StorySpec`]
+//! (`story::StorySpec`), mirroring the TypeScript compiler. The
+//! agent writes scripts, not JSON. There is NO rendering, device,
+//! or playback code here — data in, data out.
+//!
+//! PUBLIC ENTRY: [`compile`]`(script) -> Result<StorySpec,
+//! Vec<String>>`. Diagnostics are human-readable strings, each
+//! prefixed `line N:` (1-based physical line), NEVER stack
+//! traces; compilation collects ALL errors it can (it does not
+//! fail fast) and returns NO partial story — any diagnostic at
+//! all means `Err`.
+//!
+//! GRAMMAR (line-based; `#` starts a comment; blank lines are
+//! ignored; indentation is insignificant; tokens are separated by
+//! whitespace; the colon after the time may be attached to the
+//! time token — `at 0:` — or stand alone — `at 0 :`):
+//!
+//! ```text
+//! story <name> duration <seconds>     exactly one, first statement
+//! scene <example-scene-id>            exactly one, before any `at`
+//!
+//! at <t>: <member> pose <pose-id> [smooth] [facing <dir>]
+//! at <t>: <member> place <x> [facing <dir>]
+//! at <t>: <member> move to <x> over <dur> [smooth]
+//! at <t>: <member> walk to <x> over <dur> cycles <n>
+//! at <t>: <member> face left|right
+//! at <t>: <member> scale <s>
+//! ```
+//!
+//! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
+//! fixture — `tests/fixtures/story-golden.json`, the-wave — is
+//! the ground truth wherever SPEC-DSL's prose is ambiguous, and
+//! each such case is flagged below):
+//!
+//!  1. HEADERS. `story` must be the first statement and `scene`
+//!     must precede every `at`. Duplicates are diagnostics; the
+//!     first header wins. If either header is missing or broken,
+//!     the semantic phase is skipped and the collected
+//!     diagnostics are returned.
+//!  2. SCENES. v0.1 resolves example scenes by id only, via
+//!     [`resolve_example_scene`]: `first-meeting` and
+//!     `worker-at-dawn`, mirroring the TS example-scene registry
+//!     field for field (ids, colours, cast, poses, facings).
+//!     An unknown id is a diagnostic, never a fallback scene.
+//!  3. TRACKED STATE (file order). Compilation walks statements
+//!     in FILE order (not time order) maintaining, per member,
+//!     a tracked `x` (seeded from the member's scene `x`) and a
+//!     tracked facing (seeded from the member's AUTHORED scene
+//!     facing — `None` when the scene omits it). `place`, `move`,
+//!     and `walk` update the tracked x to their target; `face`,
+//!     `place ... facing`, and `pose ... facing` update the
+//!     tracked facing.
+//!  4. POSE. `pose <id>` authors `{ t, pose: id }`. The id must
+//!     resolve via `scene::resolve_pose` (unknown id =
+//!     diagnostic). A `facing <dir>` suffix adds `facing` to the
+//!     same key. `smooth` adds `ease: smooth` TO THE KEY THE
+//!     STATEMENT CREATES — FIXTURE WINS: SPEC-DSL's prose says
+//!     the ease lands on the previous key, but the golden story
+//!     carries it on the created key (the-wave adult: ease on
+//!     t=0 and t=4.5, the keys the `smooth` statements create;
+//!     there is no previous key at t=0 at all). Semantically:
+//!     the motion STARTING at the created key is smooth, which
+//!     is exactly the story model's starting-key ease law.
+//!  5. PLACE. `place <x>` authors an instant key
+//!     `{ t, x, facing? }` at the member's current position
+//!     change — no motion segment. Per the SPEC-DSL pin, a place
+//!     key also carries the member's scene pose WHEN that pose
+//!     is a plain id (the-wave kid: scene pose `rest`, so the
+//!     hold key is `{0, pose: rest, x: 940, facing: left}`,
+//!     exactly the fixture's hold key). When the scene pose is
+//!     absent or inline, no pose field is written (resolution
+//!     falls back to the scene state).
+//!  6. MOVE. `move to <x> over <dur>` authors TWO keys: a start
+//!     key `{ t, x: tracked x }` and an end key `{ t+dur, x }`.
+//!     `smooth` writes `ease: smooth` onto the START key (the
+//!     segment the move spans starts there — both readings of
+//!     the spec agree here). The tracked x becomes the target.
+//!  7. WALK. `walk to <x> over <dur> cycles <n>` compiles via
+//!     `story::generate_walk_keys` with `fromX` = the tracked
+//!     x, `startT` = t, and `facing` = the tracked facing (so a
+//!     member whose facing was authored — in the scene or by an
+//!     earlier statement — carries it on EVERY generated key,
+//!     per the story batch's ruling 3; a member with no authored
+//!     facing generates keys with no facing field). `cycles`
+//!     must be a whole number >= 1. The tracked x becomes the
+//!     target; the tracked facing is unchanged.
+//!  8. FACE / SCALE. `face <dir>` authors `{ t, facing }`;
+//!     `scale <s>` authors `{ t, scale }`. Scale must lie in the
+//!     scene model's authored range 0.3..=3 (the TS validator's
+//!     error, mirrored here as a diagnostic).
+//!  9. MERGING. Keys are collected per member, then sorted by t.
+//!     Two keys at the SAME t for the same member MERGE
+//!     field-by-field when they set disjoint fields, or the same
+//!     field to the SAME value; the same field set to DIFFERENT
+//!     values at the same t is a diagnostic naming both lines.
+//! 10. THE t=0 KEY. After merging and sorting, every tracked
+//!     member's first key sits at t=0: if none was authored, a
+//!     hold key is INSERTED — `{ t: 0 }` carrying the member's
+//!     scene pose when it is a plain id (rule 5's pin) — and
+//!     then, authored or inserted, a t=0 key that still has no
+//!     `x` is seeded with the member's SCENE x (FIXTURE: the-wave
+//!     adult authors no x anywhere, yet the golden t=0 key
+//!     carries `x: 340`, the adult's scene x; the kid's t=0 key
+//!     keeps its placed 940 because the field is already set).
+//!     No other field is seeded: facing and pose on an authored
+//!     t=0 key are exactly what the statements wrote.
+//! 11. TRACK ORDER. Tracks are emitted in SCENE CAST ORDER (not
+//!     file-mention order — the canonical script mentions the kid
+//!     first, yet the golden story's tracks are [adult, kid]),
+//!     and only for members that received at least one key.
+//!     Members with no statements get no track and hold their
+//!     scene state for the whole story.
+//! 12. VALIDATION (structural, mirroring the story validator's
+//!     error set): duration finite and > 0; every `at` time and
+//!     every move/walk end within [0, duration]; durations of
+//!     move/walk > 0; member ids must exist in the scene cast;
+//!     pose ids must resolve; scale in range (rule 8). The
+//!     remaining validator invariants (keys sorted, first key at
+//!     t=0, one track per member) hold by construction.
+//!
+//! NUMERICS: times and values are parsed as f32 (the story
+//! model's own precision); non-finite or unparseable numbers are
+//! diagnostics. Key-time equality for merging is exact f32
+//! equality — authored decimal times and the walk generator's
+//! quarter-cycle times are the values scripts actually produce.
+//!
+//! No crates beyond `serde` (in fact this module needs no serde
+//! itself — it only builds the story/scene types, which carry
+//! their own derives). No local builds/tests were run for this
+//! file (workspace law: CI is the only judge).
+
+use std::collections::HashMap;
+
+use crate::scene::{
+    resolve_pose, BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned, SceneSpec,
+    StageSpec, SunSpec,
+};
+use crate::story::{generate_walk_keys, Ease, Keyframe, MemberTrack, StorySpec, WalkKeyParams};
+
+// ---------------------------------------------------------------------------
+// Example scenes (rule 2 — mirrors the TS example-scene registry)
+// ---------------------------------------------------------------------------
+
+/// The built-in example scene ids, in registry order.
+pub fn example_scene_ids() -> Vec<&'static str> {
+    vec!["first-meeting", "worker-at-dawn"]
+}
+
+/// Build the `SceneSpec` for a built-in example scene id,
+/// mirroring `src/scene/exampleScenes.ts` field for field.
+/// Returns `None` for an unknown id.
+pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
+    match id {
+        // first-meeting — an adult waves; a kid faces them.
+        // Horizon: sky #BFE7FF over ground #8ED081, horizon at
+        // the ground line (1500), sun (880, 260) r 90 #FFD93D.
+        "first-meeting" => Some(SceneSpec {
+            name: "first-meeting".to_string(),
+            stage: StageSpec {
+                width: 1080.0,
+                height: 1920.0,
+            },
+            ground_line_y: 1500.0,
+            background: BackgroundSpec::Horizon {
+                sky: "#BFE7FF".to_string(),
+                ground: "#8ED081".to_string(),
+                horizon_y: 1500.0,
+                sun: Some(SunSpec {
+                    x: 880.0,
+                    y: 260.0,
+                    r: 90.0,
+                    colour: "#FFD93D".to_string(),
+                }),
+            },
+            cast: vec![
+                CastMember {
+                    id: "adult".to_string(),
+                    character: CharacterRef::Preset("regular-adult".to_string()),
+                    pose: Some(PoseRefOwned::Id("wave-right".to_string())),
+                    x: 340.0,
+                    scale: None,
+                    facing: None,
+                },
+                CastMember {
+                    id: "kid".to_string(),
+                    character: CharacterRef::Preset("kid".to_string()),
+                    pose: Some(PoseRefOwned::Id("rest".to_string())),
+                    x: 700.0,
+                    scale: None,
+                    facing: Some(Facing::Left),
+                },
+            ],
+        }),
+        // worker-at-dawn — the broad worker mid-step in warm
+        // morning light. Horizon: sky #FFE3B3 over ground
+        // #B08968, horizon at the ground line (1450), no sun.
+        "worker-at-dawn" => Some(SceneSpec {
+            name: "worker-at-dawn".to_string(),
+            stage: StageSpec {
+                width: 1080.0,
+                height: 1920.0,
+            },
+            ground_line_y: 1450.0,
+            background: BackgroundSpec::Horizon {
+                sky: "#FFE3B3".to_string(),
+                ground: "#B08968".to_string(),
+                horizon_y: 1450.0,
+                sun: None,
+            },
+            cast: vec![CastMember {
+                id: "worker".to_string(),
+                character: CharacterRef::Preset("broad-worker".to_string()),
+                pose: Some(PoseRefOwned::Id("step".to_string())),
+                x: 540.0,
+                scale: None,
+                facing: None,
+            }],
+        }),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lexing + parsing (statements)
+// ---------------------------------------------------------------------------
+
+/// One parsed verb (the part after `at <t>: <member>`).
+#[derive(Debug, Clone, PartialEq)]
+enum Action {
+    Pose {
+        pose_id: String,
+        smooth: bool,
+        facing: Option<Facing>,
+    },
+    Place {
+        x: f32,
+        facing: Option<Facing>,
+    },
+    Move {
+        to_x: f32,
+        dur: f32,
+        smooth: bool,
+    },
+    Walk {
+        to_x: f32,
+        dur: f32,
+        cycles: f32,
+    },
+    Face {
+        facing: Facing,
+    },
+    Scale {
+        scale: f32,
+    },
+}
+
+/// One parsed statement, with its 1-based physical line number.
+#[derive(Debug, Clone, PartialEq)]
+enum Stmt {
+    Story { line: usize, name: String, duration: f32 },
+    Scene { line: usize, id: String },
+    At { line: usize, t: f32, member: String, action: Action },
+}
+
+/// Format a time/value the way diagnostics quote it (shortest
+/// f32 rendering: 0.5 -> "0.5", 6 -> "6").
+fn fmt_num(v: f32) -> String {
+    format!("{v}")
+}
+
+/// Parse a finite f32 token; `None` when unparseable or
+/// non-finite (NaN / infinity are diagnostics, never values).
+fn parse_num(tok: &str) -> Option<f32> {
+    tok.parse::<f32>().ok().filter(|v| v.is_finite())
+}
+
+fn parse_facing(tok: &str) -> Option<Facing> {
+    match tok {
+        "left" => Some(Facing::Left),
+        "right" => Some(Facing::Right),
+        _ => None,
+    }
+}
+
+fn facing_name(f: Facing) -> &'static str {
+    match f {
+        Facing::Left => "left",
+        Facing::Right => "right",
+    }
+}
+
+/// Lex + parse one script into statements, collecting a
+/// diagnostic for every malformed line (parsing continues past
+/// bad lines so one pass reports everything it can).
+fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
+    let mut stmts: Vec<Stmt> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+
+    for (idx, raw_line) in script.lines().enumerate() {
+        let line = idx + 1;
+        // `#` starts a comment; the DSL has no string literals,
+        // so truncating at the first `#` is exact.
+        let text = raw_line.split('#').next().unwrap_or("").trim();
+        if text.is_empty() {
+            continue;
+        }
+        let toks: Vec<&str> = text.split_whitespace().collect();
+        match toks[0] {
+            "story" => {
+                if toks.len() != 4 || toks[2] != "duration" {
+                    errors.push(format!(
+                        "line {line}: malformed story header (expected 'story <name> duration <seconds>')"
+                    ));
+                    continue;
+                }
+                match parse_num(toks[3]) {
+                    Some(duration) => stmts.push(Stmt::Story {
+                        line,
+                        name: toks[1].to_string(),
+                        duration,
+                    }),
+                    None => errors.push(format!(
+                        "line {line}: invalid duration '{}' (expected a finite number)",
+                        toks[3]
+                    )),
+                }
+            }
+            "scene" => {
+                if toks.len() != 2 {
+                    errors.push(format!(
+                        "line {line}: malformed scene statement (expected 'scene <example-scene-id>')"
+                    ));
+                    continue;
+                }
+                stmts.push(Stmt::Scene {
+                    line,
+                    id: toks[1].to_string(),
+                });
+            }
+            "at" => {
+                if let Some(stmt) = parse_at(&toks, line, &mut errors) {
+                    stmts.push(stmt);
+                }
+            }
+            other => {
+                errors.push(format!(
+                    "line {line}: unknown statement '{other}' (expected 'story', 'scene', or 'at')"
+                ));
+            }
+        }
+    }
+    (stmts, errors)
+}
+
+/// Parse one `at` statement's tokens. On any malformation a
+/// diagnostic is pushed and `None` returned (the statement is
+/// dropped; compilation of the rest continues).
+fn parse_at(toks: &[&str], line: usize, errors: &mut Vec<String>) -> Option<Stmt> {
+    // toks: ["at", "<t>:" | "<t>", [":"], "<member>", <verb...>]
+    let mut i = 1;
+    if i >= toks.len() {
+        errors.push(format!("line {line}: 'at' statement is missing its time"));
+        return None;
+    }
+    let time_tok = toks[i].strip_suffix(':').unwrap_or(toks[i]);
+    let t = match parse_num(time_tok) {
+        Some(t) => t,
+        None => {
+            errors.push(format!(
+                "line {line}: invalid time '{}' (expected a finite number followed by ':')",
+                toks[i]
+            ));
+            return None;
+        }
+    };
+    i += 1;
+    // A stand-alone colon token is also accepted (`at 0 : ...`).
+    if i < toks.len() && toks[i] == ":" {
+        i += 1;
+    }
+    if i >= toks.len() {
+        errors.push(format!("line {line}: 'at' statement is missing its member id"));
+        return None;
+    }
+    let member = toks[i].to_string();
+    i += 1;
+    if i >= toks.len() {
+        errors.push(format!(
+            "line {line}: 'at' statement for member '{member}' is missing its verb"
+        ));
+        return None;
+    }
+    let verb = toks[i];
+    let rest = &toks[i + 1..];
+    let action = match verb {
+        "pose" => parse_pose(rest, line, &member, errors)?,
+        "place" => parse_place(rest, line, &member, errors)?,
+        "move" => parse_move(rest, line, &member, errors)?,
+        "walk" => parse_walk(rest, line, &member, errors)?,
+        "face" => {
+            if rest.len() != 1 {
+                errors.push(format!(
+                    "line {line}: malformed 'face' for member '{member}' (expected 'face left|right')"
+                ));
+                return None;
+            }
+            match parse_facing(rest[0]) {
+                Some(facing) => Action::Face { facing },
+                None => {
+                    errors.push(format!(
+                        "line {line}: invalid facing '{}' (expected 'left' or 'right')",
+                        rest[0]
+                    ));
+                    return None;
+                }
+            }
+        }
+        "scale" => {
+            if rest.len() != 1 {
+                errors.push(format!(
+                    "line {line}: malformed 'scale' for member '{member}' (expected 'scale <s>')"
+                ));
+                return None;
+            }
+            match parse_num(rest[0]) {
+                Some(scale) => Action::Scale { scale },
+                None => {
+                    errors.push(format!(
+                        "line {line}: invalid scale '{}' (expected a finite number)",
+                        rest[0]
+                    ));
+                    return None;
+                }
+            }
+        }
+        other => {
+            errors.push(format!(
+                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, place, move, walk, face, or scale)"
+            ));
+            return None;
+        }
+    };
+    Some(Stmt::At {
+        line,
+        t,
+        member,
+        action,
+    })
+}
+
+/// `pose <pose-id> [smooth] [facing <dir>]` — suffixes in any
+/// order, each at most once.
+fn parse_pose(
+    rest: &[&str],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    if rest.is_empty() {
+        errors.push(format!(
+            "line {line}: 'pose' for member '{member}' is missing its pose id"
+        ));
+        return None;
+    }
+    let pose_id = rest[0].to_string();
+    let mut smooth = false;
+    let mut facing: Option<Facing> = None;
+    let mut j = 1;
+    while j < rest.len() {
+        match rest[j] {
+            "smooth" => {
+                if smooth {
+                    errors.push(format!(
+                        "line {line}: duplicate 'smooth' in 'pose' for member '{member}'"
+                    ));
+                    return None;
+                }
+                smooth = true;
+                j += 1;
+            }
+            "facing" => {
+                if facing.is_some() {
+                    errors.push(format!(
+                        "line {line}: duplicate 'facing' in 'pose' for member '{member}'"
+                    ));
+                    return None;
+                }
+                if j + 1 >= rest.len() {
+                    errors.push(format!(
+                        "line {line}: 'facing' in 'pose' for member '{member}' is missing its direction"
+                    ));
+                    return None;
+                }
+                match parse_facing(rest[j + 1]) {
+                    Some(f) => facing = Some(f),
+                    None => {
+                        errors.push(format!(
+                            "line {line}: invalid facing '{}' (expected 'left' or 'right')",
+                            rest[j + 1]
+                        ));
+                        return None;
+                    }
+                }
+                j += 2;
+            }
+            other => {
+                errors.push(format!(
+                    "line {line}: unexpected token '{other}' in 'pose' for member '{member}' (expected 'smooth' or 'facing <dir>')"
+                ));
+                return None;
+            }
+        }
+    }
+    Some(Action::Pose {
+        pose_id,
+        smooth,
+        facing,
+    })
+}
+
+/// `place <x> [facing <dir>]`.
+fn parse_place(
+    rest: &[&str],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    if rest.is_empty() {
+        errors.push(format!(
+            "line {line}: 'place' for member '{member}' is missing its x"
+        ));
+        return None;
+    }
+    let x = match parse_num(rest[0]) {
+        Some(x) => x,
+        None => {
+            errors.push(format!(
+                "line {line}: invalid place x '{}' (expected a finite number)",
+                rest[0]
+            ));
+            return None;
+        }
+    };
+    let mut facing: Option<Facing> = None;
+    if rest.len() > 1 {
+        if rest.len() == 3 && rest[1] == "facing" {
+            match parse_facing(rest[2]) {
+                Some(f) => facing = Some(f),
+                None => {
+                    errors.push(format!(
+                        "line {line}: invalid facing '{}' (expected 'left' or 'right')",
+                        rest[2]
+                    ));
+                    return None;
+                }
+            }
+        } else {
+            errors.push(format!(
+                "line {line}: malformed 'place' for member '{member}' (expected 'place <x> [facing <dir>]')"
+            ));
+            return None;
+        }
+    }
+    Some(Action::Place { x, facing })
+}
+
+/// Shared tail of `move` / `walk`: `to <x> over <dur>` plus the
+/// verb-specific tail, parsed by the callers.
+fn parse_to_over(
+    rest: &[&str],
+    line: usize,
+    member: &str,
+    verb: &str,
+    errors: &mut Vec<String>,
+) -> Option<(f32, f32, usize)> {
+    // rest: ["to", "<x>", "over", "<dur>", ...tail]
+    if rest.len() < 4 || rest[0] != "to" || rest[2] != "over" {
+        errors.push(format!(
+            "line {line}: malformed '{verb}' for member '{member}' (expected '{verb} to <x> over <dur> ...')"
+        ));
+        return None;
+    }
+    let to_x = match parse_num(rest[1]) {
+        Some(v) => v,
+        None => {
+            errors.push(format!(
+                "line {line}: invalid {verb} target x '{}' (expected a finite number)",
+                rest[1]
+            ));
+            return None;
+        }
+    };
+    let dur = match parse_num(rest[3]) {
+        Some(v) => v,
+        None => {
+            errors.push(format!(
+                "line {line}: invalid {verb} duration '{}' (expected a finite number)",
+                rest[3]
+            ));
+            return None;
+        }
+    };
+    Some((to_x, dur, 4))
+}
+
+/// `move to <x> over <dur> [smooth]`.
+fn parse_move(
+    rest: &[&str],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    let (to_x, dur, used) = parse_to_over(rest, line, member, "move", errors)?;
+    let tail = &rest[used..];
+    let smooth = match tail {
+        [] => false,
+        ["smooth"] => true,
+        _ => {
+            errors.push(format!(
+                "line {line}: malformed 'move' for member '{member}' (only an optional 'smooth' may follow the duration)"
+            ));
+            return None;
+        }
+    };
+    Some(Action::Move { to_x, dur, smooth })
+}
+
+/// `walk to <x> over <dur> cycles <n>`.
+fn parse_walk(
+    rest: &[&str],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    let (to_x, dur, used) = parse_to_over(rest, line, member, "walk", errors)?;
+    let tail = &rest[used..];
+    if tail.len() != 2 || tail[0] != "cycles" {
+        errors.push(format!(
+            "line {line}: malformed 'walk' for member '{member}' (expected 'walk to <x> over <dur> cycles <n>')"
+        ));
+        return None;
+    }
+    match parse_num(tail[1]) {
+        Some(cycles) => Some(Action::Walk {
+            to_x,
+            dur,
+            cycles,
+        }),
+        None => {
+            errors.push(format!(
+                "line {line}: invalid walk cycles '{}' (expected a finite number)",
+                tail[1]
+            ));
+            None
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Compilation (statements -> StorySpec)
+// ---------------------------------------------------------------------------
+
+/// A key under construction, with the line that created it (for
+/// merge-conflict diagnostics).
+struct KeyBuilder {
+    key: Keyframe,
+    line: usize,
+}
+
+fn blank_key(t: f32) -> Keyframe {
+    Keyframe {
+        t,
+        pose: None,
+        x: None,
+        scale: None,
+        facing: None,
+        ease: None,
+    }
+}
+
+/// Merge `new_key` into the member's key list (rule 9): an
+/// equal-t key merges field-by-field; the same field set to a
+/// different value is a diagnostic naming both lines.
+fn merge_key(
+    keys: &mut Vec<KeyBuilder>,
+    new_key: Keyframe,
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) {
+    let t = new_key.t;
+    let existing = match keys.iter_mut().find(|kb| kb.key.t == t) {
+        Some(e) => e,
+        None => {
+            keys.push(KeyBuilder {
+                key: new_key,
+                line,
+            });
+            return;
+        }
+    };
+    let first_line = existing.line;
+    let ek = &mut existing.key;
+    let mut conflict = |field: &str, errors: &mut Vec<String>| {
+        errors.push(format!(
+            "line {line}: conflicting {field} for member '{member}' at t={} (already set on line {first_line})",
+            fmt_num(t)
+        ));
+    };
+    if let Some(pose) = &new_key.pose {
+        match &ek.pose {
+            Some(ep) if ep != pose => conflict("pose", errors),
+            Some(_) => {}
+            None => ek.pose = new_key.pose.clone(),
+        }
+    }
+    if let Some(x) = new_key.x {
+        match ek.x {
+            Some(ex) if ex != x => conflict("x", errors),
+            Some(_) => {}
+            None => ek.x = Some(x),
+        }
+    }
+    if let Some(scale) = new_key.scale {
+        match ek.scale {
+            Some(es) if es != scale => conflict("scale", errors),
+            Some(_) => {}
+            None => ek.scale = Some(scale),
+        }
+    }
+    if let Some(facing) = new_key.facing {
+        match ek.facing {
+            Some(ef) if ef != facing => conflict("facing", errors),
+            Some(_) => {}
+            None => ek.facing = Some(facing),
+        }
+    }
+    if let Some(ease) = new_key.ease {
+        match ek.ease {
+            Some(ee) if ee != ease => conflict("ease", errors),
+            Some(_) => {}
+            None => ek.ease = Some(ease),
+        }
+    }
+}
+
+/// The member's scene pose as a key pose field: the pose id when
+/// the scene authors a plain id, else `None` (rules 5 + 10).
+fn scene_pose_ref(member: &CastMember) -> Option<PoseRefOwned> {
+    match &member.pose {
+        Some(id @ PoseRefOwned::Id(_)) => Some(id.clone()),
+        _ => None,
+    }
+}
+
+/// Per-member compile-time state (rule 3).
+struct MemberWork {
+    /// Tracked x: seeded from the scene, updated in file order.
+    tracked_x: f32,
+    /// Tracked facing: the AUTHORED facing only (scene or
+    /// statement); `None` while nothing has authored one.
+    tracked_facing: Option<Facing>,
+    keys: Vec<KeyBuilder>,
+}
+
+/// Compile a `.story` script to a [`StorySpec`].
+///
+/// Returns `Err(diagnostics)` — every diagnostic a
+/// `line N: message` string — when anything is wrong; no
+/// partial story is ever returned. See the module header for
+/// the grammar and the compilation rules as implemented.
+pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
+    let (stmts, mut errors) = parse_script(script);
+
+    // --- Headers (rule 1) --------------------------------------
+    let mut story_hdr: Option<(usize, String, f32)> = None;
+    let mut scene_hdr: Option<(usize, String)> = None;
+    for stmt in &stmts {
+        match stmt {
+            Stmt::Story {
+                line,
+                name,
+                duration,
+            } => {
+                if story_hdr.is_some() {
+                    errors.push(format!(
+                        "line {line}: duplicate 'story' header (exactly one is allowed)"
+                    ));
+                } else {
+                    story_hdr = Some((*line, name.clone(), *duration));
+                }
+            }
+            Stmt::Scene { line, id } => {
+                if scene_hdr.is_some() {
+                    errors.push(format!(
+                        "line {line}: duplicate 'scene' statement (exactly one is allowed)"
+                    ));
+                } else {
+                    scene_hdr = Some((*line, id.clone()));
+                }
+            }
+            Stmt::At { .. } => {}
+        }
+    }
+
+    if stmts.is_empty() {
+        errors.push(
+            "line 1: empty script (expected 'story <name> duration <seconds>')".to_string(),
+        );
+        return Err(errors);
+    }
+    // The story header must be the FIRST statement. The diagnostic
+    // is reported on the offending first statement's line (PARITY-DSL
+    // section 4 pins it at line 1 for a leading `at` statement).
+    let first_line = match &stmts[0] {
+        Stmt::Story { line, .. } | Stmt::Scene { line, .. } | Stmt::At { line, .. } => *line,
+    };
+    match (&stmts[0], &story_hdr) {
+        (Stmt::Story { .. }, _) => {}
+        (_, Some(_)) => {
+            errors.push(format!(
+                "line {first_line}: statement appears before the 'story' header (the 'story' header must be the first statement)"
+            ));
+        }
+        (_, None) => {
+            errors.push(
+                "line 1: missing 'story' header (expected 'story <name> duration <seconds>')"
+                    .to_string(),
+            );
+        }
+    }
+
+    let (story_name, duration) = match &story_hdr {
+        Some((_, name, duration)) => {
+            if *duration <= 0.0 {
+                errors.push(format!(
+                    "line {}: story duration must be > 0 (got {})",
+                    story_hdr.as_ref().map(|h| h.0).unwrap_or(1),
+                    fmt_num(*duration)
+                ));
+            }
+            (name.clone(), *duration)
+        }
+        None => return Err(errors),
+    };
+
+    let scene = match &scene_hdr {
+        Some((line, id)) => match resolve_example_scene(id) {
+            Some(scene) => scene,
+            None => {
+                errors.push(format!(
+                    "line {line}: unknown scene '{id}' (example scenes only; known: {})",
+                    example_scene_ids().join(", ")
+                ));
+                return Err(errors);
+            }
+        },
+        None => {
+            errors.push(
+                "line 1: missing 'scene' statement (expected 'scene <example-scene-id>')"
+                    .to_string(),
+            );
+            return Err(errors);
+        }
+    };
+    let scene_line = scene_hdr.as_ref().map(|h| h.0).unwrap_or(0);
+
+    // --- Semantic phase (file order, rule 3) -------------------
+    let mut work: HashMap<String, MemberWork> = HashMap::new();
+    for member in &scene.cast {
+        work.insert(
+            member.id.clone(),
+            MemberWork {
+                tracked_x: member.x,
+                tracked_facing: member.facing,
+                keys: Vec::new(),
+            },
+        );
+    }
+
+    for stmt in &stmts {
+        let (line, t, member_id, action) = match stmt {
+            Stmt::At {
+                line,
+                t,
+                member,
+                action,
+            } => (*line, *t, member.clone(), action.clone()),
+            _ => continue,
+        };
+        if line < scene_line {
+            errors.push(format!(
+                "line {line}: 'at' statement appears before the 'scene' declaration"
+            ));
+            continue;
+        }
+        let member = match scene.cast.iter().find(|m| m.id == member_id) {
+            Some(m) => m.clone(),
+            None => {
+                let known: Vec<&str> = scene.cast.iter().map(|m| m.id.as_str()).collect();
+                errors.push(format!(
+                    "line {line}: unknown member '{member_id}' (not a cast member of scene '{}'; cast: {})",
+                    scene.name,
+                    known.join(", ")
+                ));
+                continue;
+            }
+        };
+        if t < 0.0 || t > duration {
+            errors.push(format!(
+                "line {line}: time {} is outside the story duration [0, {}]",
+                fmt_num(t),
+                fmt_num(duration)
+            ));
+            continue;
+        }
+        let w = work.get_mut(&member_id).expect("work seeded for every cast member");
+
+        match action {
+            Action::Pose {
+                pose_id,
+                smooth,
+                facing,
+            } => {
+                if resolve_pose(&pose_id).is_none() {
+                    errors.push(format!(
+                        "line {line}: unknown pose id '{pose_id}' for member '{member_id}'"
+                    ));
+                    continue;
+                }
+                let mut key = blank_key(t);
+                key.pose = Some(PoseRefOwned::Id(pose_id));
+                // Rule 4 (fixture wins): the ease sits on the
+                // key this statement creates.
+                if smooth {
+                    key.ease = Some(Ease::Smooth);
+                }
+                if let Some(f) = facing {
+                    key.facing = Some(f);
+                    w.tracked_facing = Some(f);
+                }
+                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+            }
+            Action::Place { x, facing } => {
+                let mut key = blank_key(t);
+                // Rule 5 pin: a place key carries the member's
+                // scene pose when it is a plain id.
+                key.pose = scene_pose_ref(&member);
+                key.x = Some(x);
+                if let Some(f) = facing {
+                    key.facing = Some(f);
+                    w.tracked_facing = Some(f);
+                }
+                w.tracked_x = x;
+                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+            }
+            Action::Move { to_x, dur, smooth } => {
+                if !check_span(line, t, dur, duration, "move", &mut errors) {
+                    continue;
+                }
+                let mut start = blank_key(t);
+                start.x = Some(w.tracked_x);
+                if smooth {
+                    start.ease = Some(Ease::Smooth);
+                }
+                merge_key(&mut w.keys, start, line, &member_id, &mut errors);
+                let mut end = blank_key(t + dur);
+                end.x = Some(to_x);
+                merge_key(&mut w.keys, end, line, &member_id, &mut errors);
+                w.tracked_x = to_x;
+            }
+            Action::Walk {
+                to_x,
+                dur,
+                cycles,
+            } => {
+                if cycles < 1.0 || cycles.fract() != 0.0 {
+                    errors.push(format!(
+                        "line {line}: walk cycles must be a positive whole number (got {})",
+                        fmt_num(cycles)
+                    ));
+                    continue;
+                }
+                if !check_span(line, t, dur, duration, "walk", &mut errors) {
+                    continue;
+                }
+                // Rule 7: the canonical walk generator, fed the
+                // tracked state.
+                let track = generate_walk_keys(
+                    &member_id,
+                    WalkKeyParams {
+                        from_x: w.tracked_x,
+                        to_x,
+                        start_t: t,
+                        duration: dur,
+                        cycles,
+                        facing: w.tracked_facing,
+                    },
+                );
+                for key in track.keys {
+                    merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+                }
+                w.tracked_x = to_x;
+            }
+            Action::Face { facing } => {
+                let mut key = blank_key(t);
+                key.facing = Some(facing);
+                w.tracked_facing = Some(facing);
+                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+            }
+            Action::Scale { scale } => {
+                if !(0.3..=3.0).contains(&scale) {
+                    errors.push(format!(
+                        "line {line}: scale {} for member '{member_id}' is outside the authored range 0.3..=3",
+                        fmt_num(scale)
+                    ));
+                    continue;
+                }
+                let mut key = blank_key(t);
+                key.scale = Some(scale);
+                merge_key(&mut w.keys, key, line, &member_id, &mut errors);
+            }
+        }
+    }
+
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    // --- Finalise tracks (rules 9–11) --------------------------
+    let mut tracks: Vec<MemberTrack> = Vec::new();
+    for member in &scene.cast {
+        let w = work.remove(&member.id).expect("work seeded for every cast member");
+        if w.keys.is_empty() {
+            continue;
+        }
+        let mut builders = w.keys;
+        builders.sort_by(|a, b| {
+            a.key
+                .t
+                .partial_cmp(&b.key.t)
+                .expect("key times are finite (parse-checked)")
+        });
+        let mut keys: Vec<Keyframe> = builders.into_iter().map(|kb| kb.key).collect();
+        // Rule 10: a key at t=0, inserted when none was authored.
+        if keys[0].t != 0.0 {
+            let mut hold = blank_key(0.0);
+            hold.pose = scene_pose_ref(member);
+            keys.insert(0, hold);
+        }
+        // Rule 10 (seed): the t=0 key carries the member's scene
+        // x when no statement set one.
+        if keys[0].x.is_none() {
+            keys[0].x = Some(member.x);
+        }
+        tracks.push(MemberTrack {
+            member_id: member.id.clone(),
+            keys,
+        });
+    }
+
+    Ok(StorySpec {
+        name: story_name,
+        scene,
+        duration,
+        tracks,
+    })
+}
+
+/// Shared span check for `move` / `walk`: duration positive and
+/// the segment end inside the story. Returns false (after
+/// pushing exactly one diagnostic) when the span is unusable.
+fn check_span(
+    line: usize,
+    t: f32,
+    dur: f32,
+    duration: f32,
+    verb: &str,
+    errors: &mut Vec<String>,
+) -> bool {
+    if dur <= 0.0 {
+        errors.push(format!(
+            "line {line}: {verb} duration must be > 0 (got {})",
+            fmt_num(dur)
+        ));
+        return false;
+    }
+    if t + dur > duration {
+        errors.push(format!(
+            "line {line}: {verb} ending at {} exceeds the story duration {}",
+            fmt_num(t + dur),
+            fmt_num(duration)
+        ));
+        return false;
+    }
+    true
+}
+
+// Re-exported for callers that phrase the facing of a compiled
+// key in diagnostics of their own; keeps `facing_name` used by
+// the public surface rather than only internally.
+#[doc(hidden)]
+pub fn facing_label(f: Facing) -> &'static str {
+    facing_name(f)
+}

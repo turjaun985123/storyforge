@@ -473,3 +473,73 @@ jobs:
             character-builder/ts-story.json
             character-builder/rust-story.json
           if-no-files-found: ignore
+
+  dsl-parity:
+    name: DSL — typecheck, cargo check, compile parity (canonical JSON) + error cases + CLI gate
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate DSL gate inputs (canonical, shuffle, error cases)
+        run: python3 scripts/compare_dsl.py --fixtures tests/fixtures/dsl-golden.json --gen dsl-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs dsl-inputs > ts-dsl.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../dsl-inputs > ../rust-dsl.json
+
+      - name: CLI gate — happy path (compiled story on stdout)
+        run: node scripts/compile_story.mjs examples/the-wave.story > cli-story.json
+
+      - name: CLI gate — error path (non-zero exit, no story on stdout, diagnostics on stderr)
+        run: |
+          if node scripts/compile_story.mjs dsl-inputs/cli-error.story > cli-error-out.txt 2> cli-error.txt; then
+            echo "compile_story.mjs unexpectedly succeeded on the collect-all-errors script"
+            exit 1
+          fi
+          if [ -s cli-error-out.txt ]; then
+            echo "compile_story.mjs wrote a story to stdout on the error path"
+            exit 1
+          fi
+
+      - name: Parity comparator (compile + canonical JSON + error cases + CLI, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_dsl.py --fixtures tests/fixtures/dsl-golden.json --ts ts-dsl.json --rust rust-dsl.json --cli-out cli-story.json --cli-err cli-error.txt
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsl-parity
+          path: |
+            character-builder/ts-dsl.json
+            character-builder/rust-dsl.json
+            character-builder/cli-story.json
+            character-builder/cli-error.txt
+          if-no-files-found: ignore
