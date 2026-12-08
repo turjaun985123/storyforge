@@ -990,6 +990,12 @@
       "batch": 27,
       "what": "Sampling rows t=7 and t=8.5 originally pinned kid pose as the label 'crouch', and the story_check assert pinned a deep-equal crouch pose check at t=7. Pose is NOT a step track: SPEC-STORY sampling lerps pose joints across the segment [5.5, 9] with the starting key's eased (linear) progress, so the sampled poses are lerp(crouch, rest, 3/7) at t=7 and lerp(crouch, rest, 6/7) at t=8.5. The fixture rows now pin those exact objects (hand-derived from the poses-plus-golden crouch fixture and story-golden's resolved rest pin); the assert's crouch pose check moved from t=7 to t=5.5, the exact crouch key time, where the sampled pose IS the library crouch (check count unchanged: 14, of which 2 pose). Row t=5's pose is pinned as the walkPose(0) object for the same reason (its note always sanctioned that reading). Precedent: Batch 20's scenes fixture derivation correction (pose lerps across a segment, not pure rest) and Batch 25's the-storm row correction — fixture corrected with the governing law cited, no implementation moved.",
       "governingLaw": "SPEC-STORY sampling law (pose/x/scale lerp with the starting key's eased progress; facing/face/hold step)"
+    },
+    {
+      "id": "nosay-check-time",
+      "batch": 27,
+      "what": "The story_check assert's nosay check sat at t=10, but nosay asserts GLOBAL silence (no dialogue active at t, any member) and the elder's line spans [8, 11) — active at t=10 (CI run 48010063721: 13/14 checks passed, check 14 failed on exactly this). Author assert error: the check moved to t=12, after the line ends, where the stage is silent. Check count and kind census unchanged (14 checks; 1 nosay). Precedent: Batch 22's author assert-key corrections.",
+      "governingLaw": "story_check nosay semantics (SPEC-DIALOGUE): no active dialogue line at t"
     }
   ]
 }

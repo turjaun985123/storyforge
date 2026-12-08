@@ -219,10 +219,14 @@ Run `scripts/story_check.mjs` on
 `examples/v11/the-visit.story` +
 `examples/v11/the-visit.assert.json`: all **14 checks
 pass** (3 hold, 3 x, 2 ground, 2 pose, 1 scene, 1 face,
-1 say, 1 nosay). COORDINATOR CORRECTION: the crouch pose
+1 say, 1 nosay). COORDINATOR CORRECTIONS: the crouch pose
 check sits at t=5.5 — the exact crouch key time, where the
 sampled pose IS the library crouch; at the originally
 authored t=7 the pose is mid-lerp toward rest (see §4).
+And the nosay check sits at t=12, not the authored t=10:
+nosay asserts global silence, and the elder's line [8, 11)
+is active at t=10 (see the fixture's
+`coordinatorCorrections`).
 Two shapes matter to this batch:
 
 ```
