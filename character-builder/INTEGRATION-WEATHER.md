@@ -1,6 +1,7 @@
 # Integration Report — Batch 25: WEATHER + FADE CUTS (SPEC-WEATHER)
 
-Status: **CI PENDING** (verdicts land here at close-out).
+Status: **CI-GREEN — Batch 25 closed 2026-12-08** (24/24 jobs;
+verdicts below).
 Gate doc: `tests/PARITY-WEATHER.md`. Fixture:
 `tests/fixtures/weather-golden.json`.
 
@@ -94,12 +95,80 @@ Gate doc: `tests/PARITY-WEATHER.md`. Fixture:
 
 ## CI verdicts (step-verified at job level)
 
-_(filled at close-out)_
+| Run | Commit | Verdict |
+| --- | --- | --- |
+| `48002865128` | `1ea1db0` | **FAILURE — 22/24 jobs.** WEATHER and INLINE failed; all 22 other jobs (incl. RENDER, with the pending frame in adoption-agreement mode) green. |
+| `48003612524` | `a83a34b` | **SUCCESS — 24/24 jobs**, verified at job level via the jobs API (zero non-success jobs). RENDER now byte-gates the pinned frame in full mode. |
+| close-out run | (this commit) | recorded in the batch report to the parent. |
+
+First-run failures, both diagnosed from the failed logs:
+
+1. **WEATHER — sampling row t=2, kid pose (fixture derivation
+   error, no code moved).** The fixture pinned the kid's pose as
+   `'rest'`; both backends — agreeing with each other exactly —
+   sample the mid-lerp rest→run (the kid's t=0 key carries the
+   seed rest pose and pose lerps across the segment to the t=4
+   run key; at t=2, u=0.5: armL (−7.5, 24), armR (20, 21.5),
+   legL (21.5, 5), legR (−11, 30), torsoBend 0.06 — hand-derived
+   from the pose library and matching both dumps digit-for-digit).
+   The fixture row and the render pin's wording were corrected
+   with the reason recorded (the Batch 20 the-outing precedent:
+   the same slip, corrected the same way). The comparator gained
+   dict-pose comparison for inline lerped poses.
+2. **INLINE — agent-stories/snow-day (real page bug).** The
+   agent-stories compiler synthesized `props: []` on built
+   scenes; snow-day is the corpus's first props-free built
+   scene, and canonical law is absence-stays-absent. The page
+   now attaches `props` only when at least one prop line was
+   authored (the weather field's pattern). Every other INLINE
+   input passed on the first run, including the-storm in both
+   pages.
+
+Everything else in the WEATHER gate passed on the FIRST run:
+five-compiler compile agreement for both stories (after the
+dump_dsl fix), the three error cases with the completion pin
+(identical dual-backend wording), the round-trips, all 7 fade
+rows, and all element lists.
+
+## Snow parity outcome
+
+**Exact — no boundary drift.** All 70 snow flakes at t=3.5 agree
+element-for-element between TS and Rust, including every cx
+(`Math.round` vs the Rust `js_round` helper over libm `sin`).
+Derivation risk 2 is discharged with the formula unchanged; no
+tolerance was introduced anywhere. Rain: 90/90 exact at t=2 in
+both backends and in the adopted frame (below).
 
 ## Adoption
 
-_(filled at close-out)_
+`tests/fixtures/render/the-storm-t2.svg` — **36,705 bytes,
+sha256 `40ee79cc715030ecb6d301bb7c761dd6fb54919af83833956aec84490340c5e3`**,
+pinned in render-golden.json. Preconditions and read-verify
+(PARITY-WEATHER §6): TS frame == Rust frame byte-for-byte
+(RENDER job, both determinism runs); the coordinator then read
+the frame in full — storm sky `#7E93A8` / ground `#5E8C4F`
+rects, tree prop at x200, adult at x400 at rest, kid at x620
+with the worried face (inner-raised angled brows, flat mouth)
+drawn as the 5 face-fill paths after its head path, **all 90
+rain `<line>` elements matching the fixture's rainElements
+point-for-point**, ordered after the world group and before the
+caption, **no fade overlay** (alpha 0 at t=2), caption
+`adult: The storm is coming!`, no home-scene content, canonical
+number formatting, trailing newline. One wording correction in
+the pin, recorded in the pin itself: the kid is mid-lerp
+rest→run at t=2, not at rest (see CI verdicts, item 1).
 
 ## Open items
 
-_(filled at close-out)_
+- Weather is binary per scene (rain|snow, fixed density/speed):
+  no wind, intensity, or accumulation; weather parameters are
+  language-gap backlog, unchanged.
+- Snow/rain fields are screen-space and camera-independent by
+  law; a zoomed camera does not scale the weather (deliberate —
+  recorded in SPEC-WEATHER).
+- Fade is fade-through-black only; crossfade (both scenes
+  visible) is not modelled.
+- Player pixels remain review-only (no pixel gates in CI), as
+  everywhere in this programme.
+- Carried programme debt unchanged (see INTEGRATION-CAMERA-FOLLOW
+  open items; nothing in this batch touched those surfaces).

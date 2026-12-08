@@ -18,15 +18,22 @@ fade alpha at the pinned times must match the triangle law; and
 ONE SVG frame of the storm (t=2, rain over the park) is adopted
 under the render protocol.
 
-Status of this document: **UNVERIFIED — CI pending.** The
-expected story, element lists, and alpha samples in the fixture
-are derived by hand from SPEC-WEATHER, SPEC-PROPS, SPEC-SCENES,
-and the DSL compilation law — never captured from a compiler,
-sampler, helper, or player run. The fixture records four open
-derivation risks (`openDerivationRisks`); §3.1 is the
-coordinator's duty list for discharging them. The skycolor
-item (risk 1) is RESOLVED — see §3.1; the batch is not green
-until the remaining items are discharged in the open.
+Status of this document: **CI-GREEN — Batch 25 closed
+2026-12-08** (runs `48002865128` first run — WEATHER + INLINE
+failures — and `48003612524` fix round, **24/24 jobs SUCCESS**,
+step-verified; see INTEGRATION-WEATHER.md). The expected story,
+element lists, and alpha samples in the fixture were derived by
+hand from SPEC-WEATHER, SPEC-PROPS, SPEC-SCENES, and the DSL
+compilation law — never captured from a compiler, sampler,
+helper, or player run. All four `openDerivationRisks` are
+discharged: the skycolor item resolved by the recorded keyword
+amendment (§3.1); the snow cx boundary risk did NOT materialize
+(TS and Rust agree on all 70 flakes exactly — the formula stands
+as specced); the sampling-position risk discharged with ONE
+recorded fixture correction (the t=2 kid pose is the mid-lerp
+rest→run, not 'rest' — the Batch 20 precedent; both backends had
+agreed with each other throughout); the frame the-storm-t2.svg
+is adopted and pinned in render-golden.json.
 
 ## 1. The law being enforced
 
