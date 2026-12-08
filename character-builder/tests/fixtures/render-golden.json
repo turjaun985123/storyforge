@@ -89,7 +89,7 @@
       "t": 2
     },
     {
-      "byteLength": null,
+      "byteLength": 30164,
       "file": "the-news-t3.svg",
       "path": "tests/fixtures/render/the-news-t3.svg",
       "pins": [
@@ -99,7 +99,7 @@
         "Adult unchanged at t=3: still wearing its scene/default face (its 'happy' face statement is at t=4.5) and holding its scene state (wave-right pose, x 340); kid at rest, x 700 — the kid's 'happy' face key and wave-right pose are at t=4, after this frame.",
         "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun; no props; static camera (the compiled story has no camera field)."
       ],
-      "sha256": null,
+      "sha256": "9201b9f412068191be4a5dad6224fc2f8b77a3e5acae965d55c33370ea049b4f",
       "story": "the-news",
       "t": 3
     }
@@ -115,7 +115,7 @@
   },
   "sourceSpec": "SPEC-RENDER.md",
   "status": "Adopted (Batch 17 re-adoption, PARITY-RENDER section 9 path via PARITY-FACES section 3): the three Batch-16 frames changed ONLY because Batch 17 added face feature painting, and two frames are new (homecoming-t4.5 — first caption-bearing golden frame; wave-talk-t2). Re-adoption record: run 47980790154 produced byte-agreeing frames whose coordinator read-through REJECTED them — the left-facing kid's face was composed by pure translation and landed outside its head in both backends identically; after the placement-recovery fix (origin + facing mirror + scale recovered from the placed outline), run 47981342622 regenerated the frames, TS and Rust agreed byte-for-byte on all five, and the coordinator read all five in full (face entries immediately after each head, 5 per member, inside the head bounds and correctly mirrored for the left-facing kid; captions absent at t0/t3/t7, 'adult: Welcome home!' at t4.5, 'adult: Hello!' at wave-talk t2; backgrounds, props, draw order and canonical numbers verified) before pinning. The pre-faces Batch-16 hashes remain recorded on the three original frames (preFacesSha256/preFacesByteLength).",
-  "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) adds one further frame, the-news-t3 (story 'the-news', see theNewsScript), whose sha256/byteLength are null pending its adoption run under the protocol above. The five frames adopted in Batch 17 remain pinned exactly as recorded; the new frame changes none of their bytes.",
+  "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) added one further frame, the-news-t3 (story 'the-news', see theNewsScript), ADOPTED under the PARITY-RENDER section 2 protocol via PARITY-EXPRESSIONS section 7: run 47984209333 generated it fresh in both backends (TS == Rust byte-for-byte, 30164 bytes), and the coordinator read the frame in full before pinning — identity transform; first-meeting horizon background with sun at 880,260 r 90; draw order background -> adult -> kid -> caption; face entries immediately after each head, 5 per member, the kid's matching the surprised signature [9, 9, 48, 48, 24] and correctly mirrored for its left facing (browLeft on screen-right), the adult's the neutral signature [2, 2, 24, 24, 17] (its happy key is at 4.5); kid at rest x 700, adult wave-right x 340; caption PRESENT outside the world group reading 'adult: We won a prize!'; canonical numbers and the final newline. The five Batch-17 frames remain pinned exactly as recorded; this frame changed none of their bytes.",
   "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
   "theNewsScript": {
     "file": "examples/v04/the-news.story",
