@@ -1089,6 +1089,20 @@ runs, with no other files and no server. What the file contains:
 Send the file, not the folder: the `.story` source stays your
 editable original, the HTML is the shareable artefact.
 
+Faces render too (Batch 17): the HTML player, the browser
+players and the SVG frames below all draw each character's
+authored face — brows, eyes and mouth from the library's face
+model — not a bare head outline. Face styles are chosen in the
+character spec (the head's `face` field), not in the DSL: there
+is no `.story` statement for them, so a script simply sees its
+cast's preset faces. The presets do not pin different
+eye/mouth/brow styles per preset — every preset inherits the
+head registry's default face (dot eyes, smile mouth, neutral
+brows); what differs between presets is the head shape that
+face sits on (round for `regular-adult`, `kid`, `broad-worker`
+and `round-belly-dad`; oval-tall for `elder`; long for
+`tall-slim`) and the face-placement hints that come with it.
+
 ### SVG frames
 
 ```

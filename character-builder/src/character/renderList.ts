@@ -35,6 +35,20 @@
  * `z` is the part's index in that order: 0 is drawn first (furthest
  * back), larger z is drawn later (closer to the viewer). Optional
  * parts absent from the rig (footless sides) never appear.
+ *
+ * Face entries (SPEC-FACES, Batch 17): immediately after the head
+ * entry, the list gains one entry per face feature — face.browLeft,
+ * face.browRight, face.eyeLeft, face.eyeRight, face.mouth — in that
+ * order, with brow entries omitted when the head spec's brow style
+ * is 'none' (3 face entries instead of 5). Pre-existing part entries
+ * are untouched: same points, same colours, same z (the head is
+ * last in the draw order, so the face entries simply append). Face
+ * entries are the ONE place this file composes geometry: the head
+ * face samplers' head-local primitives are converted to outlines
+ * under the conversion law below and translated by the head's own
+ * placement in the rig (recovered from the placed head outline —
+ * assembly's translation, never re-derived). No other geometry is
+ * derived here.
  */
 
 import type {
@@ -42,11 +56,34 @@ import type {
   CharacterBBox,
   CharacterPartId,
   CharacterSpec,
+  HeadSpec,
   RigPoint,
 } from './types';
+import type { HeadTypeId } from '../parts/head/types';
+import { sampleOutline as sampleRoundHead } from '../parts/head/round';
+import { sampleOutline as sampleOvalTallHead } from '../parts/head/ovalTall';
+import { sampleOutline as sampleWideFlatHead } from '../parts/head/wideFlat';
+import { sampleOutline as sampleRoundSquareHead } from '../parts/head/roundSquare';
+import { sampleOutline as samplePearHead } from '../parts/head/pear';
+import { sampleOutline as sampleLongHead } from '../parts/head/long';
+import { eyePrimitives } from '../parts/head/face/eyes';
+import type { EyePrimitive } from '../parts/head/face/eyes';
+import {
+  browPrimitivesForSide,
+  mouthPrimitives,
+} from '../parts/head/face/mouthBrows';
+import type { DrawPrimitive } from '../parts/head/face/mouthBrows';
 
 /** Which side of the body a part belongs to; absent for centred parts (torso, head). */
 export type CharacterSide = 'left' | 'right';
+
+/** Names of the face entries emitted after the head entry (SPEC-FACES). */
+export type FaceEntryName =
+  | 'face.browLeft'
+  | 'face.browRight'
+  | 'face.eyeLeft'
+  | 'face.eyeRight'
+  | 'face.mouth';
 
 /**
  * One drawable part of an assembled character, in body space, ready
@@ -55,8 +92,16 @@ export type CharacterSide = 'left' | 'right';
  * ascending `z` (array order IS z order).
  */
 export interface RenderPart {
-  /** Which part this is (SPEC-ASSEMBLY part id). */
+  /** Which part this is (SPEC-ASSEMBLY part id). Face entries carry 'head' — the part they belong to. */
   partId: CharacterPartId;
+  /**
+   * Feature name for face entries (SPEC-FACES): 'face.browLeft',
+   * 'face.browRight', 'face.eyeLeft', 'face.eyeRight' or
+   * 'face.mouth'. Absent on ordinary part entries, whose identity
+   * is their partId. Consumers select face entries by this name's
+   * 'face.' prefix.
+   */
+  name?: FaceEntryName;
   /** Body side for limb parts; absent for 'torso' and 'head'. */
   side?: CharacterSide;
   /** Closed body-space outline polygon, sampled and placed by assembly. */
@@ -136,6 +181,219 @@ function styleOf(spec: CharacterSpec, partId: CharacterPartId): PartStyle | unde
   }
 }
 
+// ---------------------------------------------------------------------------
+// Face entries (SPEC-FACES, Batch 17)
+// ---------------------------------------------------------------------------
+
+/** Head outline samplers, keyed by type — the same table assembly uses. */
+const HEAD_OUTLINE_SAMPLERS: Record<HeadTypeId, (spec: HeadSpec) => RigPoint[]> = {
+  round: sampleRoundHead,
+  'oval-tall': sampleOvalTallHead,
+  'wide-flat': sampleWideFlatHead,
+  'round-square': sampleRoundSquareHead,
+  pear: samplePearHead,
+  long: sampleLongHead,
+};
+
+/**
+ * Default face fill (SPEC-FACES fill law). The current HeadSpec
+ * model authors NO face-colour field, so this default applies
+ * unless a spec object carries one in the `faceColor` slot (the
+ * name the export template reads); the Rust painter pins the same
+ * default (its FACE_FILL), so both backends agree on every spec
+ * the model can currently express.
+ */
+const FACE_FILL_DEFAULT = '#1A1A1A';
+
+/** The fill every face entry of this head carries (see FACE_FILL_DEFAULT). */
+function faceFillOf(head: HeadSpec): string {
+  const authored = (head as { faceColor?: unknown }).faceColor;
+  return typeof authored === 'string' && authored.length > 0
+    ? authored
+    : FACE_FILL_DEFAULT;
+}
+
+const TAU = Math.PI * 2;
+/** Points on a full ellipse/circle loop. */
+const FACE_LOOP_POINTS = 24;
+/** Segments an open arc is sampled into (endpoints included). */
+const FACE_ARC_SEGMENTS = 16;
+
+/**
+ * Primitive -> outline conversion law (SPEC-FACES). The head face
+ * samplers return drawing primitives (circles, arcs, lines, paths)
+ * in head-local space; a render entry carries ONE point list per
+ * feature, so a feature's outline is the concatenation, in
+ * primitive order, of its primitives' point lists:
+ *
+ * - circle: FACE_LOOP_POINTS points on the circle, point i at
+ *   angle i * TAU / FACE_LOOP_POINTS (0 = +x, sweeping towards
+ *   +y — clockwise in screen space). Filled and unfilled circles
+ *   alike: a stroked ring becomes its disc in this filled-outline
+ *   surface (a round-open eye is its outer disc plus its pupil
+ *   disc, same fill).
+ * - arc: FACE_ARC_SEGMENTS + 1 points from startAngle to
+ *   endAngle, endpoints included; a full-turn arc (sweep >= TAU)
+ *   becomes the closed FACE_LOOP_POINTS loop instead.
+ * - line: its 2 endpoints.
+ * - path: its points verbatim.
+ *
+ * Angles are the samplers' own screen-space radians. The Rust
+ * mirror implements this same law point for point (the
+ * PARITY-FACES dump gate compares the results).
+ */
+function arcOutlinePoints(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  startAngle: number,
+  endAngle: number,
+): RigPoint[] {
+  const sweep = endAngle - startAngle;
+  const points: RigPoint[] = [];
+  if (sweep >= TAU - 1e-9) {
+    for (let i = 0; i < FACE_LOOP_POINTS; i++) {
+      const a = startAngle + (i * TAU) / FACE_LOOP_POINTS;
+      points.push({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) });
+    }
+    return points;
+  }
+  for (let i = 0; i <= FACE_ARC_SEGMENTS; i++) {
+    const a = startAngle + (sweep * i) / FACE_ARC_SEGMENTS;
+    points.push({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) });
+  }
+  return points;
+}
+
+/** Point list for one eye primitive (face/eyes.ts shapes). */
+function eyePrimitivePoints(primitive: EyePrimitive): RigPoint[] {
+  switch (primitive.kind) {
+    case 'circle':
+      return arcOutlinePoints(primitive.cx, primitive.cy, primitive.r, primitive.r, 0, TAU);
+    case 'arc':
+      return arcOutlinePoints(
+        primitive.cx,
+        primitive.cy,
+        primitive.r,
+        primitive.r,
+        primitive.startAngle,
+        primitive.endAngle,
+      );
+    case 'line':
+      return [
+        { x: primitive.x1, y: primitive.y1 },
+        { x: primitive.x2, y: primitive.y2 },
+      ];
+  }
+}
+
+/** Point list for one mouth/brow primitive (face/mouthBrows.ts shapes). */
+function drawPrimitivePoints(primitive: DrawPrimitive): RigPoint[] {
+  switch (primitive.kind) {
+    case 'line':
+      return [
+        { x: primitive.from.x, y: primitive.from.y },
+        { x: primitive.to.x, y: primitive.to.y },
+      ];
+    case 'arc':
+      return arcOutlinePoints(
+        primitive.cx,
+        primitive.cy,
+        primitive.rx,
+        primitive.ry,
+        primitive.startAngle,
+        primitive.endAngle,
+      );
+    case 'path':
+      return primitive.points.map((p) => ({ x: p.x, y: p.y }));
+  }
+}
+
+/**
+ * The translation assembly applied to this character's head: the
+ * placed head outline is the head-local outline plus exactly this
+ * offset (assembly maps the local outline through it point for
+ * point), so it is recovered from the first outline point. The
+ * local outline is re-sampled with the head module's own sampler —
+ * the same pure function assembly used, on the same unposed spec.
+ */
+function headTranslationOf(character: AssembledCharacter, spec: CharacterSpec): RigPoint {
+  const placed = character.outlines.head;
+  const sampler = HEAD_OUTLINE_SAMPLERS[spec.head.type];
+  if (!sampler) {
+    throw new Error(
+      `renderList: no head outline sampler for type '${spec.head.type}' ` +
+        `of character '${character.name}' — cannot place face features`,
+    );
+  }
+  const local = sampler(spec.head);
+  if (placed.length === 0 || local.length === 0) return { x: 0, y: 0 };
+  return { x: placed[0].x - local[0].x, y: placed[0].y - local[0].y };
+}
+
+/** One face feature's render data, before it becomes a RenderPart. */
+interface FaceEntryData {
+  name: FaceEntryName;
+  outline: RigPoint[];
+  fill: string;
+}
+
+/**
+ * The face entries for one assembled character, in SPEC-FACES
+ * order (browLeft, browRight, eyeLeft, eyeRight, mouth; brows
+ * omitted under brow style 'none'). Geometry is the head face
+ * samplers' head-local primitives, converted under the law above
+ * and translated by the head's placement in the rig. The samplers
+ * position features from the face anchors in head-local space
+ * (face centre at the local origin, eyes at the authored spacing,
+ * brows above, mouth below) — placement in body space is that
+ * composition and nothing else.
+ */
+function faceEntryData(character: AssembledCharacter, spec: CharacterSpec): FaceEntryData[] {
+  const head = spec.head;
+  const fill = faceFillOf(head);
+  const t = headTranslationOf(character, spec);
+  const place = (points: RigPoint[]): RigPoint[] =>
+    points.map((p) => ({ x: p.x + t.x, y: p.y + t.y }));
+  const feature = (pointLists: RigPoint[][]): RigPoint[] =>
+    place(pointLists.flatMap((points) => points));
+
+  const entries: FaceEntryData[] = [];
+  const browLeft = browPrimitivesForSide(head.face.brows, head.face.eyes, head.radius, -1);
+  if (browLeft.length > 0) {
+    entries.push({
+      name: 'face.browLeft',
+      outline: feature(browLeft.map(drawPrimitivePoints)),
+      fill,
+    });
+  }
+  const browRight = browPrimitivesForSide(head.face.brows, head.face.eyes, head.radius, 1);
+  if (browRight.length > 0) {
+    entries.push({
+      name: 'face.browRight',
+      outline: feature(browRight.map(drawPrimitivePoints)),
+      fill,
+    });
+  }
+  entries.push({
+    name: 'face.eyeLeft',
+    outline: feature(eyePrimitives(head.face.eyes, head.radius, -1).map(eyePrimitivePoints)),
+    fill,
+  });
+  entries.push({
+    name: 'face.eyeRight',
+    outline: feature(eyePrimitives(head.face.eyes, head.radius, 1).map(eyePrimitivePoints)),
+    fill,
+  });
+  entries.push({
+    name: 'face.mouth',
+    outline: feature(mouthPrimitives(head.face.mouth, head.radius).map(drawPrimitivePoints)),
+    fill,
+  });
+  return entries;
+}
+
 /**
  * Flatten an assembled character into its ordered render list.
  *
@@ -146,6 +404,11 @@ function styleOf(spec: CharacterSpec, partId: CharacterPartId): PartStyle | unde
  * part has an outline but no style source (foot outline without an
  * authored foot spec): rig and spec disagree, and rendering with a
  * guessed colour would silently break identity consistency.
+ *
+ * After the head entry, the character's face entries are appended
+ * (see faceEntryData): they carry partId 'head', their feature
+ * `name`, the face fill as both `fill` and `outlineColor`, and the
+ * head spec's outlineWidth.
  */
 export function buildRenderList(character: AssembledCharacter, spec: CharacterSpec): RenderList {
   const list: RenderPart[] = [];
@@ -169,6 +432,19 @@ export function buildRenderList(character: AssembledCharacter, spec: CharacterSp
       outlineWidth: style.outlineWidth,
       z: list.length,
     });
+    if (partId === 'head') {
+      for (const face of faceEntryData(character, spec)) {
+        list.push({
+          partId: 'head',
+          name: face.name,
+          outline: face.outline,
+          fill: face.fill,
+          outlineColor: face.fill,
+          outlineWidth: spec.head.outlineWidth,
+          z: list.length,
+        });
+      }
+    }
   }
   return list;
 }

@@ -1602,36 +1602,313 @@ function rectOutline(x0, y0, x1, y1) {
   return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 }
 
-// Default face (SPEC-HEAD fractions of radius, +y down), scaled by
-// the head outline's own half-extents so it sits on every head type.
-const FACE = { eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11, mouthY: 0.34, mouthHalfW: 0.21, browY: -0.36, browLen: 0.30 };
-function buildHeadGroup(preset, anchors) {
-  const outline = sampleHeadOutline(preset.head, 60);
-  const maxY = Math.max(...outline.map((p) => p.y));
-  const rx = Math.max(...outline.map((p) => Math.abs(p.x)));
-  const centre = { x: anchors.neck.x, y: anchors.neck.y - maxY };
-  const group = shapeFromOutline(outline, '#FFFFFF', INK, (p) => ({ x: centre.x + p.x, y: centre.y + p.y }));
-  const F = FACE, face = new THREE.Group();
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(rx * F.eyeR, 24),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }));
-    eye.position.copy(v3(centre.x + (side * F.eyeSpacing * rx) / 2, centre.y + F.eyeY * maxY, 0.4));
-    face.add(eye);
-    face.add(line([
-      { x: centre.x + (side * F.eyeSpacing * rx) / 2 - (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
-      { x: centre.x + (side * F.eyeSpacing * rx) / 2 + (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
-    ], INK));
+// =====================================================================
+// FACE — the REAL head face model (SPEC-FACES, Batch 17), replacing
+// the old simplified dot-eye/smile-arc sketch. Inline copies of the
+// canonical primitive generators src/parts/head/face/eyes.ts (6 eye
+// styles) and src/parts/head/face/mouthBrows.ts (6 mouths, 5 brows),
+// plus the default FaceSpec of src/parts/head/registry.ts
+// createDefaultHeadSpec (dot eyes / smile mouth / neutral brows over
+// per-type placement hints). This page's presets carry only a head
+// TYPE, so each head wears its type's default face — but the drawing
+// dispatches on the style ids exactly as the model defines them, so
+// every style renders true. Primitives are head-local (centre (0,0),
+// +y down, radius fractions x radius); buildFaceGroup translates
+// them by the head centre into body space. Face colour = INK, this
+// page's head-outline colour (the model's HeadSpec.outline role).
+//
+// ONE deliberate deviation from eyes.ts as written: its eyeCentre()
+// puts each eye at +/-spacing * radius, contradicting types.ts's
+// canonical law ("Centre-to-centre distance between the eyes... each
+// eye at +/-spacing/2", fix round 2026-12-08) and headPreview.ts.
+// This page follows the canonical centre-to-centre law for eyes AND
+// brows (mouthBrows.ts already uses spacing/2); the model files
+// keep their known discrepancy until the head batch reconciles it.
+// =====================================================================
+const HEAD_RADIUS = 60;
+const HEAD_FACE_HINTS = {
+  'round':        { eyes: { spacing: 0.38, y: -0.10 }, mouth: { width: 0.42, y: 0.38 }, brows: { y: -0.38 } },
+  'oval-tall':    { eyes: { spacing: 0.38, y: -0.14 }, mouth: { width: 0.42, y: 0.42 }, brows: { y: -0.42 } },
+  'wide-flat':    { eyes: { spacing: 0.42, y: -0.06 }, mouth: { width: 0.42, y: 0.32 }, brows: { y: -0.32 } },
+  'round-square': { eyes: { spacing: 0.40, y: -0.10 }, mouth: { width: 0.46, y: 0.38 }, brows: { y: -0.38 } },
+  'pear':         { eyes: { spacing: 0.38, y: -0.18 }, mouth: { width: 0.42, y: 0.34 }, brows: { y: -0.44 } },
+  'long':         { eyes: { spacing: 0.34, y: -0.18 }, mouth: { width: 0.42, y: 0.46 }, brows: { y: -0.46 } },
+};
+function defaultFaceSpec(typeId) {
+  const h = HEAD_FACE_HINTS[typeId] ?? HEAD_FACE_HINTS.round;
+  return {
+    eyes: { style: 'dot', openness: 1, gazeX: 0, gazeY: 0, spacing: h.eyes.spacing, y: h.eyes.y },
+    mouth: { style: 'smile', openness: 0, width: h.mouth.width, y: h.mouth.y },
+    brows: { style: 'neutral', raise: 0, y: h.brows.y },
+  };
+}
+
+const clampNum = (v, lo, hi) => (!Number.isFinite(v) ? lo : v < lo ? lo : v > hi ? hi : v);
+const OPEN_EPSILON = 0.05;
+
+// --- eyes.ts (inline copy; eyeCentre per the canonical law above) ---
+function eyeCentre(eyes, radius, side) {
+  const spacing = clampNum(eyes.spacing, 0, 2);
+  return { x: (side * spacing * radius) / 2, y: clampNum(eyes.y, -1, 1) * radius };
+}
+function gazeOffset(eyes, maxOffset) {
+  return {
+    x: clampNum(eyes.gazeX, -1, 1) * maxOffset,
+    y: clampNum(eyes.gazeY, -1, 1) * maxOffset * 0.75,
+  };
+}
+function closedLid(cx, cy, half) {
+  return { kind: 'line', x1: cx - half, y1: cy, x2: cx + half, y2: cy, filled: false };
+}
+function dotEye(eyes, radius, side) {
+  const openness = clampNum(eyes.openness, 0, 1);
+  const { x, y } = eyeCentre(eyes, radius, side);
+  if (openness <= OPEN_EPSILON) return [closedLid(x, y, radius * 0.09)];
+  const r = radius * 0.05 * (0.45 + 0.55 * openness);
+  const gaze = gazeOffset(eyes, radius * 0.03);
+  return [{ kind: 'circle', cx: x + gaze.x, cy: y + gaze.y, r, filled: true }];
+}
+function roundOpenEye(eyes, radius, side) {
+  const openness = clampNum(eyes.openness, 0, 1);
+  const { x, y } = eyeCentre(eyes, radius, side);
+  if (openness <= OPEN_EPSILON) return [closedLid(x, y, radius * 0.11)];
+  const r = radius * 0.13 * (0.35 + 0.65 * openness);
+  const pupilR = r * 0.42;
+  const gaze = gazeOffset(eyes, Math.max(0, r - pupilR));
+  return [
+    { kind: 'circle', cx: x, cy: y, r, filled: false },
+    { kind: 'circle', cx: x + gaze.x, cy: y + gaze.y, r: pupilR, filled: true },
+  ];
+}
+function happyArcEye(eyes, radius, side) {
+  const openness = clampNum(eyes.openness, 0, 1);
+  const { x, y } = eyeCentre(eyes, radius, side);
+  if (openness <= OPEN_EPSILON) return [closedLid(x, y, radius * 0.1)];
+  const r = radius * 0.11 * (0.4 + 0.6 * openness);
+  return [{ kind: 'arc', cx: x, cy: y, r, startAngle: Math.PI, endAngle: Math.PI * 2, filled: false }];
+}
+function tiredHalfEye(eyes, radius, side) {
+  const openness = clampNum(eyes.openness, 0, 1);
+  const { x, y } = eyeCentre(eyes, radius, side);
+  const eyeR = radius * 0.12;
+  if (openness <= OPEN_EPSILON) return [closedLid(x, y, eyeR)];
+  const lidY = y + eyeR * (0.1 - 0.9 * openness);
+  const halfChord = Math.sqrt(Math.max(0, eyeR * eyeR - (lidY - y) * (lidY - y)));
+  const arcStart = Math.atan2(lidY - y, halfChord);
+  let arcEnd = Math.atan2(lidY - y, -halfChord);
+  if (arcEnd <= arcStart) arcEnd += Math.PI * 2;
+  const primitives = [
+    { kind: 'arc', cx: x, cy: y, r: eyeR, startAngle: arcStart, endAngle: arcEnd, filled: false },
+    closedLid(x, lidY, halfChord),
+  ];
+  const pupilR = eyeR * 0.36;
+  const pupilY = y + eyeR * 0.45;
+  if (pupilY - pupilR > lidY) {
+    const gaze = gazeOffset(eyes, eyeR * 0.3);
+    primitives.push({ kind: 'circle', cx: x + gaze.x, cy: pupilY + gaze.y * 0.5, r: pupilR, filled: true });
   }
-  const arcPts = [];
-  for (let i = 0; i <= 16; i++) {
-    const a = rad(30 + (120 * i) / 16);
-    arcPts.push({
-      x: centre.x + Math.cos(a) * F.mouthHalfW * rx,
-      y: centre.y + F.mouthY * maxY - F.mouthHalfW * rx * 0.35 + Math.sin(a) * F.mouthHalfW * rx,
+  return primitives;
+}
+function surprisedOEye(eyes, radius, side) {
+  const openness = clampNum(eyes.openness, 0, 1);
+  const { x, y } = eyeCentre(eyes, radius, side);
+  const r = radius * 0.15 * (0.65 + 0.35 * openness);
+  const pupilR = r * 0.28;
+  const gaze = gazeOffset(eyes, r * 0.3);
+  return [
+    { kind: 'circle', cx: x, cy: y, r, filled: false },
+    { kind: 'circle', cx: x + gaze.x, cy: y + gaze.y, r: pupilR, filled: true },
+  ];
+}
+function closedEye(eyes, radius, side) {
+  const { x, y } = eyeCentre(eyes, radius, side);
+  const half = radius * 0.1;
+  if (half <= 0) return [closedLid(x, y, 0)];
+  const sag = half * 0.25;
+  const r = (half * half + sag * sag) / (2 * sag);
+  const cy = y + sag - r;
+  const startAngle = Math.atan2(y - cy, half);
+  const endAngle = Math.atan2(y - cy, -half);
+  return [{ kind: 'arc', cx: x, cy, r, startAngle, endAngle, filled: false }];
+}
+const EYE_STYLE_FNS = {
+  'dot': dotEye, 'round-open': roundOpenEye, 'happy-arc': happyArcEye,
+  'tired-half': tiredHalfEye, 'surprised-o': surprisedOEye, 'closed': closedEye,
+};
+function eyePrimitives(eyes, radius, side) {
+  const fn = EYE_STYLE_FNS[eyes.style] ?? dotEye;
+  return fn(eyes, Math.max(0, radius), side);
+}
+function eyesPrimitives(face, radius) {
+  return [...eyePrimitives(face.eyes, radius, -1), ...eyePrimitives(face.eyes, radius, 1)];
+}
+
+// --- mouthBrows.ts (inline copy) ---
+function sampleQuadratic(p0, p1, p2, segments) {
+  const points = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments, u = 1 - t;
+    points.push({
+      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
     });
   }
-  face.add(line(arcPts, INK));
-  group.add(face);
+  return points;
+}
+function mouthPrimitives(mouth, radius) {
+  const openness = clampNum(mouth.openness, 0, 1);
+  const halfWidth = (clampNum(mouth.width, 0, 1.6) * radius) / 2;
+  const cy = mouth.y * radius;
+  switch (mouth.style) {
+    case 'smile': {
+      const depth = halfWidth * (0.45 + 0.35 * openness);
+      return [{ kind: 'arc', cx: 0, cy: cy - depth / 2, rx: halfWidth, ry: depth, startAngle: 0.15 * Math.PI, endAngle: 0.85 * Math.PI, filled: false }];
+    }
+    case 'flat':
+      return [{ kind: 'line', from: { x: -halfWidth, y: cy }, to: { x: halfWidth, y: cy } }];
+    case 'open-o': {
+      const rx = halfWidth * (0.35 + 0.3 * openness);
+      const ry = rx * (0.7 + 0.9 * openness) + 1;
+      return [{ kind: 'arc', cx: 0, cy, rx, ry, startAngle: 0, endAngle: 2 * Math.PI, filled: true }];
+    }
+    case 'grin': {
+      const depth = halfWidth * (0.55 + 0.45 * openness);
+      const topY = cy - depth * 0.35;
+      const segments = 16;
+      const points = [{ x: -halfWidth, y: topY }];
+      for (let i = 1; i < segments; i++) {
+        const a = (i / segments) * Math.PI;
+        points.push({ x: halfWidth * Math.cos(a), y: topY + depth * Math.sin(a) });
+      }
+      points.push({ x: halfWidth, y: topY });
+      const bottomAt = (x) => topY + depth * Math.sqrt(Math.max(0, 1 - (x / halfWidth) * (x / halfWidth)));
+      const tooth = (x) => ({ kind: 'line', from: { x, y: topY }, to: { x, y: bottomAt(x) } });
+      return [{ kind: 'path', points, closed: true, filled: true }, tooth(-halfWidth / 3), tooth(halfWidth / 3)];
+    }
+    case 'sad': {
+      const depth = halfWidth * (0.4 + 0.3 * openness);
+      return [{ kind: 'arc', cx: 0, cy: cy + depth / 2, rx: halfWidth, ry: depth, startAngle: 1.15 * Math.PI, endAngle: 1.85 * Math.PI, filled: false }];
+    }
+    case 'smirk': {
+      const lift = halfWidth * (0.25 + 0.2 * openness);
+      const start = { x: -halfWidth, y: cy + lift * 0.3 };
+      const end = { x: halfWidth, y: cy - lift };
+      const control = { x: halfWidth * 0.1, y: cy + lift * 0.55 };
+      const curve = sampleQuadratic(start, control, end, 12);
+      const tick = { kind: 'line', from: end, to: { x: end.x + halfWidth * 0.18, y: end.y - lift * 0.45 } };
+      return [{ kind: 'path', points: curve, closed: false, filled: false }, tick];
+    }
+    default:
+      return [];
+  }
+}
+const BROW_LENGTH_FRACTION = 0.34;
+const RAISE_TRAVEL_FRACTION = 0.1;
+function oneBrow(style, cx, halfLen, baseY, radius) {
+  const innerSign = cx < 0 ? 1 : -1;
+  const inner = { x: cx + innerSign * halfLen, y: baseY };
+  const outer = { x: cx - innerSign * halfLen, y: baseY };
+  const slant = radius * 0.09;
+  const arch = radius * 0.045;
+  switch (style) {
+    case 'neutral':
+      return [{ kind: 'line', from: outer, to: inner }];
+    case 'raised': {
+      const mid = { x: cx, y: baseY - arch * 2 };
+      const points = sampleQuadratic(
+        { x: outer.x, y: outer.y - arch }, mid, { x: inner.x, y: inner.y - arch }, 8);
+      return [{ kind: 'path', points, closed: false, filled: false }];
+    }
+    case 'worried':
+      return [{ kind: 'line', from: { x: outer.x, y: outer.y + slant * 0.6 }, to: { x: inner.x, y: inner.y - slant } }];
+    case 'angry':
+      return [{ kind: 'line', from: { x: outer.x, y: outer.y - slant * 0.6 }, to: { x: inner.x, y: inner.y + slant } }];
+    default:
+      return [];
+  }
+}
+function browPrimitives(brows, eyes, radius) {
+  if (brows.style === 'none') return [];
+  const eyeX = (clampNum(eyes.spacing, 0, 2) * radius) / 2;
+  const halfLen = (BROW_LENGTH_FRACTION * radius) / 2;
+  const lift = -clampNum(brows.raise, -1, 1) * RAISE_TRAVEL_FRACTION * radius;
+  const baseY = brows.y * radius + lift;
+  return [
+    ...oneBrow(brows.style, -eyeX, halfLen, baseY, radius),
+    ...oneBrow(brows.style, eyeX, halfLen, baseY, radius),
+  ];
+}
+
+// --- Primitive rendering (head-local primitives -> body space) ---
+function sampleArcPoints(cx, cy, rx, ry, a0, a1, steps = 24) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    pts.push({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) });
+  }
+  return pts;
+}
+function faceDisc(cx, cy, r) {
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 24),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }));
+  mesh.position.copy(v3(cx, cy, 0.4));
+  return mesh;
+}
+function faceStroke(points, closed = false) {
+  const pts = closed && points.length > 1 ? [...points, points[0]] : points;
+  return line(pts, INK);
+}
+function faceFilled(points) {
+  const g = shapeFromOutline(points, INK, INK);
+  g.position.z = 0.4;
+  return g;
+}
+function renderEyePrimitive(p, centre) {
+  if (p.kind === 'circle') {
+    const cx = centre.x + p.cx, cy = centre.y + p.cy;
+    return p.filled
+      ? faceDisc(cx, cy, p.r)
+      : faceStroke(sampleArcPoints(cx, cy, p.r, p.r, 0, Math.PI * 2, 28), true);
+  }
+  if (p.kind === 'arc') {
+    return faceStroke(sampleArcPoints(centre.x + p.cx, centre.y + p.cy, p.r, p.r, p.startAngle, p.endAngle, 20));
+  }
+  return faceStroke([
+    { x: centre.x + p.x1, y: centre.y + p.y1 },
+    { x: centre.x + p.x2, y: centre.y + p.y2 },
+  ]);
+}
+function renderMouthBrowPrimitive(p, centre) {
+  if (p.kind === 'line') {
+    return faceStroke([
+      { x: centre.x + p.from.x, y: centre.y + p.from.y },
+      { x: centre.x + p.to.x, y: centre.y + p.to.y },
+    ]);
+  }
+  if (p.kind === 'arc') {
+    const pts = sampleArcPoints(centre.x + p.cx, centre.y + p.cy, p.rx, p.ry, p.startAngle, p.endAngle, 28);
+    return p.filled ? faceFilled(pts) : faceStroke(pts);
+  }
+  const pts = p.points.map((q) => ({ x: centre.x + q.x, y: centre.y + q.y }));
+  return p.filled ? faceFilled(pts) : faceStroke(pts, p.closed);
+}
+function buildFaceGroup(typeId, centre) {
+  const face = defaultFaceSpec(typeId);
+  const group = new THREE.Group();
+  // SPEC-FACES render order: brows, eyes, mouth (brow style 'none'
+  // yields no brow primitives at all).
+  for (const p of browPrimitives(face.brows, face.eyes, HEAD_RADIUS)) group.add(renderMouthBrowPrimitive(p, centre));
+  for (const p of eyesPrimitives(face, HEAD_RADIUS)) group.add(renderEyePrimitive(p, centre));
+  for (const p of mouthPrimitives(face.mouth, HEAD_RADIUS)) group.add(renderMouthBrowPrimitive(p, centre));
+  return group;
+}
+
+function buildHeadGroup(preset, anchors) {
+  const outline = sampleHeadOutline(preset.head, HEAD_RADIUS);
+  const maxY = Math.max(...outline.map((p) => p.y));
+  const centre = { x: anchors.neck.x, y: anchors.neck.y - maxY };
+  const group = shapeFromOutline(outline, '#FFFFFF', INK, (p) => ({ x: centre.x + p.x, y: centre.y + p.y }));
+  group.add(buildFaceGroup(preset.head, centre));
   return group;
 }
 

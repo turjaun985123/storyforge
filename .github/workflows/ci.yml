@@ -932,12 +932,17 @@ jobs:
           diff -r frames-a frames-b
           echo 'render: export_frames determinism OK (two runs byte-identical)'
 
-      - name: Stage TS pinned-time frames (t = 0, 3, 7 from the fps-8 grid)
+      - name: Dump TS frames — the-wave-talk (export_frames, for the wave-talk-t2 frame)
+        run: node scripts/export_frames.mjs examples/v02/the-wave-talk.story frames-wave
+
+      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2, from the fps-8 grids)
         run: |
           mkdir -p ts-svg
           cp frames-a/frame-0000.svg ts-svg/homecoming-t0.svg
           cp frames-a/frame-0024.svg ts-svg/homecoming-t3.svg
+          cp frames-a/frame-0036.svg ts-svg/homecoming-t4.5.svg
           cp frames-a/frame-0056.svg ts-svg/homecoming-t7.svg
+          cp frames-wave/frame-0016.svg ts-svg/wave-talk-t2.svg
 
       - name: Cargo check (Rust render mirror)
         working-directory: character-builder/rust
@@ -946,13 +951,16 @@ jobs:
       - name: Dump Rust frames (run 1)
         working-directory: character-builder/rust
         run: |
-          printf '0,3,7' > ../render-times.txt
+          printf '0,3,4.5,7' > ../render-times.txt
           cargo run --quiet --bin dump_svg -- ../examples/v03/homecoming.story ../render-times.txt '../rust-svg-a/homecoming-t{t}.svg'
+          printf '2' > ../render-times-wave.txt
+          cargo run --quiet --bin dump_svg -- ../examples/v02/the-wave-talk.story ../render-times-wave.txt '../rust-svg-a/wave-talk-t{t}.svg'
 
       - name: Dump Rust frames (run 2 — determinism)
         working-directory: character-builder/rust
         run: |
           cargo run --quiet --bin dump_svg -- ../examples/v03/homecoming.story ../render-times.txt '../rust-svg-b/homecoming-t{t}.svg'
+          cargo run --quiet --bin dump_svg -- ../examples/v02/the-wave-talk.story ../render-times-wave.txt '../rust-svg-b/wave-talk-t{t}.svg'
           diff -r ../rust-svg-a ../rust-svg-b
           echo 'render: Rust renderer determinism OK (two runs byte-identical)'
 
@@ -982,19 +990,20 @@ jobs:
       - name: Comparator — export_html embedded story + frames manifest law
         run: python3 scripts/compare_render.py --html homecoming.html --canonical cli-render.json --frames-dir frames-a
 
-      - name: Comparator — SVG byte parity (pinned) or adoption agreement check
+      - name: Comparator — SVG byte parity (pinned) or re-adoption agreement check
         run: |
-          if [ -f tests/fixtures/render/homecoming-t0.svg ]; then
+          pending=$(python3 -c "import json; f=json.load(open('tests/fixtures/render-golden.json')); print('yes' if any(e.get('sha256') is None or 'reAdoption' in e for e in f['frames']) else 'no')")
+          if [ "$pending" = "no" ]; then
             python3 scripts/compare_render.py --fixtures tests/fixtures/render-golden.json --ts-dir ts-svg --rust-dir rust-svg-a
             cmp frames-a/frame-0000.svg tests/fixtures/render/homecoming-t0.svg
             cmp frames-a/frame-0056.svg tests/fixtures/render/homecoming-t7.svg
             echo 'render: export_frames pinned frames (t=0, t=7) match the golden files'
           else
-            echo 'ADOPTION RUN — no pinned golden SVGs yet: checking TS == Rust byte agreement only'
-            for f in homecoming-t0.svg homecoming-t3.svg homecoming-t7.svg; do
+            echo 'RE-ADOPTION RUN — FACES batch (PARITY-FACES section 3): checking TS == Rust byte agreement on all 5 frames only; goldens are re-pinned from these verified bytes by the coordinator'
+            for f in homecoming-t0.svg homecoming-t3.svg homecoming-t4.5.svg homecoming-t7.svg wave-talk-t2.svg; do
               cmp ts-svg/$f rust-svg-a/$f
+              echo "re-adoption agreement OK: $f"
             done
-            echo 'ADOPTION CHECK OK — TS and Rust frames agree byte-for-byte at t = 0, 3, 7'
           fi
 
       - name: Upload render artifacts
@@ -1007,5 +1016,57 @@ jobs:
             character-builder/rust-svg-a
             character-builder/homecoming.html
             character-builder/frames-a/manifest.json
+            character-builder/frames-wave/manifest.json
             character-builder/cli-render.json
+          if-no-files-found: ignore
+
+  faces-parity:
+    name: FACES — face dump parity (6 presets at REST, names + fills + points) + render-list face entries
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS face entries (6 presets at REST, via buildRenderList)
+        run: node scripts/dump_face.mjs > ts-face.json
+
+      - name: Cargo check (Rust face mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust face entries (6 presets at REST, via face::face_entries)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_face > ../rust-face.json
+
+      - name: Parity comparator (names + fills exact, points exact after 6dp pinning, 0.5 hard bound)
+        run: python3 scripts/compare_face.py --ts ts-face.json --rust rust-face.json
+
+      - name: Upload faces artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: faces-parity
+          path: |
+            character-builder/ts-face.json
+            character-builder/rust-face.json
           if-no-files-found: ignore

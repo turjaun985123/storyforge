@@ -40,3 +40,6 @@ pub mod dsl;
 
 #[path = "../src/wgpu/svg.rs"]
 pub mod svg;
+
+#[path = "../src/wgpu/face.rs"]
+pub mod face;

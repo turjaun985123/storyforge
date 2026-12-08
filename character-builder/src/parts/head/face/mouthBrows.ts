@@ -313,6 +313,26 @@ export function browPrimitives(
   eyes: EyeSpec,
   radius: number,
 ): DrawPrimitive[] {
+  return [
+    ...browPrimitivesForSide(brows, eyes, radius, -1),
+    ...browPrimitivesForSide(brows, eyes, radius, 1),
+  ];
+}
+
+/**
+ * Primitives for ONE brow (-1 = character's left, +1 = right, matching
+ * the EyeSide convention in face/eyes.ts). Added for SPEC-FACES
+ * (Batch 17): the render list emits one entry per brow, so consumers
+ * need the sides separately; `browPrimitives` above is exactly this
+ * function applied to both sides, left first. Brow style 'none'
+ * yields [] for either side.
+ */
+export function browPrimitivesForSide(
+  brows: BrowSpec,
+  eyes: EyeSpec,
+  radius: number,
+  side: -1 | 1,
+): DrawPrimitive[] {
   if (brows.style === 'none') {
     return [];
   }
@@ -322,9 +342,7 @@ export function browPrimitives(
   const lift = -clamp(brows.raise, -1, 1) * RAISE_TRAVEL_FRACTION * radius;
   const baseY = brows.y * radius + lift;
 
-  const left = oneBrow(brows.style, -eyeX, halfLen, baseY, radius);
-  const right = oneBrow(brows.style, eyeX, halfLen, baseY, radius);
-  return [...left, ...right];
+  return oneBrow(brows.style, side * eyeX, halfLen, baseY, radius);
 }
 
 /**

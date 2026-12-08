@@ -27,7 +27,7 @@ parts → characters → scenes → stories → DSL → exports
 | **Scenes** | Stage + background (flat or horizon, optional sun) + a cast of placed, ground-snapped characters. Two built-in scenes (`first-meeting`, `worker-at-dawn`). Batch 15 added props: 9 kinds (`tree`, `house`, `rock`, `bush`, `table`, `chair`, `lamp`, `box`, `fence`) as a canonical primitive registry, in back/front layers. | `src/scene/`, `src/props/`, `src/wgpu/scene.rs`, `src/wgpu/prop.rs` |
 | **Stories** | A scene + time: keyframed pose/position tracks per member, sampled deterministically (carry-forward state, starting-key ease, canonical walk-cycle generation). Plus dialogue lines (`say`) and a keyframed camera (centre + zoom, sample-time clamped; captions stay screen-space). | `src/story/` (`interpolate.ts`, `sample.ts`, `walk.ts`, `camera.ts`), `src/wgpu/story.rs` |
 | **DSL** | A tiny line-based text language (currently v0.3) that compiles to `StorySpec`. Verbs: `pose` (with `in <dur>` transition sugar), `move`, `walk` (auto-facing), `face`, `scale`, `place`, `hold`, `say`, `camera set/move/reset`, and the scene block (`scene new` + `ground`/`sky`/`groundcolor`/`horizon`/`sun`/`prop`/`cast`). Compilers in both backends emit byte-identical canonical JSON. | `src/dsl/` (`lexer.ts`, `parser.ts`, `compiler.ts`, `grammar.ts`), `src/wgpu/dsl.rs`, guide: `DSL.md` |
-| **Exports** | A story becomes files: deterministic SVG frames (both backends render the *same* SVG bytes) and a single self-contained HTML player. | `scripts/export_frames.mjs`, `scripts/export_html.mjs`, `SPEC-RENDER.md` |
+| **Exports** | A story becomes files: deterministic SVG frames (both backends render the *same* SVG bytes) and a single self-contained HTML player. Frames and players draw the characters' authored faces (eyes, mouth, brows — the HEAD face model), not bare head outlines. | `scripts/export_frames.mjs`, `scripts/export_html.mjs`, `SPEC-RENDER.md`, `SPEC-FACES.md` |
 
 Supporting pieces: Three.js preview/contact-sheet pages and interactive
 players in `examples/`; per-layer parity harnesses in `scripts/`
@@ -96,6 +96,7 @@ CI job with golden-fixture parity between the TS and Rust backends.
 | 14 | Camera — keyframed centre/zoom, screen-space captions | CI-green |
 | 15 | Props + custom scenes — 9 prop kinds, DSL scene block (DSL v0.3) | CI-green |
 | 16 | Render / export — deterministic SVG frames, `export_html`, `export_frames` | CI-green — golden SVGs adopted under PARITY-RENDER §2 (see INTEGRATION-RENDER.md) |
+| 17 | Faces in render — face features (brows, eyes, mouth from the HEAD face model) enter the render list, SVG frames, players and the export template; existing golden frames re-adopted under PARITY-RENDER §2/§9 | In flight — CI pending |
 
 Per-batch contracts live in `SPEC-*.md`; integration rulings and CI
 evidence in `INTEGRATION-*.md`; the Batch 11 evidence in

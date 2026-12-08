@@ -35,6 +35,25 @@
 //!     hand spec falls back to the default hand style's fill
 //!     `#FFFFFF`, mirroring `DEFAULT_HAND_STYLE` in
 //!     `src/character/renderList.ts`).
+//!   * Face entries (SPEC-FACES, Batch 17): immediately after a
+//!     member's head path, the face features paint in the spec
+//!     order browLeft, browRight, eyeLeft, eyeRight, mouth —
+//!     one `<path>` per entry, through the same `path_element`
+//!     writer as every other part (byte format identical). The
+//!     entries come from `crate::face` (`face_entries` over the
+//!     member's head spec and the head origin in stage space),
+//!     mirroring the face entries the TS `buildRenderList`
+//!     appends after the head entry; a head whose brow style is
+//!     `none` yields no brow entries (the face module omits
+//!     them). The head origin is recovered exactly as the TS
+//!     render list recovers it (renderList.ts
+//!     `headTranslationOf`): the placed head outline's first
+//!     point minus the head-local outline's first point, (0, 0)
+//!     when either outline is empty. Fill is each entry's own
+//!     fill (the face module's `FACE_FEATURE_FILL`): SPEC-FACES
+//!     pins the head spec's face colour with a `#1A1A1A`
+//!     default, and `HeadSpec` authors no face-colour field, so
+//!     the default always applies in v1.
 //!   * Element forms (attribute order is fixed as written):
 //!       rect:    `<rect x=".." y=".." width=".." height=".." fill=".."/>`
 //!       circle:  `<circle cx=".." cy=".." r=".." fill=".."/>`
@@ -259,6 +278,40 @@ fn member_elements(member: &PlacedMember, out: &mut Vec<String>) {
         if let Some(outline) = outline {
             out.push(path_element(outline, &part_fill(&member.character, part)));
         }
+    }
+    // Face entries (SPEC-FACES): immediately after the head
+    // path, in the face module's spec order (browLeft,
+    // browRight, eyeLeft, eyeRight, mouth — brow entries absent
+    // when the brow style is `none`), each as ONE path through
+    // the same writer as the parts above, filled with the
+    // entry's own fill. Mirrors the TS buildRenderList appending
+    // its `face.*` entries after the head entry.
+    //
+    // ORIGIN RECOVERY (the coordinator's documented choice): the
+    // face module wants the head-local origin in stage space.
+    // It is recovered exactly as the TS render list recovers it
+    // (renderList.ts `headTranslationOf`): the placed head
+    // outline's first point minus the head-local outline's first
+    // point — the local outline re-sampled with
+    // `head::sample_outline_default`, the same pure function
+    // assembly used. (0, 0) when either outline is empty, as in
+    // TS. The face module's outlines are `head::Point`s; they
+    // are converted to the assembly `Point` for the shared path
+    // writer.
+    let local_head = crate::head::sample_outline_default(&member.character.head);
+    let head_origin = match (o.head.first(), local_head.first()) {
+        (Some(placed), Some(local)) => {
+            crate::head::Point::new(placed.x - local[0], placed.y - local[1])
+        }
+        _ => crate::head::Point::new(0.0, 0.0),
+    };
+    for entry in crate::face::face_entries(&member.character.head, head_origin) {
+        let outline: Vec<Point> = entry
+            .outline
+            .iter()
+            .map(|p| Point::new(p.x, p.y))
+            .collect();
+        out.push(path_element(&outline, &entry.fill));
     }
 }
 
