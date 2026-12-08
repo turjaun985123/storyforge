@@ -698,7 +698,7 @@ struct KeyBuilder {
 
 fn blank_key(t: f32) -> Keyframe {
     Keyframe {
-        t,
+        t: t as f64,
         pose: None,
         x: None,
         scale: None,
@@ -738,7 +738,7 @@ fn merge_key(
     let mut conflict = |field: &str, errors: &mut Vec<String>| {
         errors.push(format!(
             "line {line}: conflicting {field} for member '{member}' at t={} (already set on line {first_line})",
-            fmt_num(t)
+            fmt_num(t as f32)
         ));
     };
     // The merged key's carried-pose flag after this merge, when
@@ -848,7 +848,7 @@ fn push_key(
     if !w.first_key_created {
         w.first_key_created = true;
         if key.x.is_none() {
-            key.x = Some(w.tracked_x);
+            key.x = Some(w.tracked_x as f64);
         }
     }
     merge_key(&mut w.keys, key, line, member, implicit_pose, errors);
@@ -1044,7 +1044,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 let carried_pose = scene_pose_ref(&member);
                 let implicit_pose = carried_pose.is_some();
                 key.pose = carried_pose;
-                key.x = Some(x);
+                key.x = Some(x as f64);
                 if let Some(f) = facing {
                     key.facing = Some(f);
                     w.tracked_facing = Some(f);
@@ -1058,13 +1058,13 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     continue;
                 }
                 let mut start = blank_key(t);
-                start.x = Some(w.tracked_x);
+                start.x = Some(w.tracked_x as f64);
                 if smooth {
                     start.ease = Some(Ease::Smooth);
                 }
                 push_key(w, start, line, &member_id, false, &mut errors);
                 let mut end = blank_key(t + dur);
-                end.x = Some(to_x);
+                end.x = Some(to_x as f64);
                 push_key(w, end, line, &member_id, false, &mut errors);
                 w.tracked_x = to_x;
             }
@@ -1160,9 +1160,9 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
         if keys[0].t != 0.0 {
             let mut hold = blank_key(0.0);
             if let Some((from_x, walk_facing, start_t)) = w.first_walk {
-                if keys[0].t == start_t {
+                if keys[0].t == start_t as f64 {
                     hold.pose = scene_pose_ref(member);
-                    hold.x = Some(from_x);
+                    hold.x = Some(from_x as f64);
                     hold.facing = walk_facing;
                 }
             }

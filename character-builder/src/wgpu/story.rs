@@ -69,10 +69,18 @@
 //! `the-wave` the kid's walk is generated with `facing: left`, so
 //! every walk key states it.)
 //!
-//! NUMERICS: interpolation is computed in f64 and only the result
-//! is stored as f32, mirroring the TS side's f64 numbers and the
-//! scene module's exactness practice; the residual backend drift
-//! sits far inside the parity gate (PARITY-STORY).
+//! NUMERICS: interpolation is computed in f64. Sampled RESULTS
+//! are stored as f32 (poses, member state), mirroring the scene
+//! module's practice; the residual backend drift sits far inside
+//! the parity gate (PARITY-STORY). Keyframe `t` and `x` are the
+//! exception — they are f64, because they are the DSL's
+//! canonical-compilation surface: at stage magnitudes (~574) an
+//! f32 grid step is ~6e-5, which exceeds the canonical JSON
+//! law's 6-decimal pin and made compiled stories diverge
+//! byte-wise from the f64 TS compiler on inexact walk fractions
+//! (AGENT-TEST fix round: morning-shift's 540→950 walk in
+//! twelfths). Resolution converts them to f64 immediately
+//! either way, so sampling is unchanged.
 //!
 //! RESOLUTION LIMITS (inherited from `scene.rs`): preset and pose
 //! ids are resolved by the scene module's minimal registries —
@@ -130,11 +138,12 @@ impl Ease {
 pub struct Keyframe {
     /// Seconds, `0..=duration` (a contract concern; the model
     /// stays permissive and resolution/sampling stay total).
-    pub t: f32,
+    /// f64 — see NUMERICS in the header.
+    pub t: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pose: Option<PoseRefOwned>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub x: Option<f32>,
+    pub x: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -241,7 +250,7 @@ fn resolve_track(story_name: &str, base: MemberState, track: &MemberTrack) -> Ve
                 pose = resolve_key_pose(story_name, &track.member_id, pose_ref);
             }
             if let Some(key_x) = key.x {
-                x = key_x as f64;
+                x = key_x;
             }
             if let Some(key_scale) = key.scale {
                 scale = key_scale as f64;
@@ -250,7 +259,7 @@ fn resolve_track(story_name: &str, base: MemberState, track: &MemberTrack) -> Ve
                 facing = key_facing;
             }
             ResolvedKey {
-                t: key.t as f64,
+                t: key.t,
                 pose,
                 x,
                 scale,
@@ -507,9 +516,9 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
         };
         let phase = i as f64 / 4.0;
         keys.push(Keyframe {
-            t: (params.start_t as f64 + params.duration as f64 * fraction) as f32,
+            t: params.start_t as f64 + params.duration as f64 * fraction,
             pose: Some(PoseRefOwned::Inline(walk_pose(phase as f32))),
-            x: Some(lerp(params.from_x as f64, params.to_x as f64, fraction) as f32),
+            x: Some(lerp(params.from_x as f64, params.to_x as f64, fraction)),
             scale: None,
             facing: params.facing,
             ease: Some(Ease::Linear),

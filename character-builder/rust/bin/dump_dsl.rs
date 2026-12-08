@@ -54,8 +54,12 @@ fn esc(s: &str) -> String {
 }
 
 fn num(v: f32) -> String {
+    num64(v as f64)
+}
+
+fn num64(v: f64) -> String {
     // Pin to 6 decimals (the canonical law's precision) BEFORE
-    // printing. The shortest-round-trip text of an f32 can sit
+    // printing. The shortest-round-trip text of a float can sit
     // exactly on a 6dp rounding boundary — e.g. the f32 nearest
     // 5.0833333… is 5.083333492279053, whose shortest text is
     // "5.0833335", which the canonical pin then rounds UP to
@@ -63,7 +67,7 @@ fn num(v: f32) -> String {
     // to 5.083333 (AGENT-TEST fix round: hide-and-seek's walk
     // keys at twelfths of a cycle). Rounding the stored value
     // itself to 6dp first emits the value the law intends.
-    let r = (v as f64 * 1e6).round() / 1e6;
+    let r = (v * 1e6).round() / 1e6;
     if r == r.trunc() && r.abs() < 1e15 {
         format!("{}", r as i64)
     } else {
@@ -178,12 +182,12 @@ fn key_json(k: &Keyframe) -> String {
         first = false;
         out.push_str(&format!("\"{}\":{}", field, value));
     };
-    push(&mut out, "t", num(k.t));
+    push(&mut out, "t", num64(k.t));
     if let Some(pose) = &k.pose {
         push(&mut out, "pose", pose_ref_json(pose));
     }
     if let Some(x) = k.x {
-        push(&mut out, "x", num(x));
+        push(&mut out, "x", num64(x));
     }
     if let Some(scale) = k.scale {
         push(&mut out, "scale", num(scale));

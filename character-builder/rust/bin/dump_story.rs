@@ -84,9 +84,9 @@ fn first_meeting() -> SceneSpec {
 }
 
 fn key(
-    t: f32,
+    t: f64,
     pose: Option<&str>,
-    x: Option<f32>,
+    x: Option<f64>,
     facing: Option<Facing>,
     ease: Option<Ease>,
 ) -> Keyframe {
@@ -275,7 +275,7 @@ fn main() {
             "{{\"t\":{},\"pose\":{},\"x\":{},\"facing\":\"{}\",\"ease\":\"{}\"}}",
             k.t,
             pose,
-            k.x.unwrap_or(f32::NAN),
+            k.x.unwrap_or(f64::NAN),
             facing_str(k.facing.unwrap_or_default()),
             ease_str(k.ease.unwrap_or_default()),
         ));
