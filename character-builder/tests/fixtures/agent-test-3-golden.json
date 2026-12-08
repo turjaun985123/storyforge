@@ -1353,7 +1353,7 @@
  "frames": [
   {
    "beat": "THE GIFT MOMENT — room scene: the book changes hands; the receiver holds the book, the giver is empty-handed; the camera zoom at the gift moment is in force or mid-move per the compiled camera track.",
-   "byteLength": null,
+   "byteLength": 43605,
    "file": "the-birthday-gift.svg",
    "path": "tests/fixtures/render/the-birthday-gift.svg",
    "pins": [
@@ -1362,13 +1362,13 @@
     "Caption state read against the compiled dialogue windows at this t and verified explicitly (present with the pinned text, or absent because no window covers t — whichever the landed script says; the read-through records which).",
     "Canonical number formatting, world-group transform per the sampled camera at this t, final newline."
    ],
-   "sha256": null,
-   "status": "PENDING ADOPTION — t pinned by the coordinator from the showcase author's notes; adopted only under PARITY-AGENT-TEST-3 section 6.",
+   "sha256": "73621639b38804d101f52b1c188c85333f850501ab2d33f40870211ebf5b7326",
+   "status": "ADOPTED (Batch 29): adopted from run 48019170417's RENDER job artifacts after TS == Rust byte agreement + the coordinator's read-verify against the render-golden pins; byte-gated in full mode from the confirming run on.",
    "t": 7.5
   },
   {
    "beat": "THE DANCE BEAT — the celebration: a member in a dance pose (dance-a/dance-b or the lerp between them) with another clapping; happy/joyful faces per the compiled face track.",
-   "byteLength": null,
+   "byteLength": 43896,
    "file": "the-birthday-dance.svg",
    "path": "tests/fixtures/render/the-birthday-dance.svg",
    "pins": [
@@ -1378,13 +1378,13 @@
     "Caption state read against the compiled dialogue windows at this t and verified explicitly.",
     "Canonical number formatting, world-group transform per the sampled camera at this t, final newline."
    ],
-   "sha256": null,
-   "status": "PENDING ADOPTION — t pinned by the coordinator from the showcase author's notes; adopted only under PARITY-AGENT-TEST-3 section 6.",
+   "sha256": "84896a054d0617deaa1919a061a94ca431a96db8a79c8d5d9b130589cbb6989c",
+   "status": "ADOPTED (Batch 29): adopted from run 48019170417's RENDER job artifacts after TS == Rust byte agreement + the coordinator's read-verify against the render-golden pins; byte-gated in full mode from the confirming run on.",
    "t": 16
   },
   {
    "beat": "THE FINAL ZOOM — the closing beat under the story's final camera state (zoomed), cast in their closing poses/faces.",
-   "byteLength": null,
+   "byteLength": 44053,
    "file": "the-birthday-finale.svg",
    "path": "tests/fixtures/render/the-birthday-finale.svg",
    "pins": [
@@ -1392,19 +1392,26 @@
     "Active scene and cast match the compiled story at this t; closing dialogue line, if a window covers t, is the caption shown.",
     "Canonical number formatting, final newline."
    ],
-   "sha256": null,
-   "status": "PENDING ADOPTION — t pinned by the coordinator from the showcase author's notes; adopted only under PARITY-AGENT-TEST-3 section 6.",
+   "sha256": "33861aee21e4a97d05df562ae3bae2f4b33d8590d9cabafd8b9d59965b76e758",
+   "status": "ADOPTED (Batch 29): adopted from run 48019170417's RENDER job artifacts after TS == Rust byte agreement + the coordinator's read-verify against the render-golden pins; byte-gated in full mode from the confirming run on.",
    "t": 43
   }
  ],
- "languageGaps": [],
+ "languageGaps": [
+  "weather intensity / wind — weather is all-or-nothing per scene (author B + showcase; carried from Batch 22)",
+  "crossfade between scenes — fade is through-black only (author B)",
+  "expression transitions / blends — face is a step track (carried from Batch 22)",
+  "dance / repeat sugar — celebrations are hand-written pose keys (authors B + showcase)",
+  "no facing story_check kind — facing cannot be asserted (authors + cold review; documented in DSL.md section 10 as absent)",
+  "no camera cut verb — 'camera set' is not a cut (author B)",
+  "no proximity law for gives — staging spacing is manual (authors A/C; documented in DSL.md section 3.14)",
+  "chair is not sittable — sit happens at the ground line (carried from Batch 22)",
+  "held-prop orientation — the watering-can spout trails -x (carried from Batch 27)",
+  "two-hand / left-hand holds; held-prop animation; custom prop kinds; a time-passing device beyond fades (carried from Batch 22)"
+ ],
  "languageGapsNote": "Empty in the skeleton by design: gaps are FINDINGS of this round (author notes + DSL-REVIEW-3), classified in AGENT-TEST-3-REPORT.md and recorded here at completion — never pre-populated from speculation and never closed by extending the language inside this batch.",
  "pendingCoordinator": [
-  "DONE (coordinator): fixture completed — all five script texts verbatim with line maps; showcase expectedStory HAND-DERIVED (derivation in expectedStoryDerivation); ten sampling rows pinned from the derivation laws (samplingDerivation); ten load-bearing storyCheckPins copied verbatim from the shipped assert file; brief censuses pinned as expected-true booleans counted from the compiled stories by the comparator at CI time.",
-  "DONE (coordinator): checker completion landed in scripts/story_check.mjs (weather/fade/present/background kinds, face numeric aspects, follow-aware camera fallback) and documented in DSL.md section 10; the DSL.md fix round from DSL-REVIEW-3 + author notes landed (dispositions recorded in AGENT-TEST-3-REPORT.md).",
-  "DONE (coordinator): CI wiring — the agent-test-3-parity job (28th) gates five-compiler agreement (with the INLINE corpus extended by the same five stories), all five story_check assert files, the brief censuses and the showcase sampling rows; the RENDER job stages the three the-birthday frames (gift t=7.5, dance t=16, finale t=43) for adoption.",
-  "OWED (CI + coordinator): the adoption run's three frames are read-verified against render-golden.json's pins and pinned (bytes + sha256/byteLength) only after TS == Rust byte agreement; the confirming run must then byte-gate them in full mode.",
-  "OWED (coordinator, at close-out): AGENT-TEST-3-REPORT.md completed with the headline verdict and the classification counts; languageGaps below filled from the classified round-3 friction; this fixture's status and tests/PARITY-AGENT-TEST-3.md flipped to the CI-green wording with the run ids."
+  "CLOSED (Batch 29): fixture completed and CI-verified (run 48019170417, 28/28 step-verified); checker completion + DSL.md fix round landed and gated in the same runs; the three the-birthday frames adopted from run 48019170417's RENDER artifacts after TS == Rust byte agreement + coordinator read-verify (gift 43605 B sha256 73621639..., dance 43896 B sha256 84896a05..., finale 44053 B sha256 33861aee...); AGENT-TEST-3-REPORT.md completed with the headline verdict (AGENT-READY, ROUND 3), the classification counts (1 compiler bug, 0 author errors, 18 guide findings closed, 3 coordinator-side errors) and the run history."
  ],
  "sampling": [
   {
@@ -1930,7 +1937,7 @@
   "scenes": ">=1 scene; the brief is single-room-led — additional scenes are the author's choice and are counted as landed"
  },
  "sourceSpec": "SPEC-AGENT-TEST-3.md",
- "status": "UNVERIFIED — CI pending. Fixture COMPLETED by the Batch 29 coordinator (script texts verbatim, showcase expectedStory hand-derived, sampling rows + storyCheckPins + brief censuses pinned); the batch is green only when the AGENT-TEST-3 job and all 27 previous jobs pass in CI on the pushed commit.",
+ "status": "CI-GREEN (Batch 29): the AGENT-TEST-3 gate passed in full on run 48019170417 (28/28 jobs, step-verified) — five-compiler agreement on all five stories (the showcase byte-equal to this fixture's hand-derived expectedStory), brief censuses counted from the compiled stories, the ten sampling rows reproduced by both samplers, 176/176 story_check assertions passing as shipped, and the three the-birthday frames adopted from that run's RENDER artifacts (byte-gated in full mode from the confirming run on). Verdict: AGENT-READY, ROUND 3 — see AGENT-TEST-3-REPORT.md.",
  "storyCheckFile": {
   "_note": "Skeleton state: the showcase assert file is a sibling deliverable; its check count is recorded here at completion. The brief floor is >=30 checks (SPEC-AGENT-TEST-3).",
   "checks": 43,

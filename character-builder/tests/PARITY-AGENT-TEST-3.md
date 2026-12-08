@@ -14,14 +14,17 @@ feature; it proves the Batch 23–28 surface carries real stories
 written by agents who read only the guide, and gates the showcase
 to the standard of every earlier batch's example.
 
-Status of this document: **SCAFFOLD (Batch 29, in flight).** The
-five stories are sibling deliverables of this batch and had not
-landed when this gate was written; the fixture
-(`tests/fixtures/agent-test-3-golden.json`) starts as a skeleton
-whose `script.text` fields are `null` pending landing. The
-coordinator completes the fixture per §10 before the AGENT-TEST-3
-job can go green; until a step-verified green run exists, this
-batch is UNVERIFIED and no claim below is a result.
+Status of this document: **CI-GREEN (Batch 29 closed).** The
+gate below passed in full on run `48019170417` (28/28 jobs,
+step-verified): five-compiler agreement on all five stories
+(the showcase byte-equal to the fixture's hand-derived
+expectedStory), brief censuses, the sampling gate, 176/176
+story_check assertions, and the three showcase frames adopted
+from that run's RENDER artifacts (byte-gated in full mode from
+the confirming run on). Verdict and full classification:
+`AGENT-TEST-3-REPORT.md` — AGENT-READY, ROUND 3; 1 compiler
+bug found and fixed, 0 author errors, 18 guide findings
+closed, 3 coordinator-side errors recorded openly.
 
 Fixture: `tests/fixtures/agent-test-3-golden.json`.
 
