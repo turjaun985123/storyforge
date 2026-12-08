@@ -344,18 +344,18 @@
       "t": 5
     },
     {
-      "byteLength": null,
+      "byteLength": 43563,
       "file": "the-garden-shift-t10.svg",
       "path": "tests/fixtures/render/the-garden-shift-t10.svg",
       "pins": [
-        "PENDING ADOPTION (Batch 31): bytes come from the batch's RENDER job; TS == Rust byte-agreement FIRST, then the coordinator reads the frame in full against these pins before pinning sha256/byteLength (PARITY-RENDER section 2). A null hash in a CI run that is not the adoption run is a gate failure, not a skip (see hashLaw).",
+        "ADOPTED (Batch 31, run 48057503600): TS == Rust byte-agreement verified FIRST, then the coordinator read the frame in full against these pins before pinning sha256/byteLength (PARITY-RENDER section 2).",
         "Beat: THE DELUGE at t=10 — the active scene is garden-storm (the fade cut at t=8 is long complete; fadeAlpha is 0 at t=10, so NO fade overlay): horizon background sky #7E93A8 / ground #4E7A41 at horizonY 1500, NO sun element; the two flower props (roses at 520, tulips at 585) stand at the ground line.",
         "Weather: HEAVY rain — exactly 140 streaks in screen space, point-for-point the rainHeavyElements list of tests/fixtures/refinements-golden.json at t=10, drawn after the world group and before the caption group. A 90-streak (normal) or 45-streak (light) field fails this frame.",
         "The kid at x 470 — the smooth move's midpoint (300 -> 640 over [9, 11], u = 0.5) — in the exact rest->run midpoint pose (arms -7.5/24 and 20/21.5, legs 21.5/5 and -11/30, torso bend 0.06), facing right, grounded on the 1500 line, holding the umbrella: a held:umbrella entry immediately after its hand entries, UNFLIPPED (the plain hold at t=8.5 wrote holdFlip false).",
-        "Gran (elder) at x 420 at rest, facing right, STILL holding the watering-can FLIPPED (her t=1 hold key is a global track — it crosses the cut): a held:watering-can entry whose geometry matches refinements-golden.json's flippedHeldEntry row — the can's spout and rose point +x (forward, stage x about 495-503), NOT trailing at -x as the unflipped can did in the-visit-t8.5. An unflipped can fails this frame.",
+        "Gran (elder) at x 420, facing right, STILL holding the watering-can FLIPPED (her t=1 hold key is a global track — it crosses the cut): a held:watering-can entry whose spout and rose point +x (forward). ADOPTION-VERIFIED (run 48057503600): at t=10 gran is mid rest->wave-right lerp (u = 8/11), so her hand anchor sits high at about (303.5, 1153.3); the can's body rect spans stage x 293.6-315.6 and the rose rect x 321.7-329.4 — the rose at the +x END of the can, NOT trailing at -x as the unflipped can did in the-visit-t8.5. (The pre-adoption pin estimated stage x 495-503 from the t=2 rest-pose anchor; the flip direction it pinned is what the bytes prove.) An unflipped can fails this frame.",
         "NO caption: no dialogue is active at t=10 (gran's line spans [2, 4.5); the kid's opens at 12). Identity world-group transform (the story has no camera statements). Canonical number formatting and the final newline per the manifest laws."
       ],
-      "sha256": null,
+      "sha256": "4acb1390f803dff2d3bef30ebffd1f7e051556959b643f3b0b3d683b5772c308",
       "story": "the-garden-shift",
       "t": 10
     }

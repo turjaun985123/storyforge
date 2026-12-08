@@ -2089,7 +2089,7 @@
   "text": "story the-garden-shift duration 14\nscene new garden\nground 1500\nsky #A8BFC9\ngroundcolor #5E8C4F\nweather rain light\nprop flower as roses at 520 1500\nprop flower as tulips at 585 1500\ncast elder as gran at 420\ncast kid as kid at 760 facing left\nscene new garden-storm\nground 1500\nsky #7E93A8\ngroundcolor #4E7A41\nweather rain heavy\nprop flower as roses at 520 1500\nprop flower as tulips at 585 1500\ncast elder as gran at 420\ncast kid as kid at 300\n\nat 1: gran hold watering-can flip\nat 2: gran say \"A little rain won't stop me.\" for 2.5\nat 4: gran pose crouch\nat 6: gran pose rest\nat 8: kid place 300\nat 8: cut to garden-storm fade 1.2\nat 8.5: kid hold umbrella\nat 9: kid pose run\nat 9: kid move to 640 over 2 smooth\nat 11: kid pose rest\nat 11.5: gran pose wave-right\nat 12: kid say \"I brought an umbrella!\" for 1.8\n"
  },
  "sourceSpec": "SPEC-REFINEMENTS.md",
- "status": "UNVERIFIED — CI pending. Hand-derived per SPEC-REFINEMENTS.md; the REFINEMENTS CI job, the INLINE corpus addition and the the-garden-shift-t10 frame adoption are the coordinator's (see pendingCoordinator).",
+ "status": "CI-GREEN — 30/30 jobs (run 48057503600 on commit 65f2601, step-verified). Hand-derived per SPEC-REFINEMENTS.md; five sampling-row values and the flippedHeldEntry anchor carry the coordinator's sanctioned derivation corrections recorded in coordinatorCorrectionBatch31 (TS and Rust agreed with each other on every corrected row). The the-garden-shift-t10 frame is adopted in render-golden.json.",
  "storyCheck": {
   "checks": 26,
   "facingChecks": [

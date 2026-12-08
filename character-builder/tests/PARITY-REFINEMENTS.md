@@ -1,9 +1,9 @@
 # Refinements Parity — How Weather Intensity, the Hold Flip and the Facing Check Are Checked in CI
 
-Status: **UNVERIFIED — CI pending** (Batch 31 wiring: the
-REFINEMENTS job, the INLINE corpus addition and the
-`the-garden-shift-t10.svg` adoption are the coordinator's; see
-`refinements-golden.json` `pendingCoordinator`).
+Status: **CI-GREEN — 30/30 jobs** (run `48057503600` on commit
+`65f2601`, step-verified; the adopted
+`the-garden-shift-t10.svg` byte-gates in full mode from the
+close-out confirming run on — see INTEGRATION-REFINEMENTS.md).
 
 Batch 31 (SPEC-REFINEMENTS.md) closes three recorded backlog
 items: (1) **weather intensity** — a scene's `weather` line gains
