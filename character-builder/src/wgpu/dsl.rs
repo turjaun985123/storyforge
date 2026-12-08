@@ -1700,18 +1700,23 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 // [start, start + duration): lines that merely
                 // touch at an endpoint do NOT overlap (a line is
                 // active for start <= t < start + duration).
-                // The diagnostic names BOTH lines.
+                // The diagnostic names BOTH lines. The comparison
+                // runs in f64, the DialogueLine fields' type (the
+                // statement's own t/dur are f32 and convert up —
+                // the same values the pushed line stores).
+                let new_start = t as f64;
+                let new_end = new_start + dur as f64;
                 let mut overlapped = false;
                 for (other_line, other) in &dialogue {
                     if other.member_id == member_id
-                        && t < other.start + other.duration
-                        && other.start < t + dur
+                        && new_start < other.start + other.duration
+                        && other.start < new_end
                     {
                         errors.push(format!(
                             "line {line}: say for member '{member_id}' at t={} overlaps the say for the same member on line {other_line} (t={} for {}); one member's dialogue lines may not overlap",
                             fmt_num(t),
-                            fmt_num(other.start),
-                            fmt_num(other.duration)
+                            fmt_num(other.start as f32),
+                            fmt_num(other.duration as f32)
                         ));
                         overlapped = true;
                         break;
