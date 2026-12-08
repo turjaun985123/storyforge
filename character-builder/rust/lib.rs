@@ -37,3 +37,6 @@ pub mod story;
 
 #[path = "../src/wgpu/dsl.rs"]
 pub mod dsl;
+
+#[path = "../src/wgpu/svg.rs"]
+pub mod svg;

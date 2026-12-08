@@ -62,3 +62,7 @@ path = "bin/dump_camera.rs"
 [[bin]]
 name = "dump_props"
 path = "bin/dump_props.rs"
+
+[[bin]]
+name = "dump_svg"
+path = "bin/dump_svg.rs"

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StoryForge Character Builder — Examples Gallery</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    margin: 0; padding: 2rem 1rem 3rem;
+    line-height: 1.45;
+  }
+  main { max-width: 44rem; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
+  .sub { opacity: 0.75; margin: 0 0 2rem; }
+  h2 {
+    font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.06em;
+    margin: 2rem 0 0.5rem; padding-bottom: 0.3rem;
+    border-bottom: 1px solid rgba(128,128,128,0.4);
+  }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 0.45rem 0; }
+  a { font-weight: 600; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .desc { opacity: 0.75; }
+  footer { margin-top: 2.5rem; font-size: 0.85rem; opacity: 0.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>StoryForge Character Builder — Examples</h1>
+  <p class="sub">Every page and story pack in this folder, grouped by what it shows. Serve this folder over HTTP (e.g. <code>python3 -m http.server</code>) so the story players can load their <code>.story</code> files.</p>
+
+  <h2>Parts</h2>
+  <ul>
+    <li><a href="head-contact-sheet.html">Head contact sheet</a> <span class="desc">— the 6 head types with every eye, mouth and brow style.</span></li>
+    <li><a href="torso-contact-sheet.html">Torso contact sheet</a> <span class="desc">— the 6 torso types, with the head attached.</span></li>
+    <li><a href="arm-contact-sheet.html">Arm contact sheet</a> <span class="desc">— the 6 arm types in the rest and bent fixture poses.</span></li>
+    <li><a href="hand-contact-sheet.html">Hand contact sheet</a> <span class="desc">— the 6 hand types that grow out of the forearm.</span></li>
+    <li><a href="leg-contact-sheet.html">Leg contact sheet</a> <span class="desc">— the 6 leg types, standing and stepping, plus the first full-body cell.</span></li>
+    <li><a href="foot-contact-sheet.html">Foot contact sheet</a> <span class="desc">— the 6 optional foot/shoe types (footless stays the default).</span></li>
+  </ul>
+
+  <h2>Characters</h2>
+  <ul>
+    <li><a href="character-contact-sheet.html">Character contact sheet</a> <span class="desc">— all 6 presets assembled, plus the wave and step poses.</span></li>
+  </ul>
+
+  <h2>Scenes &amp; Stories</h2>
+  <ul>
+    <li><a href="scene-viewer.html">Scene viewer</a> <span class="desc">— the two example scenes with the cast placed and ground-snapped.</span></li>
+    <li><a href="story-viewer.html">Story viewer</a> <span class="desc">— stories playing over time, with dialogue captions and camera moves.</span></li>
+    <li><a href="agent-stories.html">Agent stories</a> <span class="desc">— the agent-test stories, the v0.2 showcase and the custom-scene story, in one player.</span></li>
+    <li><a href="the-wave.story">the-wave.story</a> <span class="desc">— the canonical example script every compiler is gated against.</span></li>
+    <li><a href="agent-test/">agent-test/</a> <span class="desc">— 4 stories written by fresh agents from the guide alone, with assertions and friction notes.</span></li>
+    <li><a href="v02/">v02/</a> <span class="desc">— DSL v0.2 stories: the-rescue, the-wave-talk (dialogue) and the-wave-zoom (camera).</span></li>
+    <li><a href="v03/">v03/</a> <span class="desc">— homecoming: a custom scene with house, tree and lamp props built in the DSL.</span></li>
+  </ul>
+
+  <h2>Write Your Own</h2>
+  <ul>
+    <li><a href="dsl-playground.html">DSL playground</a> <span class="desc">— write a .story script, compile it and watch it play, all in the page.</span></li>
+  </ul>
+
+  <footer>StoryForge character-builder · examples gallery · all pages are self-contained, no external assets.</footer>
+</main>
+</body>
+</html>

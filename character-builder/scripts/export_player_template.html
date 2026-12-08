@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — EXPORTED STORY PLAYER template.
+  Batch 16 (RENDER / EXPORT), Agent 3/10 deliverable.
+  UNVERIFIED — CI pending
+
+  scripts/export_html.mjs substitutes two placeholders in this
+  file and writes the result as ONE self-contained HTML file:
+  the TITLE placeholder (the story name, HTML-escaped — it sits
+  in the <title> and <h1>) and the STORY_JSON placeholder (the
+  compiled StorySpec as canonical JSON — keys sorted at every
+  depth, 2-space indent — byte-identical to compile_story.mjs
+  output, so a gate can extract it and compare). The literal
+  placeholder spellings are deliberately NOT written out in
+  this comment: the CLI replaces every occurrence in the file,
+  so the JSON placeholder must appear exactly once in the file
+  (inside the application/json script tag below); the TITLE
+  placeholder appears in the <title> and the <h1> only.
+
+  The player below is a purpose-built compact renderer (SPEC-
+  RENDER.md): no external resources, no CDN, no modules — one
+  classic script, one <canvas> at the true 1080 x 1920 stage
+  (CSS-scaled), Canvas 2D in stage space (+y down, so no y-flip
+  boundary is needed). It carries compact samplers for every part
+  type (head / torso / arm / hand / leg / foot — the canonical
+  formulas, effective registry values), the preset table, the
+  pose library, timeline sampling (carry-forward resolution,
+  starting-key ease, facing step), scene placement (ground point
+  snapped onto groundLineY), props (SPEC-PROPS), dialogue captions
+  (SPEC-DIALOGUE player law: latest start wins, muted speaker
+  prefix, screen-space) and the keyframed camera (SPEC-CAMERA:
+  world transformed, captions fixed). Play/pause + scrubber +
+  time readout; playback loops.
+
+  The face is the players' default face (dot eyes, brow lines,
+  smile arc, fractions of the head outline's own extents), as in
+  examples/story-viewer.html and examples/agent-stories.html —
+  visual review only; the parity contract lives in src/.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%%TITLE%%</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #14171c; color: #e8ebf0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }
+  p.sub { margin: 0 0 16px; color: #9aa3b2; font-size: 13px; text-align: center; max-width: 760px; }
+  .stage-pane { display: flex; flex-direction: column; align-items: center; }
+  .stage-wrap {
+    position: relative;
+    height: min(78vh, 860px);
+    aspect-ratio: 9 / 16;
+    border: 1px solid #333a46; border-radius: 10px; overflow: hidden;
+    background: #20242c;
+  }
+  .stage-wrap canvas { width: 100%; height: 100%; display: block; }
+  .caption-bar {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: 3.5%; max-width: 92%;
+    padding: 10px 18px; border-radius: 14px;
+    background: rgba(8, 9, 12, 0.78); color: #ffffff;
+    font-size: 17px; line-height: 1.35; text-align: center;
+    pointer-events: none;
+  }
+  .caption-bar .speaker { color: #9aa3b2; font-weight: 600; }
+  .controls {
+    display: flex; align-items: center; gap: 12px;
+    margin-top: 14px; width: min(92vw, 460px);
+  }
+  .controls button {
+    padding: 8px 18px; font-size: 14px; font-weight: 600;
+    background: #3f5a80; color: #e8ebf0;
+    border: 1px solid #5b8c5a; border-radius: 8px; cursor: pointer;
+    min-width: 96px;
+  }
+  .controls input[type="range"] { flex: 1; accent-color: #5b8c5a; }
+  .time-readout {
+    font-variant-numeric: tabular-nums; font-size: 14px;
+    color: #e8ebf0; white-space: nowrap; min-width: 118px; text-align: right;
+  }
+  p.caption { margin: 12px 0 0; color: #9aa3b2; font-size: 13px; text-align: center; max-width: 640px; }
+</style>
+</head>
+<body>
+<h1>%%TITLE%%</h1>
+<p class="sub">storyforge character-builder · exported story (SPEC-RENDER) · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
+
+<div class="stage-pane">
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="stageCanvas" width="1080" height="1920"></canvas>
+    <div class="caption-bar" id="captionBar" hidden></div>
+  </div>
+  <div class="controls">
+    <button id="playBtn" type="button">Pause</button>
+    <input id="scrubber" type="range" min="0" max="0" step="0.01" value="0">
+    <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
+  </div>
+  <p class="caption">A single self-contained file: the compiled story is embedded below as canonical JSON and played by the compact renderer in this page — background, props, cast, captions and camera included. No network, no dependencies.</p>
+</div>
+
+<script type="application/json" id="story-data">
+%%STORY_JSON%%
+</script>
+
+<script>
+'use strict';
+// =====================================================================
+// Embedded story (canonical StorySpec JSON, substituted by
+// scripts/export_html.mjs).
+// =====================================================================
+const STORY = JSON.parse(document.getElementById('story-data').textContent);
+
+const INK = '#1a1d24';
+const SKIN = '#d9a066';
+const FOOT_FILL = '#7a4a3a';
+const rad = (deg) => (deg * Math.PI) / 180;
+const dirFromDown = (deg) => ({ x: Math.sin(rad(deg)), y: Math.cos(rad(deg)) });
+const lerp = (a, b, t) => a + (b - a) * t;
+const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p); // signed power (superellipse)
+
+// =====================================================================
+// Part samplers — compact forms of the canonical formulas.
+// Type tables carry EFFECTIVE registry values (multipliers were
+// applied at creation); samplers consume them directly.
+// =====================================================================
+
+// HEAD (SPEC-HEAD): base shapes over the unit circle, radius 60.
+const HEAD_BASE = {
+  'round':        (c, s) => [c, s],
+  'oval-tall':    (c, s) => [c * 0.85, s * 1.20],
+  'wide-flat':    (c, s) => [c * 1.20, s * 0.80],
+  'round-square': (c, s) => [spow(c, 2 / 3.5), spow(s, 2 / 3.5)],
+  'pear':         (c, s) => [c * 0.95 * (1 + 0.22 * s), s * 1.10],
+  'long':         (c, s) => [c * 0.70, s * 1.35],
+};
+function sampleHeadOutline(typeId, radius = 60, segments = 64) {
+  const base = HEAD_BASE[typeId] ?? HEAD_BASE.round;
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const [bx, by] = base(Math.cos(a), Math.sin(a));
+    pts.push({ x: bx * radius, y: by * radius });
+  }
+  return pts;
+}
+
+// TORSO (SPEC-TORSO): spine = quadratic Bezier P0 (0,0),
+// P1 (bend*L + lean*L/2, L/2), P2 (lean*L, L);
+// halfWidth(t) = L/2 * lerp(widthTop, widthBottom, t) * m(t),
+// m piecewise top -> waist (t=0.55) -> bottom; round-belly adds
+// its gaussian (peak 1.35 at t=0.62).
+const TORSO_TYPES = {
+  'slim':        { length: 135, widthTop: 0.38, widthBottom: 0.30, mult: [0.85, 0.80, 0.85] },
+  'regular':     { length: 130, widthTop: 0.42, widthBottom: 0.34, mult: [1.00, 0.92, 0.95] },
+  'broad':       { length: 132, widthTop: 0.52, widthBottom: 0.40, mult: [1.25, 1.05, 1.05] },
+  'round-belly': { length: 130, widthTop: 0.40, widthBottom: 0.36, mult: [0.95, 1.35, 1.00], belly: true },
+  'athletic':    { length: 138, widthTop: 0.50, widthBottom: 0.32, mult: [1.20, 0.78, 0.90] },
+  'kid':         { length: 85,  widthTop: 0.40, widthBottom: 0.34, mult: [0.95, 0.95, 0.95] },
+};
+function spinePoint(torso, bend, lean, t) {
+  const L = torso.length;
+  const cx = bend * L + (lean * L) / 2, cy = L / 2, u = 1 - t;
+  return { x: 2 * u * t * cx + t * t * lean * L, y: 2 * u * t * cy + t * t * L };
+}
+function profileMult(torso, t) {
+  const [top, waist, bottom] = torso.mult;
+  if (torso.belly) {
+    const base = lerp(top, bottom, t);
+    const amplitude = 1.35 - lerp(top, bottom, 0.62);
+    return base + amplitude * Math.exp(-(((t - 0.62) ** 2) / (2 * 0.13 ** 2)));
+  }
+  return t <= 0.55 ? lerp(top, waist, t / 0.55) : lerp(waist, bottom, (t - 0.55) / 0.45);
+}
+function torsoHalfWidth(torso, t) {
+  return (lerp(torso.widthTop, torso.widthBottom, t) * profileMult(torso, t) * torso.length) / 2;
+}
+function sampleTorsoOutline(torso, bend, lean, segments = 64) {
+  const half = segments / 2, pts = [];
+  for (let i = 0; i < half; i++) {
+    const t = i / (half - 1), s = spinePoint(torso, bend, lean, t);
+    pts.push({ x: s.x - torsoHalfWidth(torso, t), y: s.y });
+  }
+  for (let i = 0; i < half; i++) {
+    const t = 1 - i / (half - 1), s = spinePoint(torso, bend, lean, t);
+    pts.push({ x: s.x + torsoHalfWidth(torso, t), y: s.y });
+  }
+  return pts;
+}
+function torsoAnchors(torso, bend, lean) {
+  const top = spinePoint(torso, bend, lean, 0);
+  const bot = spinePoint(torso, bend, lean, 1);
+  return {
+    neck: top,
+    shoulderL: { x: top.x - torsoHalfWidth(torso, 0), y: top.y },
+    shoulderR: { x: top.x + torsoHalfWidth(torso, 0), y: top.y },
+    hipL: { x: bot.x - torsoHalfWidth(torso, 1), y: bot.y },
+    hipR: { x: bot.x + torsoHalfWidth(torso, 1), y: bot.y },
+  };
+}
+
+// ARM (SPEC-ARMS): FK dirUpper = shoulderAngle, dirFore =
+// shoulderAngle + elbowBend (both from +y down); taper 1.0 ->
+// 0.88 (elbow) -> 0.62 (wrist); outline = segments + 2 points
+// with wrist/shoulder caps; handAnchor = wrist + dirFore * 6.
+// Local +x outward; the LEFT arm mirrors at attach.
+const ARM_TYPES = {
+  'slim':       { upper: 78,    fore: 70,   thickness: 6.75 },
+  'regular':    { upper: 78,    fore: 70,   thickness: 9 },
+  'long':       { upper: 92.04, fore: 80.5, thickness: 8.1 },
+  'muscular':   { upper: 76.44, fore: 66.5, thickness: 13.05 },
+  'kid':        { upper: 54,    fore: 46,   thickness: 7.65 },
+  'elder-thin': { upper: 75.66, fore: 66.5, thickness: 5.85 },
+};
+function armJoints(type, pose) {
+  const dirUpper = dirFromDown(pose.shoulderAngle);
+  const dirFore = dirFromDown(pose.shoulderAngle + pose.elbowBend);
+  const shoulder = { x: 0, y: 0 };
+  const elbow = { x: dirUpper.x * type.upper, y: dirUpper.y * type.upper };
+  const wrist = { x: elbow.x + dirFore.x * type.fore, y: elbow.y + dirFore.y * type.fore };
+  const handAnchor = { x: wrist.x + dirFore.x * 6, y: wrist.y + dirFore.y * 6 };
+  return { shoulder, elbow, wrist, handAnchor, dirUpper, dirFore };
+}
+function sampleArmOutline(type, pose, segments = 64) {
+  const j = armJoints(type, pose);
+  const Lt = type.upper + type.fore, n = segments / 2, left = [], right = [];
+  const sElbow = type.upper / Lt;
+  const taper = (s) => (s <= sElbow ? lerp(1, 0.88, s / sElbow) : lerp(0.88, 0.62, (s - sElbow) / (1 - sElbow)));
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt;
+    let p, dir;
+    if (d <= type.upper) { p = { x: j.dirUpper.x * d, y: j.dirUpper.y * d }; dir = j.dirUpper; }
+    else { const r = d - type.upper; p = { x: j.elbow.x + j.dirFore.x * r, y: j.elbow.y + j.dirFore.y * r }; dir = j.dirFore; }
+    const hw = type.thickness * taper(s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwW = type.thickness * 0.62;
+  const wristCap = { x: j.wrist.x + j.dirFore.x * hwW, y: j.wrist.y + j.dirFore.y * hwW };
+  const shoulderCap = { x: -j.dirUpper.x * type.thickness, y: -j.dirUpper.y * type.thickness };
+  return { outline: [...left, wristCap, ...right.reverse(), shoulderCap], joints: j };
+}
+
+// HAND (SPEC-HANDS): grown along the forearm — hand-local origin
+// at the hand anchor, +y along dirFore, centre (0, size * 0.72)
+// so the hand overlaps the wrist by ~28%. Ellipse types scale
+// the unit circle by (fx, fy); soft-square is a superellipse
+// n = 3.2; mitten merges a thumb circle into the palm ellipse by
+// max-radius-per-angle around the centre (far ray-circle root).
+const HAND_TYPES = {
+  'round':      { size: 13, fx: 1.00, fy: 1.00 },
+  'oval':       { size: 13, fx: 0.88, fy: 1.12 },
+  'mitten':     { size: 13, fx: 0.95, fy: 1.05, thumb: { ox: 0.78, oy: -0.10, r: 0.42 } },
+  'soft-square': { size: 13, fx: 1.00, fy: 1.00, superN: 3.2 },
+  'kid-round':  { size: 10, fx: 1.00, fy: 1.00 },
+  'long':       { size: 13, fx: 0.80, fy: 1.30 },
+};
+function sampleHandOutline(typeId, sizeOverride, segments = 48) {
+  const type = HAND_TYPES[typeId] ?? HAND_TYPES.round;
+  const size = sizeOverride ?? type.size;
+  const centre = { x: 0, y: size * 0.72 };
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (2 * Math.PI * i) / segments;
+    const c = Math.cos(a), s = Math.sin(a);
+    if (type.thumb) {
+      // Mitten merge, in unsquashed shape space (unit direction u):
+      const aE = type.fx * size, bE = type.fy * size;
+      const rE = 1 / Math.sqrt((c / aE) ** 2 + (s / bE) ** 2);
+      const dx = type.thumb.ox * size, dy = type.thumb.oy * size, rt = type.thumb.r * size;
+      const ud = c * dx + s * dy;
+      const disc = ud * ud - (dx * dx + dy * dy - rt * rt);
+      let r = rE;
+      if (disc >= 0) {
+        const rT = ud + Math.sqrt(disc);
+        if (rT > 0) r = Math.max(r, rT);
+      }
+      pts.push({ x: centre.x + r * c, y: centre.y + r * s });
+    } else if (type.superN) {
+      pts.push({
+        x: centre.x + spow(c, 2 / type.superN) * size * type.fx,
+        y: centre.y + spow(s, 2 / type.superN) * size * type.fy,
+      });
+    } else {
+      pts.push({ x: centre.x + c * size * type.fx, y: centre.y + s * size * type.fy });
+    }
+  }
+  return pts;
+}
+
+// LEG (SPEC-LEGS): FK dirThigh = hipAngle, dirShin = hipAngle -
+// kneeBend (SIGN LAW); taper 1.0 -> 0.85 (knee) -> 0.60 (ankle);
+// outline = segments + 2 with ankle/hip caps; footAnchor = ankle
+// + dirShin * 6. Characters are FOOTLESS by default.
+const LEG_TYPES = {
+  'slim':       { thigh: 85,    shin: 82,    thickness: 7.8 },
+  'regular':    { thigh: 85,    shin: 82,    thickness: 10 },
+  'long':       { thigh: 98.6,  shin: 96.76, thickness: 9.2 },
+  'muscular':   { thigh: 83.3,  shin: 78.72, thickness: 14.2 },
+  'kid':        { thigh: 56,    shin: 52,    thickness: 8.5 },
+  'elder-thin': { thigh: 82.45, shin: 78.72, thickness: 6.8 },
+};
+function legJoints(type, pose) {
+  const dirThigh = dirFromDown(pose.hipAngle);
+  const dirShin = dirFromDown(pose.hipAngle - pose.kneeBend); // sign law
+  const hip = { x: 0, y: 0 };
+  const knee = { x: dirThigh.x * type.thigh, y: dirThigh.y * type.thigh };
+  const ankle = { x: knee.x + dirShin.x * type.shin, y: knee.y + dirShin.y * type.shin };
+  const footAnchor = { x: ankle.x + dirShin.x * 6, y: ankle.y + dirShin.y * 6 };
+  return { hip, knee, ankle, footAnchor, dirThigh, dirShin };
+}
+function sampleLegOutline(type, pose, segments = 64) {
+  const j = legJoints(type, pose);
+  const Lt = type.thigh + type.shin, n = segments / 2, left = [], right = [];
+  const sKnee = type.thigh / Lt;
+  const taper = (s) => (s <= sKnee ? lerp(1, 0.85, s / sKnee) : lerp(0.85, 0.60, (s - sKnee) / (1 - sKnee)));
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt;
+    let p, dir;
+    if (d <= type.thigh) { p = { x: j.dirThigh.x * d, y: j.dirThigh.y * d }; dir = j.dirThigh; }
+    else { const r = d - type.thigh; p = { x: j.knee.x + j.dirShin.x * r, y: j.knee.y + j.dirShin.y * r }; dir = j.dirShin; }
+    const hw = type.thickness * taper(s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwA = type.thickness * 0.60;
+  const ankleCap = { x: j.ankle.x + j.dirShin.x * hwA, y: j.ankle.y + j.dirShin.y * hwA };
+  const hipCap = { x: -j.dirThigh.x * type.thickness, y: -j.dirThigh.y * type.thickness };
+  return { outline: [...left, ankleCap, ...right.reverse(), hipCap], joints: j };
+}
+
+// FOOT (SPEC-FEET, optional — footless is the default law):
+// superellipse blob clamped flat at the sole; ANKLE_DROP = 4,
+// soleY = height - 4; centre (0.16 * length, soleY - height/2 + 4);
+// rx = 0.60 * length, ry = height * ryFactor. Local +x forward.
+const FOOT_TYPES = {
+  'round-toe': { length: 27, height: 12, n: 2.4, ryFactor: 0.52 },
+  'shoe':      { length: 27, height: 12, n: 3.0, ryFactor: 0.55 },
+  'sneaker':   { length: 27, height: 12, n: 2.8, ryFactor: 0.62 },
+  'boot':      { length: 27, height: 26, n: 2.6, ryFactor: 1.05 },
+  'kid-shoe':  { length: 19, height: 12, n: 2.6, ryFactor: 0.55 },
+  'sandal':    { length: 27, height: 12, n: 3.4, ryFactor: 0.34 },
+};
+const ANKLE_DROP = 4;
+function sampleFootOutline(type, segments = 48) {
+  const soleY = type.height - ANKLE_DROP;
+  const cx = 0.16 * type.length, cy = soleY - type.height / 2 + ANKLE_DROP;
+  const rx = 0.60 * type.length, ry = type.height * type.ryFactor;
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const th = (2 * Math.PI * i) / segments;
+    const c = Math.cos(th), s = Math.sin(th);
+    const x = cx + rx * spow(c, 2 / type.n);
+    let y = cy + ry * spow(s, 2 / type.n);
+    if (y > soleY) y = soleY;
+    pts.push({ x, y });
+  }
+  return { pts, soleY };
+}
+
+// =====================================================================
+// PROPS (SPEC-PROPS): a prop kind is a list of primitives in a
+// local box — origin at bottom-centre, x in [-50, 50], y in
+// [0, 100] pointing UP. rect: (x, y) is the bottom-left corner;
+// circle: (cx, cy) is the centre; poly: absolute points. A
+// placement { id, kind, x, y, scale?, layer } puts the prop's
+// ground contact at stage (x, y); a local point maps to stage as
+// (x + lx * scale, y - ly * scale). Layer 'back' (default) draws
+// after the background, before the cast; 'front' after the cast.
+// =====================================================================
+const PROP_REGISTRY = {
+  'tree': [
+    { type: 'rect', x: -6, y: 0, w: 12, h: 45, color: '#8B5A2B' },
+    { type: 'circle', cx: -16, cy: 62, r: 24, color: '#2F9E44' },
+    { type: 'circle', cx: 14, cy: 74, r: 28, color: '#37B24D' },
+  ],
+  'house': [
+    { type: 'rect', x: -38, y: 0, w: 76, h: 52, color: '#F2E3C6' },
+    { type: 'poly', points: [[-46, 52], [46, 52], [0, 84]], color: '#C0392B' },
+    { type: 'rect', x: -9, y: 0, w: 18, h: 30, color: '#7B4B2A' },
+  ],
+  'rock': [
+    { type: 'poly', points: [[-40, 0], [-30, 22], [-8, 34], [18, 28], [38, 10], [42, 0]], color: '#95A5A6' },
+  ],
+  'bush': [
+    { type: 'circle', cx: -20, cy: 14, r: 16, color: '#2F9E44' },
+    { type: 'circle', cx: 0, cy: 22, r: 20, color: '#37B24D' },
+    { type: 'circle', cx: 20, cy: 14, r: 16, color: '#2F9E44' },
+  ],
+  'table': [
+    { type: 'rect', x: -38, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: 31, y: 0, w: 7, h: 52, color: '#9C6B43' },
+    { type: 'rect', x: -45, y: 52, w: 90, h: 8, color: '#B07D4F' },
+  ],
+  'chair': [
+    { type: 'rect', x: -22, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: 14, y: 0, w: 6, h: 28, color: '#8A5A2B' },
+    { type: 'rect', x: -24, y: 28, w: 46, h: 6, color: '#A9713F' },
+    { type: 'rect', x: -24, y: 34, w: 6, h: 44, color: '#8A5A2B' },
+  ],
+  'lamp': [
+    { type: 'rect', x: -3, y: 0, w: 6, h: 78, color: '#5D6D7E' },
+    { type: 'circle', cx: 0, cy: 86, r: 11, color: '#F9E04B' },
+  ],
+  'box': [
+    { type: 'rect', x: -30, y: 0, w: 60, h: 38, color: '#C68B4E' },
+    { type: 'rect', x: -32, y: 38, w: 64, h: 7, color: '#A9713F' },
+  ],
+  'fence': [
+    { type: 'rect', x: -46, y: 30, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -46, y: 12, w: 92, h: 6, color: '#C09A63' },
+    { type: 'rect', x: -42, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: -4, y: 0, w: 8, h: 46, color: '#B08954' },
+    { type: 'rect', x: 34, y: 0, w: 8, h: 46, color: '#B08954' },
+  ],
+};
+
+// =====================================================================
+// Presets (SPEC-ASSEMBLY — full part-type combinations from the
+// part registries; feet absent = footless, the default law) and
+// the pose library (SPEC-ASSEMBLY CharacterPose; degrees).
+// =====================================================================
+const PRESETS = {
+  'regular-adult': {
+    head: 'round', torso: 'regular', arm: 'regular', hand: 'round', leg: 'regular', foot: null,
+    fills: { torso: '#5b8c5a', arm: '#7a9e46', leg: '#3f5a80' } },
+  'kid': {
+    head: 'round', torso: 'kid', arm: 'kid', hand: 'kid-round', leg: 'kid', foot: null,
+    fills: { torso: '#4ab5a5', arm: '#4ab5a5', leg: '#3f6a80' } },
+  'elder': {
+    head: 'oval-tall', torso: 'slim', arm: 'elder-thin', hand: 'round', leg: 'elder-thin', foot: null,
+    fills: { torso: '#7d7461', arm: '#968a72', leg: '#5a5348' } },
+  'broad-worker': {
+    head: 'round', torso: 'broad', arm: 'muscular', hand: 'round', leg: 'muscular', foot: 'shoe',
+    fills: { torso: '#8c5a4a', arm: '#b5894a', leg: '#4a4a55' } },
+  'round-belly-dad': {
+    head: 'round', torso: 'round-belly', arm: 'regular', hand: 'round', leg: 'regular', foot: null,
+    fills: { torso: '#a5654d', arm: '#c08b5e', leg: '#44586e' } },
+  'tall-slim': {
+    head: 'long', torso: 'slim', arm: 'long', hand: 'long', leg: 'long', foot: null,
+    fills: { torso: '#6a5a8c', arm: '#8474ad', leg: '#463d5e' } },
+};
+const POSES = {
+  'rest': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: 10, elbowBend: 8 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'wave-right': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: -150, elbowBend: -15 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'step': {
+    armLeft: { shoulderAngle: 2, elbowBend: 6 }, armRight: { shoulderAngle: 26, elbowBend: 14 },
+    legLeft: { hipAngle: 18, kneeBend: 25 }, legRight: { hipAngle: -6, kneeBend: 10 },
+    torsoBend: 0.04, torsoLean: 0,
+  },
+  'sit-prep': {
+    armLeft: { shoulderAngle: 18, elbowBend: 12 }, armRight: { shoulderAngle: 18, elbowBend: 12 },
+    legLeft: { hipAngle: 80, kneeBend: 85 }, legRight: { hipAngle: 80, kneeBend: 85 },
+    torsoBend: 0.1, torsoLean: 0,
+  },
+  'think': {
+    armLeft: { shoulderAngle: 12, elbowBend: 30 }, armRight: { shoulderAngle: 40, elbowBend: 105 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0.05, torsoLean: 0,
+  },
+};
+
+// Resolve a cast member's `character` (a preset id, or an inline
+// CharacterSpec) to sampler parameters. Presets are the DSL path;
+// the inline path reads the spec's own type ids and authored
+// dimensions over the type tables, per the effective-values law.
+function resolveCharacter(character) {
+  if (typeof character === 'string') {
+    const p = PRESETS[character];
+    if (!p) return null;
+    return {
+      headType: p.head, headRadius: 60,
+      torso: { ...TORSO_TYPES[p.torso] },
+      arm: { ...ARM_TYPES[p.arm] },
+      handType: p.hand, handSize: undefined,
+      leg: { ...LEG_TYPES[p.leg] },
+      foot: p.foot ? { ...FOOT_TYPES[p.foot] } : null,
+      fills: p.fills,
+    };
+  }
+  const spec = character ?? {};
+  const torsoBase = TORSO_TYPES[spec.torso?.type] ?? TORSO_TYPES.regular;
+  const armBase = ARM_TYPES[spec.armRight?.type ?? spec.armLeft?.type] ?? ARM_TYPES.regular;
+  const legBase = LEG_TYPES[spec.legRight?.type ?? spec.legLeft?.type] ?? LEG_TYPES.regular;
+  const armSpec = spec.armRight ?? spec.armLeft ?? {};
+  const legSpec = spec.legRight ?? spec.legLeft ?? {};
+  const footSpec = spec.footRight ?? spec.footLeft;
+  const footBase = footSpec ? (FOOT_TYPES[footSpec.type] ?? FOOT_TYPES.shoe) : null;
+  return {
+    headType: spec.head?.type ?? 'round',
+    headRadius: spec.head?.radius ?? 60,
+    torso: {
+      ...torsoBase,
+      length: spec.torso?.length ?? torsoBase.length,
+      widthTop: spec.torso?.widthTop ?? torsoBase.widthTop,
+      widthBottom: spec.torso?.widthBottom ?? torsoBase.widthBottom,
+    },
+    arm: {
+      upper: armSpec.upperLength ?? armBase.upper,
+      fore: armSpec.foreLength ?? armBase.fore,
+      thickness: armSpec.thickness ?? armBase.thickness,
+    },
+    handType: spec.handRight?.type ?? spec.handLeft?.type ?? 'round',
+    handSize: spec.handRight?.size ?? spec.handLeft?.size,
+    leg: {
+      thigh: legSpec.thighLength ?? legBase.thigh,
+      shin: legSpec.shinLength ?? legBase.shin,
+      thickness: legSpec.thickness ?? legBase.thickness,
+    },
+    foot: footBase ? {
+      ...footBase,
+      length: footSpec.length ?? footBase.length,
+      height: footSpec.height ?? footBase.height,
+    } : null,
+    fills: { torso: '#5b8c5a', arm: '#7a9e46', leg: '#3f5a80' },
+  };
+}
+
+// =====================================================================
+// Assembly (SPEC-ASSEMBLY): one character + one pose -> body-space
+// shapes + the rig's DERIVED groundY (the drawn sole line when
+// shod, else the lower ankle). Body space = torso local space
+// (origin at the neck, +y down). Draw order: legs, feet, torso,
+// arms, hands, head. Shapes: {kind:'poly', pts, fill},
+// {kind:'circle', cx, cy, r, fill}, {kind:'line', pts, colour}.
+// =====================================================================
+const FACE = { eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11, mouthY: 0.34, mouthHalfW: 0.21, browY: -0.36, browLen: 0.30 };
+function buildCharacterShapes(ch, pose) {
+  const shapes = [];
+  const anchors = torsoAnchors(ch.torso, pose.torsoBend, pose.torsoLean);
+  const legBody = {};
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const hip = side === 'left' ? anchors.hipL : anchors.hipR;
+    const legPose = side === 'left' ? pose.legLeft : pose.legRight;
+    const { outline, joints } = sampleLegOutline(ch.leg, legPose);
+    shapes.push({ kind: 'poly', fill: ch.fills.leg,
+      pts: outline.map((p) => ({ x: hip.x + sign * p.x, y: hip.y + p.y })) });
+    legBody[side] = {
+      ankle: { x: hip.x + sign * joints.ankle.x, y: hip.y + joints.ankle.y },
+      footAnchor: { x: hip.x + sign * joints.footAnchor.x, y: hip.y + joints.footAnchor.y },
+    };
+  }
+  let soleGroundY = -Infinity;
+  if (ch.foot) {
+    const foot = sampleFootOutline(ch.foot);
+    for (const side of ['left', 'right']) {
+      const sign = side === 'left' ? -1 : 1;
+      const fa = legBody[side].footAnchor;
+      shapes.push({ kind: 'poly', fill: FOOT_FILL,
+        pts: foot.pts.map((p) => ({ x: fa.x + sign * p.x, y: fa.y + p.y })) });
+      soleGroundY = Math.max(soleGroundY, fa.y + foot.soleY);
+    }
+  }
+  shapes.push({ kind: 'poly', fill: ch.fills.torso,
+    pts: sampleTorsoOutline(ch.torso, pose.torsoBend, pose.torsoLean) });
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const shoulder = side === 'left' ? anchors.shoulderL : anchors.shoulderR;
+    const armPose = side === 'left' ? pose.armLeft : pose.armRight;
+    const { outline, joints } = sampleArmOutline(ch.arm, armPose);
+    const toBody = (p) => ({ x: shoulder.x + sign * p.x, y: shoulder.y + p.y });
+    shapes.push({ kind: 'poly', fill: ch.fills.arm, pts: outline.map(toBody) });
+    const perp = { x: joints.dirFore.y, y: -joints.dirFore.x }; // perpLeft(dirFore)
+    const handPts = sampleHandOutline(ch.handType, ch.handSize).map((p) => ({
+      x: joints.handAnchor.x + perp.x * p.x + joints.dirFore.x * p.y,
+      y: joints.handAnchor.y + perp.y * p.x + joints.dirFore.y * p.y,
+    }));
+    shapes.push({ kind: 'poly', fill: SKIN, pts: handPts.map(toBody) });
+  }
+  // Head + default face, placed off the neck anchor like the
+  // other players: centre = neck - outline's own max y-extent.
+  const headOutline = sampleHeadOutline(ch.headType, ch.headRadius);
+  const maxY = Math.max(...headOutline.map((p) => p.y));
+  const rx = Math.max(...headOutline.map((p) => Math.abs(p.x)));
+  const centre = { x: anchors.neck.x, y: anchors.neck.y - maxY };
+  shapes.push({ kind: 'poly', fill: '#FFFFFF',
+    pts: headOutline.map((p) => ({ x: centre.x + p.x, y: centre.y + p.y })) });
+  const F = FACE;
+  for (const side of [-1, 1]) {
+    const eyeX = centre.x + (side * F.eyeSpacing * rx) / 2;
+    shapes.push({ kind: 'circle', fill: INK, cx: eyeX, cy: centre.y + F.eyeY * maxY, r: rx * F.eyeR });
+    shapes.push({ kind: 'line', colour: INK, pts: [
+      { x: eyeX - (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
+      { x: eyeX + (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
+    ] });
+  }
+  const arcPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = rad(30 + (120 * i) / 16);
+    arcPts.push({
+      x: centre.x + Math.cos(a) * F.mouthHalfW * rx,
+      y: centre.y + F.mouthY * maxY - F.mouthHalfW * rx * 0.35 + Math.sin(a) * F.mouthHalfW * rx,
+    });
+  }
+  shapes.push({ kind: 'line', colour: INK, pts: arcPts });
+  const groundY = ch.foot
+    ? soleGroundY
+    : Math.max(legBody.left.ankle.y, legBody.right.ankle.y);
+  return { shapes, groundY };
+}
+
+// =====================================================================
+// TIMELINE (SPEC-STORY): keyframe resolution + sampling. The
+// embedded story is already compiled, so its tracks carry
+// explicit keys (walk cycles were expanded at compile time);
+// only resolution/interpolation lives here.
+// =====================================================================
+const clonePose = (pose) => ({
+  armLeft: { ...pose.armLeft }, armRight: { ...pose.armRight },
+  legLeft: { ...pose.legLeft }, legRight: { ...pose.legRight },
+  torsoBend: pose.torsoBend, torsoLean: pose.torsoLean,
+});
+const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref] ?? POSES.rest) : clonePose(ref));
+function resolveTrack(track, member) {
+  let state = {
+    pose: resolvePoseRef(member.pose ?? 'rest'),
+    x: member.x,
+    scale: member.scale ?? 1,
+    facing: member.facing ?? 'right',
+  };
+  return track.keys.map((key) => {
+    state = {
+      pose: key.pose !== undefined ? resolvePoseRef(key.pose) : state.pose,
+      x: key.x !== undefined ? key.x : state.x,
+      scale: key.scale !== undefined ? key.scale : state.scale,
+      facing: key.facing !== undefined ? key.facing : state.facing,
+    };
+    return { t: key.t, ease: key.ease ?? 'linear', ...state };
+  });
+}
+function lerpPose(a, b, u) {
+  return {
+    armLeft: { shoulderAngle: lerp(a.armLeft.shoulderAngle, b.armLeft.shoulderAngle, u),
+               elbowBend: lerp(a.armLeft.elbowBend, b.armLeft.elbowBend, u) },
+    armRight: { shoulderAngle: lerp(a.armRight.shoulderAngle, b.armRight.shoulderAngle, u),
+                elbowBend: lerp(a.armRight.elbowBend, b.armRight.elbowBend, u) },
+    legLeft: { hipAngle: lerp(a.legLeft.hipAngle, b.legLeft.hipAngle, u),
+               kneeBend: lerp(a.legLeft.kneeBend, b.legLeft.kneeBend, u) },
+    legRight: { hipAngle: lerp(a.legRight.hipAngle, b.legRight.hipAngle, u),
+                kneeBend: lerp(a.legRight.kneeBend, b.legRight.kneeBend, u) },
+    torsoBend: lerp(a.torsoBend, b.torsoBend, u),
+    torsoLean: lerp(a.torsoLean, b.torsoLean, u),
+  };
+}
+function sampleTrack(resolvedKeys, t) {
+  if (t <= resolvedKeys[0].t) return resolvedKeys[0];
+  const last = resolvedKeys[resolvedKeys.length - 1];
+  if (t >= last.t) return last;
+  let i = 0;
+  while (i < resolvedKeys.length - 2 && resolvedKeys[i + 1].t <= t) i++;
+  const a = resolvedKeys[i], b = resolvedKeys[i + 1];
+  const u = (t - a.t) / (b.t - a.t);
+  const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
+  return {
+    t,
+    pose: lerpPose(a.pose, b.pose, e),
+    x: lerp(a.x, b.x, e),
+    scale: lerp(a.scale, b.scale, e),
+    facing: a.facing, // STEP function: starting key holds the segment
+  };
+}
+
+// CAMERA (SPEC-CAMERA): keys sorted by t; before the first key
+// its state holds, after the last key its state holds; between
+// keys x/y/zoom lerp with the STARTING key's ease. The returned
+// centre is CLAMPED at sample time: the frame is (1080/zoom) x
+// (1920/zoom); when it fits the stage on an axis the centre
+// clamps into [f/2, stage - f/2] on that axis, and when the
+// frame is larger than the stage (zoom < 1) the centre is the
+// stage centre on that axis. No keys -> {540, 960, 1}.
+function sampleCameraState(keys, t) {
+  const clampCentre = (s) => {
+    const fw = 1080 / s.zoom, fh = 1920 / s.zoom;
+    return {
+      x: fw <= 1080 ? Math.min(Math.max(s.x, fw / 2), 1080 - fw / 2) : 540,
+      y: fh <= 1920 ? Math.min(Math.max(s.y, fh / 2), 1920 - fh / 2) : 960,
+      zoom: s.zoom,
+    };
+  };
+  if (!keys || keys.length === 0) return { x: 540, y: 960, zoom: 1 };
+  if (t <= keys[0].t) return clampCentre(keys[0]);
+  const last = keys[keys.length - 1];
+  if (t >= last.t) return clampCentre(last);
+  let i = 0;
+  while (i < keys.length - 2 && keys[i + 1].t <= t) i++;
+  const a = keys[i], b = keys[i + 1];
+  const u = (t - a.t) / (b.t - a.t);
+  const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u;
+  return clampCentre({ x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), zoom: lerp(a.zoom, b.zoom, e) });
+}
+
+// sampleStory frame: clamp t, sample each tracked member over
+// the base scene (untracked members hold scene state), collect
+// the active dialogue lines and the sampled camera state.
+const RESOLVED_TRACKS = new Map(
+  STORY.tracks.map((track) => [
+    track.memberId,
+    resolveTrack(track, STORY.scene.cast.find((m) => m.id === track.memberId)),
+  ]),
+);
+function sampleStoryFrame(t) {
+  const tc = Math.min(Math.max(t, 0), STORY.duration);
+  const cast = STORY.scene.cast.map((member) => {
+    const keys = RESOLVED_TRACKS.get(member.id);
+    if (!keys) return member;
+    const s = sampleTrack(keys, tc);
+    return { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+  });
+  const dialogue = (STORY.dialogue ?? []).filter(
+    (d) => tc >= d.start && tc < d.start + d.duration);
+  return { cast, dialogue, camera: sampleCameraState(STORY.camera, tc) };
+}
+
+// =====================================================================
+// Canvas rendering. Stage space is +y DOWN and so is Canvas 2D,
+// so shapes draw in stage coordinates directly; the only
+// transform is the camera's (world group), applied with ctx
+// translate/scale. Captions are a DOM overlay — screen-space,
+// never transformed (SPEC-DIALOGUE / SPEC-CAMERA player law).
+// =====================================================================
+const canvas = document.getElementById('stageCanvas');
+const ctx = canvas.getContext('2d');
+const captionBar = document.getElementById('captionBar');
+const playBtn = document.getElementById('playBtn');
+const scrubber = document.getElementById('scrubber');
+const readout = document.getElementById('timeReadout');
+
+function tracePoly(pts) {
+  ctx.beginPath();
+  pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+  ctx.closePath();
+}
+function drawShape(shape) {
+  if (shape.kind === 'poly') {
+    tracePoly(shape.pts);
+    ctx.fillStyle = shape.fill;
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  } else if (shape.kind === 'circle') {
+    ctx.beginPath();
+    ctx.arc(shape.cx, shape.cy, shape.r, 0, Math.PI * 2);
+    ctx.fillStyle = shape.fill;
+    ctx.fill();
+  } else if (shape.kind === 'line') {
+    ctx.beginPath();
+    shape.pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.strokeStyle = shape.colour;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+}
+function drawBackground(scene) {
+  const { width: W, height: H } = scene.stage;
+  const bg = scene.background;
+  if (bg.kind === 'flat') {
+    ctx.fillStyle = bg.colour;
+    ctx.fillRect(0, 0, W, H);
+    return;
+  }
+  ctx.fillStyle = bg.sky;
+  ctx.fillRect(0, 0, W, bg.horizonY);
+  ctx.fillStyle = bg.ground;
+  ctx.fillRect(0, bg.horizonY, W, H - bg.horizonY);
+  if (bg.sun) {
+    ctx.beginPath();
+    ctx.arc(bg.sun.x, bg.sun.y, bg.sun.r, 0, Math.PI * 2);
+    ctx.fillStyle = bg.sun.colour;
+    ctx.fill();
+  }
+}
+function drawProp(placement) {
+  const s = placement.scale ?? 1;
+  const toStage = (lx, ly) => ({ x: placement.x + lx * s, y: placement.y - ly * s });
+  for (const prim of PROP_REGISTRY[placement.kind] ?? []) {
+    if (prim.type === 'rect') {
+      drawShape({ kind: 'poly', fill: prim.color, pts: [
+        toStage(prim.x, prim.y), toStage(prim.x + prim.w, prim.y),
+        toStage(prim.x + prim.w, prim.y + prim.h), toStage(prim.x, prim.y + prim.h),
+      ] });
+    } else if (prim.type === 'poly') {
+      drawShape({ kind: 'poly', fill: prim.color,
+        pts: prim.points.map(([px, py]) => toStage(px, py)) });
+    } else if (prim.type === 'circle') {
+      const c = toStage(prim.cx, prim.cy);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, prim.r * s, 0, Math.PI * 2);
+      ctx.fillStyle = prim.color;
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+}
+// Scene placement law (SPEC-SCENE): stagePoint = (member.x +
+// m*s*p.x, (groundLineY - s*rig.groundY) + s*p.y), m = -1 when
+// facing left (x mirrored only), s = member scale.
+function drawMember(scene, member) {
+  const ch = resolveCharacter(member.character);
+  if (!ch) return;
+  const pose = resolvePoseRef(member.pose ?? 'rest');
+  const { shapes, groundY } = buildCharacterShapes(ch, pose);
+  const s = member.scale ?? 1;
+  const m = member.facing === 'left' ? -1 : 1;
+  const ty = scene.groundLineY - s * groundY;
+  const mapPt = (p) => ({ x: member.x + m * s * p.x, y: ty + s * p.y });
+  for (const shape of shapes) {
+    if (shape.kind === 'poly') {
+      drawShape({ kind: 'poly', fill: shape.fill, pts: shape.pts.map(mapPt) });
+    } else if (shape.kind === 'circle') {
+      const c = mapPt({ x: shape.cx, y: shape.cy });
+      drawShape({ kind: 'circle', fill: shape.fill, cx: c.x, cy: c.y, r: shape.r * s });
+    } else if (shape.kind === 'line') {
+      drawShape({ kind: 'line', colour: shape.colour, pts: shape.pts.map(mapPt) });
+    }
+  }
+}
+function renderFrame(t) {
+  const scene = STORY.scene;
+  const frame = sampleStoryFrame(t);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // World through the camera: screen = (stage - centre) * zoom
+  // + (540, 960).
+  const cam = frame.camera;
+  ctx.translate(540, 960);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.x, -cam.y);
+  drawBackground(scene);
+  for (const p of (scene.props ?? []).filter((q) => (q.layer ?? 'back') === 'back')) drawProp(p);
+  for (const member of frame.cast) drawMember(scene, member);
+  for (const p of (scene.props ?? []).filter((q) => (q.layer ?? 'back') === 'front')) drawProp(p);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  readout.textContent = `t = ${t.toFixed(2)} s / ${STORY.duration.toFixed(2)} s`;
+  if (document.activeElement !== scrubber) scrubber.value = String(t);
+  updateCaption(frame.dialogue);
+}
+
+// Caption bar (SPEC-DIALOGUE player law): show the ACTIVE line —
+// when lines overlap, the one with the LATEST start wins (ties
+// go to the later line in story order). The speaker id prefixes
+// the text in a muted span. No active line -> no bar. Text goes
+// in via text nodes, never innerHTML.
+function updateCaption(active) {
+  if (!active || active.length === 0) {
+    captionBar.hidden = true;
+    captionBar.textContent = '';
+    return;
+  }
+  let winner = active[0];
+  for (const d of active) if (d.start >= winner.start) winner = d;
+  captionBar.textContent = '';
+  const speaker = document.createElement('span');
+  speaker.className = 'speaker';
+  speaker.textContent = `${winner.memberId}: `;
+  captionBar.append(speaker, document.createTextNode(winner.text));
+  captionBar.hidden = false;
+}
+
+// =====================================================================
+// Playback: rAF loop (loops at the story duration), play/pause,
+// scrubber. Mirrors the example players' transport behaviour.
+// =====================================================================
+let playing = true;
+let currentT = 0;
+let lastStamp = null;
+scrubber.max = String(STORY.duration);
+function tick(stamp) {
+  if (lastStamp === null) lastStamp = stamp;
+  const dt = (stamp - lastStamp) / 1000;
+  lastStamp = stamp;
+  if (playing) {
+    currentT += dt;
+    if (currentT > STORY.duration) currentT %= STORY.duration; // loop
+    renderFrame(currentT);
+  }
+  requestAnimationFrame(tick);
+}
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playBtn.textContent = playing ? 'Pause' : 'Play';
+  if (playing) lastStamp = null;
+});
+scrubber.addEventListener('input', () => {
+  currentT = Number(scrubber.value);
+  renderFrame(currentT);
+});
+renderFrame(0);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

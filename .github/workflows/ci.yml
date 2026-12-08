@@ -873,3 +873,139 @@ jobs:
             character-builder/ts-props.json
             character-builder/rust-props.json
           if-no-files-found: ignore
+
+  render-parity:
+    name: RENDER — SVG byte parity (TS vs Rust vs golden) + export_html + export_frames + determinism
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the renderers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Compile homecoming (canonical) + re-pin against props-golden expectedStory
+        run: |
+          node scripts/compile_story.mjs examples/v03/homecoming.story > cli-render.json
+          python3 - <<'PYEOF'
+          import json
+          cli = json.load(open('cli-render.json'))
+          exp = json.load(open('tests/fixtures/props-golden.json'))['expectedStory']
+          def canon(v):
+              if isinstance(v, bool):
+                  return v
+              if isinstance(v, float):
+                  r = round(v, 6)
+                  return int(r) if r == int(r) else r
+              if isinstance(v, dict):
+                  return {k: canon(v[k]) for k in sorted(v)}
+              if isinstance(v, list):
+                  return [canon(x) for x in v]
+              return v
+          assert canon(cli) == canon(exp), 'homecoming compile drifted from props-golden expectedStory'
+          print('render: homecoming compile re-pinned against props-golden expectedStory')
+          PYEOF
+
+      - name: Dump TS frames (export_frames, run 1)
+        run: node scripts/export_frames.mjs examples/v03/homecoming.story frames-a
+
+      - name: Dump TS frames (export_frames, run 2 — determinism)
+        run: |
+          node scripts/export_frames.mjs examples/v03/homecoming.story frames-b
+          diff -r frames-a frames-b
+          echo 'render: export_frames determinism OK (two runs byte-identical)'
+
+      - name: Stage TS pinned-time frames (t = 0, 3, 7 from the fps-8 grid)
+        run: |
+          mkdir -p ts-svg
+          cp frames-a/frame-0000.svg ts-svg/homecoming-t0.svg
+          cp frames-a/frame-0024.svg ts-svg/homecoming-t3.svg
+          cp frames-a/frame-0056.svg ts-svg/homecoming-t7.svg
+
+      - name: Cargo check (Rust render mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust frames (run 1)
+        working-directory: character-builder/rust
+        run: |
+          printf '0,3,7' > ../render-times.txt
+          cargo run --quiet --bin dump_svg -- ../examples/v03/homecoming.story ../render-times.txt '../rust-svg-a/homecoming-t{t}.svg'
+
+      - name: Dump Rust frames (run 2 — determinism)
+        working-directory: character-builder/rust
+        run: |
+          cargo run --quiet --bin dump_svg -- ../examples/v03/homecoming.story ../render-times.txt '../rust-svg-b/homecoming-t{t}.svg'
+          diff -r ../rust-svg-a ../rust-svg-b
+          echo 'render: Rust renderer determinism OK (two runs byte-identical)'
+
+      - name: export_html — happy path + error path (bad script rejected, no file)
+        run: |
+          node scripts/export_html.mjs examples/v03/homecoming.story homecoming.html
+          printf 'story bad duration 5\nscene first-meeting\nat 1: nobody jump high\n' > bad.story
+          if node scripts/export_html.mjs bad.story bad.html; then
+            echo 'export_html accepted a bad script — error path broken'
+            exit 1
+          fi
+          test ! -s bad.html
+          echo 'render: export_html error path OK (non-zero exit, no HTML written)'
+
+      - name: export_frames — fps validation (0 and 31 rejected)
+        run: |
+          if node scripts/export_frames.mjs examples/v03/homecoming.story frames-bad 0; then
+            echo 'export_frames accepted fps 0'
+            exit 1
+          fi
+          if node scripts/export_frames.mjs examples/v03/homecoming.story frames-bad 31; then
+            echo 'export_frames accepted fps 31'
+            exit 1
+          fi
+          echo 'render: fps validation OK (0 and 31 rejected)'
+
+      - name: Comparator — export_html embedded story + frames manifest law
+        run: python3 scripts/compare_render.py --html homecoming.html --canonical cli-render.json --frames-dir frames-a
+
+      - name: Comparator — SVG byte parity (pinned) or adoption agreement check
+        run: |
+          if [ -f tests/fixtures/render/homecoming-t0.svg ]; then
+            python3 scripts/compare_render.py --fixtures tests/fixtures/render-golden.json --ts-dir ts-svg --rust-dir rust-svg-a
+            cmp frames-a/frame-0000.svg tests/fixtures/render/homecoming-t0.svg
+            cmp frames-a/frame-0056.svg tests/fixtures/render/homecoming-t7.svg
+            echo 'render: export_frames pinned frames (t=0, t=7) match the golden files'
+          else
+            echo 'ADOPTION RUN — no pinned golden SVGs yet: checking TS == Rust byte agreement only'
+            for f in homecoming-t0.svg homecoming-t3.svg homecoming-t7.svg; do
+              cmp ts-svg/$f rust-svg-a/$f
+            done
+            echo 'ADOPTION CHECK OK — TS and Rust frames agree byte-for-byte at t = 0, 3, 7'
+          fi
+
+      - name: Upload render artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-parity
+          path: |
+            character-builder/ts-svg
+            character-builder/rust-svg-a
+            character-builder/homecoming.html
+            character-builder/frames-a/manifest.json
+            character-builder/cli-render.json
+          if-no-files-found: ignore

@@ -1,0 +1,125 @@
+# StoryForge — character-builder
+
+An agent story-animation library. An agent writes a short declarative
+`.story` script; the library turns it into a deterministic animated scene of
+2D stickman characters in a 9:16 stage (1080×1920), identically in two
+backends over **one shared data model**:
+
+- **TypeScript** — the authoring/preview backend (Three.js players in
+  `examples/`).
+- **Rust** (`src/wgpu/`) — the final-render backend, on the TaleRender/wgpu
+  line.
+
+Neither backend is the agent-facing surface. The agent writes the DSL
+(`DSL.md`); everything below it is machinery that must produce the *same*
+numbers in both languages, proven by golden fixtures in CI.
+
+## The layer stack
+
+```
+parts → characters → scenes → stories → DSL → exports
+```
+
+| Layer | What it is | Where |
+|---|---|---|
+| **Parts** | Six body parts, each a separate module with several types: head (6), torso (6), arm (6), hand (6), leg (6), foot (6, optional — characters are footless by default). Each part is a spec → sampled outline, with anchors for assembly. Hands are connected geometry grown along the forearm, never floating sprites. | `src/parts/{head,torso,arm,hand,leg,foot}/`, mirrored in `src/wgpu/{head,torso,arm,hand,leg,foot}.rs` |
+| **Characters** | One `CharacterSpec` assembles a full body-space rig (outlines, joints, ground line, draw order). Six presets (`regular-adult`, `kid`, `elder`, `broad-worker`, `round-belly-dad`, `tall-slim`) and a five-pose library (`rest`, `wave-right`, `step`, `sit-prep`, `think`). | `src/character/` (`assemble.ts`, `presets.ts`, `poses.ts`), `src/wgpu/character.rs` |
+| **Scenes** | Stage + background (flat or horizon, optional sun) + a cast of placed, ground-snapped characters. Two built-in scenes (`first-meeting`, `worker-at-dawn`). Batch 15 added props: 9 kinds (`tree`, `house`, `rock`, `bush`, `table`, `chair`, `lamp`, `box`, `fence`) as a canonical primitive registry, in back/front layers. | `src/scene/`, `src/props/`, `src/wgpu/scene.rs`, `src/wgpu/prop.rs` |
+| **Stories** | A scene + time: keyframed pose/position tracks per member, sampled deterministically (carry-forward state, starting-key ease, canonical walk-cycle generation). Plus dialogue lines (`say`) and a keyframed camera (centre + zoom, sample-time clamped; captions stay screen-space). | `src/story/` (`interpolate.ts`, `sample.ts`, `walk.ts`, `camera.ts`), `src/wgpu/story.rs` |
+| **DSL** | A tiny line-based text language (currently v0.3) that compiles to `StorySpec`. Verbs: `pose` (with `in <dur>` transition sugar), `move`, `walk` (auto-facing), `face`, `scale`, `place`, `hold`, `say`, `camera set/move/reset`, and the scene block (`scene new` + `ground`/`sky`/`groundcolor`/`horizon`/`sun`/`prop`/`cast`). Compilers in both backends emit byte-identical canonical JSON. | `src/dsl/` (`lexer.ts`, `parser.ts`, `compiler.ts`, `grammar.ts`), `src/wgpu/dsl.rs`, guide: `DSL.md` |
+| **Exports** | A story becomes files: deterministic SVG frames (both backends render the *same* SVG bytes) and a single self-contained HTML player. | `scripts/export_frames.mjs`, `scripts/export_html.mjs`, `SPEC-RENDER.md` |
+
+Supporting pieces: Three.js preview/contact-sheet pages and interactive
+players in `examples/`; per-layer parity harnesses in `scripts/`
+(`dump_*.mjs` / `dump_*.rs` producers, `compare_*.py` comparators);
+golden fixtures in `tests/fixtures/` with a `PARITY-*.md` gate document per
+layer in `tests/`.
+
+## Quickstart
+
+Write a story (full language guide: [`DSL.md`](DSL.md)):
+
+```
+story the-wave duration 6
+scene first-meeting
+
+at 0: kid place 940 facing left
+at 0: adult pose rest smooth
+at 1.5: adult pose wave-right
+at 0.5: kid walk to 700 over 3 cycles 2
+at 6: kid pose rest facing left
+```
+
+Then, from this directory:
+
+```sh
+# Compile a .story script to its canonical StorySpec JSON (stdout;
+# all diagnostics collected, errors → stderr + exit 1, no partial output)
+node scripts/compile_story.mjs examples/the-wave.story
+
+# Check a story against declared assertions (position / pose / ground /
+# dialogue / camera checks sampled from the compiled story)
+node scripts/story_check.mjs examples/v03/homecoming.story examples/v03/homecoming.assert.json
+
+# Export a single self-contained HTML player for a story
+node scripts/export_html.mjs <story.story> <out.html>
+
+# Export deterministic SVG frames + manifest.json (fps default 8, 1..30)
+node scripts/export_frames.mjs <story.story> <outDir> [fps]
+```
+
+To *watch* stories instead: open `examples/dsl-playground.html` (write and
+play scripts live), `examples/agent-stories.html` (the agent-test and
+showcase stories), or `examples/story-viewer.html` in a browser — serve the
+`examples/` directory over HTTP so the pages can fetch the `.story` files.
+
+## Batch history
+
+Built one layer per batch, 10 agents per batch, each batch gated by its own
+CI job with golden-fixture parity between the TS and Rust backends.
+
+| Batch | Layer | Status |
+|---|---|---|
+| 1 | Head — 6 head types, face styles, anchors | CI-green |
+| 2 | Torso — 6 types, spine/bend/lean model | CI-green |
+| 3 | Arms — 6 types, two-bone FK outlines | CI-green |
+| 4 | Hands — 6 types, grown along the forearm | CI-green |
+| 5 | Legs — 6 types, two-bone FK, ground line | CI-green |
+| 6 | Feet — 6 optional shoe/foot types, sole gate | CI-green |
+| 7 | Assembly + presets — `CharacterSpec` → full rig, 6 presets, 5 poses | CI-green |
+| 8 | Scene — stage, backgrounds, ground-snapped cast | CI-green |
+| 9 | Story / timeline — keyframes, easing, walk generation | CI-green |
+| 10 | DSL v0.1 — `.story` language, TS + Rust compilers, `DSL.md` guide | CI-green |
+| 11 | Agent test — 4 fresh agents wrote new stories from `DSL.md` alone: 27/27 assertions, zero author errors (verdict: agent-ready after a guide fix-round; 4 compiler bugs found and fixed) | CI-green |
+| 12 | DSL v0.2 — `pose … in <dur>`, `hold`, walk auto-facing, guide width/pacing tables; no v0.1 output moved a byte | CI-green |
+| 13 | Dialogue — `say` verb, caption bar in every player | CI-green |
+| 14 | Camera — keyframed centre/zoom, screen-space captions | CI-green |
+| 15 | Props + custom scenes — 9 prop kinds, DSL scene block (DSL v0.3) | CI-green |
+| 16 | Render / export — deterministic SVG frames, `export_html`, `export_frames` | In flight — CI pending |
+
+Per-batch contracts live in `SPEC-*.md`; integration rulings and CI
+evidence in `INTEGRATION-*.md`; the Batch 11 evidence in
+`AGENT-TEST-REPORT.md`.
+
+## Standing laws
+
+- **CI is the only judge.** No local builds, linters, or tests — GitHub
+  Actions verifies every batch, and a claim is only "proven" when CI is
+  green on the exact commit.
+- **Fixtures are canonical.** Golden files in `tests/fixtures/` win over
+  both implementations. Fixtures are never silently re-goldened to match
+  code; a disagreement is a bug to fix at the root.
+- **Parity is the product.** TS and Rust must agree — outlines and joints
+  within tolerance (0.5 rig units unless a gate pins tighter), compiled
+  stories byte-identical under canonical JSON.
+- **Stickman charter.** Every character stays a recognisable stickman —
+  2D camera-facing characters in dimensional environments. Never generic
+  3D, never modelled 3D characters. Characters may differ in colour, head
+  style, proportions, clothing and accessories; identity stays consistent
+  across scenes. Footless by default; hands are connected geometry.
+- **Effective values.** Spec fields hold final effective values; type
+  multipliers are applied once, at creation time in registries — samplers
+  never re-apply them.
+- **Additive language evolution.** New DSL versions must compile every
+  older script to byte-identical output; the older stories are permanent
+  regression fixtures.

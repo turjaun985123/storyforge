@@ -5,7 +5,8 @@ custom scenes (Batch 15). Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
 (the `say` verb, §3.9), `SPEC-CAMERA.md` (the `camera` verbs, §3.10)
-and `SPEC-PROPS.md` (the scene block and props, §6.3).
+and `SPEC-PROPS.md` (the scene block and props, §6.3) and
+`SPEC-RENDER.md` (rendering and exporting, §11).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -48,7 +49,7 @@ Hard limits (unchanged in v0.2):
   expressible: a scene block's `cast` lines name presets, exactly
   like the built-in scenes do.
 - Props come only from the 9-kind registry (§6.3): no custom prop
-  shapes. No verbs beyond §3, §6.3 and §11. Dialogue is the
+  shapes. No verbs beyond §3, §6.3 and §12. Dialogue is the
   `say` verb only (§3.9): timed caption text — no lip sync, no
   volume, no styling. The camera is the `camera` verbs only
   (§3.10): a keyframed centre + zoom — no follow, no rotation, no
@@ -1053,8 +1054,79 @@ does something you probably did not intend:
    the next compile would discard it, and the two compilers would no
    longer agree with your edit. The `.story` file is the source of
    truth for the story.
+6. **Export** the finished story to files (§11): a single
+   self-contained HTML player for sharing, or a folder of SVG
+   frames for a video pipeline. Exporting starts from the `.story`
+   file and compiles it first — a script with errors exports
+   nothing.
 
-## 11. Quick reference
+## 11. Exporting — stories as files (Batch 16)
+
+Compiling gives you a `StorySpec`; exporting turns a story into
+files you can hand to someone else. Both exporters take the
+`.story` file (not compiled JSON), compile it first, and fail the
+same way the compiler does: diagnostics on stderr, a non-zero exit
+code, and no output file. Run them from the `character-builder`
+directory.
+
+### A self-contained HTML player
+
+```
+node scripts/export_html.mjs path/to/your.story out.html
+```
+
+Emits **one** HTML file that plays the story anywhere a browser
+runs, with no other files and no server. What the file contains:
+
+- the compiled story as embedded canonical JSON — byte-for-byte
+  the output of §10 step 2's compile, so what plays is exactly
+  what the compilers agreed on;
+- a compact canvas player built into the file (a purpose-built
+  renderer for the export, not the full playground engine) that
+  draws the story from that data: part outlines, props, captions
+  and the camera, with play/pause and a scrubber.
+
+Send the file, not the folder: the `.story` source stays your
+editable original, the HTML is the shareable artefact.
+
+### SVG frames
+
+```
+node scripts/export_frames.mjs path/to/your.story outDir [fps]
+```
+
+Writes one SVG still per frame into `outDir`, plus a manifest:
+
+- Frames are named `frame-0000.svg`, `frame-0001.svg`, … and
+  rendered at `t = i / fps` for every grid time strictly before
+  the story's `duration`, plus one final frame at exactly
+  `t = duration` if the grid did not already land on it.
+- `fps` defaults to 8; the allowed range is 1–30.
+- `manifest.json` records `{story, duration, fps, frames}` where
+  `frames` is a list of `{file, t}` entries in play order — a
+  video pipeline reads the manifest, not the directory listing,
+  to know each frame's exact time.
+
+### The frame render is deterministic
+
+Every frame is the library's SVG render of the story sampled at
+that instant (`renderFrameSvg(story, t)` in the model layer): a
+1080×1920 `viewBox`, the world (background, then back props,
+cast, front props — the usual draw order) drawn under the sampled
+camera transform, and the caption, when a line is active,
+drawn in screen space outside the world group as
+`memberId: text`. Numbers are written with the same canonical
+formatting as the compiled JSON (6-decimal pinning, trailing
+zeros stripped). The consequence that matters: **the same story
+at the same `t` renders to the same bytes**, in the TypeScript
+renderer and in the Rust renderer alike — a frame can be
+regenerated and compared byte-for-byte instead of eyeballed.
+(The `homecoming` frames at t = 0, 3 and 7 are pinned this way
+in `tests/fixtures/render/`.) The frames exporter runs the
+TypeScript renderer; the Rust renderer's parity is pinned at
+those fixture times.
+
+## 12. Quick reference
 
 ```
 story <name> duration <seconds>
@@ -1081,6 +1153,13 @@ at <t>: <member> say "<text>" for <dur>                                 (dialogu
 at <t>: camera set <x> <y> zoom <z>                                     (camera)
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
 at <t>: camera reset                                                    (camera)
+```
+
+Exporting (§11):
+
+```
+node scripts/export_html.mjs <story.story> <out.html>
+node scripts/export_frames.mjs <story.story> <outDir> [fps]
 ```
 
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`.
