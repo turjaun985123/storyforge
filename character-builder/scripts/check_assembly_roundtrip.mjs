@@ -73,6 +73,7 @@ for (const [mod, names] of [
     if (typeof mod[name] !== 'function') {
       throw new Error(`check_assembly_roundtrip: '${name}' not exported by its module`);
     }
+  }
 }
 const REST_POSE = typesMod.REST_POSE;
 if (!REST_POSE) {
