@@ -205,7 +205,7 @@ fn main() {
             PropLayer::Front => "front",
         };
         out.push_str(&format!(
-            "{{\"id\":{},\"kind\":{},\"layer\":{},\"primitives\":[{}]}}",
+            "{{\"id\":\"{}\",\"kind\":\"{}\",\"layer\":\"{}\",\"primitives\":[{}]}}",
             esc(&p.id),
             esc(p.kind.id()),
             esc(layer),
@@ -217,7 +217,7 @@ fn main() {
         if i > 0 {
             out.push(',');
         }
-        out.push_str(&esc(d));
+        out.push_str(&format!("\"{}\"", esc(d)));
     }
     out.push_str("]}");
     println!("{out}");
