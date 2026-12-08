@@ -100,6 +100,7 @@ fn key(
         scale: None,
         facing,
         face: None,
+        hold: None,
         ease,
     }
 }

@@ -270,6 +270,15 @@ fn key_json(k: &Keyframe) -> String {
     if let Some(face) = &k.face {
         push(&mut out, "face", face_json(face));
     }
+    // Batch 26 (SPEC-HELD): the three-state `hold` field —
+    // a kind id string, or JSON null for `hold none`
+    // (explicitly empty-handed); an absent field stays absent.
+    if let Some(hold) = &k.hold {
+        match hold {
+            Some(kind) => push(&mut out, "hold", esc(kind)),
+            None => push(&mut out, "hold", "null".to_string()),
+        }
+    }
     if let Some(ease) = k.ease {
         push(
             &mut out,

@@ -260,6 +260,27 @@
 //! starts-at-0 / first-cut-equals-`scene` / within-duration
 //! laws on a present list).
 //!
+//! HELD PROPS (Batch 26, SPEC-HELD): a [`Keyframe`] may carry
+//! a `hold` — the id of a prop kind the member holds in its
+//! right hand from that key on, or an explicit `null` (the DSL
+//! `hold none`) for empty hands. Hold is a STEP track like
+//! `face` / `facing` (it is NOT interpolated and NOT eased):
+//! the value in force at `t` is the latest hold key's at or
+//! before `t`, and it is a THREE-STATE field — a key either
+//! omits `hold` (no change), carries a kind id string (holding
+//! that kind), or carries `null` (explicitly empty-handed) —
+//! so the Rust field is `Option<Option<String>>` with a custom
+//! deserializer that keeps an authored `null` distinct from an
+//! absent field (see [`Keyframe::hold`]). The SAMPLED member
+//! state carries `hold` ONLY when at least one hold key exists
+//! at or before `t` (with its resolved value, kind or `null`);
+//! stories without hold keys sample exactly as before this
+//! batch. Only the model lives here — the RENDERING of the
+//! held prop (at the member's right hand anchor, scale 0.55)
+//! lives in the renderers. [`validate_holds`] mirrors the
+//! validation rule: a present hold value must be one of the
+//! fifteen canonical prop kind ids.
+//!
 //! FADE CUTS (Batch 25, SPEC-WEATHER): a [`SceneCut`] may carry
 //! a `fade` — the duration in seconds of a fade-through-black
 //! centred on the cut (absent = hard cut, the pre-Batch-25
@@ -284,7 +305,7 @@ use crate::character::{ArmPose, CharacterPose, CharacterSpec, LegPose};
 use crate::head::FaceSpec;
 use crate::scene::{
     assemble_scene, resolve_pose, resolve_preset, CastMember, CharacterRef, Facing, PlacedMember,
-    PoseRefOwned, SceneRig, SceneSpec,
+    PoseRefOwned, PropKind, SceneRig, SceneSpec,
 };
 
 // ---------------------------------------------------------------------------
@@ -311,6 +332,24 @@ impl Ease {
             Ease::Smooth => u * u * (3.0 - 2.0 * u),
         }
     }
+}
+
+/// Deserialize a THREE-STATE optional field (Batch 26,
+/// SPEC-HELD): the field may be ABSENT (no change — the outer
+/// `None`, supplied by `#[serde(default)]` when the key is
+/// missing entirely), present as JSON `null` (an explicit
+/// value — `Some(None)`), or present as a value (`Some(Some)`).
+/// Plain `Option<Option<T>>` deserialization collapses the
+/// first two states (serde reads a JSON `null` as the outer
+/// `None`), so a present field is routed through this helper:
+/// the inner `Option` consumes the authored value-or-null and
+/// the result is wrapped in `Some`, keeping all three states
+/// distinct through a round-trip.
+fn de_present_or_null<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::deserialize(deserializer)?))
 }
 
 /// One keyframe (spec). Every field but `t` is optional; an absent
@@ -356,6 +395,30 @@ pub struct Keyframe {
     /// with `None` AND serialize back WITHOUT the field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<FaceSpec>,
+    /// What the member holds in its right hand from this key on
+    /// (Batch 26, SPEC-HELD): a STEP value like `face`, never
+    /// interpolated. THREE-STATE, mirroring the TS
+    /// `hold?: string | null`:
+    ///   * outer `None` — the key does not mention hold (no
+    ///     change; resolution carries the previously active
+    ///     hold forward, and before the first hold key the
+    ///     member holds nothing);
+    ///   * `Some(Some(kind))` — holding the prop kind `kind`
+    ///     (one of the fifteen canonical prop kind ids, checked
+    ///     by [`validate_holds`]);
+    ///   * `Some(None)` — explicitly empty-handed (the DSL
+    ///     `hold none` statement; serializes as `"hold": null`).
+    /// `#[serde(default)]` + `skip_serializing_if` keep an
+    /// absent field absent through a round-trip (pre-Batch-26
+    /// stories serialize byte-identically), while
+    /// [`de_present_or_null`] keeps an authored `null` distinct
+    /// from that absence on the way in.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present_or_null"
+    )]
+    pub hold: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ease: Option<Ease>,
 }
@@ -560,6 +623,22 @@ pub struct MemberState {
     /// entry is exactly as before this batch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<FaceSpec>,
+    /// What the member holds at the sampled time (Batch 26,
+    /// SPEC-HELD): the resolved value of the hold STEP track,
+    /// in the same three-state encoding as [`Keyframe::hold`].
+    /// ABSENT (outer `None`) when NO hold key exists at or
+    /// before the sample time — the member's sampled state is
+    /// then exactly as before this batch. Once any hold key is
+    /// in force the field is present: `Some(Some(kind))` while
+    /// holding that prop kind, `Some(None)` (serializes as
+    /// `"hold": null`) once a `hold none` key has emptied the
+    /// hand.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present_or_null"
+    )]
+    pub hold: Option<Option<String>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -606,6 +685,10 @@ fn member_base_state(story_name: &str, member: &CastMember) -> MemberState {
         // definition: the member keeps its scene character's
         // own head face (SPEC-EXPRESSIONS).
         face: None,
+        // No hold key is in force at the base state either:
+        // the sampled `hold` field stays ABSENT until a hold
+        // key exists at or before the sample time (SPEC-HELD).
+        hold: None,
     }
 }
 
@@ -707,6 +790,9 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
             // authored keys by `active_face_at` and attached by
             // `sample_member_state` (SPEC-EXPRESSIONS).
             face: None,
+            // Hold is not segment state either: scanned by
+            // `active_hold_at`, attached the same way (SPEC-HELD).
+            hold: None,
         };
     }
     let last = keys[keys.len() - 1];
@@ -718,6 +804,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
             scale: last.scale as f64,
             facing: last.facing,
             face: None,
+            hold: None,
         };
     }
     // The segment starting at the LAST key whose time is <= t.
@@ -740,6 +827,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
         // STEP function: the starting key's facing holds.
         facing: a.facing,
         face: None,
+        hold: None,
     }
 }
 
@@ -765,6 +853,33 @@ pub fn active_face_at(track: &MemberTrack, t: f64) -> Option<FaceSpec> {
         }
     }
     active.cloned()
+}
+
+/// The active hold on one member's track at time `t`
+/// (Batch 26, SPEC-HELD): the value carried by the LATEST
+/// keyframe with `t_key <= t` that MENTIONS hold, in the
+/// three-state encoding of [`Keyframe::hold`] — `Some(Some(kind))`
+/// while that kind is held, `Some(None)` after a `hold none`
+/// key — or outer `None` when NO key up to `t` mentions hold at
+/// all (the sampled member then carries no `hold` field, so
+/// stories without hold keys sample exactly as before this
+/// batch). Hold is a STEP: it changes exactly at a hold key's
+/// `t`, never blends, and is independent of the pose / x
+/// segments (a hold key may sit mid-segment). Keys are consumed
+/// in authored order (the data model requires them sorted by
+/// `t`), so the last mention wins, including between keys
+/// sharing a `t`. `t` is taken as given —
+/// [`sample_member_state`] passes the CLAMPED sample time.
+pub fn active_hold_at(track: &MemberTrack, t: f64) -> Option<Option<String>> {
+    let mut active: Option<Option<String>> = None;
+    for key in &track.keys {
+        if key.t <= t {
+            if let Some(hold) = &key.hold {
+                active = Some(hold.clone());
+            }
+        }
+    }
+    active
 }
 
 /// Resolve a cast member's character reference to a full spec
@@ -865,6 +980,10 @@ pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f64) -> Option
             // scanned from the authored keys at the same
             // clamped `t` (SPEC-EXPRESSIONS).
             state.face = active_face_at(track, t);
+            // The hold step track rides the same way (Batch 26,
+            // SPEC-HELD): present on the sampled state only
+            // once a hold key is in force at `t`.
+            state.hold = active_hold_at(track, t);
             Some(state)
         }
         _ => Some(base),
@@ -1037,6 +1156,7 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
             scale: None,
             facing: params.facing,
             face: None,
+            hold: None,
             ease: Some(Ease::Linear),
         });
     }
@@ -1577,6 +1697,56 @@ pub fn validate_camera(story: &StorySpec) -> Vec<String> {
         }
     }
 
+    issues
+}
+
+/// The fifteen canonical prop kind ids (SPEC-PROPS /
+/// SPEC-PROPS-PLUS), via [`PropKind::id`] — the membership
+/// list [`validate_holds`] checks hold values against.
+const PROP_KINDS: [PropKind; 15] = [
+    PropKind::Tree,
+    PropKind::House,
+    PropKind::Rock,
+    PropKind::Bush,
+    PropKind::Table,
+    PropKind::Chair,
+    PropKind::Lamp,
+    PropKind::Box,
+    PropKind::Fence,
+    PropKind::Kite,
+    PropKind::Ball,
+    PropKind::Book,
+    PropKind::Flower,
+    PropKind::Umbrella,
+    PropKind::WateringCan,
+];
+
+/// Validate a story's hold keys against the SPEC-HELD rule: a
+/// key that carries a hold VALUE (the `Some(Some(kind))` state)
+/// must name one of the fifteen canonical prop kind ids. The
+/// other two states need no check — an absent field is no
+/// change, and an authored `null` (`hold none`) is empty hands,
+/// always legal. Returns one human-readable message per problem
+/// found (empty = valid); it NEVER panics.
+pub fn validate_holds(story: &StorySpec) -> Vec<String> {
+    let mut issues: Vec<String> = Vec::new();
+    for (i, track) in story.tracks.iter().enumerate() {
+        for (j, key) in track.keys.iter().enumerate() {
+            if let Some(Some(kind)) = &key.hold {
+                if !PROP_KINDS.iter().any(|k| k.id() == kind.as_str()) {
+                    issues.push(format!(
+                        "tracks[{i}].keys[{j}].hold: unknown prop kind '{kind}' for member '{}' (known: {}) — a member can only hold a kind from the prop registry.",
+                        track.member_id,
+                        PROP_KINDS
+                            .iter()
+                            .map(|k| k.id())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    ));
+                }
+            }
+        }
+    }
     issues
 }
 

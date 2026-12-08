@@ -70,6 +70,23 @@
  * order — buildRenderList iterates exactly the order it is given
  * and re-derives nothing.
  *
+ * Held prop law (SPEC-HELD, Batch 26): when the member's
+ * resolved hold at t names a prop kind, the member's elements
+ * gain the entry 'held:<kind>' immediately after the handRight
+ * part and before the head: the kind's registry primitives
+ * transformed by character/renderList's buildHeldPropEntry
+ * (prop bottom-centre at the member's stage-space right hand
+ * anchor, scale 0.55 * member scale, facing mirror around the
+ * anchor), serialised by the same propPrimitiveElement as
+ * placed scene props. The placed rig carries no hold field
+ * (the hold has no character-spec slot for sampleStory to apply
+ * it into), so the renderer resolves the STEP value from the
+ * member's authored track itself — activeHoldAt, the
+ * activeFaceAt scan applied to Keyframe.hold at the clamped
+ * sample time. No hold key in effect (or an explicitly empty
+ * hand, hold null) -> no entry, so pre-HELD frames stay
+ * byte-identical.
+ *
  * Caption law (SPEC-RENDER + SPEC-DIALOGUE player law): when at
  * least one dialogue line is active at t, the caption shows the
  * active line with the LATEST start (ties: the later line in story
@@ -86,7 +103,8 @@
  * trailing spaces, and the document ends with a single '\n'.
  */
 
-import { buildRenderList } from '../character/renderList';
+import { buildHeldPropEntry, buildRenderList } from '../character/renderList';
+import { isPropKind } from '../props/registry';
 import type {
   AssembledCharacter,
   CharacterPartId,
@@ -202,14 +220,52 @@ function placedDrawOrder(member: PlacedCharacter): CharacterPartId[] {
 }
 
 /**
+ * The member's resolved held prop kind at time t (SPEC-HELD):
+ * the value of the LATEST keyframe on the member's track with
+ * key.t <= t that carries a `hold`, or undefined when no key up
+ * to t carries one, or when the latest such key emptied the hand
+ * (hold: null). Hold is a STEP: it changes exactly at a hold
+ * key's t and never blends. This is story/sample's activeFaceAt
+ * scan applied to Keyframe.hold, taken at the story's CLAMPED
+ * sample time — the same value the model's sampled member state
+ * carries, resolved here because the placed rig has no slot for
+ * it (unlike the face, the hold has no character-spec slot for
+ * sampleStory to apply it into).
+ */
+function activeHoldAt(story: StorySpec, memberId: string, t: number): string | undefined {
+  const time = clampStoryTime(story, t);
+  const track = story.tracks.find((candidate) => candidate.memberId === memberId);
+  if (track === undefined) {
+    return undefined;
+  }
+  let active: string | null | undefined;
+  for (const key of track.keys) {
+    if (key.t <= time && key.hold !== undefined) {
+      active = key.hold;
+    }
+  }
+  return active ?? undefined;
+}
+
+/**
  * One cast member's parts as SVG paths, in render-list order. The
  * render list is built from the member's PLACED outlines (already
  * stage-space) paired with its resolved CharacterSpec — the paint
  * source scene assembly carries on the placed rig — so fills are
  * exactly buildRenderList's fills. Each part outline becomes one
  * closed path: M first point, L the rest, Z.
+ *
+ * `hold` is the member's resolved held prop kind at the frame's
+ * time (see activeHoldAt), or undefined when the member holds
+ * nothing: the entry 'held:<kind>' then sits immediately after
+ * the handRight part and before the head, built from the same
+ * placed rig, so its anchor is the member's stage-space
+ * handAnchorR and its scale / mirror are the member's placement
+ * values. A hold naming no registry kind paints nothing (story
+ * validation rejects such stories; the renderer stays total, as
+ * the Rust mirror's renderer does).
  */
-function castElements(member: PlacedCharacter): string[] {
+function castElements(member: PlacedCharacter, hold: string | undefined): string[] {
   const rig: AssembledCharacter = {
     name: member.character.name,
     outlines: member.outlines,
@@ -219,12 +275,33 @@ function castElements(member: PlacedCharacter): string[] {
     bbox: member.bbox,
     drawOrder: placedDrawOrder(member),
   };
-  return buildRenderList(rig, member.character).map((part) => {
+  const held =
+    hold !== undefined && isPropKind(hold)
+      ? buildHeldPropEntry(rig, member.character, hold)
+      : undefined;
+  const elements: string[] = [];
+  let heldEmitted = false;
+  for (const part of buildRenderList(rig, member.character)) {
     const d = part.outline
       .map((p, i) => `${i === 0 ? 'M' : 'L'} ${fmt(p.x)} ${fmt(p.y)}`)
       .join(' ');
-    return `<path d="${d} Z" fill="${part.fill}"/>`;
-  });
+    elements.push(`<path d="${d} Z" fill="${part.fill}"/>`);
+    if (held !== undefined && part.partId === 'handRight') {
+      for (const primitive of held.primitives) {
+        elements.push(propPrimitiveElement(primitive));
+      }
+      heldEmitted = true;
+    }
+  }
+  if (held !== undefined && !heldEmitted) {
+    // A rig without a handRight part cannot occur (assembly
+    // always assembles hands), but a held prop must never
+    // silently vanish: fall back to the end of the member.
+    for (const primitive of held.primitives) {
+      elements.push(propPrimitiveElement(primitive));
+    }
+  }
+  return elements;
 }
 
 /**
@@ -350,7 +427,7 @@ export function renderFrameSvg(story: StorySpec, t: number): string {
           `renderFrameSvg: drawOrder names unknown cast member '${entry}' in scene '${frame.name}'`,
         );
       }
-      world.push(...castElements(member));
+      world.push(...castElements(member, activeHoldAt(story, member.id, t)));
     }
   }
 

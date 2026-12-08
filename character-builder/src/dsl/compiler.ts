@@ -449,6 +449,34 @@
  *     computation (R17's validCuts) are exactly as for a hard cut
  *     — the overlay alpha is derived view state (sample.ts
  *     fadeAlphaAt), never compiled.
+ *
+ * Held props (Batch 26, SPEC-HELD — additive; R1–R18 unchanged,
+ * and scripts with no held-prop statement compile byte-identically):
+ *
+ * R19. HOLD PROP — `hold <prop-kind>` / `hold none` write ONE key
+ *     at t carrying the keyframe `hold` field: the prop kind id,
+ *     or null for `hold none` (explicitly empty-handed; the string
+ *     'none' is never stored — the parser maps the word to null).
+ *     The form is told apart from R9's `hold <dur>` sugar by the
+ *     argument token (word = prop form, number = duration); R9 is
+ *     untouched. The kind is validated against PROP_KINDS (the
+ *     same list the `prop` scene lines check): an unknown kind is
+ *     `dsl.unknownPropKind` — the prop-kind error family — and the
+ *     errored statement writes NO key. `hold` joins KEY_FIELDS, so
+ *     the key merges under the plain R6 law as ONE field: a hold
+ *     landing on an existing key at the same t merges when disjoint
+ *     (or equal — the same kind restated, or null on null) and is
+ *     a `dsl.keyConflict` error (both lines named) when two
+ *     different holds land on one t. Sampling treats hold as a
+ *     STEP track like facing/face (the model's law, not the
+ *     compiler's): the latest hold key at or before t wins, and
+ *     before any hold key the member holds nothing. A hold-prop
+ *     statement authors state for R9, like the face and jump
+ *     verbs. It touches no tracked x/facing/pose/face. A "give" is
+ *     two statements at the same t on DIFFERENT members (the
+ *     giver's `hold none`, the receiver's `hold <kind>`) — each
+ *     member's track merges independently, so the exchange needs
+ *     no special law.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -546,6 +574,12 @@ export type DslStatement =
   | (DslStatementBase & { verb: 'scale'; scale: number })
   /** v0.2: `hold <dur>` — repeat the tracked pose at t + duration (R9). */
   | (DslStatementBase & { verb: 'hold'; duration: number })
+  /**
+   * Batch 26: `hold <prop-kind>` / `hold none` — a held-prop key
+   * (R19). `propKind` is the registry kind id, or null for
+   * `hold none` (the parser maps the word 'none' to null).
+   */
+  | (DslStatementBase & { verb: 'hold-prop'; propKind: string | null })
   /** Batch 13: `say "<text>" for <dur>` — one dialogue line (R11). */
   | (DslStatementBase & { verb: 'say'; text: string; duration: number })
   /**
@@ -716,6 +750,10 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     transitionDuration?: number;
     duration?: number;
     holdDuration?: number;
+    /** Batch 26: the parser's held-prop kind spelling
+     * (HoldPropStatement.propKind: a kind id, or null for
+     * `hold none`). */
+    propKind?: string | null;
     facing?: Facing;
     /** Batch 13: the parser's say text + `for <dur>` spellings. */
     text?: string;
@@ -846,6 +884,15 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       duration: raw.duration ?? raw.holdDuration ?? Number.NaN,
     };
   }
+  if (raw.kind === 'hold-prop') {
+    // Batch 26 (R19): the parser's propKind rides through verbatim
+    // (a kind id string, or null for `hold none`).
+    return {
+      ...base,
+      verb: 'hold-prop',
+      propKind: raw.propKind !== undefined ? raw.propKind : null,
+    };
+  }
   if (raw.kind === 'jump') {
     return {
       ...base,
@@ -928,6 +975,11 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       // handles 'hold' first); present so the switch is exhaustive
       // over the parser's v0.2 statement union.
       return { ...base, verb: 'hold', duration: stmt.duration };
+    case 'hold-prop':
+      // Unreachable in practice (the widened early return above
+      // handles 'hold-prop' first); present so the switch stays
+      // exhaustive over the parser's Batch-26 statement union.
+      return { ...base, verb: 'hold-prop', propKind: stmt.propKind };
     case 'say':
       // Unreachable in practice (the widened early return above
       // handles 'say' first); present so the switch stays
@@ -1244,7 +1296,7 @@ interface MemberState {
   firstWalk?: { fromX: number; facing?: Facing; startT: number };
 }
 
-const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease', 'yOff'] as const;
+const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease', 'yOff', 'hold'] as const;
 
 /** Field equality for the merge rule: poses may be inline objects. */
 function fieldValuesEqual(a: unknown, b: unknown): boolean {
@@ -1740,7 +1792,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R17.
+ * for the compilation rules R1–R19.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -2316,6 +2368,32 @@ export function compile(source: string): CompileResult {
             diagnostics,
           );
         }
+        break;
+      }
+      case 'hold-prop': {
+        // R19: one key at t carrying the `hold` field (a prop
+        // kind id, or null for `hold none`). The kind is checked
+        // against PROP_KINDS — the unknown-prop-kind error family,
+        // as for a scene block's `prop` lines; an errored
+        // statement writes no key and changes no tracked state.
+        // `hold` is in KEY_FIELDS, so the merge/conflict law at a
+        // shared t is the plain R6 law with hold as one field.
+        if (
+          stmt.propKind !== null &&
+          !(PROP_KINDS as readonly string[]).includes(stmt.propKind)
+        ) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.unknownPropKind',
+            message:
+              `unknown prop kind '${stmt.propKind}' in hold for member '${member.id}' ` +
+              `(known: ${PROP_KINDS.join(', ')})`,
+          });
+          break;
+        }
+        state.stateAuthored = true; // R9, like the face/jump verbs
+        insertKey(state, { t: stmt.t, hold: stmt.propKind }, stmt.line, diagnostics);
         break;
       }
       case 'face': {

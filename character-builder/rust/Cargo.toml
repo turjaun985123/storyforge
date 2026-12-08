@@ -106,3 +106,7 @@ path = "bin/dump_camera_follow.rs"
 [[bin]]
 name = "dump_weather"
 path = "bin/dump_weather.rs"
+
+[[bin]]
+name = "dump_held"
+path = "bin/dump_held.rs"

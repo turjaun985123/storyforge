@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """storyforge / character-builder — INLINE COMPILER parity comparator (CI gate).
-UNVERIFIED — CI pending (Batch 25: WEATHER corpus extension)
+UNVERIFIED — CI pending (Batch 26: HELD corpus extension)
 
 Implements the gate in SPEC-INLINE.md ("The gate (new)"), extended
 by SPEC-EPISODE.md (Batch 22): the two inline DSL compilers — the
@@ -28,6 +28,11 @@ expectedStory):
     PINNED-expectation scripts — each page's compiled scene
     `weather` fields and the t=6 cut's `fade` must byte-equal
     the fixture's expectedStory / snowDay.expectedStory.)
+  the-gift   -> tests/fixtures/held-golden.json
+    (Batch 26: the held-prop story joins the corpus as a
+    PINNED-expectation script — each page's compiled keyframe
+    `hold` values (string, present null, and absence) must
+    byte-equal the fixture's expectedStory.)
 
 EPISODE CORPUS (Batch 22 — expectations from
 tests/fixtures/episode-golden.json):
@@ -129,7 +134,7 @@ CI WIRING (coordinator):
       [--playground-harness scripts/inline_playground.mjs] \
       [--agent-stories-harness scripts/inline_agent_stories.mjs] \
       [--canonical-out <canonical-bundle.json>]
-  (--gen writes the fifteen input .story files — the seven
+  (--gen writes the sixteen input .story files — the eight
   canonical scripts verbatim from their fixtures, the five episode
   scripts verbatim from episode-golden.json, the kite-day example,
   plus the two error scripts — into <workdir>. Without --gen-dir
@@ -171,6 +176,7 @@ CANONICAL = [
     ("the-follow", "camera-follow-golden.json"),
     ("the-storm", "weather-golden.json"),
     ("snow-day", "weather-golden.json"),
+    ("the-gift", "held-golden.json"),
 ]
 
 # Batch 22: the episode corpus' expectations live here.
@@ -395,7 +401,7 @@ def load_kite_day_entry(fixtures_dir, fail):
 
 
 def gen_inputs(fixtures, episode_entries, outdir):
-    """Write the gated input scripts: the seven canonical scripts
+    """Write the gated input scripts: the eight canonical scripts
     (fixture script.text, verbatim), the five episode scripts
     (episode-golden.json, verbatim), the kite-day example, plus
     the two error scripts."""
@@ -538,7 +544,7 @@ def canon_or_fail(value, label, fail):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gen", metavar="DIR",
-                    help="write the fifteen input scripts to DIR and exit")
+                    help="write the sixteen input scripts to DIR and exit")
     ap.add_argument("--gen-dir", metavar="DIR",
                     help="directory holding the generated inputs "
                          "(default: regenerate into a temp dir)")
@@ -785,7 +791,8 @@ def main():
     episode_stems = ", ".join(e["stem"] for e in episode_entries)
     print(
         "PARITY OK — INLINE: playground + agent-stories compile the-wave / "
-        "the-news / the-jump / the-outing / the-follow / the-storm / snow-day "
+        "the-news / the-jump / the-outing / the-follow / the-storm / snow-day / "
+        "the-gift "
         "to the fixture expectedStory "
         "(canonical JSON) and reject both expression error cases; "
         f"episode corpus ({episode_stems}): showcase pinned to "

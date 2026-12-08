@@ -63,6 +63,21 @@
 // carry no fade has alpha 0 at every t and samples byte-identically
 // to before.
 //
+// HELD batch addition (SPEC-HELD): a keyframe may carry `hold`
+// (Keyframe.hold — a prop kind id, or null for explicitly
+// empty-handed). Hold resolution + stepping live in
+// story/interpolate.ts with the rest of the per-track law (a STEP
+// track like facing, carried forward once authored, with a
+// presence law: the sampled hold exists iff some key at or before
+// t authors one). This module only EXPOSES the sampled value: it
+// is copied onto SampledMemberState (present exactly when the
+// interpolator's state carries it), where the render layer reads
+// it to draw the held prop at the member's right hand anchor. It
+// is deliberately NOT applied over the scene copy's member — the
+// assembled rig is exactly as before; drawing the prop is a
+// render-list concern (SPEC-HELD "Render"). Pure addition: a story
+// whose keys carry no hold samples byte-identically to before.
+//
 // EXPRESSIONS batch addition (SPEC-EXPRESSIONS): a keyframe may
 // carry a full `face` (Keyframe.face, a FaceSpec). Face is a STEP
 // track like facing, but it steps at its OWN keys, independent of
@@ -143,6 +158,16 @@ export interface SampledMemberState {
   yOff: number;
   scale: number;
   facing: 'left' | 'right';
+  /**
+   * The member's held prop at the sample time (SPEC-HELD): a prop
+   * kind id, or null when the member is explicitly empty-handed.
+   * ABSENT when no key at or before the sample time authors
+   * `hold` — the member then holds nothing and its sampled state
+   * is exactly as before this batch (the presence law; see
+   * story/types.ts). The render layer draws the named prop at the
+   * member's right hand anchor; this layer only reports it.
+   */
+  hold?: string | null;
   /**
    * The member's active face at the sample time (SPEC-EXPRESSIONS):
    * the full FaceSpec of the latest keyframe at or before the
@@ -420,6 +445,11 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
       yOff: sampled.yOff,
       scale: sampled.scale,
       facing: sampled.facing,
+      // Hold passes through with its presence intact (SPEC-HELD):
+      // the interpolator's state carries the field iff a hold key
+      // is in effect, and an authored null must survive as null —
+      // so this is a presence check, not a truthiness check.
+      ...(sampled.hold !== undefined ? { hold: sampled.hold } : {}),
       ...(face !== undefined ? { face } : {}),
     });
   }

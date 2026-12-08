@@ -5,9 +5,10 @@ custom scenes (Batch 15), expressions (Batch 18), poses +
 vertical motion (Batch 19), multi-scene stories (Batch 20),
 props + / casting + (Batch 23: six new prop kinds, the
 `youngster` preset, the `bored` expression), camera follow
-(Batch 24: the `camera follow` verb) and weather + fade cuts
+(Batch 24: the `camera follow` verb), weather + fade cuts
 (Batch 25: the `weather` scene-block line and the `fade`
-suffix on `cut`).
+suffix on `cut`) and held props (Batch 26: the
+`hold <kind>` / `hold none` statements).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -20,9 +21,10 @@ sources: `SPEC-DSL.md`
 §3.13 and §6.4), `SPEC-PROPS-PLUS.md` (the six new prop
 kinds, the `youngster` preset and the `bored` expression,
 Batch 23), `SPEC-CAMERA-FOLLOW.md` (the `camera follow`
-verb, §3.10, Batch 24) and `SPEC-WEATHER.md` (the `weather`
+verb, §3.10, Batch 24), `SPEC-WEATHER.md` (the `weather`
 scene-block line, §6.3, and the `fade` suffix on `cut`,
-§3.13, Batch 25).
+§3.13, Batch 25) and `SPEC-HELD.md` (the `hold <kind>` /
+`hold none` statements, §3.14, Batch 26).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -107,6 +109,22 @@ compiles identically now — a scene without a `weather` line
 has no weather, and a cut without `fade` is the same hard cut
 as always.
 
+**Version note (Batch 26):** **additive** — a member can now
+hold a prop. `at <t>: <member> hold <kind>` puts a registry
+prop in the member's right hand and `hold none` empties it
+(§3.14): hold is a step track like `face`, the prop is drawn
+at the hand at 0.55 scale, and a hand-over is two statements
+at one `t` (the giver's `hold none`, the receiver's
+`hold <kind>`). Placed props (§6.3) are unchanged — still
+fixed at block time; holding is a separate mechanism, and
+the two never interact. Mind the name collision: `hold
+<dur>` with a NUMBER is still the v0.2 duration hold
+(§3.8); `hold` with a WORD is this batch's. The worked
+example is `examples/v10/the-gift.story`: the adult carries
+a book to the kid and hands it over. Every script that
+compiled before compiles identically now — a story with no
+`hold <kind>` statement has no hold state anywhere.
+
 ## 1. What this language is
 
 A `.story` file is a plain-text script that compiles to a `StorySpec` —
@@ -131,10 +149,12 @@ Hard limits (unchanged in v0.2):
   expressible: a scene block's `cast` lines name presets, exactly
   like the built-in scenes do.
 - Props come only from the 15-kind registry (§6.3): no custom prop
-  shapes. A `kite` prop exists (Batch 23), but it is a kite
-  resting or displayed at its ground anchor — a kite held in a
-  hand or flying on a string is **not** modelled, and there is
-  still no held-object mechanism of any kind. No verbs beyond §3, §6.3 and §12. Dialogue is the
+  shapes. A member can hold one registry prop in the right
+  hand (`hold <kind>`, §3.14) — but what is drawn is the
+  registry prop itself, rigid at the hand: a `kite` in a hand
+  is the resting kite drawn at the hand, and a kite flying on
+  a string is **not** modelled (no string, no swing, no
+  two-hand holds). No verbs beyond §3, §6.3 and §12. Dialogue is the
   `say` verb only (§3.9): timed caption text — no lip sync, no
   volume, no styling. The camera is the `camera` verbs only
   (§3.10): a keyframed centre + zoom, plus `follow`, which
@@ -916,6 +936,78 @@ list of `{t, scene}` cuts in time order (the first entry is
 `t = 0`, the opening scene); a story with no cuts has no
 `scenes` list at all and compiles exactly as before Batch 20.
 
+### 3.14 `hold` — hold a prop in the right hand (Batch 26)
+
+```
+at <t>: <member> hold <prop-kind>
+at <t>: <member> hold none
+```
+
+Example (the whole of `examples/v10/the-gift.story`'s prop
+action):
+
+```
+at 0: adult hold book
+at 5: adult hold none
+at 5: kid hold book
+```
+
+`hold <kind>` puts one of the fifteen registry props (§6.3)
+in the member's **right hand**; `hold none` empties the hand.
+The rules:
+
+- **Not the §3.8 `hold`.** The verb name is shared with the
+  v0.2 duration hold, and the argument tells them apart:
+  `hold <dur>` takes a NUMBER (`at 2: kid hold 3` — keep the
+  state for 3 seconds), `hold <kind>` / `hold none` take a
+  WORD. A number is never read as a kind and a word is never
+  read as a duration.
+- **Hold is a step track**, like facing (§3.5) and expression
+  (§3.11): the value written at `t` is in effect from exactly
+  `t` until the member's next `hold` statement. It never
+  lerps or eases. Before a member's first `hold` statement
+  the hand is empty. In the compiled story the statement
+  writes a `hold` field on the key at `t`: the kind id, or
+  `null` for `hold none` — a present `null` and an absent
+  field are different bytes (explicitly emptied vs never
+  mentioned), though both sample as an empty hand until a
+  kind is written.
+- **The kind must be a registry kind.** Anything else is an
+  unknown-prop-kind error and the story is withheld. There
+  is no custom held shape, no left-hand form, and no way to
+  hold two props at once — a second `hold <kind>` replaces
+  the first.
+- **Same-`t` law.** A `hold` field merges onto the key at
+  its `t` like any other field (§5.1): it may share the key
+  with a pose, face or x written at the same `t` by another
+  statement. Two DIFFERENT hold values for the same member
+  at the same `t` are a conflict error; the same value twice
+  is fine.
+- **Giving is two statements.** There is no transfer verb.
+  To hand a prop over, write the giver's `hold none` and the
+  receiver's `hold <kind>` at the **same `t`** (as in the
+  example above): the steps switch at the same instant, so
+  there is no moment when both hold it or neither does. The
+  two statements are on different members, so they never
+  conflict. A `t` gap between them is also legal — the prop
+  is simply nowhere (put down, in a pocket, off-stage)
+  during the gap; write the gap only if you mean it.
+- **How it is drawn.** The held prop is the registry prop's
+  own shapes, drawn as part of the member, immediately after
+  the member's hand entries: its local bottom-centre sits at
+  the member's right-hand anchor, scaled by **0.55 × the
+  member's scale**, mirrored with the member's facing. It is
+  rigid at the hand — no swing, no string, no rotation — so
+  a held `kite` reads as the resting kite carried in the
+  hand, not a kite in flight. A held prop is not a placed
+  prop: it needs no `prop` line, exists in every scene the
+  member is in, and hold state is a global track, so it
+  carries across cuts (§6.4) like face and facing.
+- **Asserting it.** `story_check` has a `hold` check kind
+  (§10): `{"t", "member", "field": "hold", "kind": "<kind>"}`
+  asserts the resolved hold at `t`, and `"kind": "none"`
+  asserts the hand is empty.
+
 ## 4. The ease rule (`smooth`) — two patterns
 
 There are two ways to shape a transition, and they suit different
@@ -1263,18 +1355,22 @@ may share an id).
 
 **Props are fixed at block time.** A prop exists exactly as its
 `prop` line placed it — position, scale and layer — for the
-whole time its scene is active. There are no prop verbs: a prop
-cannot move, appear, disappear or change inside a scene, and
-**no member can hold, carry or wear a prop** — there is no
-held-object mechanism in the language. A story object that is
+whole time its scene is active. There are no prop verbs: a
+placed prop cannot move, appear, disappear or change inside a
+scene. (Holding is a different mechanism, not a prop verb: a
+member can hold a registry prop in the right hand with the
+`hold` statement, §3.14 — the held copy is drawn at the hand
+and has nothing to do with any placed prop of the same kind.)
+A story object that is
 none of the fifteen kinds (a letter, a bicycle, a phone) cannot be
 drawn as a prop at all; carry it with dialogue and body beats
 (a `jump`, a `point-right`, a reach in the pose) instead. The
-`kite` kind (Batch 23) is the sharp edge of this law: the prop
-is a kite resting or displayed at its ground anchor — there is
-no string, no hand attachment and no flying kite, so a beat
+`kite` kind (Batch 23) is the sharp edge of this law: the placed
+prop is a kite resting or displayed at its ground anchor, and a
+held kite (§3.14) is that same resting kite drawn at the hand —
+there is no string and no flying kite either way, so a beat
 where a character *flies* a kite is still carried by dialogue
-and body, with the kite prop marking the spot. Two
+and body, with the kite marking the spot. Two
 further consequences worth knowing before you plan a beat
 around a prop: a prop's drawn size is its 100-unit local box
 times its `scale`, the same box for every kind, so judge sizes
@@ -1779,6 +1875,7 @@ the remaining keys depend on the kind:
 | face | `{"t", "member", "field": "face", "eyes": "<style>", "mouth": "<style>", "brows": "<style>"}` | the member's sampled face at `t` carries the given style id on every aspect the check names. Any non-empty subset of `eyes`/`mouth`/`brows` may be asserted; unnamed aspects are not checked. Style ids, not expression names: a `happy` face is asserted as `eyes: "happy-arc", mouth: "grin", brows: "raised"`. Face is a step track — the active face is the latest face key at or before `t`, or the character's own head face before any face key (§3.11). |
 | vertical offset | `{"t", "member", "field": "yoff", "value": <n>, "tol": <n>}` | the member's sampled `yOff` at `t` is within `tol` of `value` (`tol` defaults to 1). Negative is up; a grounded member reads 0; at a jump's peak the value is exactly `-height` (§3.12). |
 | active scene | `{"t", "field": "scene", "value": "<scene-name>"}` | the active scene at `t` (§6.4) has the given name. Scene checks name **no member**. |
+| held prop | `{"t", "member", "field": "hold", "kind": "<kind-id>"}` or `"kind": "none"` | the member's resolved hold at `t` (Batch 26, §3.14) is the given registry kind — hold is a step track, so the value is the latest `hold` statement's at or before `t`. `"none"` asserts the hand is empty: it passes whether the sampled hold is an explicit `null` (a `hold none` is in effect) or absent entirely (no `hold` statement yet) — both are the same empty hand, and the checker does not distinguish them. |
 
 A minimal example — the opening of a story whose kid starts at
 x = 560 in a scene named `park`, grounded, wearing the default
@@ -1918,7 +2015,9 @@ at <t>: <member> walk to <x> over <dur> cycles <n> [facing left|right]  (v0.2: f
 at <t>: <member> face left|right
 at <t>: <member> scale <s>
 at <t>: <member> place <x> [facing left|right]
-at <t>: <member> hold <dur>                                             (v0.2)
+at <t>: <member> hold <dur>                                             (v0.2 — a NUMBER: keep state for <dur>s, §3.8)
+at <t>: <member> hold <prop-kind>                                       (Batch 26 — a WORD: hold a registry prop in the right hand, §3.14)
+at <t>: <member> hold none                                              (Batch 26: empty the hand, §3.14)
 at <t>: <member> jump for <dur> [height <n>]                            (Batch 19: sugar for three yOff keys — launch/peak/landing, §3.12)
 at <t>: <member> say "<text>" for <dur>                                 (dialogue)
 at <t>: camera set <x> <y> zoom <z>                                     (camera)
@@ -1950,7 +2049,8 @@ Scenes and members: `first-meeting` → `adult`, `kid`;
 `worker-at-dawn` → `worker`. In a multi-scene story (§6.4) the
 addressable members are the union of all its blocks' casts, and
 `cut` targets are the blocks' names.
-Prop kinds (scene blocks only): `tree`, `house`, `rock`, `bush`,
+Prop kinds (scene blocks, and the `hold` statement §3.14):
+`tree`, `house`, `rock`, `bush`,
 `table`, `chair`, `lamp`, `box`, `fence`, `kite`, `ball`,
 `book`, `flower`, `umbrella`, `watering-can`.
 Presets: `regular-adult`, `kid`, `youngster`, `elder`,

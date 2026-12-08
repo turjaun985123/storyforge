@@ -55,6 +55,20 @@
   streak/flake fields of weatherElements) plus the
   fade-through-black overlay (fadeAlphaAt) after the world
   group, before the caption bar.
+  Batch 26 (HELD PROPS), Agent 8/10: the inline compiler
+  gained `hold <kind>` / `hold none` (SPEC-HELD) — a numeric
+  argument keeps the v0.2 `hold <dur>` meaning; a kind id or
+  `none` writes the key field `hold` (a kind string, or null
+  for empty hands) under the usual field-disjoint merge law,
+  with unknown kinds rejected from PROP_REGISTRY. The sampler
+  resolves `hold` as a step track (seeded absent, like
+  `face`) and the draw path renders the held prop at the
+  member's right hand anchor, at 0.55 x member scale with
+  the facing mirror, immediately after the hands. (This
+  batch also removed a stale duplicate block in
+  PROP_REGISTRY — five Batch-23 draft entries that shadowed
+  the canonical kinds under JS object semantics; the
+  canonical first block now governs, as in the playground.)
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -584,33 +598,6 @@ const PROP_REGISTRY = {
     { type: 'poly', points: [[-22, 34], [-42, 16], [-42, 6], [-34, 6], [-34, 12], [-14, 24]], color: '#5B8DB8' },
     { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
   ],
-  'ball': [
-    { type: 'circle', cx: 0, cy: 22, r: 22, color: '#F59F00' },
-    { type: 'poly', points: [[-19, 31], [19, 31], [19, 13], [-19, 13]], color: '#1971C2' },
-  ],
-  'book': [
-    { type: 'rect', x: -26, y: 0, w: 52, h: 64, color: '#3B5BDB' },
-    { type: 'rect', x: -21, y: 5, w: 42, h: 54, color: '#F8F5EC' },
-  ],
-  'flower': [
-    { type: 'rect', x: -2, y: 0, w: 4, h: 62, color: '#2F9E44' },
-    { type: 'circle', cx: 0, cy: 89, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 0, cy: 78, r: 7, color: '#FCC419' },
-  ],
-  'umbrella': [
-    { type: 'poly', points: [[-48, 55], [-45, 66], [-37, 76], [-24, 84], [-12, 88], [0, 90], [12, 88], [24, 84], [37, 76], [45, 66], [48, 55]], color: '#4C6EF5' },
-    { type: 'rect', x: -2, y: 8, w: 4, h: 47, color: '#5D6D7E' },
-    { type: 'poly', points: [[2, 10], [2, 2], [-5, 2], [-5, 6], [-1, 6], [-1, 10]], color: '#5D6D7E' },
-  ],
-  'watering-can': [
-    { type: 'rect', x: -28, y: 0, w: 56, h: 38, color: '#3BC9DB' },
-    { type: 'poly', points: [[26, 20], [45, 38], [49, 31], [29, 13]], color: '#1098AD' },
-    { type: 'poly', points: [[-20, 38], [20, 38], [20, 47], [13, 47], [13, 43], [-13, 43], [-13, 47], [-20, 47]], color: '#1098AD' },
-  ],
 };
 
 // One placed prop -> a Three group in stage space (built through
@@ -631,6 +618,45 @@ function buildPropGroup(placement) {
         prim.points.map(([px, py]) => toStage(px, py)), prim.color, INK));
     } else if (prim.type === 'circle') {
       const c = toStage(prim.cx, prim.cy);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(prim.r * s, 32),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(prim.color), side: THREE.DoubleSide }));
+      disc.position.copy(v3(c.x, c.y, 0.3));
+      group.add(disc);
+      const ring = [];
+      for (let i = 0; i <= 32; i++) {
+        const a = (2 * Math.PI * i) / 32;
+        ring.push({ x: c.x + Math.cos(a) * prim.r * s, y: c.y + Math.sin(a) * prim.r * s });
+      }
+      group.add(line(ring, INK, 0.4));
+    }
+  }
+  return group;
+}
+
+// One HELD prop (Batch 26, SPEC-HELD) -> a Three group in BODY
+// space, hung on the member's right hand anchor: a local point
+// maps as (anchorX + lx * 0.55, anchorY - ly * 0.55) — the prop's
+// local bottom-centre sits at the hand. The member's holder group
+// applies the member scale and the facing mirror on top, so the
+// stage-space result is exactly the spec transform (scale
+// 0.55 x member scale, facingSign on lx) at the sampled right
+// hand anchor. Same primitive rendering as buildPropGroup.
+function buildHeldPropGroup(kind, anchor) {
+  const s = 0.55;
+  const toBody = (lx, ly) => ({ x: anchor.x + lx * s, y: anchor.y - ly * s });
+  const group = new THREE.Group();
+  for (const prim of PROP_REGISTRY[kind] ?? []) {
+    if (prim.type === 'rect') {
+      group.add(shapeFromOutline([
+        toBody(prim.x, prim.y), toBody(prim.x + prim.w, prim.y),
+        toBody(prim.x + prim.w, prim.y + prim.h), toBody(prim.x, prim.y + prim.h),
+      ], prim.color, INK));
+    } else if (prim.type === 'poly') {
+      group.add(shapeFromOutline(
+        prim.points.map(([px, py]) => toBody(px, py)), prim.color, INK));
+    } else if (prim.type === 'circle') {
+      const c = toBody(prim.cx, prim.cy);
       const disc = new THREE.Mesh(
         new THREE.CircleGeometry(prim.r * s, 32),
         new THREE.MeshBasicMaterial({ color: new THREE.Color(prim.color), side: THREE.DoubleSide }));
@@ -842,6 +868,13 @@ function resolveTrack(track, member) {
     // — seeded ABSENT (undefined = no face key yet, the member keeps
     // its own head face); a key carrying `face` replaces it whole.
     face: undefined,
+    // Batch 26 (SPEC-HELD): hold is a STEP track too — seeded
+    // ABSENT (undefined = no hold key yet); a key carrying `hold`
+    // replaces it whole, where the value is a prop kind id or
+    // null (explicitly empty hands, `hold none`). Note the check
+    // is `!== undefined`: a null on a key is a real value that
+    // must override an earlier kind, not an absence.
+    hold: undefined,
   };
   return track.keys.map((key) => {
     state = {
@@ -850,6 +883,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
+      hold: key.hold !== undefined ? key.hold : state.hold,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state, yOff: key.yOff ?? 0 };
   });
@@ -893,8 +927,10 @@ function sampleTrack(resolvedKeys, t) {
     facing: a.facing, // STEP function: starting key holds the segment
     face: a.face, // STEP like facing (SPEC-EXPRESSIONS): the starting
     // key's face holds the whole segment; faces never interpolate.
+    hold: a.hold, // STEP like face (SPEC-HELD): the starting key's
+    // held kind (or null) holds the whole segment.
     // (The before-first / after-last returns above hand back the
-    // resolved keys themselves, which already carry `face`.)
+    // resolved keys themselves, which already carry `face`/`hold`.)
   };
 }
 
@@ -1012,8 +1048,26 @@ function sampleTrack(resolvedKeys, t) {
 //     id; nothing after `face` is an error (empty statement).
 //     Scripts without face statements compile exactly as
 //     before (the tracked face is never seeded).
+// Batch 26 (HELD PROPS, SPEC-HELD) addition:
+//   * hold <kind> / hold none — the `hold` verb gains a second
+//     form beside the v0.2 duration hold, disambiguated by the
+//     argument's shape: a NUMERIC argument is the v0.2
+//     `hold <dur>` (unchanged); any other single word is the
+//     prop form. `hold <kind>` writes {hold: '<kind>'} on the
+//     key at t and `hold none` writes {hold: null} (explicitly
+//     empty hands) — both through addKeyFields, so the usual
+//     field-disjoint merge law applies and two holds landing
+//     on one t conflict like any repeated field. The kind must
+//     be a PROP_REGISTRY id (unknown kinds error listing the
+//     known ids, the scene-block prop family's wording). Hold
+//     needs no tracked state and no authored-state condition:
+//     it is a plain step-tracked key field, resolved at
+//     sampling like `face` (seeded absent; the sampled member
+//     carries `hold` only once a hold key is in effect). A
+//     "give" is two statements at one t on two members (giver
+//     `hold none`, receiver `hold <kind>`).
 // =====================================================================
-const KEY_FIELDS = ['pose', 'x', 'yOff', 'scale', 'facing', 'ease'];
+const KEY_FIELDS = ['pose', 'x', 'yOff', 'scale', 'facing', 'ease', 'hold'];
 
 // Batch 21: the expression registry, embedded verbatim from
 // src/story/expressions.ts (the pages are self-contained, so
@@ -2128,6 +2182,23 @@ function compileStoryScript(text) {
       }
 
       if (verb === 'hold') {
+        // Batch 26 (SPEC-HELD): the prop form — `hold <kind>` /
+        // `hold none`. A non-numeric argument selects it; a
+        // numeric one falls through to the v0.2 duration form
+        // below, unchanged.
+        if (args[0] !== undefined && !NUM_RE.test(args[0])) {
+          if (args.length > 1) { err(line, `unexpected token(s) after hold statement: ${args.slice(1).join(' ')}`); return; }
+          if (args[0] === 'none') {
+            addKeyFields(memberId, t, { hold: null }, line);
+            return;
+          }
+          if (!Object.prototype.hasOwnProperty.call(PROP_REGISTRY, args[0])) {
+            err(line, `unknown prop kind '${args[0]}' (known: ${Object.keys(PROP_REGISTRY).join(', ')})`);
+            return;
+          }
+          addKeyFields(memberId, t, { hold: args[0] }, line);
+          return;
+        }
         // v0.2: `at <t>: <member> hold <dur>` — the state at t holds
         // unchanged until t + dur (a pose-only key there, per the PIN).
         const dur = parseNum(args[0], line, 'hold duration');
@@ -2414,6 +2485,12 @@ function makeSampler(story) {
       // all, so buildScene falls back to the head type's default
       // face exactly as before (the SPEC-EXPRESSIONS sampling law).
       if (s.face !== undefined) sampled.face = s.face;
+      // Batch 26 (SPEC-HELD): the same presence law for `hold` —
+      // the sampled member carries it ONLY once a hold key has
+      // taken effect, with its resolved value (a kind id, or null
+      // after `hold none`); stories without hold keys sample
+      // exactly as before.
+      if (s.hold !== undefined) sampled.hold = s.hold;
       return sampled;
     });
     // Active dialogue at t (SPEC-DIALOGUE): start <= t < start +
@@ -2813,7 +2890,7 @@ function buildHeadGroup(preset, anchors, faceOverride) {
 // else the lower ankle) — the scene placement law snaps exactly
 // this onto the scene groundLineY.
 // =====================================================================
-function buildCharacterRig(preset, pose, faceOverride) {
+function buildCharacterRig(preset, pose, faceOverride, holdKind) {
   const body = new THREE.Group();
   const torso = TORSO_TYPES[preset.torso];
   const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
@@ -2851,6 +2928,7 @@ function buildCharacterRig(preset, pose, faceOverride) {
   body.add(shapeFromOutline(
     sampleTorsoOutline(torso, pose.torsoBend, pose.torsoLean), preset.fills.torso, INK));
 
+  let handAnchorR = null; // body-space right hand anchor (Batch 26)
   for (const side of ['left', 'right']) {
     const sign = side === 'left' ? -1 : 1;
     const shoulder = side === 'left' ? anchors.shoulderL : anchors.shoulderR;
@@ -2864,7 +2942,13 @@ function buildCharacterRig(preset, pose, faceOverride) {
       y: joints.handAnchor.y + perp.y * p.x + joints.dirFore.y * p.y,
     }));
     body.add(shapeFromOutline(handArmSpace, SKIN, INK, toBody));
+    if (side === 'right') handAnchorR = toBody(joints.handAnchor);
   }
+
+  // Batch 26 (SPEC-HELD): the held prop draws as part of the
+  // member, immediately after the hand entries (before the
+  // head), hung on the right hand anchor captured above.
+  if (holdKind) body.add(buildHeldPropGroup(holdKind, handAnchorR));
 
   body.add(buildHeadGroup(preset, anchors, faceOverride));
 
@@ -2929,7 +3013,9 @@ function buildScene(spec) {
       : member.pose;
     // Batch 21: member.face is the sampled active face when a face
     // key is in effect (undefined otherwise -> head-type default).
-    const rig = buildCharacterRig(preset, pose, member.face);
+    // Batch 26: member.hold is the sampled held kind when a hold
+    // key is in effect (a kind id; null/absent = empty hands).
+    const rig = buildCharacterRig(preset, pose, member.face, member.hold ?? undefined);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();

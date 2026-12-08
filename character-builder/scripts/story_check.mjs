@@ -79,6 +79,15 @@
 //       member, so the "member" field is neither required
 //       nor validated for this kind (same treatment as the
 //       camera kind).
+//   { "t": <s>, "member": "<id>", "field": "hold", "kind": "<kind>" }
+//       (Batch 26, SPEC-HELD) the member's SAMPLED held prop
+//       at t is exactly the given prop kind id — or, with
+//       "kind": "none", the member holds NOTHING at t (no hold
+//       key at or before t, or the latest hold key is an
+//       explicit `hold none`). Hold is a STEP track
+//       (SPEC-HELD): the latest hold key (t_key <= t) wins and
+//       never blends, so a "give" reads the giver empty and
+//       the receiver holding the kind from the exchange's t on.
 //
 // Active dialogue is read from sampleStory's output when it
 // carries a dialogue array (the SPEC-DIALOGUE sampling law);
@@ -128,6 +137,18 @@
 // (the last entry of story.scenes with cut.t <= t wins; a
 // story with no scenes list is in its opening scene,
 // story.scene, for its whole duration).
+//
+// The sampled hold (Batch 26) is read with the same prefer-
+// the-sampler, derive-if-absent pattern: sampleTrack's sampled
+// state when it carries a hold field (a kind id string, or
+// null once a hold key is in effect — the SPEC-HELD presence
+// law), otherwise derived from the compiled story's own track
+// keys under SPEC-HELD's step law (the latest key at or
+// before t that CARRIES a hold field wins — its value may be
+// null, an explicit `hold none`; no hold-carrying key at or
+// before t means the member holds nothing). Both shapes
+// collapse to one reading: a kind id, or null for nothing
+// held — which is what a "kind": "none" check asserts.
 //
 // One PASS/FAIL line is printed per check, then a summary. The
 // exit code is 0 only when compilation is clean and every check
@@ -545,6 +566,35 @@ function groundLineYAt(t) {
   return groundY;
 }
 
+// The member's sampled held prop at t (SPEC-HELD): a kind id
+// string, or null when the member holds nothing at t. Prefer
+// the sampler's member state when it carries a hold field;
+// otherwise derive from the compiled story's track keys under
+// the step law (see the header note).
+function sampledHoldAt(member, t) {
+  const fromState = memberStateAt(member, t).hold;
+  if (typeof fromState === 'string' || fromState === null) {
+    // A null from the sampler is meaningful only when a hold
+    // key is actually in effect (SPEC-HELD presence law); when
+    // the state carries null but no hold key exists at or
+    // before t, the derived reading below agrees anyway (it
+    // also yields null), so returning it directly is safe.
+    return fromState;
+  }
+
+  const track = story.tracks.find((tr) => tr.memberId === member.id);
+  if (!track || !Array.isArray(track.keys)) return null;
+  const time = clampTime(t);
+  const keys = [...track.keys].sort((a, b) => a.t - b.t);
+  let active = null;
+  for (const key of keys) {
+    if (key.t <= time && 'hold' in key) {
+      active = key.hold ?? null;
+    }
+  }
+  return active;
+}
+
 function describeActiveLines(active) {
   if (active.length === 0) return 'no active line';
   return (
@@ -757,10 +807,28 @@ checks.forEach((check, index) => {
           ? `active scene at t=${check.t} is '${actual}'`
           : `active scene at t=${check.t} is '${actual}', expected '${check.value}'`,
       );
+    } else if (check.field === 'hold') {
+      if (typeof check.kind !== 'string') {
+        report(
+          false,
+          'malformed hold check (needs a string "kind": a prop kind id, or "none")',
+        );
+        return;
+      }
+      const expected = check.kind === 'none' ? null : check.kind;
+      const actual = sampledHoldAt(member, check.t);
+      const heldDesc = (v) => (v === null ? 'nothing' : `'${v}'`);
+      report(
+        actual === expected,
+        actual === expected
+          ? `member '${check.member}' holds ${heldDesc(actual)} at t=${check.t}`
+          : `member '${check.member}' holds ${heldDesc(actual)} at t=${check.t}, ` +
+              `expected ${heldDesc(expected)}`,
+      );
     } else {
       report(
         false,
-        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff, scene)`,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff, scene, hold)`,
       );
     }
   } catch (err) {

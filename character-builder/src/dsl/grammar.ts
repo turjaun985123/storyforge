@@ -44,6 +44,7 @@
  *   at <t>: <member> scale <s>
  *   at <t>: <member> place <x> [facing <dir>]
  *   at <t>: <member> hold <dur>
+ *   at <t>: <member> hold <prop-kind> | hold none     Batch 26 forms
  *   at <t>: <member> say "<text>" for <dur>
  *   at <t>: <member> jump for <dur> [height <n>]
  *   at <t>: camera set <x> <y> zoom <z>
@@ -51,6 +52,17 @@
  *   at <t>: camera reset
  *   at <t>: camera follow <member> [zoom <z>] [smooth]
  *   at <t>: cut to <scene-name> [fade <dur>]
+ *
+ * Batch 26 addition (SPEC-HELD, additive): the `hold` verb gains a
+ * second form — `hold <prop-kind>` / `hold none` — told apart from
+ * the v0.2 `hold <dur>` sugar by the argument token (word = prop
+ * form, number = duration). It writes the keyframe `hold` field
+ * (a prop kind id, or null for `none`): a STEP value like facing,
+ * drawn in the member's right hand (compilation law in compiler.ts
+ * R19). An unknown kind is the compiler's `dsl.unknownPropKind` —
+ * the same error family as a scene block's `prop` line. A "give"
+ * is two statements at one t: the giver's `hold none` and the
+ * receiver's `hold <kind>`. `hold <dur>` scripts are unchanged.
  *
  * Batch 15 additions (SPEC-PROPS, additive): a story selects its scene
  * EITHER with the v0.1 `scene <example-scene-id>` line OR with a
@@ -492,13 +504,28 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
   },
   {
     verb: 'hold',
-    syntax: 'hold <dur>',
+    syntax: 'hold <dur> | hold <prop-kind> | hold none',
     summary:
-      'v0.2 hold sugar (P2): writes one key at t + dur carrying ONLY the ' +
-      "member's tracked pose (the pose id when it is a plain id, otherwise " +
-      'the inline pose), so the state at t holds unchanged until t + dur; ' +
-      'x and facing carry forward naturally and are never overwritten.',
-    args: [{ name: 'seconds', kind: 'number' }],
+      'Two forms, told apart by the argument token (word = prop form, ' +
+      'number = duration). (1) v0.2 hold sugar (P2): `hold <dur>` writes ' +
+      "one key at t + dur carrying ONLY the member's tracked pose (the " +
+      'pose id when it is a plain id, otherwise the inline pose), so the ' +
+      'state at t holds unchanged until t + dur; x and facing carry ' +
+      'forward naturally and are never overwritten. (2) Batch 26 ' +
+      '(SPEC-HELD): `hold <prop-kind>` writes `hold: <kind>` on the key ' +
+      "at t — from t on the member holds that prop in the right hand; " +
+      '`hold none` writes `hold: null` (explicitly empty-handed; the ' +
+      "string 'none' is never stored). Hold is a STEP field like facing: " +
+      'it changes exactly at the key\'s t and carries forward until the ' +
+      'next hold key. It merges/conflicts at a shared t as ONE field ' +
+      'under the usual law (two different holds at one t conflict). An ' +
+      'unknown kind is a compile error (`dsl.unknownPropKind`, the ' +
+      'prop-kind error family). A "give" is two statements at the same ' +
+      "t: the giver's `hold none` and the receiver's `hold <kind>`.",
+    args: [
+      { name: 'seconds', kind: 'number', optional: true },
+      { name: 'kind', kind: 'name', source: 'prop-kinds', optional: true },
+    ],
   },
   {
     verb: 'say',

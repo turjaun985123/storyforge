@@ -53,6 +53,26 @@
  * member's outline point-for-point and scales it, and a face
  * composed by translation alone lands outside a mirrored head.
  * No other geometry is derived here.
+ *
+ * Held entries (SPEC-HELD, Batch 26): a member holding a prop
+ * gains ONE entry named 'held:<kind>' immediately after its hand
+ * entries, built by buildHeldPropEntry below. A held prop is not
+ * a RenderPart — it is a kind's whole primitive list (rects,
+ * circles, polys in several colours), not one outline — so it
+ * travels as its own entry shape carrying the kind's registry
+ * primitives already transformed into the rig's space, and
+ * renderers serialise them with the same primitive serialiser
+ * they use for placed scene props. The transform is the SPEC-HELD
+ * law: the prop's local bottom-centre sits at the rig's RIGHT
+ * hand anchor (joints.handAnchorR), scaled by
+ * HELD_PROP_SCALE * the member's scale, with the facing mirror
+ * applied around the anchor. Member scale and mirror are the
+ * placement values recovered exactly as headPlacementOf recovers
+ * them (they are member-wide: one placement transforms every
+ * outline and joint of the rig), so the entry works in whatever
+ * space the rig it is handed lives in — body space (scale 1, no
+ * mirror) or stage space (the placed rig the SVG renderer
+ * builds), with no placement fields needed on the rig.
  */
 
 import type {
@@ -77,6 +97,9 @@ import {
   mouthPrimitives,
 } from '../parts/head/face/mouthBrows';
 import type { DrawPrimitive } from '../parts/head/face/mouthBrows';
+import { getPropPrimitives, isPropKind } from '../props/registry';
+import type { PropKind, PropPrimitive } from '../props/types';
+import type { PlacedPropPrimitive } from '../props/place';
 
 /** Which side of the body a part belongs to; absent for centred parts (torso, head). */
 export type CharacterSide = 'left' | 'right';
@@ -454,6 +477,116 @@ function faceEntryData(character: AssembledCharacter, spec: CharacterSpec): Face
     fill,
   });
   return entries;
+}
+
+// ---------------------------------------------------------------------------
+// Held prop entry (SPEC-HELD, Batch 26)
+// ---------------------------------------------------------------------------
+
+/**
+ * How big a held prop draws relative to its scene placement: a
+ * held kind is drawn at HELD_PROP_SCALE * the member's scale
+ * (SPEC-HELD "Render"), so a book in the hand is smaller than the
+ * same book standing on the ground at scale 1.
+ */
+export const HELD_PROP_SCALE = 0.55;
+
+/**
+ * One held prop, ready to draw: the entry the render list gains
+ * immediately after the holding member's hand entries (SPEC-HELD).
+ * `primitives` are the kind's registry primitives transformed
+ * into the space of the rig buildHeldPropEntry was handed (see
+ * the module header), in the registry's authored order, in the
+ * placed-primitive shape (props/place PlacedPropPrimitive) every
+ * prop serialiser already consumes.
+ */
+export interface HeldPropEntry {
+  /** Entry name in the render list: 'held:<kind>'. */
+  name: string;
+  /** The held prop's registry kind id. */
+  kind: PropKind;
+  /** The kind's primitives, transformed into the rig's space. */
+  primitives: PlacedPropPrimitive[];
+}
+
+/**
+ * Build the held-prop entry for one assembled character holding
+ * `kind` (SPEC-HELD "Render"). The transform, per local point
+ * (lx, ly) of the kind's local box (origin bottom-centre, y UP):
+ *
+ *   stagePoint = (anchorX + facingSign * lx * s, anchorY - ly * s)
+ *
+ * with anchor = the rig's RIGHT hand anchor (joints.handAnchorR),
+ * s = HELD_PROP_SCALE * memberScale, and facingSign the member's
+ * facing mirror (+1 right, -1 left) — the prop's local
+ * bottom-centre sits at the hand, the mirror flips it around the
+ * anchor for a left-facing member, and the y term flips the
+ * local up-axis into the rig's down-axis, exactly as scene prop
+ * placement flips it (props/place). Member scale and mirror are
+ * recovered from the rig by headPlacementOf: placement applies
+ * ONE (scale, mirror) to every outline and joint, so the values
+ * recovered off the head are the member's. Rects convert
+ * bottom-left (local) to top-left (rig space) with their x span
+ * mirrored as a span, so width stays positive under the mirror;
+ * circles transform their centre and scale their radius; polys
+ * transform vertex-for-vertex, order preserved. Colours pass
+ * through untouched.
+ *
+ * Throws on a kind the registry does not know: hold values are
+ * validated at the DSL / story layer, so an unknown kind here
+ * means a broken caller — fail loud, never draw a guessed prop.
+ */
+export function buildHeldPropEntry(
+  character: AssembledCharacter,
+  spec: CharacterSpec,
+  kind: string,
+): HeldPropEntry {
+  if (!isPropKind(kind)) {
+    throw new Error(
+      `renderList: unknown held prop kind '${kind}' for character '${character.name}' — ` +
+        `not a registry kind id`,
+    );
+  }
+  const { mirror, scale } = headPlacementOf(character, spec);
+  const s = HELD_PROP_SCALE * scale;
+  const anchor = character.joints.handAnchorR;
+  const placeX = (lx: number): number => anchor.x + mirror * lx * s;
+  const placeY = (ly: number): number => anchor.y - ly * s;
+  const primitives = getPropPrimitives(kind).map(
+    (primitive: PropPrimitive): PlacedPropPrimitive => {
+      switch (primitive.type) {
+        case 'rect': {
+          const xa = placeX(primitive.x);
+          const xb = placeX(primitive.x + primitive.w);
+          return {
+            type: 'rect',
+            x: Math.min(xa, xb),
+            y: placeY(primitive.y + primitive.h),
+            w: primitive.w * s,
+            h: primitive.h * s,
+            color: primitive.color,
+          };
+        }
+        case 'circle':
+          return {
+            type: 'circle',
+            cx: placeX(primitive.cx),
+            cy: placeY(primitive.cy),
+            r: primitive.r * s,
+            color: primitive.color,
+          };
+        case 'poly':
+          return {
+            type: 'poly',
+            points: primitive.points.map(
+              ([lx, ly]): [number, number] => [placeX(lx), placeY(ly)],
+            ),
+            color: primitive.color,
+          };
+      }
+    },
+  );
+  return { name: `held:${kind}`, kind, primitives };
 }
 
 /**

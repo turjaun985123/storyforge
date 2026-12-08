@@ -29,6 +29,8 @@
     cast <preset-id> as <member> at <x> [pose <pose-id>] [facing left|right]
     at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing left|right]
     at <t>: <member> hold <dur>
+    at <t>: <member> hold <prop-kind>
+    at <t>: <member> hold none
     at <t>: <member> place <x> [facing left|right]
     at <t>: <member> move to <x> over <dur> [smooth]
     at <t>: <member> walk to <x> over <dur> cycles <n> [facing left|right]
@@ -219,6 +221,26 @@
       peaks at 1 at the cut instant and falls linearly to 0 at
       +/-dur/2 (the max over cuts), after the weather and under
       the caption bar.
+    - Batch 26 held props (SPEC-HELD): the 'hold' verb is TWO
+      verbs told apart by its argument — a NUMBER is the v0.2
+      duration sugar above; a prop-kind id is the held-prop verb
+      and 'none' empties the hand. 'hold <kind>' writes
+      {hold: '<kind>'} on the key at t and 'hold none' writes
+      {hold: null}; both merge with other verbs' keys at the
+      same t under the usual field-disjoint law (two different
+      holds at one t conflict). An unknown kind is an error in
+      the unknown-prop-kind family. Hold is a STEP track like
+      facing/face: the resolved value carries forward from the
+      latest hold key, and the sampled member carries 'hold'
+      ONLY once a hold key is in effect (a kind string, or null
+      after 'hold none') — scripts without hold statements
+      sample exactly as before. At playback the held prop draws
+      as part of the member, right after its hands: the kind's
+      registry primitives at scale 0.55 x the member's scale,
+      the prop's local bottom-centre on the member's sampled
+      RIGHT hand anchor, mirrored with the member's facing
+      around that anchor. A 'give' is two statements at one t:
+      the giver 'hold none', the receiver 'hold <kind>'.
     - Compilation collects ALL errors as line-numbered diagnostics
       and returns NO story when any exist (no partial output).
 
@@ -349,7 +371,7 @@ at 10: kid pose rest in 0.5
       <button class="compile" id="waveBtn" type="button">Load ‘the-wave’</button>
       <button class="compile" id="homeBtn" type="button">Load ‘homecoming’</button>
       <button class="compile" id="outingBtn" type="button">Load ‘the-outing’</button>
-      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset/follow · cut to [fade] — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/weather/prop/cast build a custom scene with props (SPEC-PROPS.md) and weather (SPEC-WEATHER.md); several scene blocks + ‘cut to &lt;scene&gt;’ make a multi-scene story (SPEC-SCENES.md), with ‘fade &lt;dur&gt;’ for a fade-through-black cut (SPEC-WEATHER.md); ‘face &lt;expression&gt;’ and ‘face eyes|mouth|brows &lt;style&gt;’ add expression keys (SPEC-EXPRESSIONS.md)</span>
+      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset/follow · cut to [fade] — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/weather/prop/cast build a custom scene with props (SPEC-PROPS.md) and weather (SPEC-WEATHER.md); several scene blocks + ‘cut to &lt;scene&gt;’ make a multi-scene story (SPEC-SCENES.md), with ‘fade &lt;dur&gt;’ for a fade-through-black cut (SPEC-WEATHER.md); ‘face &lt;expression&gt;’ and ‘face eyes|mouth|brows &lt;style&gt;’ add expression keys (SPEC-EXPRESSIONS.md); ‘hold &lt;prop-kind&gt;’ / ‘hold none’ put a prop in (or out of) the member’s right hand (SPEC-HELD.md)</span>
     </div>
     <label>Diagnostics</label>
     <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
@@ -768,6 +790,10 @@ const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref])
 // ABSENT (undefined) — before the first face key the member keeps
 // the scene character's own head face (buildHeadGroup's fallback);
 // a key's face is a FULL FaceSpec and replaces that face whole.
+// SPEC-HELD: `hold` is the same shape of track — starts ABSENT,
+// carries the latest hold key's value forward (a kind string, or
+// null once 'hold none' empties the hand; null is a VALUE here,
+// not an absence — the !== undefined test is what carries it).
 function resolveTrack(track, member) {
   let state = {
     pose: resolvePoseRef(member.pose ?? 'rest'),
@@ -775,6 +801,7 @@ function resolveTrack(track, member) {
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
     face: undefined,
+    hold: undefined,
     yOff: 0, // SPEC-POSES-PLUS: a key without yOff contributes 0
   };
   return track.keys.map((key) => {
@@ -784,6 +811,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
+      hold: key.hold !== undefined ? key.hold : state.hold,
       yOff: key.yOff !== undefined ? key.yOff : state.yOff,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
@@ -824,6 +852,7 @@ function sampleTrack(resolvedKeys, t) {
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
     face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
+    hold: a.hold, // STEP too (SPEC-HELD): a held prop never interpolates
     yOff: lerp(a.yOff, b.yOff, e), // SPEC-POSES-PLUS: lerps exactly like x
   };
 }
@@ -835,7 +864,7 @@ function sampleTrack(resolvedKeys, t) {
 // never a stack trace); story is null whenever errors is non-empty
 // (no partial StorySpec). See the header comment for the full law.
 // =====================================================================
-const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease', 'yOff', 'face'];
+const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease', 'yOff', 'face', 'hold'];
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 
 // Batch 18 (SPEC-EXPRESSIONS, canonical compiler rule R14): the
@@ -1678,6 +1707,30 @@ function compileStoryScript(text) {
       }
 
       if (verb === 'hold') {
+        // Batch 26 (SPEC-HELD): 'hold' is TWO verbs told apart by
+        // its argument — a NUMBER is the v0.2 duration sugar
+        // below; any other single word is the held-prop verb:
+        // 'hold <prop-kind>' writes {hold: '<kind>'} on the key
+        // at t and 'hold none' writes {hold: null} (explicitly
+        // empty-handed). Both land through addKeyFields, so they
+        // merge with other verbs' keys at the same t under the
+        // field-disjoint law (two holds at one t conflict), and
+        // a hold statement creating the member's first key gets
+        // the R2 x-completion like every other funnel. An
+        // unknown kind is an unknown-prop-kind error.
+        if (args[0] !== undefined && !NUM_RE.test(args[0])) {
+          if (args.length > 1) { err(line, `unexpected token(s) after hold statement: ${args.slice(1).join(' ')}`); return; }
+          if (args[0] === 'none') {
+            addKeyFields(memberId, t, { hold: null }, line);
+            return;
+          }
+          if (!PROP_KINDS[args[0]]) {
+            err(line, `unknown prop kind '${args[0]}' (known: ${Object.keys(PROP_KINDS).join(', ')})`);
+            return;
+          }
+          addKeyFields(memberId, t, { hold: args[0] }, line);
+          return;
+        }
         // v0.2: at <t>: <member> hold <dur> — one key at t + dur
         // carrying ONLY the tracked pose, so the state at t holds
         // unchanged until then (x/facing carry forward naturally).
@@ -2204,6 +2257,10 @@ function makeSampler(story) {
       // member carries no face and the renderer uses the
       // character's own.
       if (s.face !== undefined) sampled.face = s.face;
+      // SPEC-HELD presence law: the sampled member carries 'hold'
+      // only once a hold key is in effect — its resolved value,
+      // a kind string or null (explicitly empty-handed).
+      if (s.hold !== undefined) sampled.hold = s.hold;
       return sampled;
     });
     // Active dialogue at t (SPEC-DIALOGUE): start <= t < start +
@@ -2570,7 +2627,7 @@ function buildHeadGroup(preset, anchors, faceOverride) {
 // else the lower ankle) — the scene placement law snaps exactly
 // this onto the scene groundLineY.
 // =====================================================================
-function buildCharacterRig(preset, pose, face) {
+function buildCharacterRig(preset, pose, face, holdKind) {
   const body = new THREE.Group();
   const torso = TORSO_TYPES[preset.torso];
   const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
@@ -2608,6 +2665,7 @@ function buildCharacterRig(preset, pose, face) {
   body.add(shapeFromOutline(
     sampleTorsoOutline(torso, pose.torsoBend, pose.torsoLean), preset.fills.torso, INK));
 
+  let handAnchorR = null; // body-space RIGHT hand anchor (SPEC-HELD)
   for (const side of ['left', 'right']) {
     const sign = side === 'left' ? -1 : 1;
     const shoulder = side === 'left' ? anchors.shoulderL : anchors.shoulderR;
@@ -2621,6 +2679,19 @@ function buildCharacterRig(preset, pose, face) {
       y: joints.handAnchor.y + perp.y * p.x + joints.dirFore.y * p.y,
     }));
     body.add(shapeFromOutline(handArmSpace, SKIN, INK, toBody));
+    if (side === 'right') handAnchorR = toBody(joints.handAnchor);
+  }
+
+  // SPEC-HELD: the held prop draws as part of the member,
+  // immediately after its hands — the kind's registry primitives
+  // at scale 0.55 in body space with the prop's local
+  // bottom-centre on the RIGHT hand anchor. The member holder
+  // applies the member's own scale and facing mirror around the
+  // member origin, which composes to exactly the spec's stage
+  // transform: (anchorX + facingSign * lx * s, anchorY - ly * s)
+  // with s = 0.55 * member scale.
+  if (holdKind) {
+    body.add(buildPropGroup({ kind: holdKind, x: handAnchorR.x, y: handAnchorR.y, scale: 0.55 }));
   }
 
   body.add(buildHeadGroup(preset, anchors, face));
@@ -2722,33 +2793,6 @@ const PROP_KINDS = {
     { type: 'poly', points: [[-22, 34], [-42, 16], [-42, 6], [-34, 6], [-34, 12], [-14, 24]], color: '#5B8DB8' },
     { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
   ],
-  'ball': [
-    { type: 'circle', cx: 0, cy: 22, r: 22, color: '#F59F00' },
-    { type: 'poly', points: [[-19, 31], [19, 31], [19, 13], [-19, 13]], color: '#1971C2' },
-  ],
-  'book': [
-    { type: 'rect', x: -26, y: 0, w: 52, h: 64, color: '#3B5BDB' },
-    { type: 'rect', x: -21, y: 5, w: 42, h: 54, color: '#F8F5EC' },
-  ],
-  'flower': [
-    { type: 'rect', x: -2, y: 0, w: 4, h: 62, color: '#2F9E44' },
-    { type: 'circle', cx: 0, cy: 89, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 0, cy: 78, r: 7, color: '#FCC419' },
-  ],
-  'umbrella': [
-    { type: 'poly', points: [[-48, 55], [-45, 66], [-37, 76], [-24, 84], [-12, 88], [0, 90], [12, 88], [24, 84], [37, 76], [45, 66], [48, 55]], color: '#4C6EF5' },
-    { type: 'rect', x: -2, y: 8, w: 4, h: 47, color: '#5D6D7E' },
-    { type: 'poly', points: [[2, 10], [2, 2], [-5, 2], [-5, 6], [-1, 6], [-1, 10]], color: '#5D6D7E' },
-  ],
-  'watering-can': [
-    { type: 'rect', x: -28, y: 0, w: 56, h: 38, color: '#3BC9DB' },
-    { type: 'poly', points: [[26, 20], [45, 38], [49, 31], [29, 13]], color: '#1098AD' },
-    { type: 'poly', points: [[-20, 38], [20, 38], [20, 47], [13, 47], [13, 43], [-13, 43], [-13, 47], [-20, 47]], color: '#1098AD' },
-  ],
 };
 function buildPropGroup(placement) {
   const prims = PROP_KINDS[placement.kind] ?? [];
@@ -2830,7 +2874,7 @@ function buildScene(spec) {
     const pose = typeof member.pose === 'string' || member.pose === undefined
       ? resolvePoseRef(member.pose ?? 'rest')
       : member.pose;
-    const rig = buildCharacterRig(preset, pose, member.face);
+    const rig = buildCharacterRig(preset, pose, member.face, member.hold);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();

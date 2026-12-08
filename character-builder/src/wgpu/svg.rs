@@ -57,6 +57,35 @@
 //!     face colour with a `#1A1A1A` default, and `HeadSpec`
 //!     authors no face-colour field, so the default always
 //!     applies in v1.
+//!   * Held props (SPEC-HELD, Batch 26): when the member's
+//!     resolved `hold` at `t` names a prop kind, the kind's
+//!     registry primitives paint as the render list's
+//!     `held:<kind>` entry — immediately AFTER the member's
+//!     handRight path and BEFORE its head path — one SVG
+//!     element per primitive, in registry order, through the
+//!     same element writers as the placed scene props. The
+//!     placed rig carries no hold field (unlike the face, the
+//!     hold has no character-spec slot for `sample_story` to
+//!     apply it into), so the renderer resolves the STEP value
+//!     from the member's authored track itself — the latest
+//!     hold-carrying key at or before the clamped `t`, exactly
+//!     the `active_face_at` scan applied to `Keyframe::hold`;
+//!     an absent value or an explicit `null` (empty hands)
+//!     paints nothing, and a story without hold keys renders
+//!     byte-identically to before this batch. Transform law
+//!     (SPEC-HELD): the prop's local bottom-centre sits at the
+//!     member's stage-space RIGHT hand anchor
+//!     (`joints.hand_anchor_r`, which the placement and the
+//!     yOff shift have already landed in stage space); a local
+//!     point `(lx, ly)` lands at `(anchor.x + mirror * lx * s,
+//!     anchor.y - ly * s)` with `s = 0.55 * scale`, where
+//!     `mirror` (the facing sign) and `scale` (the member
+//!     scale) are the head placement's recovered values — the
+//!     same recovery the face entries compose with, so the
+//!     held prop mirrors and scales with the member exactly
+//!     as its face does. A hold value that names no registry
+//!     kind paints nothing (validation rejects such stories;
+//!     the renderer stays total).
 //!   * Element forms (attribute order is fixed as written):
 //!       rect:    `<rect x=".." y=".." width=".." height=".." fill=".."/>`
 //!       circle:  `<circle cx=".." cy=".." r=".." fill=".."/>`
@@ -101,7 +130,8 @@
 
 use crate::character::{CharacterOutlines, CharacterSpec, Point};
 use crate::scene::{
-    weather_elements, BackgroundShape, PlacedMember, SceneRig, StagePropPrimitive, WeatherElement,
+    prop_primitives, weather_elements, BackgroundShape, PlacedMember, PropKind, PropPrimitive,
+    SceneRig, StagePropPrimitive, WeatherElement,
 };
 use crate::story::{
     active_dialogue, active_scene, fade_alpha_at, sample_camera, sample_story, StorySpec,
@@ -266,26 +296,32 @@ fn background_elements(rig: &SceneRig, out: &mut Vec<String>) {
     }
 }
 
+/// One stage-space prop primitive as an SVG element — the
+/// single element-writing match shared by placed scene props
+/// (`prop_elements`) and held props (`held_prop_elements`), so
+/// the two paths can never drift in element form.
+fn stage_primitive_element(prim: &StagePropPrimitive) -> String {
+    match prim {
+        StagePropPrimitive::Rect {
+            x,
+            y,
+            w,
+            h,
+            color,
+        } => rect_element(*x, *y, *w, *h, color),
+        StagePropPrimitive::Circle { cx, cy, r, color } => {
+            circle_element(*cx, *cy, *r, color)
+        }
+        StagePropPrimitive::Poly { points, color } => polygon_element(points, color),
+    }
+}
+
 fn prop_elements(rig: &SceneRig, prop_id: &str, out: &mut Vec<String>) {
     let Some(prop) = rig.props.iter().find(|p| p.id == prop_id) else {
         return;
     };
     for prim in &prop.primitives {
-        match prim {
-            StagePropPrimitive::Rect {
-                x,
-                y,
-                w,
-                h,
-                color,
-            } => out.push(rect_element(*x, *y, *w, *h, color)),
-            StagePropPrimitive::Circle { cx, cy, r, color } => {
-                out.push(circle_element(*cx, *cy, *r, color))
-            }
-            StagePropPrimitive::Poly { points, color } => {
-                out.push(polygon_element(points, color))
-            }
-        }
+        out.push(stage_primitive_element(prim));
     }
 }
 
@@ -325,8 +361,168 @@ fn part_fill(spec: &CharacterSpec, part: &str) -> String {
     }
 }
 
-fn member_elements(member: &PlacedMember, out: &mut Vec<String>) {
+/// The member's resolved held prop kind at time `t`
+/// (SPEC-HELD): the value of the LATEST keyframe on the
+/// member's track with `key.t <= t` that carries a `hold`, or
+/// `None` when no key up to `t` carries one, or when the
+/// latest such key emptied the hand (`hold: null`). Hold is a
+/// STEP: it changes exactly at a hold key's `t` and never
+/// blends. This is the `active_face_at` scan applied to the
+/// three-state `Keyframe::hold`, taken at the story's CLAMPED
+/// sample time (spelled out here as in `weather_svg_elements`,
+/// because story.rs's `clamp_t` is module-private) — the same
+/// value the model's sampled member state carries, resolved
+/// here because the placed rig has no slot for it.
+fn active_hold(story: &StorySpec, member_id: &str, t: f64) -> Option<String> {
+    let t = if t.is_nan() {
+        0.0
+    } else {
+        t.clamp(0.0, story.duration.max(0.0))
+    };
+    let track = story.tracks.iter().find(|tr| tr.member_id == member_id)?;
+    let mut active: Option<&Option<String>> = None;
+    for key in &track.keys {
+        if key.t <= t {
+            if let Some(hold) = &key.hold {
+                active = Some(hold);
+            }
+        }
+    }
+    active.and_then(|hold| hold.clone())
+}
+
+/// Resolve a held prop kind id to the scene registry's
+/// [`PropKind`], or `None` when the id names no kind (the
+/// renderer then paints nothing — see the header).
+fn prop_kind_from_id(id: &str) -> Option<PropKind> {
+    const ALL: [PropKind; 15] = [
+        PropKind::Tree,
+        PropKind::House,
+        PropKind::Rock,
+        PropKind::Bush,
+        PropKind::Table,
+        PropKind::Chair,
+        PropKind::Lamp,
+        PropKind::Box,
+        PropKind::Fence,
+        PropKind::Kite,
+        PropKind::Ball,
+        PropKind::Book,
+        PropKind::Flower,
+        PropKind::Umbrella,
+        PropKind::WateringCan,
+    ];
+    ALL.into_iter().find(|kind| kind.id() == id)
+}
+
+/// The held prop's elements (SPEC-HELD): the kind's registry
+/// primitives under the held transform — local bottom-centre
+/// at the member's stage-space right hand anchor, facing
+/// mirror around the anchor, scale `0.55 * member scale`
+/// (the `mirror` / `scale` pair recovered by
+/// [`head_placement`]). Element forms mirror `prop_elements`
+/// (and `place_prop`'s local→stage conversion): a rect's
+/// stage top edge is the transformed local TOP edge, and its
+/// stage left edge is the transformed local left edge when
+/// facing right, the transformed local RIGHT edge when
+/// mirrored.
+pub fn held_entry_primitives(
+    member: &PlacedMember,
+    kind_id: &str,
+    mirror: f64,
+    scale: f64,
+) -> Option<Vec<StagePropPrimitive>> {
+    let kind = prop_kind_from_id(kind_id)?;
+    let s = 0.55 * scale;
+    let anchor = member.joints.hand_anchor_r;
+    let sx = |lx: f64| anchor.x + mirror * lx * s;
+    let sy = |ly: f64| anchor.y - ly * s;
+    let prims = prop_primitives(kind)
+        .into_iter()
+        .map(|prim| match prim {
+            PropPrimitive::Rect {
+                x,
+                y,
+                w,
+                h,
+                color,
+            } => {
+                let left = if mirror >= 0.0 { sx(x) } else { sx(x + w) };
+                StagePropPrimitive::Rect {
+                    x: left,
+                    y: sy(y + h),
+                    w: w * s,
+                    h: h * s,
+                    color,
+                }
+            }
+            PropPrimitive::Circle { cx, cy, r, color } => StagePropPrimitive::Circle {
+                cx: sx(cx),
+                cy: sy(cy),
+                r: r * s,
+                color,
+            },
+            PropPrimitive::Poly { points, color } => StagePropPrimitive::Poly {
+                points: points.iter().map(|&(lx, ly)| (sx(lx), sy(ly))).collect(),
+                color,
+            },
+        })
+        .collect();
+    Some(prims)
+}
+
+/// The member's held entry at time `t` (SPEC-HELD): the
+/// resolved kind (via [`active_hold`]) and its stage
+/// primitives (via [`held_entry_primitives`], with the
+/// placement recovered by [`head_placement`] exactly as
+/// `member_elements` recovers it), or `None` when the member
+/// holds nothing at `t`. Pub for the dump_held CI harness —
+/// the PARITY-HELD section 5 render-list gate reads the entry
+/// through this function, so the gate exercises the frame
+/// renderer's own resolution + transform code; only the
+/// entry's POSITION (immediately after handRight, by
+/// construction in `member_elements`) is not observable here
+/// — it is proven by the byte-identical adopted frame
+/// (PARITY-HELD section 7).
+pub fn member_held_entry(
+    story: &StorySpec,
+    t: f64,
+    member: &PlacedMember,
+) -> Option<(String, Vec<StagePropPrimitive>)> {
+    let kind_id = active_hold(story, &member.id, t)?;
+    let local_head = crate::head::sample_outline_default(&member.character.head);
+    let (_, _, mirror, scale) = head_placement(&member.outlines.head, &local_head);
+    let prims = held_entry_primitives(member, &kind_id, mirror, scale)?;
+    Some((kind_id, prims))
+}
+
+fn held_prop_elements(
+    member: &PlacedMember,
+    kind_id: &str,
+    mirror: f64,
+    scale: f64,
+    out: &mut Vec<String>,
+) {
+    let Some(prims) = held_entry_primitives(member, kind_id, mirror, scale) else {
+        return;
+    };
+    for prim in &prims {
+        out.push(stage_primitive_element(prim));
+    }
+}
+
+fn member_elements(story: &StorySpec, t: f64, member: &PlacedMember, out: &mut Vec<String>) {
     let o: &CharacterOutlines = &member.outlines;
+    // The head placement (origin, facing mirror, member
+    // scale), recovered once: the face entries compose with
+    // it below and the held prop's transform reads its
+    // mirror/scale (see `held_prop_elements`).
+    let local_head = crate::head::sample_outline_default(&member.character.head);
+    let (origin_x, origin_y, mirror, scale) = head_placement(&o.head, &local_head);
+    // The member's held prop at this instant (SPEC-HELD),
+    // resolved from its track: the `held:<kind>` entry paints
+    // immediately after the handRight part, below.
+    let hold = active_hold(story, &member.id, t);
     // Canonical character draw order (SPEC-ASSEMBLY): legs, feet
     // (only when present), torso, arms, hands, head — the order
     // `character::assemble_character` emits in its draw_order and
@@ -348,6 +544,15 @@ fn member_elements(member: &PlacedMember, out: &mut Vec<String>) {
         if let Some(outline) = outline {
             out.push(path_element(outline, &part_fill(&member.character, part)));
         }
+        // Held prop (SPEC-HELD): the `held:<kind>` entry sits
+        // immediately after the member's hand entries — after
+        // handRight, before the head — in the render list's
+        // order, so it paints here, between the two parts.
+        if part == "handRight" {
+            if let Some(kind_id) = &hold {
+                held_prop_elements(member, kind_id, mirror, scale, out);
+            }
+        }
     }
     // Face entries (SPEC-FACES): immediately after the head
     // path, in the face module's spec order (browLeft,
@@ -365,9 +570,9 @@ fn member_elements(member: &PlacedMember, out: &mut Vec<String>) {
     // the placed head outline against the re-sampled local
     // outline. The face module's outlines are `head::Point`s;
     // the composed points are converted to the assembly
-    // `Point` for the shared path writer.
-    let local_head = crate::head::sample_outline_default(&member.character.head);
-    let (origin_x, origin_y, mirror, scale) = head_placement(&o.head, &local_head);
+    // `Point` for the shared path writer. (The recovery itself
+    // happened once, at the top of this function, where the
+    // held prop's transform also reads it.)
     for entry in crate::face::face_entries_local(&member.character.head) {
         let outline: Vec<Point> = entry
             .outline
@@ -471,7 +676,7 @@ pub fn render_frame_svg(story: &StorySpec, t: f64) -> String {
         } else if let Some(prop_id) = entry.strip_prefix("prop:") {
             prop_elements(&rig, prop_id, &mut lines);
         } else if let Some(member) = rig.members.iter().find(|m| &m.id == entry) {
-            member_elements(member, &mut lines);
+            member_elements(story, t, member, &mut lines);
         }
     }
     lines.push("</g>".to_string());

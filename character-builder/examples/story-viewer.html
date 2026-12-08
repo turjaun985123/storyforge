@@ -116,6 +116,16 @@
   before captions. None of the five built-in stories uses
   weather or fades, so their playback is unchanged; the support
   is for embedded/compiled stories that do.
+
+  Held props (SPEC-HELD, Batch 26): a keyframe may carry
+  'hold' — a prop kind id, or null for explicitly empty-handed.
+  Hold is a STEP track like facing/face: the sampled member
+  carries 'hold' only once a hold key is in effect, and the
+  held prop is built as part of the member's rig, right after
+  its hands, at the right hand anchor (prop scale 0.55 x
+  member scale, facing-mirrored around the anchor, the prop's
+  bottom-centre at the hand). None of the five built-in
+  stories uses hold keys, so their playback is unchanged.
 -->
 <html lang="en">
 <head>
@@ -632,6 +642,11 @@ function resolveTrack(track, member) {
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
     face: undefined,
+    // SPEC-HELD: `hold` starts ABSENT (undefined) like face —
+    // a key's hold is a prop kind id or null (explicitly
+    // empty-handed); before the first hold key the member
+    // carries no hold at all.
+    hold: undefined,
   };
   return track.keys.map((key) => {
     state = {
@@ -640,6 +655,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
+      hold: key.hold !== undefined ? key.hold : state.hold,
       yOff: key.yOff !== undefined ? key.yOff : 0, // per-key, NOT carried
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
@@ -678,6 +694,7 @@ function sampleTrack(resolvedKeys, t) {
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
     face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
+    hold: a.hold, // STEP too (SPEC-HELD): the held prop never interpolates
     yOff: lerp(a.yOff, b.yOff, e), // SPEC-POSES-PLUS: lerps exactly like x
   };
 }
@@ -1063,6 +1080,10 @@ function sampleStory(t) {
     // only once a face key has taken effect; before that the member
     // carries no face and the renderer uses the character's own.
     if (s.face !== undefined) sampled.face = s.face;
+    // SPEC-HELD: same law — the sampled member carries `hold`
+    // only once a hold key is in effect (its value may be null:
+    // explicitly empty-handed after a `hold none`).
+    if (s.hold !== undefined) sampled.hold = s.hold;
     return sampled;
   });
   return {
@@ -1405,12 +1426,45 @@ function buildHeadGroup(preset, anchors, faceOverride) {
 // =====================================================================
 // Assembly (SPEC-ASSEMBLY): one preset + one pose -> body-space rig.
 // Body space = torso local space (origin at the neck, +y down).
-// Draw order: legs, feet, torso, arms, hands, head. Returns the group
-// plus the rig's DERIVED groundY (drawn sole line when shod, else the
-// lower ankle) — the scene placement law snaps exactly this onto the
-// scene groundLineY. No ground line is drawn here; the scene owns it.
+// Draw order: legs, feet, torso, arms, hands, held prop
+// (SPEC-HELD), head. Returns the group plus the rig's DERIVED
+// groundY (drawn sole line when shod, else the lower ankle) —
+// the scene placement law snaps exactly this onto the scene
+// groundLineY. No ground line is drawn here; the scene owns it.
 // =====================================================================
-function buildCharacterRig(preset, pose, face) {
+// Held prop (SPEC-HELD): the kind's registry primitives with the
+// prop's local bottom-centre at the body-space RIGHT hand
+// anchor, at 0.55 scale in body space. The member holder's
+// transform applies the member scale on top (0.55 x member
+// scale in stage space) and its x-mirror mirrors the prop
+// around the anchor — exactly the spec transform. Built like
+// buildPropGroup, but anchored to the hand instead of a stage
+// placement; lifted in z so it paints over the hands.
+function buildHeldGroup(kind, anchor) {
+  const prims = PROP_KINDS[kind] ?? [];
+  const mapPt = (lx, ly) => ({ x: anchor.x + lx * 0.55, y: anchor.y - ly * 0.55 });
+  const group = new THREE.Group();
+  group.position.z = 0.3;
+  for (const prim of prims) {
+    if (prim.type === 'rect') {
+      const bl = mapPt(prim.x, prim.y);
+      const tr = mapPt(prim.x + prim.w, prim.y + prim.h);
+      group.add(shapeFromOutline(rectOutline(bl.x, tr.y, tr.x, bl.y), prim.color, prim.color));
+    } else if (prim.type === 'circle') {
+      const c = mapPt(prim.cx, prim.cy);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(prim.r * 0.55, 40),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(prim.color), side: THREE.DoubleSide }));
+      disc.position.copy(v3(c.x, c.y, 0.3));
+      group.add(disc);
+    } else { // poly
+      group.add(shapeFromOutline(prim.points.map(([lx, ly]) => mapPt(lx, ly)), prim.color, prim.color));
+    }
+  }
+  return group;
+}
+
+function buildCharacterRig(preset, pose, face, hold) {
   const body = new THREE.Group();
   const torso = TORSO_TYPES[preset.torso];
   const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
@@ -1454,6 +1508,7 @@ function buildCharacterRig(preset, pose, face) {
     sampleTorsoOutline(torso, pose.torsoBend, pose.torsoLean), preset.fills.torso, INK));
 
   // Arms on the shoulder anchors + hands grown along each forearm.
+  let handAnchorR = null; // body-space RIGHT hand anchor (SPEC-HELD)
   for (const side of ['left', 'right']) {
     const sign = side === 'left' ? -1 : 1;
     const shoulder = side === 'left' ? anchors.shoulderL : anchors.shoulderR;
@@ -1467,7 +1522,11 @@ function buildCharacterRig(preset, pose, face) {
       y: joints.handAnchor.y + perp.y * p.x + joints.dirFore.y * p.y,
     }));
     body.add(shapeFromOutline(handArmSpace, SKIN, INK, toBody));
+    if (side === 'right') handAnchorR = toBody(joints.handAnchor);
   }
+
+  // Held prop (SPEC-HELD): right after the hands, before the head.
+  if (typeof hold === 'string' && handAnchorR) body.add(buildHeldGroup(hold, handAnchorR));
 
   // Head last (on top), on the neck anchor.
   body.add(buildHeadGroup(preset, anchors, face));
@@ -1655,7 +1714,9 @@ function buildScene(spec) {
     const pose = typeof member.pose === 'string' || member.pose === undefined
       ? resolvePoseRef(member.pose ?? 'rest')
       : member.pose;
-    const rig = buildCharacterRig(preset, pose, member.face);
+    // SPEC-HELD: the sampled member's hold (a prop kind id, or
+    // null/absent for empty hands) rides into the rig build.
+    const rig = buildCharacterRig(preset, pose, member.face, member.hold);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();

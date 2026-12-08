@@ -44,6 +44,9 @@ export interface Diagnostic {
  * The verbs a member statement may use (SPEC-DSL.md for v0.1;
  * SPEC-DSL-V02.md adds 'hold' in v0.2; SPEC-DIALOGUE.md adds 'say'
  * in Batch 13; SPEC-POSES-PLUS.md adds 'jump' in Batch 19).
+ * Batch 26 (SPEC-HELD) adds NO new verb token: `hold <prop-kind>`
+ * and `hold none` reuse 'hold' (a word argument, vs the v0.2
+ * form's numeric duration).
  */
 export const DSL_VERBS = [
   'pose',

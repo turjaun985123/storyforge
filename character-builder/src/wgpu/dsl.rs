@@ -47,6 +47,7 @@
 //!
 //! at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
 //! at <t>: <member> hold <dur>
+//! at <t>: <member> hold <prop-kind>|none
 //! at <t>: <member> place <x> [facing <dir>]
 //! at <t>: <member> move to <x> over <dur> [smooth]
 //! at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
@@ -127,6 +128,15 @@
 //! `weather` field stays absent, and a cut with no `fade`
 //! stays a hard cut whose `SceneCut.fade` stays absent —
 //! pre-Batch-25 scripts compile byte-identically.
+//!
+//! The HELD batch (SPEC-HELD, Batch 26) adds the second
+//! `hold` form — `hold <prop-kind>` / `hold none`, writing
+//! the keyframe `hold` field — rule 24 below. It is likewise
+//! additive: the parser tells the two `hold` forms apart by
+//! the argument's shape (a number is rule 14's duration; any
+//! other word is a prop kind or `none`), and a script with no
+//! prop-hold statement compiles byte-identically to before —
+//! its keys gain NO `hold` field.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -600,6 +610,46 @@
 //!     state (`story::fade_alpha_at`), never compiled data
 //!     beyond the duration itself. The opening entry of the
 //!     `scenes` list (t = 0) never carries a fade.
+//! 24. HELD PROPS (Batch 26, SPEC-HELD). `hold` gains a
+//!     second form beside rule 14's duration sugar, told
+//!     apart by the parser from the argument's shape: a token
+//!     that parses as a finite number is rule 14's duration;
+//!     any other single word is a PROP HOLD — `hold <kind>`
+//!     or `hold none`. A prop hold authors ONE key at t
+//!     carrying the story model's three-state `hold` field
+//!     (`Keyframe.hold`, `Option<Option<String>>`): `hold
+//!     <kind>` writes `Some(Some(kind))` (serializes as
+//!     `"hold": "<kind>"`), `hold none` writes `Some(None)`
+//!     (serializes as `"hold": null` — explicitly
+//!     empty-handed, distinct from the field's absence,
+//!     which means no change). The kind is recorded verbatim
+//!     by the parser; its existence is compilation law here
+//!     — an id `parse_prop_kind` rejects earns the
+//!     unknown-prop-kind diagnostic (the scene block's
+//!     wording, rule 18) and drops the statement: no key, no
+//!     authored state, exactly like an unknown expression
+//!     (rule 19). `none` is the empty-hands word, never a
+//!     kind id (no registry kind is named `none`). Sampling
+//!     treats hold as a STEP track like facing / face (the
+//!     story model's law, not the compiler's): the latest
+//!     hold key at or before t wins, and a member with no
+//!     hold key yet holds nothing. The merge law is the
+//!     ordinary rule 9 field law via [`merge_key`]: the
+//!     three-state value compares WHOLE, so restating the
+//!     same hold at one t merges silently, while two
+//!     different holds at one t — different kinds, or a kind
+//!     against `none` — are the usual conflict diagnostic
+//!     naming the `hold` field and both lines. A prop hold
+//!     merges with other verbs' keys at the same t as a
+//!     disjoint field, and rule 3's first-key x completion
+//!     applies to it exactly as to any key. A prop hold
+//!     authors state for rule 14, like the face verbs (a
+//!     member who has picked something up HAS state a later
+//!     `hold <dur>` may repeat). It changes NO other tracked
+//!     state: tracked x / facing / pose / face all stand. A
+//!     "give" is two statements at the same t — the giver's
+//!     `hold none` and the receiver's `hold <kind>` — on two
+//!     different members' tracks, so they never conflict.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -728,6 +778,15 @@ enum Action {
     /// v0.2 `hold <dur>` (rule 14).
     Hold {
         dur: f64,
+    },
+    /// HELD batch `hold <prop-kind>` / `hold none` (rule 24):
+    /// a key at t carrying the member's held prop — `Some(id)`
+    /// for a kind id, `None` for `hold none` (empty hands).
+    /// The id is recorded verbatim; its existence is
+    /// compilation law (the semantic phase, via
+    /// [`parse_prop_kind`]).
+    HoldProp {
+        kind: Option<String>,
     },
     Place {
         x: f64,
@@ -1546,24 +1605,7 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
     }
     let action = match verb {
         "pose" => parse_pose(rest, line, &member, errors)?,
-        "hold" => {
-            if rest.len() != 1 {
-                errors.push(format!(
-                    "line {line}: malformed 'hold' for member '{member}' (expected 'hold <dur>')"
-                ));
-                return None;
-            }
-            match parse_num(rest[0].text()) {
-                Some(dur) => Action::Hold { dur },
-                None => {
-                    errors.push(format!(
-                        "line {line}: invalid hold duration '{}' (expected a finite number)",
-                        rest[0].text()
-                    ));
-                    return None;
-                }
-            }
-        }
+        "hold" => parse_hold(rest, line, &member, errors)?,
         "say" => parse_say(rest, line, &member, errors)?,
         "jump" => parse_jump(rest, line, &member, errors)?,
         "place" => parse_place(rest, line, &member, errors)?,
@@ -1600,6 +1642,42 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
         t,
         member,
         action,
+    })
+}
+
+/// Parse a `hold` statement's body (the tokens after
+/// `at <t>: <member> hold`). Two forms share the verb, told
+/// apart by the argument's shape (rule 24):
+/// - a token that parses as a finite number — the v0.2
+///   duration sugar ([`Action::Hold`], rule 14);
+/// - any other single word — a prop hold
+///   ([`Action::HoldProp`]): the word `none` means empty
+///   hands, any other word is a prop kind id recorded
+///   verbatim (its existence is compilation law, like a
+///   face expression id).
+/// Anything but exactly one argument token is malformed.
+fn parse_hold(
+    rest: &[Tok],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    if rest.len() != 1 {
+        errors.push(format!(
+            "line {line}: malformed 'hold' for member '{member}' (expected 'hold <dur>', 'hold <prop-kind>', or 'hold none')"
+        ));
+        return None;
+    }
+    if let Some(dur) = parse_num(rest[0].text()) {
+        return Some(Action::Hold { dur });
+    }
+    let word = rest[0].text();
+    Some(Action::HoldProp {
+        kind: if word == "none" {
+            None
+        } else {
+            Some(word.to_string())
+        },
     })
 }
 
@@ -2351,6 +2429,7 @@ fn blank_key(t: f64) -> Keyframe {
         scale: None,
         facing: None,
         face: None,
+        hold: None,
         ease: None,
     }
 }
@@ -2454,6 +2533,17 @@ fn merge_key(
             Some(ef) if ef != facing => conflict("facing", errors),
             Some(_) => {}
             None => ek.facing = Some(facing),
+        }
+    }
+    // The `hold` field (rule 24) merges under the same law:
+    // the three-state value compares WHOLE (a kind id string,
+    // or `null` for `hold none`), so restating the same hold
+    // merges silently and two different holds conflict.
+    if let Some(hold) = &new_key.hold {
+        match &ek.hold {
+            Some(eh) if eh != hold => conflict("hold", errors),
+            Some(_) => {}
+            None => ek.hold = new_key.hold.clone(),
         }
     }
     if let Some(ease) = new_key.ease {
@@ -3872,6 +3962,27 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 }
                 let mut key = blank_key(t + dur);
                 key.pose = w.tracked_pose.clone();
+                push_key(w, key, line, &member_id, false, false, &mut errors);
+            }
+            Action::HoldProp { kind } => {
+                // Rule 24 (HELD batch): one key at t carrying
+                // the three-state `hold` field — Some(kind)
+                // for `hold <kind>`, Some(None) for
+                // `hold none`. An unknown kind drops the
+                // statement (no key, no authored state),
+                // exactly like an unknown expression (rule 19).
+                if let Some(kind_id) = &kind {
+                    if parse_prop_kind(kind_id).is_none() {
+                        errors.push(format!(
+                            "line {line}: unknown prop kind '{kind_id}' (known: {})",
+                            PROP_KINDS.join(", ")
+                        ));
+                        continue;
+                    }
+                }
+                w.state_authored = true; // rule 14, like the face verbs
+                let mut key = blank_key(t);
+                key.hold = Some(kind.clone());
                 push_key(w, key, line, &member_id, false, false, &mut errors);
             }
             Action::Place { x, facing } => {

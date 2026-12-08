@@ -1,0 +1,407 @@
+{
+  "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. The hold field is part of the canonical bytes: `hold: \"book\"`, `hold: null` and an ABSENT hold field are three different byte states and all three are pinned by this fixture (adult keys at t=0/5, kid key at t=5, and every other key). A backend that drops a null hold, synthesizes one, or spells a kind id differently fails byte equality.",
+  "errorCases": [
+    {
+      "expectDiagnostics": [
+        {
+          "contains": [
+            "telescope"
+          ],
+          "line": 4
+        }
+      ],
+      "expectStory": null,
+      "id": "hold-unknown-kind",
+      "name": "hold with a kind that is not in the prop registry",
+      "note": "SPEC-HELD validation law: a hold value that is not a registry kind id is an error of the unknown-prop-kind family and the story is withheld. The exact diagnostic wording is the compiler's (the coordinator may tighten this pin to code + full message for the canonical backends, the Batch 20/25 completion-pin precedent); the line and the offending id are pinned now.",
+      "script": "story bad-hold-kind duration 4\nscene first-meeting\n\nat 1: adult hold telescope\n"
+    },
+    {
+      "expectDiagnostics": [
+        {
+          "contains": [
+            "2"
+          ],
+          "line": 5
+        }
+      ],
+      "expectStory": null,
+      "id": "hold-same-time-conflict",
+      "name": "two different holds for one member at the same t",
+      "note": "Hold joins the key's field set under the usual field-disjoint merge law: two DIFFERENT hold values at one t for one member are a key conflict (the same value twice would merge silently). The give in the-gift is legal precisely because the two t=5 statements touch DIFFERENT members. Pinned at (line, contains) level; the conflict diagnostic names the time and the earlier line (house conflict wording).",
+      "script": "story bad-hold-conflict duration 4\nscene first-meeting\n\nat 2: kid hold book\nat 2: kid hold ball\n"
+    },
+    {
+      "expectDiagnostics": [
+        {
+          "contains": [
+            "nobody"
+          ],
+          "line": 4
+        }
+      ],
+      "expectStory": null,
+      "id": "hold-unknown-member",
+      "name": "hold statement for a member who is not in the cast",
+      "note": "Hold is a member statement like any other: an unknown member id is the usual unknown-member error and the story is withheld.",
+      "script": "story bad-hold-member duration 4\nscene first-meeting\n\nat 1: nobody hold book\n"
+    }
+  ],
+  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so. (Same law as camera-follow-golden.json.)",
+  "expectedStory": {
+    "dialogue": [
+      {
+        "duration": 2,
+        "memberId": "kid",
+        "start": 6,
+        "text": "Thank you!"
+      }
+    ],
+    "duration": 10,
+    "name": "the-gift",
+    "scene": {
+      "background": {
+        "ground": "#8ED081",
+        "horizonY": 1500,
+        "kind": "horizon",
+        "sky": "#BFE7FF",
+        "sun": {
+          "colour": "#FFD93D",
+          "r": 90,
+          "x": 880,
+          "y": 260
+        }
+      },
+      "cast": [
+        {
+          "character": "regular-adult",
+          "id": "adult",
+          "pose": "wave-right",
+          "x": 340
+        },
+        {
+          "character": "kid",
+          "facing": "left",
+          "id": "kid",
+          "pose": "rest",
+          "x": 700
+        }
+      ],
+      "groundLineY": 1500,
+      "name": "first-meeting",
+      "stage": {
+        "height": 1920,
+        "width": 1080
+      }
+    },
+    "tracks": [
+      {
+        "keys": [
+          {
+            "hold": "book",
+            "t": 0,
+            "x": 340
+          },
+          {
+            "ease": "smooth",
+            "t": 1,
+            "x": 340
+          },
+          {
+            "t": 3,
+            "x": 520
+          },
+          {
+            "hold": null,
+            "t": 5
+          },
+          {
+            "pose": "wave-right",
+            "t": 7
+          }
+        ],
+        "memberId": "adult"
+      },
+      {
+        "keys": [
+          {
+            "t": 0
+          },
+          {
+            "hold": "book",
+            "t": 5,
+            "x": 700
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 0.5,
+                "style": "raised",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "happy-arc",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0.5,
+                "style": "grin",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "t": 5.5
+          }
+        ],
+        "memberId": "kid"
+      }
+    ]
+  },
+  "expectedStoryDerivation": [
+    "Scene: 'first-meeting' is a built-in example scene, so the compiled story embeds its SceneSpec verbatim (copied from camera-follow-golden.json's expectedStory.scene, itself pinned against scene-golden.json): adult = regular-adult at x 340 in pose wave-right, kid = kid at x 700 facing left in pose rest, groundLineY 1500, horizon background with sun (880, 260, r 90). Single scene: NO 'scenes' list, NO 'camera' field (no camera statements).",
+    "Adult key t=0 {hold: 'book', x: 340}: the hold statement is the adult's FIRST authored key, so the compiler's first-key funnel completes it with the member's tracked x (the scene x 340) — the R2 x-completion law, generalised beyond the face funnel in Batch 21 and pinned for face-created first keys by the-news (kid t=2: {face, t:2, x:700}). NO pose is written: first keys never complete pose (the-news and the-storm first keys carry no pose; pose resolves from scene state at sampling). See openDerivationRisks #1.",
+    "Adult keys t=1 {ease: 'smooth', x: 340} and t=3 {x: 520}: the move statement (R6) writes its start key at t=1 carrying the from-x and the authored ease, and its end key at t=3 carrying the to-x. No pose on either: the adult authors no pose statement until t=7, and move writes none.",
+    "Adult key t=5 {hold: null}: 'hold none' writes an EXPLICIT null — the empty-hand step. Not a first key, so no x-completion; no other field rides it (the two t=5 statements touch different members, so no same-key merge arises).",
+    "Adult key t=7 {pose: 'wave-right'}: the plain pose statement (R1) writes the pose id only. (The adult's scene pose is already wave-right; the statement is authored anyway per SPEC-HELD's pinned shape — it makes the wave a keyed beat rather than scene residue.)",
+    "Kid key t=0 {t: 0}: the bare seed key. The kid's first AUTHORED statement is at t=5, so the compiler inserts the empty t=0 key, exactly as in the-news (both members) — it carries no fields at all, in particular NO hold: before any hold key the member holds nothing and the sampled member must not gain a hold field from the seed.",
+    "Kid key t=5 {hold: 'book', x: 700}: the kid's first authored key — R2 x-completion with the scene x 700, same funnel as the adult's t=0 key. This is the receiving half of the give.",
+    "Kid key t=5.5 {face: <happy>}: the expression statement (R14) writes the registry's full resolved happy FaceSpec (eyes happy-arc openness 1, mouth grin openness 0.5, brows raised raise 0.5, placement pins spacing 0.38 / eyes y -0.10 / mouth width 0.42 y 0.38 / brows y -0.38), copied from expressions-golden.json. No x: not a first key.",
+    "Dialogue: the kid's say at t=6 for 2 produces the single line {memberId: 'kid', start: 6, duration: 2, text: 'Thank you!'} (R11) and writes NO key.",
+    "Track order is cast order (adult, kid); keys are time-sorted within each track; no other fields exist anywhere in the story."
+  ],
+  "fixtureVersion": "0.1",
+  "heldRenderEntry": {
+    "anchor": {
+      "x": 658.404115,
+      "y": 1410.685607
+    },
+    "anchorSource": "The kid's sampled handAnchorR at t=6.5. The kid's placement at t=6.5 is EXACTLY its first-meeting scene placement (x 700, pose rest, facing left, scale 1, groundLineY 1500 — no kid key moves it: the t=5 key only completes the same x 700, the t=5.5 key is a face), so the anchor is the one already pinned in scene-golden.json (expected members[1] joints.handAnchorR = {x: 658.404115, y: 1410.685607}). The sampler must reproduce that value; if it does not, the sampler disagrees with scene-golden, not with this fixture.",
+    "derivation": [
+      "Transform law (SPEC-HELD Render): s = 0.55 x member scale (1) = 0.55; stage point = (anchorX + facingSign * lx * s, anchorY - ly * s) with facingSign = -1 (the kid faces left).",
+      "Cover rect, local (lx in [-26, 26], ly in [0, 64]): stage x range = 658.404115 -/+ 26*0.55 = [644.104115, 672.704115] -> x 644.104115, w 28.6; stage y range = [1410.685607 - 64*0.55, 1410.685607] = [1375.485607, 1410.685607] -> y 1375.485607 (top), h 35.2.",
+      "Pages rect, local (lx in [-21, 21], ly in [5, 59]): stage x range = 658.404115 -/+ 21*0.55 = [646.854115, 669.954115] -> x 646.854115, w 23.1; stage y range = [1410.685607 - 59*0.55, 1410.685607 - 5*0.55] = [1378.235607, 1407.935607] -> y 1378.235607 (top), h 29.7.",
+      "MIRROR NOTE: both book rects are symmetric about the local centre line (lx ranges are [-a, a]), so the facing-left mirror does not change these numbers — the mirror is applied and happens to be invisible for THIS kind. A non-symmetric kind (e.g. watering-can) would flip; nobody should read this fixture as evidence the mirror was skipped.",
+      "Rect primitives stay rects under this transform (axis-aligned scale + mirror, no rotation), in the placed-primitive shape of props-golden.json's placedProps (type/x/y/w/h/color), in registry draw order (cover first, pages on top)."
+    ],
+    "entryId": "held:book",
+    "facingSign": -1,
+    "kind": "book",
+    "memberId": "kid",
+    "memberState": {
+      "facing": "left",
+      "pose": "rest",
+      "scale": 1,
+      "x": 700,
+      "yOff": 0
+    },
+    "primitives": [
+      {
+        "color": "#6741D9",
+        "h": 35.2,
+        "type": "rect",
+        "w": 28.6,
+        "x": 644.104115,
+        "y": 1375.485607
+      },
+      {
+        "color": "#FFF4E6",
+        "h": 29.7,
+        "type": "rect",
+        "w": 23.1,
+        "x": 646.854115,
+        "y": 1378.235607
+      }
+    ],
+    "registrySource": "Book primitives verbatim from src/props/registry.ts (Batch 23): cover rect {x: -26, y: 0, w: 52, h: 64, color: '#6741D9'}, pages rect {x: -21, y: 5, w: 42, h: 54, color: '#FFF4E6'} — the same two primitives pinned in props-golden.json's registry.",
+    "scaleFactor": 0.55,
+    "status": "DERIVE DISCHARGED at coordinator inspection (Batch 26 wiring): the primitive NUMBERS stand as hand-derived and pinned. The entry's FIELD COMPOSITION was cross-checked against the landed render list (PARITY-HELD section 5.1): TS buildHeldPropEntry returns exactly {name, kind, primitives}, and this entry's entryId maps to its `name` field — no anchor/scale ride along, so the composition is exactly as pinned here and nothing moved. The Rust mirror (svg::member_held_entry) returns (kind, primitives); the dump_held harnesses present the same {name, kind, primitives} shape to the gate.",
+    "t": 6.5
+  },
+  "holdLaw": [
+    "Model: Keyframe.hold is `string | null | absent`. A string is a prop registry kind id (the member holds that prop); null is explicitly empty-handed; absent is no change. The DSL 'hold none' writes null; 'hold <kind>' writes the kind id; no other statement writes hold.",
+    "Sampling: hold is a STEP track like facing/face. The resolved value at t is the value of the latest hold key with key.t <= t. The sampled member carries a 'hold' field IFF at least one hold key exists at or before t, with the resolved value (string or null). Before the first hold key — and in every story with no hold keys at all — the sampled member has NO hold field (regression: pre-Batch-26 stories sample byte-identically).",
+    "Merging: a hold statement writes onto the key at its t under the field-disjoint merge law, like every other field. Two different hold values at one t for one member are a key conflict; the same value twice merges silently. A give is two statements at the same t on DIFFERENT members (giver 'hold none', receiver 'hold <kind>') and is always legal.",
+    "Validation: a hold string that is not one of the 15 registry kind ids is a compile-time error (unknown-prop-kind family) and the story is withheld; story-level validation applies the same check to hand-built stories.",
+    "Render: while a member's resolved hold is a kind, the render list carries ONE entry 'held:<kind>' for that member, immediately AFTER the member's hand entries, holding the kind's registry primitives transformed by the SPEC-HELD law (s = 0.55 x member scale, anchored at the sampled handAnchorR, facing-mirrored around the anchor). A null or absent hold produces NO held entry."
+  ],
+  "openDerivationRisks": [
+    {
+      "id": 1,
+      "item": "First-key x-completion for HOLD-created keys. The adult t=0 key {hold, x:340} and the kid t=5 key {hold, x:700} assume hold keys pass through the same first-key funnel as face keys (the-news pins x-completion for a face-created first key; Batch 21 generalised the funnel on the pages). If the landed compilers emit hold first keys WITHOUT x, all five compilers will agree with each other and disagree with this fixture at exactly those two keys. Discharge per PARITY-HELD section 3.1: the funnel reading is the programme's established law (insertKey completes the first key), so the expected resolution is the compilers align to the fixture — but the coordinator records which side moved and why.",
+      "status": "DERIVE — coordinator cross-check at the compile gate's first run"
+    },
+    {
+      "id": 2,
+      "item": "Held render entry composition. heldRenderEntry pins the primitive numbers and the entry id 'held:book'; the landed render list's exact field layout for the entry is the coordinator's alignment duty (PARITY-HELD section 5.1). Numbers do not move during that alignment.",
+      "status": "DERIVE — coordinator cross-check at the render-list gate's first run"
+    },
+    {
+      "id": 3,
+      "item": "story_check 'hold' kind shape. RESOLVED IN-BATCH before the first CI run: the landed checker (scripts/story_check.mjs) implements the shape {t, member, field: 'hold', kind: <kind-id> | 'none'} — the expectation in a 'kind' key, not the 'value' key this fixture first pinned. The assert file, DSL.md section 10, and this fixture were aligned to the landed 'kind' shape in the same batch; the semantics are exactly as pinned (kind id, or 'none' for an empty hand whether the sampled field is null or absent — the checker's sampledHoldAt returns null for both). No CI round was spent on the mismatch.",
+      "status": "RESOLVED — aligned to the landed checker ('kind' key) in-batch; semantics unchanged"
+    }
+  ],
+  "pendingCoordinator": [
+    "Wire the HELD gate (PARITY-HELD.md): five-compiler compile agreement on the-gift + the 3 error cases, sampling rows, render-list entry, story_check run of examples/v10/the-gift.assert.json (13 checks).",
+    "Discharge openDerivationRisks 1-3 in the open, in the batch report; amend spec -> fixture -> implementation in that order if a DERIVE item resolves against this fixture.",
+    "Run the frame adoption for the-gift-t6.5.svg (PARITY-HELD section 7 / PARITY-RENDER section 2 protocol) and fill sha256/byteLength in render-golden.json.",
+    "Update tests/PLAYER-COVERAGE.md with the held-props row (PARITY-HELD section 10).",
+    "Flip this fixture's status and PARITY-HELD.md's status at CI green; write INTEGRATION-HELD.md."
+  ],
+  "samplingHold": [
+    {
+      "adult": {
+        "hold": "book",
+        "holdFieldPresent": true,
+        "x": 340
+      },
+      "kid": {
+        "hold": null,
+        "holdFieldPresent": false
+      },
+      "t": 0,
+      "why": "The adult's hold key is AT t=0, so its hold field is present from the first instant. The kid has no hold key at or before 0 (its bare seed key carries no hold), so the kid's sampled member has NO hold field."
+    },
+    {
+      "adult": {
+        "hold": "book",
+        "holdFieldPresent": true,
+        "x": 430
+      },
+      "kid": {
+        "hold": null,
+        "holdFieldPresent": false
+      },
+      "t": 2,
+      "why": "Mid-move: the adult's x is the smooth midpoint of 340 -> 520 (u = 0.5, smoothstep 0.5) = 430; the hold step is unchanged — hold does not lerp, fade or follow the hand's motion, it is simply in effect."
+    },
+    {
+      "adult": {
+        "hold": "book",
+        "holdFieldPresent": true,
+        "x": 520
+      },
+      "kid": {
+        "hold": null,
+        "holdFieldPresent": false
+      },
+      "t": 4,
+      "why": "Move over (end key t=3): the adult still holds the book. The kid STILL has no hold field — its first hold key is at t=5, one second away."
+    },
+    {
+      "adult": {
+        "hold": null,
+        "holdFieldPresent": true,
+        "x": 520
+      },
+      "kid": {
+        "hold": "book",
+        "holdFieldPresent": true
+      },
+      "t": 5,
+      "why": "THE GIVE, at the exact instant: both t=5 keys are in effect (step tracks switch AT their key time). The adult's hold field is present and null; the kid's is present and 'book'. There is no instant at which both or neither hold it."
+    },
+    {
+      "adult": {
+        "hold": null,
+        "holdFieldPresent": true,
+        "x": 520
+      },
+      "kid": {
+        "hold": "book",
+        "holdFieldPresent": true
+      },
+      "t": 5.5,
+      "why": "The kid's face key lands (happy) without touching hold; both hold states carry forward unchanged."
+    },
+    {
+      "adult": {
+        "hold": null,
+        "holdFieldPresent": true,
+        "x": 520
+      },
+      "kid": {
+        "hold": "book",
+        "holdFieldPresent": true
+      },
+      "t": 6.5,
+      "why": "The adoption instant (render-golden the-gift-t6.5): kid holds the book (see heldRenderEntry), caption 'kid: Thank you!' active on [6, 8), adult empty-handed."
+    },
+    {
+      "adult": {
+        "hold": null,
+        "holdFieldPresent": true,
+        "x": 520
+      },
+      "kid": {
+        "hold": "book",
+        "holdFieldPresent": true
+      },
+      "t": 8,
+      "why": "Caption window has closed ([6, 8) is end-exclusive); hold states unchanged."
+    },
+    {
+      "adult": {
+        "hold": null,
+        "holdFieldPresent": true,
+        "x": 520
+      },
+      "kid": {
+        "hold": "book",
+        "holdFieldPresent": true
+      },
+      "t": 10,
+      "why": "Final instant (sampling clamps to duration): the last hold keys still rule — a held prop is held until a later hold key says otherwise, including past the story's end sample."
+    }
+  ],
+  "scope": "HELD batch only (SPEC-HELD.md, Batch 26). One story ('the-gift', scene first-meeting, duration 10): the adult holds a book from t=0, walks to the kid, and hands it over at t=5 (two statements, one instant); the kid holds it, turns happy, and says thanks; the adult waves. The batch's whole surface in one small story: the hold key field in both compilers, the hold step track in both samplers, the held render-list entry, the story_check 'hold' kind, and ONE adopted SVG frame (t=6.5, in render-golden.json). Expected values were derived by hand from SPEC-HELD.md and the pinned laws of the earlier batches (R1/R2/R6/R11/R14 key law, scene-golden placement) — never captured from a compiler, sampler, checker or renderer run.",
+  "script": {
+    "file": "examples/v10/the-gift.story (identical text; the gate also exercises the text from this fixture)",
+    "note": "Seven statements. The adult's hold at t=0 precedes its move, so the book is in hand for the whole walk; the exchange at t=5 is the SPEC-HELD 'give' — two statements at the same t on different members (adult hold none, kid hold book), legal under the merge law because they touch different tracks. The kid's first authored statement is the receiving hold at t=5, which is what makes its track the interesting one (bare seed key + first-key x-completion on a hold key). The adult's wave at t=7 restates its scene pose as a keyed beat. The script text below is byte-identical to the example file.",
+    "text": "story the-gift duration 10\nscene first-meeting\n\nat 0: adult hold book\nat 1: adult move to 520 over 2 smooth\nat 5: adult hold none\nat 5: kid hold book\nat 5.5: kid face happy\nat 6: kid say \"Thank you!\" for 2\nat 7: adult pose wave-right\n"
+  },
+  "sourceSpec": "SPEC-HELD.md",
+  "status": "UNVERIFIED — CI pending (Batch 26, HELD). Hand-derived per SPEC-HELD.md; three DERIVE items are recorded in openDerivationRisks for the coordinator to discharge at the gate's first run. Not green until the HELD gate passes in CI and the the-gift-t6.5 frame is adopted.",
+  "storyCheck": {
+    "checks": 13,
+    "file": "examples/v10/the-gift.assert.json",
+    "holdChecks": [
+      {
+        "kind": "book",
+        "member": "adult",
+        "t": 0
+      },
+      {
+        "kind": "book",
+        "member": "adult",
+        "t": 2
+      },
+      {
+        "kind": "none",
+        "member": "adult",
+        "t": 5.5
+      },
+      {
+        "kind": "book",
+        "member": "kid",
+        "t": 5.5
+      },
+      {
+        "kind": "book",
+        "member": "kid",
+        "t": 8
+      }
+    ],
+    "holdKindShape": {
+      "field": "hold",
+      "kind": "<kind-id> | 'none'",
+      "member": "<member-id>",
+      "t": 0
+    },
+    "note": "13 checks: 5 hold, 2 x, 2 ground, 1 face, 1 say, 1 pose, 1 nosay. The 'hold' kind is NEW in this batch (SPEC-HELD): the expectation rides in the check's 'kind' key: a registry kind id asserting the member's resolved hold at t, or the string 'none' asserting the hand is empty (resolved hold null OR the field absent — both are the same physical state; the checker must not distinguish them, or the t=5.5 adult check and a hypothetical pre-first-key check would disagree about nothing). The t=5.5 pair (adult 'none', kid 'book') is the give, sampled half a second after the exchange so no key-boundary reading is involved; the t=5 boundary itself is pinned in samplingHold, not in the checker."
+  }
+}

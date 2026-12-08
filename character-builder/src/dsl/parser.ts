@@ -124,6 +124,19 @@
  *   `follow` has its own AST node — it does not expand at parse
  *   time, because the key it compiles to depends on tracked state.
  *
+ * Batch 26 addition (SPEC-HELD, additive):
+ * - The `hold` verb gains a second form beside the v0.2 duration
+ *   sugar: `hold <prop-kind>` and `hold none` (HoldPropStatement,
+ *   kind 'hold-prop'). The two forms are told apart by the token
+ *   after `hold`: a NUMBER is the v0.2 duration, a WORD is a prop
+ *   kind id — or the word 'none', which the parser maps to
+ *   propKind null (explicitly empty-handed; the string 'none' is
+ *   never stored). The kind word is recorded verbatim otherwise —
+ *   whether it names a real registry kind is compilation law
+ *   (compiler.ts R19, `dsl.unknownPropKind`), exactly like prop
+ *   kinds in scene blocks. `hold <dur>` scripts parse exactly as
+ *   before.
+ *
  * Batch 25 additions (SPEC-WEATHER, additive):
  * - A scene-block scalar line `weather <kind>` (at most one per
  *   block, like the other scalars; the FIRST value stands on a
@@ -420,6 +433,24 @@ export interface HoldStatement extends StatementBase {
 }
 
 /**
+ * `at <t>: <member> hold <prop-kind>` / `hold none` (Batch 26,
+ * SPEC-HELD)
+ * Held prop: from t on, the member holds the named prop kind in
+ * the right hand (a STEP value, like facing). `propKind` is the
+ * registry kind id exactly as authored — its existence is
+ * compilation law (compiler.ts R19) — or null for `hold none`
+ * (explicitly empty-handed; the parser maps the word 'none' to
+ * null, and the string 'none' is never stored). The form is told
+ * apart from the v0.2 `hold <dur>` sugar by the token after
+ * `hold`: word = this form, number = HoldStatement.
+ */
+export interface HoldPropStatement extends StatementBase {
+  kind: 'hold-prop';
+  /** Held prop kind id as authored, or null for `hold none`. */
+  propKind: string | null;
+}
+
+/**
  * `at <t>: <member> say "<text>" for <dur>` (Batch 13, SPEC-DIALOGUE)
  * A dialogue line spoken by the member from t for `duration` seconds.
  * `text` is the DECODED string (the lexer resolved the only escapes,
@@ -600,6 +631,7 @@ export type DslStatement =
   | ScaleStatement
   | PlaceStatement
   | HoldStatement
+  | HoldPropStatement
   | SayStatement
   | JumpStatement
   | CameraSetStatement
@@ -1361,6 +1393,27 @@ function parseStatement(cur: LineCursor): DslStatement | null {
         : { ...base, kind: 'walk', toX, duration, cycles, facing };
     }
     case 'hold': {
+      // Two forms share the verb (see the header): a WORD after
+      // `hold` is the Batch-26 held-prop form (`hold <prop-kind>`
+      // / `hold none`); a NUMBER is the v0.2 duration sugar.
+      const next = cur.peek();
+      if (next && next.kind === 'word') {
+        const kindWord = cur.word(`a prop kind id (or 'none')`);
+        cur.endOfLine('the hold statement');
+        if (!cur.ok || kindWord === null) return null;
+        return {
+          ...base,
+          kind: 'hold-prop',
+          propKind: kindWord === 'none' ? null : kindWord,
+        };
+      }
+      if (next === undefined) {
+        cur.fail(
+          `expected a hold duration in seconds or a prop kind id (or 'none') after 'hold' ` +
+            `but found end of line`,
+        );
+        return null;
+      }
       const durTok = cur.peek();
       const duration = cur.number('a hold duration in seconds');
       if (duration !== null && duration <= 0) {

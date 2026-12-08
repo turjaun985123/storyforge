@@ -24,8 +24,11 @@ Audit basis: full read-throughs of all four surfaces in Batch 21
 Batch 17–20 player-wiring batches. Updated in Batch 23 (props
 registry 9 → 15 kinds, presets 6 → 7 on all surfaces),
 Batch 24 (camera-follow row; story-viewer table completion
-closing O1's table gaps; F2 prop-duplicate fix), and Batch 25
-(weather + fade-cuts rows — PARITY-WEATHER §9).
+closing O1's table gaps; F2 prop-duplicate fix), Batch 25
+(weather + fade-cuts rows — PARITY-WEATHER §9), and Batch 26
+(held-props row — PARITY-HELD §12; stale duplicate prop-kind
+blocks removed from the playground and the export template —
+the final census is 15 unique kinds on all four surfaces).
 
 ## Coverage table
 
@@ -44,6 +47,7 @@ closing O1's table gaps; F2 prop-duplicate fix), and Batch 25
 | Scenes / cuts (multi-scene stories) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Weather (Batch 25 — `weather rain\|snow`, deterministic screen-space field) | Implemented (playback — `weatherElements` formulas + active-scene rule; no compiler on this surface) | Implemented + compile **gated** (Batch 25: `weather` block line port; `the-storm` + `snow-day` are pinned INLINE corpus stories) + playback (field drawn after the world group, before the fade overlay) | Implemented + compile **gated** (Batch 25: `weather` block line port; pinned INLINE corpus stories) + playback (same draw order) | Implemented (playback — same formulas, screen space after the world, before the fade overlay) |
 | Fade cuts (Batch 25 — `cut … fade <dur>`, fade-through-black) | Implemented (playback — `fadeAlphaAt` triangle law, black rect after weather, under captions) | Implemented + compile **gated** (Batch 25: fade suffix port; the-storm's `fade: 1.2` is byte-pinned by the INLINE corpus) + playback (same overlay law) | Implemented + compile **gated** (Batch 25: fade suffix port; pinned corpus) + playback (same overlay law) | Implemented (playback — same overlay law) |
+| Held props (Batch 26 — `hold <kind>` / `hold none`, right-hand anchor, scale 0.55) | Implemented (playback — sampled hold track drives the held entry after the hands; no compiler on this surface) | Implemented + compile **gated** (Batch 26: verb port incl. the `hold <dur>` disambiguation; `the-gift` is a pinned INLINE corpus story) + playback (held entry drawn after the member's hands) | Implemented + compile **gated** (Batch 26: verb port; pinned corpus) + playback (same entry position) | Implemented (playback — compiled hold keys sampled; held entry after the hands, before the weather field) |
 | Expressions (sampled faces) | Implemented (playback; named-expression resolution n/a — no compiler) | Implemented + compile **gated** (Batch 21 port) | Implemented + compile **gated** (Batch 21 port: verb, face track, head-group override) | Implemented (playback) |
 | yOff / jump | Implemented — **fixed in Batch 21** (was divergent, see F1) | Implemented + compile **gated** | Implemented (verb added in Batch 21) + compile **gated** | Implemented (playback of compiled yOff keys) |
 | Face mirroring (left-facing members) | Implemented | Implemented | Implemented (note N2) | Implemented |
@@ -57,6 +61,15 @@ Notes:
   directly by PARITY-WEATHER §§3–5 (the WEATHER CI job). The
   weather/fade rows above cover the four player surfaces
   against the same laws.
+- **N4 (Batch 26 model surfaces):** the canonical model
+  compilers' hold compile parity, the presence-law sampling,
+  and the render-list entry are gated directly by
+  PARITY-HELD §§3–5 (the HELD CI job); the held-props row
+  above covers the four player surfaces against the same
+  laws. Player PLAYBACK of the held entry is review-only
+  (no pixel gate exists for any surface) — the byte gate for
+  the held entry is the adopted the-gift-t6.5 frame
+  (PARITY-HELD §7).
 - **N1 (story-viewer walk):** its `generateWalkKeys` stamps
   `facing` only on the first generated key, not on every key as
   the canonical generator does. Behaviourally equivalent on this

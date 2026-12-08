@@ -27,6 +27,13 @@
  *           authored scale, default 1.
  *   facing  missing -> previous key's facing; first key: the member's
  *           authored facing, default 'right'.
+ *   hold    missing -> previous key's hold (SPEC-HELD) — but there
+ *           is no scene seed: until the first key that authors hold
+ *           (a prop kind id, or null for explicitly empty-handed)
+ *           the ResolvedKey carries NO hold field at all, and from
+ *           that key on every ResolvedKey carries the latest value.
+ *           Presence is the law: "no hold key yet" and "authored
+ *           empty hands" are different states (absent vs null).
  *   yOff    NOT carried (SPEC-POSES-PLUS): a key without yOff
  *           contributes 0 — "Absent = 0". yOff is a transient offset,
  *           not a state: an airborne member returns to the ground at
@@ -41,7 +48,9 @@
  * ease: 'linear' -> u, 'smooth' -> u*u*(3-2u). Pose fields and the
  * numeric fields x / scale / yOff lerp with the SAME eased u'; facing
  * is a STEP function — the starting key's facing holds for the whole
- * segment. Pose angles lerp plainly, in degrees, with NO
+ * segment. Hold (SPEC-HELD) steps the same way: the starting key's
+ * resolved hold — field included or excluded by the presence law —
+ * is the sampled hold for the whole segment. Pose angles lerp plainly, in degrees, with NO
  * shortest-path wrapping (poses are authored within sane ranges).
  *
  * Purity law: nothing here mutates its inputs. Resolved keys hold
@@ -167,6 +176,10 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
   let x = sceneMember.x;
   let scale = sceneMember.scale ?? 1;
   let facing = sceneMember.facing ?? 'right';
+  // Hold (SPEC-HELD) carries forward like facing once authored, but
+  // starts UNSET — not null: the field stays off the ResolvedKey
+  // until the first key that authors one (see the header law).
+  let hold: string | null | undefined;
 
   if (track.keys.length === 0) {
     return [{ t: 0, pose: clonePose(pose), x, yOff: 0, scale, facing, ease: 'linear' }];
@@ -186,6 +199,9 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
     if (key.facing !== undefined) {
       facing = key.facing;
     }
+    if (key.hold !== undefined) {
+      hold = key.hold;
+    }
     resolved.push({
       t: key.t,
       pose: clonePose(pose),
@@ -195,6 +211,10 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
       yOff: key.yOff ?? 0,
       scale,
       facing,
+      // Hold is present only once some key up to here authored it
+      // (SPEC-HELD presence law); an authored null is a real value
+      // (explicitly empty-handed) and is carried like any other.
+      ...(hold !== undefined ? { hold } : {}),
       ease: key.ease ?? 'linear',
     });
   }
@@ -232,10 +252,26 @@ export function sampleTrack(
   const first = resolvedKeys[0];
   const last = resolvedKeys[resolvedKeys.length - 1];
   if (t <= first.t) {
-    return { memberId, pose: clonePose(first.pose), x: first.x, yOff: first.yOff, scale: first.scale, facing: first.facing };
+    return {
+      memberId,
+      pose: clonePose(first.pose),
+      x: first.x,
+      yOff: first.yOff,
+      scale: first.scale,
+      facing: first.facing,
+      ...(first.hold !== undefined ? { hold: first.hold } : {}),
+    };
   }
   if (t >= last.t) {
-    return { memberId, pose: clonePose(last.pose), x: last.x, yOff: last.yOff, scale: last.scale, facing: last.facing };
+    return {
+      memberId,
+      pose: clonePose(last.pose),
+      x: last.x,
+      yOff: last.yOff,
+      scale: last.scale,
+      facing: last.facing,
+      ...(last.hold !== undefined ? { hold: last.hold } : {}),
+    };
   }
 
   // Find the segment [a, b] with a.t <= t < b.t: the last key at or
@@ -260,5 +296,9 @@ export function sampleTrack(
     yOff: lerp(a.yOff, b.yOff, eased),
     scale: lerp(a.scale, b.scale, eased),
     facing: a.facing,
+    // Hold steps from the STARTING key, exactly like facing, and
+    // keeps the starting key's presence (SPEC-HELD): a hold key
+    // sitting at b changes the sampled hold only from b.t on.
+    ...(a.hold !== undefined ? { hold: a.hold } : {}),
   };
 }

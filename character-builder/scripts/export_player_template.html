@@ -61,6 +61,14 @@
   black overlay alpha at t (a triangle peaking at the cut), and
   the overlay draws after the weather, before captions. Stories
   without weather or fades play exactly as before.
+  SPEC-HELD (Batch 26): a keyframe may carry `hold` — a prop
+  kind id, or null for explicitly empty-handed. Hold is a STEP
+  track like facing/face: the sampled member carries `hold`
+  only once a hold key is in effect, and the held prop draws
+  as part of the member, right after its hands, at the right
+  hand anchor (prop scale 0.55 x member scale, facing-mirrored
+  around the anchor, the prop's bottom-centre at the hand).
+  Stories without hold keys play exactly as before.
   Visual review only; the parity contract lives in src/.
 -->
 <html lang="en">
@@ -482,33 +490,6 @@ const PROP_REGISTRY = {
     { type: 'rect', x: -22, y: 0, w: 40, h: 40, color: '#5B8DB8' },
     { type: 'poly', points: [[-22, 34], [-42, 16], [-42, 6], [-34, 6], [-34, 12], [-14, 24]], color: '#5B8DB8' },
     { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
-  ],
-  'ball': [
-    { type: 'circle', cx: 0, cy: 22, r: 22, color: '#F59F00' },
-    { type: 'poly', points: [[-19, 31], [19, 31], [19, 13], [-19, 13]], color: '#1971C2' },
-  ],
-  'book': [
-    { type: 'rect', x: -26, y: 0, w: 52, h: 64, color: '#3B5BDB' },
-    { type: 'rect', x: -21, y: 5, w: 42, h: 54, color: '#F8F5EC' },
-  ],
-  'flower': [
-    { type: 'rect', x: -2, y: 0, w: 4, h: 62, color: '#2F9E44' },
-    { type: 'circle', cx: 0, cy: 89, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 0, cy: 78, r: 7, color: '#FCC419' },
-  ],
-  'umbrella': [
-    { type: 'poly', points: [[-48, 55], [-45, 66], [-37, 76], [-24, 84], [-12, 88], [0, 90], [12, 88], [24, 84], [37, 76], [45, 66], [48, 55]], color: '#4C6EF5' },
-    { type: 'rect', x: -2, y: 8, w: 4, h: 47, color: '#5D6D7E' },
-    { type: 'poly', points: [[2, 10], [2, 2], [-5, 2], [-5, 6], [-1, 6], [-1, 10]], color: '#5D6D7E' },
-  ],
-  'watering-can': [
-    { type: 'rect', x: -28, y: 0, w: 56, h: 38, color: '#3BC9DB' },
-    { type: 'poly', points: [[26, 20], [45, 38], [49, 31], [29, 13]], color: '#1098AD' },
-    { type: 'poly', points: [[-20, 38], [20, 38], [20, 47], [13, 47], [13, 43], [-13, 43], [-13, 47], [-20, 47]], color: '#1098AD' },
   ],
 };
 
@@ -961,10 +942,11 @@ function resolveCharacter(character) {
 // shapes + the rig's DERIVED groundY (the drawn sole line when
 // shod, else the lower ankle). Body space = torso local space
 // (origin at the neck, +y down). Draw order: legs, feet, torso,
-// arms, hands, head. Shapes: {kind:'poly', pts, fill},
-// {kind:'circle', cx, cy, r, fill}, {kind:'line', pts, colour}.
+// arms, hands, held prop (SPEC-HELD), head. Shapes:
+// {kind:'poly', pts, fill}, {kind:'circle', cx, cy, r, fill},
+// {kind:'line', pts, colour}.
 // =====================================================================
-function buildCharacterShapes(ch, pose) {
+function buildCharacterShapes(ch, pose, holdKind) {
   const shapes = [];
   const anchors = torsoAnchors(ch.torso, pose.torsoBend, pose.torsoLean);
   const legBody = {};
@@ -993,6 +975,7 @@ function buildCharacterShapes(ch, pose) {
   }
   shapes.push({ kind: 'poly', fill: ch.fills.torso,
     pts: sampleTorsoOutline(ch.torso, pose.torsoBend, pose.torsoLean) });
+  let handAnchorR = null; // body-space RIGHT hand anchor (SPEC-HELD)
   for (const side of ['left', 'right']) {
     const sign = side === 'left' ? -1 : 1;
     const shoulder = side === 'left' ? anchors.shoulderL : anchors.shoulderR;
@@ -1006,6 +989,30 @@ function buildCharacterShapes(ch, pose) {
       y: joints.handAnchor.y + perp.y * p.x + joints.dirFore.y * p.y,
     }));
     shapes.push({ kind: 'poly', fill: SKIN, pts: handPts.map(toBody) });
+    if (side === 'right') handAnchorR = toBody(joints.handAnchor);
+  }
+  // Held prop (SPEC-HELD): right after the hands, before the
+  // head. The prop's local bottom-centre sits at the right hand
+  // anchor, at 0.55 scale in body space; drawMember's placement
+  // mapping applies the member scale on top (0.55 x member
+  // scale in stage space) and its x-mirror mirrors the prop
+  // around the anchor, exactly the spec transform.
+  if (typeof holdKind === 'string' && handAnchorR) {
+    const toHeld = (lx, ly) => ({ x: handAnchorR.x + lx * 0.55, y: handAnchorR.y - ly * 0.55 });
+    for (const prim of PROP_REGISTRY[holdKind] ?? []) {
+      if (prim.type === 'rect') {
+        shapes.push({ kind: 'poly', fill: prim.color, pts: [
+          toHeld(prim.x, prim.y), toHeld(prim.x + prim.w, prim.y),
+          toHeld(prim.x + prim.w, prim.y + prim.h), toHeld(prim.x, prim.y + prim.h),
+        ] });
+      } else if (prim.type === 'poly') {
+        shapes.push({ kind: 'poly', fill: prim.color,
+          pts: prim.points.map(([px, py]) => toHeld(px, py)) });
+      } else if (prim.type === 'circle') {
+        const c = toHeld(prim.cx, prim.cy);
+        shapes.push({ kind: 'circle', fill: prim.color, cx: c.x, cy: c.y, r: prim.r * 0.55 });
+      }
+    }
   }
   // Head + REAL face (SPEC-FACES), placed off the neck anchor
   // like the other players: centre = neck - outline's own max
@@ -1054,6 +1061,11 @@ function resolveTrack(track, member) {
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
     face: undefined,
+    // SPEC-HELD: `hold` starts ABSENT (undefined) like face —
+    // a key's hold is a prop kind id or null (explicitly
+    // empty-handed); before the first hold key the member
+    // carries no hold at all.
+    hold: undefined,
     yOff: 0, // SPEC-POSES-PLUS: a key without yOff contributes 0
   };
   return track.keys.map((key) => {
@@ -1063,6 +1075,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
+      hold: key.hold !== undefined ? key.hold : state.hold,
       yOff: key.yOff !== undefined ? key.yOff : state.yOff,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
@@ -1098,6 +1111,7 @@ function sampleTrack(resolvedKeys, t) {
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
     face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
+    hold: a.hold, // STEP too (SPEC-HELD): the held prop never interpolates
     yOff: lerp(a.yOff, b.yOff, e), // SPEC-POSES-PLUS: lerps exactly like x
   };
 }
@@ -1246,6 +1260,10 @@ function sampleStoryFrame(t) {
     // member carries no face and drawMember uses the character's
     // own (from resolveCharacter).
     if (s.face !== undefined) sampled.face = s.face;
+    // SPEC-HELD: same law — the sampled member carries `hold`
+    // only once a hold key is in effect (its value may be null:
+    // explicitly empty-handed after a `hold none`).
+    if (s.hold !== undefined) sampled.hold = s.hold;
     return sampled;
   });
   const dialogue = (STORY.dialogue ?? []).filter(
@@ -1369,7 +1387,10 @@ function drawMember(scene, member) {
   // replaces the character's own face whole.
   if (member.face !== undefined) ch.face = member.face;
   const pose = resolvePoseRef(member.pose ?? 'rest');
-  const { shapes, groundY } = buildCharacterShapes(ch, pose);
+  // SPEC-HELD: the sampled member's hold (a prop kind id, or
+  // null/absent for empty hands) rides into the shape build.
+  const { shapes, groundY } = buildCharacterShapes(ch, pose,
+    typeof member.hold === 'string' ? member.hold : undefined);
   const s = member.scale ?? 1;
   const m = member.facing === 'left' ? -1 : 1;
   const ty = scene.groundLineY - s * groundY + (member.yOff ?? 0);

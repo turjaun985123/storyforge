@@ -72,6 +72,18 @@
  *   head face. A key's `face` is a FULL resolved FaceSpec, never a
  *   partial override — partial edits are merged by the authoring
  *   layer (the DSL compiler) before the key is written.
+ * - hold (SPEC-HELD, Batch 26) is likewise a STEP track: a key may
+ *   author `hold` — a prop kind id (the member holds that prop in
+ *   the right hand) or null (explicitly empty-handed). Resolution
+ *   carries the latest hold key's value forward, but the field has
+ *   a PRESENCE law the other step tracks do not need: the resolved
+ *   / sampled `hold` is present iff at least one key at or before
+ *   the sample time authors one, with that resolved value (string
+ *   or null). Before any hold key the member holds nothing and the
+ *   sampled state carries no `hold` field at all, so a story whose
+ *   keys never author hold samples byte-identically to before this
+ *   batch. Rendering the held prop is a render-list concern (see
+ *   SPEC-HELD "Render"); this layer only resolves and samples it.
  * - yOff (SPEC-POSES-PLUS, Batch 19) is a key's VERTICAL OFFSET in
  *   stage pixels (negative = up). Unlike x it does NOT carry
  *   forward: a key without yOff contributes 0 (SPEC-POSES-PLUS pins
@@ -171,6 +183,22 @@ export interface Keyframe {
    * by the time a face reaches a keyframe it is complete.
    */
   face?: FaceSpec;
+  /**
+   * Held prop (SPEC-HELD): a prop kind id (a key of the prop
+   * registry, e.g. 'book') means the member holds that prop in the
+   * right hand from this key on; `null` means explicitly
+   * empty-handed (the DSL `hold none` writes exactly this — the
+   * string "none" is never stored). Omitted = no change: the
+   * resolved hold carries forward from the previous hold-carrying
+   * key; before any such key the member holds nothing and the
+   * sampled state carries no `hold` field (see the presence law in
+   * the header). During sampling hold is a STEP like facing/face:
+   * it changes exactly at the key's t and never blends. A hold
+   * value that is not a registry kind id is an error (the DSL
+   * compiler's unknown-prop-kind family; story validation checks
+   * hold keys the same way).
+   */
+  hold?: string | null;
   /**
    * Easing of the segment STARTING at this key; default 'linear'.
    * Inert on the last key (no segment starts there).
@@ -363,6 +391,16 @@ export interface ResolvedKey {
   scale: number;
   /** Facing at this key (holds, stepped, across the following segment). */
   facing: Facing;
+  /**
+   * Resolved held prop at this key (SPEC-HELD): the latest hold
+   * value authored by this key or any earlier one — a prop kind id,
+   * or null for explicitly empty-handed. ABSENT when no key up to
+   * and including this one authors `hold` (the presence law: there
+   * is no scene seed for hold — a cast member authors none — so
+   * before the first hold key there is simply nothing to carry).
+   * Once present it is present on every later ResolvedKey.
+   */
+  hold?: string | null;
   /** Easing of the segment starting at this key ('linear' when unauthored). */
   ease: Ease;
 }
@@ -397,4 +435,13 @@ export interface FullMemberState {
   scale: number;
   /** Facing at the sampled time (step function — never blended). */
   facing: Facing;
+  /**
+   * Held prop at the sampled time (SPEC-HELD): the resolved hold
+   * of the segment's starting key — a prop kind id, or null for
+   * explicitly empty-handed. ABSENT when no key at or before the
+   * sampled time authors `hold` (the presence law), which is
+   * everywhere in stories that never author hold — those sample
+   * byte-identically to before this batch.
+   */
+  hold?: string | null;
 }
