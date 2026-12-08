@@ -822,9 +822,15 @@ pub fn validate_scene_props(spec: &SceneSpec) -> Vec<String> {
 /// y-down: the stage top edge is the image of the local TOP edge
 /// (`y + h`), so stage y = `py - (y + h) * scale`.
 fn place_prop(placement: &PropPlacement) -> PlacedProp {
-    let scale = placement.scale.unwrap_or(1.0) as f64;
-    let px = placement.x as f64;
-    let py = placement.y as f64;
+    // Authored f32 values are pinned to 6 decimal places as they
+    // widen to f64 (the same doctrine as the DSL compiler's
+    // cam_num): 2.2f32 widens to 2.20000004768…, which would put
+    // placed coordinates ~2e-6 off the TS/fixture values — beyond
+    // the canonical 6dp pinning the dumps compare at.
+    let pin6 = |v: f32| (v as f64 * 1e6).round() / 1e6;
+    let scale = pin6(placement.scale.unwrap_or(1.0));
+    let px = pin6(placement.x);
+    let py = pin6(placement.y);
     let sx = |lx: f32| (px + lx as f64 * scale) as f32;
     let sy = |ly: f32| (py - ly as f64 * scale) as f32;
     let primitives = prop_primitives(placement.kind)

@@ -137,11 +137,7 @@ fn stage_prim_json(prim: &StagePropPrimitive) -> String {
             h,
             color,
         } => format!(
-            // Canonical JSON names for the STAGE form are
-            // width/height (the fixture / TS place.ts shape); the
-            // Rust struct's fields are w/h. The LOCAL registry form
-            // above keeps w/h, matching the fixture registry dump.
-            "{{\"color\":{},\"height\":{},\"type\":\"rect\",\"width\":{},\"x\":{},\"y\":{}}}",
+            "{{\"color\":{},\"h\":{},\"type\":\"rect\",\"w\":{},\"x\":{},\"y\":{}}}",
             esc(color),
             num(*h),
             num(*w),
