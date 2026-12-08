@@ -13,11 +13,15 @@ This gate pins the two-scene compile (legacy field + cut list),
 the cut-boundary samples, and — the batch's central law — state
 carrying across a cut through the global track.
 
-Status of this document: **UNVERIFIED — CI pending** (Batch 20 in
-flight). The error cases' exact diagnostic wording (§7) is now
-PINNED by the coordinator from the landed compilers; the one
-remaining coordinator completion item is the new SVG frame
-adoption (§6).
+Status of this document: **CI-GREEN — Batch 20 closed** (runs
+47988717844 adoption + 47989157484 pinned verification, 20/20
+jobs step-verified; compile parity canonical-exact, sampling
+pins exact including the state-carry pins, cut semantics §5
+all four cases exact in both backends, error wording §7 exact).
+The frame the-outing-t8 was adopted from run 47988717844 under
+the §6 protocol. Two coordinator fix rounds are part of the
+record: a missed `scenes: None` in a Rust dumper literal, and
+a disclosed fixture sampling-derivation correction (§3).
 
 Fixture: `tests/fixtures/scenes-golden.json`.
 

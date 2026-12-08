@@ -99,7 +99,7 @@ CI job with golden-fixture parity between the TS and Rust backends.
 | 17 | Faces in render — face features (brows, eyes, mouth from the HEAD face model) enter the render list, SVG frames, players and the export template; existing golden frames re-adopted under PARITY-RENDER §2/§9 | **Done — CI green** (`INTEGRATION-FACES.md`) |
 | 18 | Expressions — named expressions (`happy`, `sad`, `surprised`, …) + granular eye/mouth/brow overrides as step-tracked keyframe face state; DSL `face` statements (§3.11 of `DSL.md`) | **Done — CI green** (`INTEGRATION-EXPRESSIONS.md`) |
 | 19 | Poses+ & vertical motion — six new poses (`sit`, `kneel`, `crouch`, `point-right`, `run`, `jump`; library now 11), `Keyframe.yOff` vertical-offset track, DSL `jump for <dur> [height <n>]` sugar (§3.12 of `DSL.md`) | Done — CI green |
-| 20 | Multi-scene stories — several scene blocks per story (built-in or custom) + `cut to <scene>` statements; active-scene sampling with global absolute-time member tracks, so pose/x/face/facing state carries across a cut; example `the-outing` (home → park) (§3.13, §6.4 of `DSL.md`) | In flight — CI pending |
+| 20 | Multi-scene stories — several scene blocks per story (built-in or custom) + `cut to <scene>` statements; active-scene sampling with global absolute-time member tracks, so pose/x/face/facing state carries across a cut; example `the-outing` (home → park) (§3.13, §6.4 of `DSL.md`) | ✅ CI-green |
 
 Per-batch contracts live in `SPEC-*.md`; integration rulings and CI
 evidence in `INTEGRATION-*.md`; the Batch 11 evidence in
