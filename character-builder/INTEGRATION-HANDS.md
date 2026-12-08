@@ -1,6 +1,18 @@
 # HANDS Batch — Integration Report (2026-12-08)
 
-Status: **LANDED — UNVERIFIED (CI round pending)**
+Status: **CI-GREEN 2026-12-08** — run 47954210107 SUCCESS, step-verified (all 4 jobs:
+HEAD/TORSO/ARMS/HANDS; HANDS job: tsc strict, TS + Rust hand dumpers, comparator +
+centre/tip anchor gate). Parity worst: TS-vs-golden ≤0.000001, Rust-vs-golden ≤0.000504
+(soft-square, f32 signed-pow), TS-vs-Rust ≤0.000504, centre/tip ≤0.000327 — all ≪ 0.5.
+Round 1 (run 47954100652) failed tsc strict in all jobs: softSquare.ts radius helpers
+passed narrow Picks to assertUsableSpec — fixed by widening both helpers to
+Pick<HandSpec,'size'|'squashX'|'squashY'>, one consolidated fix push (8c8017c), round 2 green.
+CI wiring landed with this batch: hand.rs in the rust crate (lib.rs + dump_hand_outlines bin),
+scripts/dump_hand_outlines.mjs (fixture inputs verbatim; centre from anchors.ts
+handCentreLocal, tip = outline point 12 per open item 1), scripts/compare_hands.py
+(48 points, ≤0.5, NaN checks, TS-vs-Rust, centre/tip gate + wrist-inside/overlap
+cross-checks), HANDS job in ci.yml, tsconfig.build.json extended to src/parts/hand/**.
+Open items 1–3 below remain as logged (non-blocking).
 
 ## Landed (10 agents, ~3,700 lines + fixture)
 types (102) + registry (178), placement (150), round (143), oval (148), mitten (247),
