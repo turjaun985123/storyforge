@@ -145,17 +145,29 @@ def main():
     rust_map = load(args.rust)
     ts_entry = ts_map.get("the-garden-shift") or {}
     rust_entry = rust_map.get("the-garden-shift") or {}
-    cli_story = load(Path(args.cli_dir) / "the-garden-shift.json")["story"]
+    # The CLI writes the bare StorySpec (no wrapper object).
+    cli_story = load(Path(args.cli_dir) / "the-garden-shift.json")
     check("TS compile == expectedStory", canon(ts_entry.get("story")) == canon(expected))
     check("Rust compile == expectedStory", canon(rust_entry.get("story")) == canon(expected))
     check("CLI compile == expectedStory", canon(cli_story) == canon(expected))
+    # No ERROR diagnostics (warnings are legitimate validator
+    # output — the garden-shift cast draws cast.mayOverflowStage
+    # warnings in TS; the established errors_of law reads a
+    # missing severity as 'error', which is also how the Rust
+    # dump_dsl diagnostics arrive: {line, message} only).
     check(
-        "TS compile diagnostics empty",
-        ts_entry.get("diagnostics") == [],
+        "TS compile has no error diagnostics",
+        not any(
+            d.get("severity", "error") == "error"
+            for d in (ts_entry.get("diagnostics") or [])
+        ),
     )
     check(
-        "Rust compile diagnostics empty",
-        rust_entry.get("diagnostics") == [],
+        "Rust compile has no error diagnostics",
+        not any(
+            d.get("severity", "error") == "error"
+            for d in (rust_entry.get("diagnostics") or [])
+        ),
     )
 
     # Gate 3: error cases — verdict parity only, read from the
@@ -164,7 +176,7 @@ def main():
         for backend, cmap in (("TS", ts_map), ("Rust", rust_map)):
             entry = cmap.get(f"err-{case['name']}") or {}
             diags = entry.get("diagnostics") or []
-            has_error = any(d.get("severity") == "error" for d in diags)
+            has_error = any(d.get("severity", "error") == "error" for d in diags)
             check(
                 f"error case {case['name']} fails in {backend} (verdict only)",
                 entry.get("story") is None and has_error,
