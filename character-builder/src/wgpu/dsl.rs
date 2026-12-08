@@ -1333,9 +1333,24 @@ struct CameraKeyBuilder {
     line: usize,
 }
 
+/// Convert an authored camera number (parsed as f32) to the
+/// f64 stored on a CameraKey, pinned to the canonical 6-decimal
+/// surface. A raw `as f64` cast carries the f32 representation
+/// error up (1.6 -> 1.60000002384...), which the 6dp canonical
+/// pin in the dumpers hides for compiled bytes but the SAMPLER
+/// then multiplies through: the PARITY-CAMERA section 5 screen
+/// transform is exact after pinning, and an unpinned zoom lands
+/// one 6dp step off (489.807604 vs 489.807605). Authored DSL
+/// numbers live on the 6dp surface (the same doctrine as
+/// dump_dsl.rs's num64 pinning and the AGENT-TEST F5 f64
+/// ruling), so pin at conversion time.
+fn cam_num(v: f32) -> f64 {
+    ((v as f64) * 1e6).round() / 1e6
+}
+
 fn blank_camera_key(t: f32) -> CameraKey {
     CameraKey {
-        t: t as f64,
+        t: cam_num(t),
         x: 0.0,
         y: 0.0,
         zoom: 1.0,
@@ -1634,9 +1649,9 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                         continue;
                     }
                     let mut key = blank_camera_key(t);
-                    key.x = x as f64;
-                    key.y = y as f64;
-                    key.zoom = zoom as f64;
+                    key.x = cam_num(x);
+                    key.y = cam_num(y);
+                    key.zoom = cam_num(zoom);
                     merge_camera_key(&mut cam_keys, key, line, &mut errors);
                     cam_tracked = (x, y, zoom);
                 }
@@ -1657,9 +1672,9 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     // easing the segment it starts when
                     // `smooth` is authored (rule 17).
                     let mut start = blank_camera_key(t);
-                    start.x = cam_tracked.0 as f64;
-                    start.y = cam_tracked.1 as f64;
-                    start.zoom = cam_tracked.2 as f64;
+                    start.x = cam_num(cam_tracked.0);
+                    start.y = cam_num(cam_tracked.1);
+                    start.zoom = cam_num(cam_tracked.2);
                     if smooth {
                         start.ease = Some(Ease::Smooth);
                     }
@@ -1667,9 +1682,9 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     // Target key at t + dur (no ease: no
                     // segment is authored to start there).
                     let mut end = blank_camera_key(t + dur);
-                    end.x = x as f64;
-                    end.y = y as f64;
-                    end.zoom = zoom as f64;
+                    end.x = cam_num(x);
+                    end.y = cam_num(y);
+                    end.zoom = cam_num(zoom);
                     merge_camera_key(&mut cam_keys, end, line, &mut errors);
                     cam_tracked = (x, y, zoom);
                 }
