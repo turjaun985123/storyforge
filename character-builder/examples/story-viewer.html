@@ -341,15 +341,45 @@ function sampleArmOutline(type, pose, segments = 64) {
 // hand overlaps the wrist; outline point mapped into arm space as
 // anchor + perpLeft(dirFore) * p.x + dirFore * p.y.
 const HAND_TYPES = {
-  'round':     { size: 13, fx: 1.00, fy: 1.00 },
-  'kid-round': { size: 10, fx: 1.00, fy: 1.00 },
-  'long':      { size: 13, fx: 0.80, fy: 1.30 },
+  'round':      { size: 13, fx: 1.00, fy: 1.00 },
+  'oval':       { size: 13, fx: 0.88, fy: 1.12 },
+  'mitten':     { size: 13, fx: 0.95, fy: 1.05, thumb: { dx: 0.78, dy: -0.10, r: 0.42 } },
+  'soft-square': { size: 13, fx: 1.00, fy: 1.00, n: 3.2 },
+  'kid-round':  { size: 10, fx: 1.00, fy: 1.00 },
+  'long':       { size: 13, fx: 0.80, fy: 1.30 },
 };
 function sampleHandOutline(type, segments = 48) {
   const pts = [], centre = { x: 0, y: type.size * 0.72 };
   for (let i = 0; i < segments; i++) {
     const a = (2 * Math.PI * i) / segments;
-    pts.push({ x: centre.x + Math.cos(a) * type.size * type.fx, y: centre.y + Math.sin(a) * type.size * type.fy });
+    const c = Math.cos(a), s = Math.sin(a);
+    if (type.thumb) {
+      // Mitten (port of src/parts/hand/mitten.ts): palm ellipse
+      // (fx/fy semi-axes) merged with the thumb circle by
+      // max-radius-per-angle from the hand centre; the thumb's far
+      // ray-circle root contributes only where the ray hits it.
+      const ax = type.fx * type.size, by = type.fy * type.size;
+      let r = 1 / Math.sqrt((c / ax) ** 2 + (s / by) ** 2);
+      const dx = type.thumb.dx * type.size, dy = type.thumb.dy * type.size;
+      const rt = type.thumb.r * type.size;
+      const along = c * dx + s * dy;
+      const disc = along * along - (dx * dx + dy * dy - rt * rt);
+      if (disc >= 0) {
+        const far = along + Math.sqrt(disc);
+        if (far > 0) r = Math.max(r, far);
+      }
+      pts.push({ x: centre.x + r * c, y: centre.y + r * s });
+    } else if (type.n) {
+      // Soft-square (port of src/parts/hand/softSquare.ts):
+      // superellipse shaping, signed power 2/n on cos/sin.
+      const e = 2 / type.n;
+      pts.push({
+        x: centre.x + Math.sign(c) * Math.pow(Math.abs(c), e) * type.size * type.fx,
+        y: centre.y + Math.sign(s) * Math.pow(Math.abs(s), e) * type.size * type.fy,
+      });
+    } else {
+      pts.push({ x: centre.x + c * type.size * type.fx, y: centre.y + s * type.size * type.fy });
+    }
   }
   return pts;
 }
@@ -400,7 +430,12 @@ function sampleLegOutline(type, pose, segments = 64) {
 // soleY = height - 4; centre (0.16 * length, soleY - height/2 + 4);
 // rx = 0.60 * length, ry = height * ryFactor. Ground-aligned attach.
 const FOOT_TYPES = {
-  'shoe': { length: 27, height: 12, n: 3.0, ryFactor: 0.55 },
+  'round-toe': { length: 27, height: 12, n: 2.4, ryFactor: 0.52 },
+  'shoe':      { length: 27, height: 12, n: 3.0, ryFactor: 0.55 },
+  'sneaker':   { length: 27, height: 12, n: 2.8, ryFactor: 0.62 },
+  'boot':      { length: 27, height: 26, n: 2.6, ryFactor: 1.05 },
+  'kid-shoe':  { length: 19, height: 12, n: 2.6, ryFactor: 0.55 },
+  'sandal':    { length: 27, height: 12, n: 3.4, ryFactor: 0.34 },
 };
 const ANKLE_DROP = 4;
 function sampleFootOutline(type, segments = 48) {
@@ -430,9 +465,31 @@ const PRESETS = {
   'kid': {
     head: 'round', torso: 'kid', arm: 'kid', hand: 'kid-round', leg: 'kid', foot: null,
     fills: { torso: '#4ab5a5', arm: '#4ab5a5', leg: '#3f6a80' } },
+  'elder': {
+    head: 'oval-tall', torso: 'slim', arm: 'elder-thin', hand: 'round', leg: 'elder-thin', foot: null,
+    fills: { torso: '#8a7f95', arm: '#9a8fa8', leg: '#5a5a66' } },
   'broad-worker': {
     head: 'round', torso: 'broad', arm: 'muscular', hand: 'round', leg: 'muscular', foot: 'shoe',
     fills: { torso: '#8c5a4a', arm: '#b5894a', leg: '#4a4a55' } },
+  'round-belly-dad': {
+    head: 'round', torso: 'round-belly', arm: 'regular', hand: 'round', leg: 'regular', foot: null,
+    fills: { torso: '#c47b58', arm: '#8fa653', leg: '#4a5d7e' } },
+  'tall-slim': {
+    head: 'long', torso: 'slim', arm: 'long', hand: 'long', leg: 'long', foot: null,
+    fills: { torso: '#7a6ac0', arm: '#8a7ad0', leg: '#44506e' } },
+  // SPEC-PROPS-PLUS §2 (Batch 23): the second child — kid-family
+  // parts on an oval-tall head, footless, carrying its own default
+  // face (happy-arc eyes, smile mouth, raised brows) in the head
+  // spec, exactly as src/character/presets.ts carries it;
+  // buildHeadGroup honours preset.face over the head-type default.
+  'youngster': {
+    head: 'oval-tall', torso: 'kid', arm: 'kid', hand: 'kid-round', leg: 'kid', foot: null,
+    face: {
+      eyes: { style: 'happy-arc', openness: 1, gazeX: 0, gazeY: 0, spacing: 0.38, y: -0.14 },
+      mouth: { style: 'smile', openness: 0, width: 0.42, y: 0.42 },
+      brows: { style: 'raised', raise: 0.5, y: -0.42 },
+    },
+    fills: { torso: '#e2725b', arm: '#e8846b', leg: '#5b4a7a' } },
 };
 
 // Poses (SPEC-ASSEMBLY CharacterPose; degrees). Kebab-case ids are
@@ -794,17 +851,25 @@ const THE_OUTING = {
 const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK, 'the-wave-zoom': THE_WAVE_ZOOM, 'homecoming': HOMECOMING, 'the-outing': THE_OUTING };
 
 // =====================================================================
-// CAMERA (SPEC-CAMERA): sampleCamera(s, t) -> { x, y, zoom }, the
-// frame centre in stage coords and the zoom factor. Keys sorted by
-// t; before the first key -> first key's state; after the last ->
-// last key's state; between keys x/y/zoom lerp with the STARTING
-// key's ease ('smooth': u*u*(3-2u), else linear). No keys ->
-// { x: 540, y: 960, zoom: 1 }. The centre is clamped at sample
-// time: frame size = (1080 / zoom) x (1920 / zoom); if the frame
-// fits the stage on an axis, the centre clamps into
-// [frame/2, stage - frame/2] on that axis; if the frame is larger
-// than the stage on an axis (zoom < 1), the centre is the stage
-// centre on that axis (540 / 960).
+// CAMERA (SPEC-CAMERA + SPEC-CAMERA-FOLLOW): sampleCamera(s, t)
+// -> { x, y, zoom }, the frame centre in stage coords and the
+// zoom factor. Keys sorted by t. Every key resolves to a centre
+// FUNCTION of t: a static key is the constant (x, y); a FOLLOW
+// key (SPEC-CAMERA-FOLLOW) is (memberX(t), activeSceneGroundY -
+// 400) — its authored x/y are nominal (written at key time) and
+// are ignored while follow is active. Before the first key its
+// function holds; after the last -> its function holds (a
+// trailing follow key follows forever); between keys the two
+// endpoint functions are BOTH evaluated at t and lerped with the
+// STARTING key's ease ('smooth': u*u*(3-2u), else linear) —
+// static->static reproduces the SPEC-CAMERA law exactly. Zoom
+// lerps the same way between key zooms (follow keys always carry
+// an explicit zoom). No keys -> { x: 540, y: 960, zoom: 1 }. The
+// centre is clamped at sample time: frame size = (1080 / zoom) x
+// (1920 / zoom); if the frame fits the stage on an axis, the
+// centre clamps into [frame/2, stage - frame/2] on that axis; if
+// the frame is larger than the stage on an axis (zoom < 1), the
+// centre is the stage centre on that axis (540 / 960).
 // =====================================================================
 function clampCameraCentre(state) {
   const fw = 1080 / state.zoom;
@@ -815,22 +880,45 @@ function clampCameraCentre(state) {
     zoom: state.zoom,
   };
 }
+// SPEC-CAMERA-FOLLOW: the follow target at t — the member's
+// sampled x (its resolved track, else its authored x in the
+// first scene that casts it) and the ground line of the scene
+// active at t. Undefined for an unknown member (the compiler
+// rejects those; sampleCamera then uses the key's nominal x/y).
+function followTargetAt(s, id, t) {
+  const tracks = s === story ? resolvedTracks : resolveTracksFor(s);
+  const resolved = tracks.get(id);
+  const member = findSceneMember(s, id);
+  if (!resolved && !member) return undefined;
+  return {
+    x: resolved ? sampleTrack(resolved, t).x : member.x,
+    groundY: activeSceneAt(s, t).groundLineY,
+  };
+}
 function sampleCamera(s, t) {
   const keys = [...(s.camera ?? [])].sort((a, b) => a.t - b.t);
   if (keys.length === 0) return { x: 540, y: 960, zoom: 1 };
   const tc = Math.min(Math.max(t, 0), s.duration);
-  if (tc <= keys[0].t) return clampCameraCentre(keys[0]);
+  const keyCentre = (key) => {
+    if (key.follow !== undefined) {
+      const target = followTargetAt(s, key.follow, tc);
+      if (target) return { x: target.x, y: target.groundY - 400, zoom: key.zoom };
+    }
+    return { x: key.x, y: key.y, zoom: key.zoom };
+  };
+  if (tc <= keys[0].t) return clampCameraCentre(keyCentre(keys[0]));
   const last = keys[keys.length - 1];
-  if (tc >= last.t) return clampCameraCentre(last);
+  if (tc >= last.t) return clampCameraCentre(keyCentre(last));
   let i = 0;
   while (i < keys.length - 2 && keys[i + 1].t <= tc) i++;
   const a = keys[i], b = keys[i + 1];
   const u = (tc - a.t) / (b.t - a.t);
   const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
+  const ca = keyCentre(a), cb = keyCentre(b);
   return clampCameraCentre({
-    x: lerp(a.x, b.x, e),
-    y: lerp(a.y, b.y, e),
-    zoom: lerp(a.zoom, b.zoom, e),
+    x: lerp(ca.x, cb.x, e),
+    y: lerp(ca.y, cb.y, e),
+    zoom: lerp(ca.zoom, cb.zoom, e),
   });
 }
 // Stage -> screen transform (SPEC-CAMERA), screen is 1080 x 1920:
@@ -1417,33 +1505,6 @@ const PROP_KINDS = {
     { type: 'rect', x: -22, y: 0, w: 40, h: 40, color: '#5B8DB8' },
     { type: 'poly', points: [[-22, 34], [-42, 16], [-42, 6], [-34, 6], [-34, 12], [-14, 24]], color: '#5B8DB8' },
     { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
-  ],
-  'ball': [
-    { type: 'circle', cx: 0, cy: 22, r: 22, color: '#F59F00' },
-    { type: 'poly', points: [[-19, 31], [19, 31], [19, 13], [-19, 13]], color: '#1971C2' },
-  ],
-  'book': [
-    { type: 'rect', x: -26, y: 0, w: 52, h: 64, color: '#3B5BDB' },
-    { type: 'rect', x: -21, y: 5, w: 42, h: 54, color: '#F8F5EC' },
-  ],
-  'flower': [
-    { type: 'rect', x: -2, y: 0, w: 4, h: 62, color: '#2F9E44' },
-    { type: 'circle', cx: 0, cy: 89, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -6, cy: 69, r: 9, color: '#E64980' },
-    { type: 'circle', cx: -10, cy: 81, r: 9, color: '#E64980' },
-    { type: 'circle', cx: 0, cy: 78, r: 7, color: '#FCC419' },
-  ],
-  'umbrella': [
-    { type: 'poly', points: [[-48, 55], [-45, 66], [-37, 76], [-24, 84], [-12, 88], [0, 90], [12, 88], [24, 84], [37, 76], [45, 66], [48, 55]], color: '#4C6EF5' },
-    { type: 'rect', x: -2, y: 8, w: 4, h: 47, color: '#5D6D7E' },
-    { type: 'poly', points: [[2, 10], [2, 2], [-5, 2], [-5, 6], [-1, 6], [-1, 10]], color: '#5D6D7E' },
-  ],
-  'watering-can': [
-    { type: 'rect', x: -28, y: 0, w: 56, h: 38, color: '#3BC9DB' },
-    { type: 'poly', points: [[26, 20], [45, 38], [49, 31], [29, 13]], color: '#1098AD' },
-    { type: 'poly', points: [[-20, 38], [20, 38], [20, 47], [13, 47], [13, 43], [-13, 43], [-13, 47], [-20, 47]], color: '#1098AD' },
   ],
 };
 function buildPropGroup(placement) {

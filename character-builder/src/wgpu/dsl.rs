@@ -59,6 +59,7 @@
 //! at <t>: camera set <x> <y> zoom <z>
 //! at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
 //! at <t>: camera reset
+//! at <t>: camera follow <member> [zoom <z>] [smooth]
 //!
 //! at <t>: cut to <scene-name>
 //! ```
@@ -111,6 +112,12 @@
 //! because the canonical props-golden both-scene-forms case
 //! pins mixing as an error and fixtures win over
 //! SPEC-SCENES' per-block-form prose.)
+//!
+//! The CAMERA-FOLLOW batch (SPEC-CAMERA-FOLLOW, Batch 24)
+//! adds the `camera follow` action — rule 22 below. It is
+//! likewise additive: a script with no `camera follow`
+//! compiles byte-identically to before — its camera keys
+//! gain NO `follow` field.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -510,6 +517,46 @@
 //!     sorted by t. A story with no cut — however many blocks
 //!     it declares — keeps `scenes` absent and compiles
 //!     byte-identically to its single-scene reading.
+//! 22. CAMERA FOLLOW (Batch 24, SPEC-CAMERA-FOLLOW; the TS
+//!     compiler's R17). `camera follow <member> [zoom <z>]
+//!     [smooth]` — the parser's suffixes may arrive in either
+//!     order, each at most once — authors ONE camera key at t
+//!     carrying `follow: <memberId>` (the story model's
+//!     `CameraKey.follow`). The key's x / y are NOMINAL ONLY
+//!     (the fields stay present for shape stability; sampling
+//!     ignores them while follow is active): x is the followed
+//!     member's TRACKED x at this statement (file order,
+//!     rule 3), and y is the ground-based centre of the scene
+//!     ACTIVE at t — the last compiled cut with cut.t <= t,
+//!     else the opening scene — as `ground_line_y - 400`,
+//!     mirroring the sampling law's target formula. The key
+//!     always carries an EXPLICIT zoom: the authored
+//!     `zoom <z>` when given, else the tracked camera zoom;
+//!     an authored zoom passes rule 17's range check like any
+//!     camera zoom. `smooth` writes `Ease::Smooth` onto the
+//!     created key (the starting-key ease, as for every camera
+//!     verb). An unknown member earns the unknown-member
+//!     diagnostic, worded exactly like a member statement's
+//!     (the union-cast wording in multi-scene stories). The
+//!     tracked camera state gains the follow target beside
+//!     x/y/zoom: `set` / `reset` clear it (they write static
+//!     keys), a later `follow` replaces it, and a `move`
+//!     issued WHILE FOLLOWING writes its start key as a
+//!     follow key for the same member (its nominal x/y
+//!     refreshed at the move's t, its zoom the tracked zoom)
+//!     before writing the static target key and clearing the
+//!     follow — under the function-evaluation sampling law
+//!     this makes the segment before the move pure follow and
+//!     the move's own segment a glide from the live member
+//!     position to the target. The merge law (rule 17) covers
+//!     `follow` as a partial field beside `ease`: a key
+//!     carrying follow merges it into an equal-t key that has
+//!     none, the same target merges silently, and two
+//!     DIFFERENT targets at one t are a conflict diagnostic
+//!     naming both lines; a key WITHOUT follow never clears
+//!     an existing key's follow. Follow keys otherwise behave
+//!     exactly like camera keys: sorted by t at emission, and
+//!     the absent-`camera` law is unchanged.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -705,6 +752,17 @@ enum Action {
         y: f64,
         zoom: f64,
         dur: f64,
+        smooth: bool,
+    },
+    /// CAMERA-FOLLOW batch `camera follow <member>
+    /// [zoom <z>] [smooth]` (rule 22): one camera key at t
+    /// following the named cast member. `zoom` is `None`
+    /// when the statement omits it — compilation resolves
+    /// the tracked camera zoom (a follow key always carries
+    /// an explicit zoom).
+    CameraFollow {
+        member: String,
+        zoom: Option<f64>,
         smooth: bool,
     },
     /// MULTI-SCENE batch `cut to <scene-name>` (rule 21): a
@@ -1781,6 +1839,8 @@ fn parse_camera_frame(
 /// <dur> [smooth]`, and `reset` — which expands HERE, at parse
 /// time (mirroring the TS parser), to the equivalent `set`
 /// (540, 960, zoom 1), so compilation only ever sees set/move.
+/// Batch 24 adds `follow <member> [zoom <z>] [smooth]`
+/// (rule 22), parsed by its own arm below.
 fn parse_camera_action(
     verb: &str,
     rest: &[Tok],
@@ -1855,9 +1915,62 @@ fn parse_camera_action(
                 smooth,
             })
         }
+        "follow" => {
+            // rest: ["<member>", ["zoom", "<z>"], ["smooth"]]
+            // — the suffixes may arrive in either order, each
+            // at most once (mirroring the TS parser).
+            if rest.is_empty() {
+                errors.push(format!(
+                    "line {line}: malformed 'camera follow' (expected 'camera follow <member> [zoom <z>] [smooth]')"
+                ));
+                return None;
+            }
+            let member = rest[0].text().to_string();
+            let mut zoom: Option<f64> = None;
+            let mut smooth = false;
+            let mut idx = 1;
+            while idx < rest.len() {
+                let tok = rest[idx].text();
+                if tok == "zoom" && zoom.is_none() {
+                    if idx + 1 >= rest.len() {
+                        errors.push(format!(
+                            "line {line}: malformed 'camera follow' (expected 'zoom <z>' after 'zoom')"
+                        ));
+                        return None;
+                    }
+                    match parse_num(rest[idx + 1].text()) {
+                        Some(v) => zoom = Some(v),
+                        None => {
+                            errors.push(format!(
+                                "line {line}: invalid number '{}' in 'camera follow' (expected a finite number)",
+                                rest[idx + 1].text()
+                            ));
+                            return None;
+                        }
+                    }
+                    idx += 2;
+                } else if tok == "smooth" && !smooth {
+                    smooth = true;
+                    idx += 1;
+                } else {
+                    break;
+                }
+            }
+            if idx != rest.len() {
+                errors.push(format!(
+                    "line {line}: malformed 'camera follow' (expected 'camera follow <member> [zoom <z>] [smooth]')"
+                ));
+                return None;
+            }
+            Some(Action::CameraFollow {
+                member,
+                zoom,
+                smooth,
+            })
+        }
         other => {
             errors.push(format!(
-                "line {line}: unknown camera action '{other}' for subject 'camera' (expected 'set', 'move', or 'reset')"
+                "line {line}: unknown camera action '{other}' for subject 'camera' (expected 'set', 'move', 'reset', or 'follow')"
             ));
             None
         }
@@ -2283,7 +2396,48 @@ fn blank_camera_key(t: f64) -> CameraKey {
         y: 0.0,
         zoom: 1.0,
         ease: None,
+        follow: None,
     }
+}
+
+/// The ground line of the scene ACTIVE at time `t`
+/// (rule 22): the last compiled cut with cut.t <= t, else the
+/// opening scene. `cuts` holds only the cuts compiled SO FAR
+/// (file order — the compiler's tracked-state doctrine), so a
+/// cut authored later in the file is not seen here even when
+/// its t is earlier.
+fn active_ground_y(opening: &SceneSpec, cuts: &[(f64, usize, SceneSpec)], t: f64) -> f64 {
+    let mut ground = opening.ground_line_y;
+    let mut best_t = f64::NEG_INFINITY;
+    for (ct, _, cut_scene) in cuts {
+        if *ct <= t && *ct > best_t {
+            best_t = *ct;
+            ground = cut_scene.ground_line_y;
+        }
+    }
+    ground
+}
+
+/// The NOMINAL (x, y) a follow key carries (rule 22): the
+/// followed member's tracked x at this statement, and the
+/// active scene's ground-based centre `ground_line_y - 400`
+/// (the sampling law's target formula, frozen at the key's
+/// t). Both pinned through `cam_num` like every camera value.
+fn follow_nominal(
+    work: &HashMap<String, MemberWork>,
+    opening: &SceneSpec,
+    cuts: &[(f64, usize, SceneSpec)],
+    member: &str,
+    t: f64,
+) -> (f64, f64) {
+    let tracked_x = work
+        .get(member)
+        .map(|w| w.tracked_x)
+        .unwrap_or(0.0);
+    (
+        cam_num(tracked_x),
+        cam_num(active_ground_y(opening, cuts, t) - 400.0),
+    )
 }
 
 /// Merge `new_key` into the camera key list (rule 17): the
@@ -2292,7 +2446,11 @@ fn blank_camera_key(t: f64) -> CameraKey {
 /// only when those fields agree; a field set to a different
 /// value is a diagnostic naming both lines. `ease` is the one
 /// partial field: it fills in when absent, and conflicts when
-/// two different eases meet.
+/// two different eases meet. `follow` (rule 22) is the second
+/// partial field, with the same shape: a key carrying follow
+/// fills it into an equal-t key that has none, the same
+/// target merges silently, two different targets conflict,
+/// and a key WITHOUT follow never clears an existing one.
 fn merge_camera_key(
     keys: &mut Vec<CameraKeyBuilder>,
     new_key: CameraKey,
@@ -2340,6 +2498,18 @@ fn merge_camera_key(
             }
             Some(_) => {}
             None => ek.ease = Some(ease),
+        }
+    }
+    if let Some(follow) = new_key.follow {
+        match &ek.follow {
+            Some(ef) if *ef != follow => {
+                errors.push(format!(
+                    "line {line}: conflicting follow for camera at t={} (already set on line {first_line})",
+                    fmt_num(t as f64)
+                ));
+            }
+            Some(_) => {}
+            None => ek.follow = Some(follow),
         }
     }
 }
@@ -3146,9 +3316,12 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
 
     // Camera track (rule 17): keys under construction, plus the
     // tracked current frame (file order), seeded at the static
-    // full-stage frame { x: 540, y: 960, zoom: 1 }.
+    // full-stage frame { x: 540, y: 960, zoom: 1 }. Batch 24
+    // (rule 22): the tracked state gains the follow target
+    // beside the frame — `None` while the camera is static.
     let mut cam_keys: Vec<CameraKeyBuilder> = Vec::new();
     let mut cam_tracked: (f64, f64, f64) = (540.0, 960.0, 1.0);
+    let mut cam_tracked_follow: Option<String> = None;
 
     for stmt in &stmts {
         let (line, t, member_id, action) = match stmt {
@@ -3247,6 +3420,61 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     key.zoom = cam_num(zoom);
                     merge_camera_key(&mut cam_keys, key, line, &mut errors);
                     cam_tracked = (x, y, zoom);
+                    // Rule 22: a static key ends any follow.
+                    cam_tracked_follow = None;
+                }
+                Action::CameraFollow {
+                    member: follow_member,
+                    zoom,
+                    smooth,
+                } => {
+                    // Rule 22: the followed name must be a cast
+                    // member — the unknown-member diagnostic,
+                    // worded exactly like a member statement's.
+                    if !union_cast.iter().any(|m| m.id == follow_member) {
+                        if single_block {
+                            let known: Vec<&str> =
+                                scene.cast.iter().map(|m| m.id.as_str()).collect();
+                            errors.push(format!(
+                                "line {line}: unknown member '{follow_member}' (not a cast member of scene '{}'; cast: {})",
+                                scene.name,
+                                known.join(", ")
+                            ));
+                        } else {
+                            let known: Vec<&str> =
+                                union_cast.iter().map(|m| m.id.as_str()).collect();
+                            errors.push(format!(
+                                "line {line}: unknown member '{follow_member}' (not a cast member of any scene in this story; cast: {})",
+                                known.join(", ")
+                            ));
+                        }
+                        continue;
+                    }
+                    // The key always carries an explicit zoom:
+                    // the authored one (range-checked like any
+                    // camera zoom) or the tracked camera zoom.
+                    let zoom = match zoom {
+                        Some(z) => {
+                            if !check_camera_zoom(line, z, &mut errors) {
+                                continue;
+                            }
+                            z
+                        }
+                        None => cam_tracked.2,
+                    };
+                    let (nx, ny) =
+                        follow_nominal(&work, &scene, &cuts, &follow_member, t);
+                    let mut key = blank_camera_key(t);
+                    key.x = nx;
+                    key.y = ny;
+                    key.zoom = cam_num(zoom);
+                    key.follow = Some(follow_member.clone());
+                    if smooth {
+                        key.ease = Some(Ease::Smooth);
+                    }
+                    merge_camera_key(&mut cam_keys, key, line, &mut errors);
+                    cam_tracked = (nx, ny, zoom);
+                    cam_tracked_follow = Some(follow_member);
                 }
                 Action::CameraMove {
                     x,
@@ -3263,11 +3491,30 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     }
                     // Start key: the tracked current frame,
                     // easing the segment it starts when
-                    // `smooth` is authored (rule 17).
+                    // `smooth` is authored (rule 17). Rule 22:
+                    // a move issued WHILE FOLLOWING writes its
+                    // start key as a follow key for the same
+                    // member — nominal x/y refreshed at the
+                    // move's t, zoom the tracked zoom — so the
+                    // segment before the move stays pure follow
+                    // and this segment glides from the live
+                    // member position to the target.
                     let mut start = blank_camera_key(t);
-                    start.x = cam_num(cam_tracked.0);
-                    start.y = cam_num(cam_tracked.1);
-                    start.zoom = cam_num(cam_tracked.2);
+                    match &cam_tracked_follow {
+                        Some(follow_member) => {
+                            let (nx, ny) =
+                                follow_nominal(&work, &scene, &cuts, follow_member, t);
+                            start.x = nx;
+                            start.y = ny;
+                            start.zoom = cam_num(cam_tracked.2);
+                            start.follow = Some(follow_member.clone());
+                        }
+                        None => {
+                            start.x = cam_num(cam_tracked.0);
+                            start.y = cam_num(cam_tracked.1);
+                            start.zoom = cam_num(cam_tracked.2);
+                        }
+                    }
                     if smooth {
                         start.ease = Some(Ease::Smooth);
                     }
@@ -3280,11 +3527,14 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     end.zoom = cam_num(zoom);
                     merge_camera_key(&mut cam_keys, end, line, &mut errors);
                     cam_tracked = (x, y, zoom);
+                    // Rule 22: the move's static target ends
+                    // any follow.
+                    cam_tracked_follow = None;
                 }
                 _ => {
                     // The parser only ever pairs the `camera`
-                    // subject with camera actions (set / move,
-                    // with reset pre-expanded to set).
+                    // subject with camera actions (set / move /
+                    // follow, with reset pre-expanded to set).
                 }
             }
             continue;
@@ -3807,7 +4057,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     },
                 ));
             }
-            Action::CameraSet { .. } | Action::CameraMove { .. } => {
+            Action::CameraSet { .. } | Action::CameraMove { .. } | Action::CameraFollow { .. } => {
                 // Unreachable: camera actions are compiled in
                 // the `member_id == "camera"` branch above, and
                 // the parser only ever pairs them with the

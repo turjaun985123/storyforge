@@ -17,6 +17,11 @@ expectedStory):
   the-news   -> tests/fixtures/expressions-golden.json
   the-jump   -> tests/fixtures/poses-plus-golden.json
   the-outing -> tests/fixtures/scenes-golden.json
+  the-follow -> tests/fixtures/camera-follow-golden.json
+    (Batch 24: the camera-follow story joins the corpus as a
+    PINNED-expectation script — each page's compiled camera array,
+    follow keys and nominal values included, must byte-equal the
+    fixture's expectedStory.)
 
 EPISODE CORPUS (Batch 22 — expectations from
 tests/fixtures/episode-golden.json):
@@ -118,11 +123,12 @@ CI WIRING (coordinator):
       [--playground-harness scripts/inline_playground.mjs] \
       [--agent-stories-harness scripts/inline_agent_stories.mjs] \
       [--canonical-out <canonical-bundle.json>]
-  (--gen writes the eleven input .story files — the four canonical
-  scripts verbatim from their fixtures, the five episode scripts
-  verbatim from episode-golden.json, plus the two error scripts —
-  into <workdir>. Without --gen-dir the comparator regenerates the
-  same inputs into a temporary directory itself.)
+  (--gen writes the thirteen input .story files — the five
+  canonical scripts verbatim from their fixtures, the five episode
+  scripts verbatim from episode-golden.json, the kite-day example,
+  plus the two error scripts — into <workdir>. Without --gen-dir
+  the comparator regenerates the same inputs into a temporary
+  directory itself.)
 
 GATE (per page, per canonical or pinned-episode script):
   * zero ERROR diagnostics (warnings print as notes, per R7);
@@ -156,6 +162,7 @@ CANONICAL = [
     ("the-news", "expressions-golden.json"),
     ("the-jump", "poses-plus-golden.json"),
     ("the-outing", "scenes-golden.json"),
+    ("the-follow", "camera-follow-golden.json"),
 ]
 
 # Batch 22: the episode corpus' expectations live here.
@@ -371,9 +378,10 @@ def load_kite_day_entry(fixtures_dir, fail):
 
 
 def gen_inputs(fixtures, episode_entries, outdir):
-    """Write the gated input scripts: the four canonical scripts
+    """Write the gated input scripts: the five canonical scripts
     (fixture script.text, verbatim), the five episode scripts
-    (episode-golden.json, verbatim), plus the two error scripts."""
+    (episode-golden.json, verbatim), the kite-day example, plus
+    the two error scripts."""
     os.makedirs(outdir, exist_ok=True)
     for stem, _ in CANONICAL:
         with open(os.path.join(outdir, f"{stem}.story"), "w") as f:
@@ -513,7 +521,7 @@ def canon_or_fail(value, label, fail):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gen", metavar="DIR",
-                    help="write the twelve input scripts to DIR and exit")
+                    help="write the thirteen input scripts to DIR and exit")
     ap.add_argument("--gen-dir", metavar="DIR",
                     help="directory holding the generated inputs "
                          "(default: regenerate into a temp dir)")
@@ -760,7 +768,7 @@ def main():
     episode_stems = ", ".join(e["stem"] for e in episode_entries)
     print(
         "PARITY OK — INLINE: playground + agent-stories compile the-wave / "
-        "the-news / the-jump / the-outing to the fixture expectedStory "
+        "the-news / the-jump / the-outing / the-follow to the fixture expectedStory "
         "(canonical JSON) and reject both expression error cases; "
         f"episode corpus ({episode_stems}): showcase pinned to "
         "episode-golden.json, agent stories in three-way agreement "

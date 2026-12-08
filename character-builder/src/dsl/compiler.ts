@@ -381,6 +381,44 @@
  *     scene blocks (`dsl.reservedMemberId`): the word opens a cut
  *     in member position, so such a member could never be
  *     addressed.
+ *
+ * Camera follow (Batch 24, SPEC-CAMERA-FOLLOW — additive; R1–R16
+ * unchanged, and scripts without `camera follow` compile
+ * byte-identically):
+ *
+ * R17. CAMERA FOLLOW — `camera follow <member> [zoom <z>] [smooth]`
+ *     writes ONE camera key at t carrying `follow: <memberId>`.
+ *     The key's x / y are NOMINAL ONLY (SPEC-CAMERA-FOLLOW: the
+ *     fields stay present for shape stability; sampling ignores
+ *     them while follow is active): x is the followed member's
+ *     TRACKED x at this statement (file order, R4's state), and y
+ *     is the ground-based centre of the scene ACTIVE at t — the
+ *     last compiled cut with cut.t <= t (else the opening scene) —
+ *     as groundLineY - 400, mirroring the sampling law's target
+ *     formula. The key always carries an EXPLICIT zoom: the
+ *     authored `zoom <z>` when given, else the tracked camera zoom
+ *     (R12's file-order state, seeded { 540, 960, 1 }); `smooth`
+ *     writes ease:'smooth' onto the created key (R1's reading, as
+ *     for every camera verb). An unknown member is
+ *     `dsl.unknownMember`, worded exactly like a member statement's
+ *     (the union-cast wording in multi-scene stories). The tracked
+ *     camera state gains the follow target beside x/y/zoom:
+ *     `set` / `reset` clear it (they write static keys), a later
+ *     `follow` replaces it, and a `move` issued WHILE FOLLOWING
+ *     writes its start key as a follow key for the same member
+ *     (its nominal x/y refreshed at the move's t, its zoom the
+ *     tracked zoom) before writing the static target key and
+ *     clearing the follow — under the function-evaluation sampling
+ *     law this makes the segment before the move pure follow and
+ *     the move's own segment a glide from the live member position
+ *     to the target, never a blend toward a stale static point.
+ *     `follow` joins CAMERA_FIELDS, so the R12 merge law covers
+ *     it: a follow landing on an existing key at the same t merges
+ *     as a disjoint field, and two different follow targets at one
+ *     t are a `dsl.keyConflict`. Follow keys otherwise behave
+ *     exactly like camera keys: sorted by t at emission, absent
+ *     `camera` field law unchanged, zoom range and key-time range
+ *     left to validateStory (R7).
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -506,7 +544,19 @@ export type DslStatement =
       duration: number;
       smooth?: boolean;
     })
-  | (DslStatementBase & { verb: 'camera-reset' });
+  | (DslStatementBase & { verb: 'camera-reset' })
+  /**
+   * Batch 24: `camera follow <member> [zoom <z>] [smooth]` (R17).
+   * `followMember` is the followed cast member's id; `zoom` is
+   * absent when unauthored (the compile step resolves the tracked
+   * zoom — a follow key always carries an explicit zoom).
+   */
+  | (DslStatementBase & {
+      verb: 'camera-follow';
+      followMember: string;
+      zoom?: number;
+      smooth?: boolean;
+    });
 
 /**
  * One `prop <kind> as <id> at <x> <y> [scale <s>] [front]` line of
@@ -669,6 +719,14 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     zoomFactor?: number;
     overDuration?: number;
     dur?: number;
+    /** Batch 24: the parser's camera-follow spellings — the
+     * followed member rides on the statement's `member` field
+     * (CameraFollowStatement); the alternates cover a widened
+     * parser shape naming it follow / followMember / target. */
+    member?: string;
+    follow?: string;
+    followMember?: string;
+    target?: string;
   };
   // Batch 20: cut statements (R16) — kind 'cut', no member; the
   // base member is the 'cut' sentinel and the compiler routes the
@@ -688,8 +746,9 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
   const actionRaw = raw.action ?? raw.cameraAction ?? raw.op ?? raw.mode ?? raw.verb;
   const cameraProbe = `${raw.kind} ${actionRaw ?? ''}`.toLowerCase();
   if (raw.kind.includes('camera') || memberRaw === 'camera' || actionRaw !== undefined && memberRaw === 'camera') {
-    let camAction: 'set' | 'move' | 'reset' | undefined;
+    let camAction: 'set' | 'move' | 'reset' | 'follow' | undefined;
     if (cameraProbe.includes('reset')) camAction = 'reset';
+    else if (cameraProbe.includes('follow')) camAction = 'follow';
     else if (cameraProbe.includes('move')) camAction = 'move';
     else if (cameraProbe.includes('set')) camAction = 'set';
     else if (raw.duration !== undefined || raw.overDuration !== undefined || raw.dur !== undefined) {
@@ -703,6 +762,20 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     const camZoom = raw.zoom ?? raw.zoomFactor ?? raw.z ?? Number.NaN;
     if (camAction === 'reset') {
       return { ...camBase, verb: 'camera-reset' };
+    }
+    if (camAction === 'follow') {
+      // Batch 24 (R17): the followed member id rides on the
+      // parser statement's member field (or a widened alternate);
+      // zoom is carried only when authored — the compile step
+      // resolves the tracked zoom for an unauthored one.
+      const followMember = raw.follow ?? raw.followMember ?? raw.member ?? raw.target ?? '';
+      return {
+        ...camBase,
+        verb: 'camera-follow',
+        followMember,
+        ...(Number.isFinite(camZoom) ? { zoom: camZoom } : {}),
+        ...(raw.smooth ? { smooth: true } : {}),
+      };
     }
     if (camAction === 'move') {
       return {
@@ -1378,7 +1451,7 @@ interface CameraDraft {
   line: number;
 }
 
-const CAMERA_FIELDS = ['x', 'y', 'zoom', 'ease'] as const;
+const CAMERA_FIELDS = ['x', 'y', 'zoom', 'ease', 'follow'] as const;
 
 /**
  * Insert a camera key into the camera drafts (R12): the member
@@ -1602,7 +1675,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R16.
+ * for the compilation rules R1–R17.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -1761,8 +1834,35 @@ export function compile(source: string): CompileResult {
   const dialogueDrafts: { line: DialogueLine; sourceLine: number }[] = [];
 
   // -- Camera drafts + tracked camera state (R12: file order, seeded static) ---
+  // R17: the tracked state also carries the active follow target
+  // (a member id) while a follow is in effect; set/reset/move
+  // clear it, a later follow replaces it.
   const cameraDrafts: CameraDraft[] = [];
-  const cameraTracked: { x: number; y: number; zoom: number } = { x: 540, y: 960, zoom: 1 };
+  const cameraTracked: { x: number; y: number; zoom: number; follow?: string } = {
+    x: 540,
+    y: 960,
+    zoom: 1,
+  };
+
+  // R17: the scene active at time t under the script's compiled
+  // cuts (the last valid cut with cut.t <= t, else the opening
+  // scene) — the nominal y of a follow key is read from ITS ground
+  // line. Computed from the statement list up front so file order
+  // of the cut statements does not matter.
+  const validCuts = script.statements
+    .filter(
+      (s): s is Extract<DslStatement, { verb: 'cut' }> =>
+        s.verb === 'cut' && s.t > 0 && sceneByName.has(s.sceneName),
+    )
+    .sort((a, b) => a.t - b.t);
+  const activeSceneAt = (t: number): SceneSpec => {
+    let active = scene;
+    for (const cut of validCuts) {
+      if (cut.t > t) break;
+      active = sceneByName.get(cut.sceneName) as SceneSpec;
+    }
+    return active;
+  };
 
   // -- Cut drafts (R16: collected in file order, sorted at emission) -----------
   const cutDrafts: { t: number; sceneName: string; line: number }[] = [];
@@ -1783,6 +1883,47 @@ export function compile(source: string): CompileResult {
       cameraTracked.x = target.x;
       cameraTracked.y = target.y;
       cameraTracked.zoom = target.zoom;
+      cameraTracked.follow = undefined; // R17: a static key ends any follow
+      continue;
+    }
+    if (stmt.verb === 'camera-follow') {
+      // R17: one follow key at t. The followed member must exist
+      // in the story's cast (the same unknown-member diagnostic a
+      // member statement gets); an errored follow writes no key
+      // and changes no tracked camera state.
+      const followed = states.get(stmt.followMember);
+      if (!followed) {
+        diagnostics.push({
+          line: stmt.line,
+          severity: 'error',
+          code: 'dsl.unknownMember',
+          message: multiScene
+            ? `unknown member '${stmt.followMember}' in camera follow (not a cast member of any scene in this story; ` +
+              `cast: ${orderedMembers.map((m) => m.id).join(', ')})`
+            : `unknown member '${stmt.followMember}' in camera follow (not a cast member of scene '${scene.name}'; ` +
+              `cast: ${scene.cast.map((m) => m.id).join(', ')})`,
+        });
+      } else {
+        const zoom = stmt.zoom ?? cameraTracked.zoom;
+        // Nominal x/y (shape stability only — sampling ignores
+        // them while follow is active): the member's tracked x
+        // and the active scene's ground-based centre at t.
+        const nominalX = followed.trackedX;
+        const nominalY = activeSceneAt(stmt.t).groundLineY - 400;
+        const key: CameraKey = {
+          t: stmt.t,
+          x: nominalX,
+          y: nominalY,
+          zoom,
+          follow: stmt.followMember,
+        };
+        if (stmt.smooth) key.ease = 'smooth'; // R1: ease on the created key
+        insertCameraKey(cameraDrafts, key, stmt.line, diagnostics);
+        cameraTracked.x = nominalX;
+        cameraTracked.y = nominalY;
+        cameraTracked.zoom = zoom;
+        cameraTracked.follow = stmt.followMember;
+      }
       continue;
     }
     if (stmt.verb === 'camera-move') {
@@ -1813,6 +1954,17 @@ export function compile(source: string): CompileResult {
           y: cameraTracked.y,
           zoom: cameraTracked.zoom,
         };
+        if (cameraTracked.follow !== undefined) {
+          // R17: a move issued while following starts FROM the
+          // follow: its start key is a follow key for the same
+          // member (nominal x/y refreshed at the move's t), so
+          // the segment before the move stays pure follow and the
+          // move's segment glides off the live member position.
+          const followed = states.get(cameraTracked.follow);
+          if (followed) startKey.x = followed.trackedX;
+          startKey.y = activeSceneAt(stmt.t).groundLineY - 400;
+          startKey.follow = cameraTracked.follow;
+        }
         if (stmt.smooth) startKey.ease = 'smooth'; // R1: ease on the start key
         insertCameraKey(cameraDrafts, startKey, stmt.line, diagnostics);
         insertCameraKey(
@@ -1824,6 +1976,7 @@ export function compile(source: string): CompileResult {
         cameraTracked.x = stmt.x;
         cameraTracked.y = stmt.y;
         cameraTracked.zoom = stmt.zoom;
+        cameraTracked.follow = undefined; // R17: the target key is static
       }
       continue;
     }

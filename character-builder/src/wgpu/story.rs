@@ -167,6 +167,35 @@
 //! edges). The camera is a VIEW: it never touches member tracks,
 //! dialogue, or sampled geometry, which stay stage-space.
 //!
+//! CAMERA FOLLOW (Batch 24, SPEC-CAMERA-FOLLOW): a [`CameraKey`]
+//! may carry `follow: memberId` — the camera tracks that member.
+//! A follow key always carries an explicit `zoom` (the DSL
+//! compiler resolves the tracked zoom when the statement omits
+//! it); its authored `x` / `y` are NOMINAL (the compiler writes
+//! the member's tracked x and the scene ground-based y at the
+//! key time for shape stability) and sampling IGNORES them
+//! while follow is active. Sampling is FUNCTION EVALUATION:
+//! every key resolves to a centre function of `t` — a static key
+//! is the constant `(x, y)`; a follow key is the live target
+//! `(memberX(t), activeSceneGroundY - 400)`, where `memberX(t)`
+//! is the followed member's sampled `x` at `t`
+//! ([`sample_member_state`]) and `activeSceneGroundY` is the
+//! ground line of the scene active at `t` ([`active_scene`]).
+//! A segment from key A (the starting key; its ease governs) to
+//! key B samples `lerp(centreA(t), centreB(t), easedProgress)`
+//! — BOTH endpoints evaluated AT `t`, so a follow target moves
+//! during its own segment and during a glide onto / off it.
+//! Before the first key the first key's FUNCTION holds; after
+//! the last key its function holds (a trailing follow key
+//! follows forever). Zoom lerps between key zooms exactly as
+//! before (a follow key's zoom is a plain constant on the key).
+//! Static-to-static segments reproduce the Batch-14 law
+//! exactly. The sample-time clamp applies LAST, unchanged. If
+//! the followed member cannot be sampled at `t` (it is absent
+//! from the active scene's cast), the target's x falls back to
+//! the key's nominal `x` — the y still follows the active
+//! scene's ground line.
+//!
 //! EXPRESSIONS (Batch 18, SPEC-EXPRESSIONS): a [`Keyframe`] may
 //! carry a full [`FaceSpec`] in its optional `face` field — the
 //! member's face from that key on. Face is a STEP track like
@@ -357,19 +386,39 @@ pub struct DialogueLine {
 /// numeric fields are f64, like keyframe `t` / `x`: authored
 /// camera values sit on the DSL's canonical-compilation surface
 /// (see NUMERICS in the header).
+///
+/// Batch 24 (SPEC-CAMERA-FOLLOW): a key may instead FOLLOW a
+/// cast member — see the `follow` field. The field is OPTIONAL
+/// exactly like `ease`: absent stays absent through a serde
+/// round-trip, so every pre-Batch-24 story serializes
+/// byte-identically.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CameraKey {
     /// Seconds, `0..=duration` (checked by [`validate_camera`]).
     pub t: f64,
     /// Frame centre, stage x (finite; clamped at sample time).
+    /// NOMINAL on a follow key (see `follow`): sampling ignores
+    /// it while follow is active.
     pub x: f64,
     /// Frame centre, stage y (finite; clamped at sample time).
+    /// NOMINAL on a follow key (see `follow`): sampling ignores
+    /// it while follow is active.
     pub y: f64,
     /// Zoom factor, `0.5..=4` (checked by [`validate_camera`]).
+    /// Always explicit on a follow key (the compiler resolves
+    /// the tracked zoom when the statement omits it).
     pub zoom: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ease: Option<Ease>,
+    /// The cast member this key's camera follows (Batch 24,
+    /// SPEC-CAMERA-FOLLOW): while this key is the segment's
+    /// endpoint being evaluated, the centre is the live target
+    /// `(memberX(t), activeSceneGroundY - 400)` instead of the
+    /// nominal `(x, y)` — see CAMERA FOLLOW in the header and
+    /// [`sample_camera`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow: Option<String>,
 }
 
 /// The camera state at one instant: frame centre `(x, y)` in
@@ -1267,28 +1316,64 @@ fn clamp_camera_state(state: CameraState) -> CameraState {
     }
 }
 
+/// The follow target's vertical anchor (Batch 24,
+/// SPEC-CAMERA-FOLLOW): a follow key's centre y is the active
+/// scene's ground line minus this offset, so the followed
+/// member stands 400 stage units below the frame centre.
+pub const FOLLOW_TARGET_Y_OFFSET: f64 = 400.0;
+
+/// One camera key's centre FUNCTION evaluated at `t` (Batch 24,
+/// SPEC-CAMERA-FOLLOW — see CAMERA FOLLOW in the header): a
+/// static key is the constant `(x, y)`; a follow key is the
+/// live target `(memberX(t), activeSceneGroundY - 400)`, where
+/// `memberX(t)` is the followed member's sampled `x` at `t`
+/// and the ground line is the ACTIVE scene's at `t`. The key's
+/// nominal `x` / `y` are ignored for a follow key — except as
+/// the x fallback when the followed member cannot be sampled
+/// at `t` (absent from the active scene's cast).
+fn camera_key_centre(story: &StorySpec, key: &CameraKey, t: f64) -> (f64, f64) {
+    match &key.follow {
+        None => (key.x, key.y),
+        Some(member_id) => {
+            let ground_y = active_scene(story, t).ground_line_y;
+            let x = sample_member_state(story, member_id, t)
+                .map(|state| state.x)
+                .unwrap_or(key.x);
+            (x, ground_y - FOLLOW_TARGET_Y_OFFSET)
+        }
+    }
+}
+
 /// The camera's raw (unclamped) state at `t` (already clamped
 /// into `[0, duration]`), before the centre clamp: keys sorted
-/// by `t`; before the first key the first key's state holds;
-/// after the last key the last key's state holds; between keys
-/// `x` / `y` / `zoom` lerp with the STARTING key's ease.
-fn sample_camera_raw(keys: &[CameraKey], t: f64) -> CameraState {
+/// by `t`; before the first key the first key's centre FUNCTION
+/// holds; after the last key the last key's function holds;
+/// between keys the segment lerps the two endpoint functions
+/// — both evaluated AT `t` — with the STARTING key's ease, and
+/// `zoom` lerps between the key zooms the same way. For
+/// static-to-static segments this is exactly the Batch-14 law.
+fn sample_camera_raw(story: &StorySpec, keys: &[CameraKey], t: f64) -> CameraState {
     debug_assert!(!keys.is_empty());
     let mut sorted: Vec<CameraKey> = keys.to_vec();
     sorted.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
 
-    let state_of = |k: &CameraKey| CameraState {
-        x: k.x,
-        y: k.y,
-        zoom: k.zoom,
-    };
     let first = &sorted[0];
     if t <= first.t {
-        return state_of(first);
+        let (x, y) = camera_key_centre(story, first, t);
+        return CameraState {
+            x,
+            y,
+            zoom: first.zoom,
+        };
     }
     let last = &sorted[sorted.len() - 1];
     if t >= last.t {
-        return state_of(last);
+        let (x, y) = camera_key_centre(story, last, t);
+        return CameraState {
+            x,
+            y,
+            zoom: last.zoom,
+        };
     }
     // The segment starting at the LAST key whose time is <= t.
     let i = sorted
@@ -1300,9 +1385,11 @@ fn sample_camera_raw(keys: &[CameraKey], t: f64) -> CameraState {
     let span = b.t - a.t;
     let u = if span > 0.0 { (t - a.t) / span } else { 0.0 };
     let eased = a.ease.unwrap_or_default().apply(u);
+    let (ax, ay) = camera_key_centre(story, a, t);
+    let (bx, by) = camera_key_centre(story, b, t);
     CameraState {
-        x: lerp(a.x, b.x, eased),
-        y: lerp(a.y, b.y, eased),
+        x: lerp(ax, bx, eased),
+        y: lerp(ay, by, eased),
         zoom: lerp(a.zoom, b.zoom, eased),
     }
 }
@@ -1312,14 +1399,18 @@ fn sample_camera_raw(keys: &[CameraKey], t: f64) -> CameraState {
 /// frame centre + zoom with the centre already clamped by the
 /// sample-time clamp law. A story with no camera (absent field
 /// or an empty list) samples to [`STATIC_CAMERA`] at every `t`.
-/// The story is never mutated.
+/// Keys carrying `follow` resolve through the function-
+/// evaluation law (see CAMERA FOLLOW in the header): the
+/// followed member is sampled at the same `t`, so a follow
+/// frame centres on the member exactly where the frame draws
+/// them. The story is never mutated.
 pub fn sample_camera(story: &StorySpec, t: f64) -> CameraState {
     let keys: &[CameraKey] = story.camera.as_deref().unwrap_or(&[]);
     if keys.is_empty() {
         return STATIC_CAMERA;
     }
     let t = clamp_t(story, t) as f64;
-    clamp_camera_state(sample_camera_raw(keys, t))
+    clamp_camera_state(sample_camera_raw(story, keys, t))
 }
 
 /// Map a stage point to a screen point through a sampled camera

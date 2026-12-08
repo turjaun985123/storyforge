@@ -49,6 +49,7 @@
  *   at <t>: camera set <x> <y> zoom <z>
  *   at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
  *   at <t>: camera reset
+ *   at <t>: camera follow <member> [zoom <z>] [smooth]
  *   at <t>: cut to <scene-name>
  *
  * Batch 15 additions (SPEC-PROPS, additive): a story selects its scene
@@ -87,6 +88,14 @@
  * and height must both be positive (the authored values appear in the
  * error messages). yOff is the story model's vertical-offset field
  * (negative = up); it merges/conflicts like any other key field.
+ *
+ * Batch 24 additions (SPEC-CAMERA-FOLLOW, additive): a fourth camera
+ * action, `camera follow <member> [zoom <z>] [smooth]` — the frame
+ * centre tracks the named member (compilation law in compiler.ts R17;
+ * the function-evaluation sampling law is SPEC-CAMERA-FOLLOW Part 1).
+ * The followed name is a cast member id, NOT a subject: the statement
+ * still has no acting member of its own. Follow ends when any other
+ * camera statement lands (set / move / reset write static keys).
  *
  * Batch 14 additions (SPEC-CAMERA, additive): camera statements have NO
  * member — the literal word `camera` sits in the member position as the
@@ -591,6 +600,26 @@ export const DSL_CAMERA_VERBS: readonly DslVerbPattern[] = [
       'frame): expands at parse time, so the AST and the compiled ' +
       'camera track see only a set key.',
     args: [],
+  },
+  {
+    verb: 'follow',
+    syntax: 'follow <member> [zoom <z>] [smooth]',
+    summary:
+      'Camera follow (Batch 24, SPEC-CAMERA-FOLLOW): writes one ' +
+      'camera key at t carrying `follow: <member>` — at sample time ' +
+      "the frame centre tracks the member's ground point (member " +
+      'x, active-scene ground line − 400) instead of a fixed centre. ' +
+      'The key always carries an explicit zoom: the authored `zoom ' +
+      '<z>` when given, else the tracked camera zoom. `smooth` ' +
+      'eases the segment starting at the created key, like the ' +
+      'other camera verbs. An unknown member is a compile error. ' +
+      'Follow ends when any other camera statement lands.',
+    args: [
+      { name: 'member', kind: 'member-id', source: 'scene-cast' },
+      { name: 'zoom', kind: 'keyword', literal: 'zoom', optional: true },
+      { name: 'z', kind: 'number', optional: true },
+      SMOOTH_SUFFIX,
+    ],
   },
 ];
 

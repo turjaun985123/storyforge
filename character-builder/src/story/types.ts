@@ -236,6 +236,18 @@ export interface CameraKey {
   /** Zoom factor, 0.5..4. 1 shows the full stage; frame size is (1080 / zoom) × (1920 / zoom). */
   zoom: number;
   /**
+   * Follow target (SPEC-CAMERA-FOLLOW, Batch 24): when present,
+   * this key's centre is a FUNCTION of t — the followed member's
+   * sampled ground point, (memberX(t), activeSceneGroundY − 400) —
+   * instead of the constant (x, y). The authored x / y stay present
+   * for shape stability and are NOMINAL ONLY (the DSL compiler
+   * writes the member's tracked x and the ground-based y at the key
+   * time); sampling ignores them while `follow` is present. A
+   * follow key always carries an explicit zoom (the DSL compiler
+   * resolves the tracked zoom when the statement omits it).
+   */
+  follow?: string;
+  /**
    * Easing of the segment STARTING at this key; default 'linear'.
    * Inert on the last key (no segment starts there).
    */

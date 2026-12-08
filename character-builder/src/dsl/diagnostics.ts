@@ -58,11 +58,12 @@ export const DSL_VERBS = [
 ] as const;
 
 /**
- * The actions a camera statement may use (Batch 14, SPEC-CAMERA):
- * `at <t>: camera set|move|reset ...`. Camera statements have no
+ * The actions a camera statement may use (Batch 14, SPEC-CAMERA;
+ * Batch 24, SPEC-CAMERA-FOLLOW adds 'follow'):
+ * `at <t>: camera set|move|reset|follow ...`. Camera statements have no
  * member — 'camera' in member position is the statement's subject.
  */
-export const DSL_CAMERA_ACTIONS = ['set', 'move', 'reset'] as const;
+export const DSL_CAMERA_ACTIONS = ['set', 'move', 'reset', 'follow'] as const;
 
 /**
  * The camera subject word. It is a RESERVED word: a cast member named

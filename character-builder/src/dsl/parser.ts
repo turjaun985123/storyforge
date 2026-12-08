@@ -113,6 +113,17 @@
  *   style id EXISTS is compilation law (compiler.ts R14), exactly
  *   like pose ids.
  *
+ * Batch 24 addition (SPEC-CAMERA-FOLLOW, additive):
+ * - A fourth camera action: `camera follow <member> [zoom <z>]
+ *   [smooth]` (CameraFollowStatement, kind 'camera-follow'). The
+ *   parser records the member name verbatim, the optional zoom and
+ *   the smooth flag; whether the member EXISTS, the tracked-zoom
+ *   inheritance, the nominal x/y written on the key and the
+ *   glide-off behaviour of a later `move` are compilation law
+ *   (compiler.ts R17), not the parser's business. Unlike `reset`,
+ *   `follow` has its own AST node — it does not expand at parse
+ *   time, because the key it compiles to depends on tracked state.
+ *
  * Batch 14 addition (SPEC-CAMERA, additive):
  * - Camera statements have NO member: the literal word `camera` sits
  *   in the member position as the statement's SUBJECT, so `camera` is
@@ -512,6 +523,23 @@ export interface CameraMoveStatement extends CameraStatementBase {
 }
 
 /**
+ * `at <t>: camera follow <member> [zoom <z>] [smooth]`
+ * (Batch 24, SPEC-CAMERA-FOLLOW)
+ * A camera key at t whose centre tracks the named cast member.
+ * `member` is the FOLLOWED member's id (recorded verbatim — its
+ * existence is compilation law, compiler.ts R17); `zoom` is absent
+ * when unauthored (the compiler resolves the tracked zoom);
+ * `smooth` is recorded as authored — where the ease lands is
+ * compilation law, not the parser's business.
+ */
+export interface CameraFollowStatement extends CameraStatementBase {
+  kind: 'camera-follow';
+  member: string;
+  zoom?: number;
+  smooth: boolean;
+}
+
+/**
  * `at <t>: cut to <scene-name>` (Batch 20, SPEC-SCENES)
  * A story-level statement: at time t the story hard-cuts to the
  * named scene (one of the script's scene selections). There is NO
@@ -545,6 +573,7 @@ export type DslStatement =
   | JumpStatement
   | CameraSetStatement
   | CameraMoveStatement
+  | CameraFollowStatement
   | CutStatement;
 
 /**
@@ -578,7 +607,7 @@ export interface ParseResult {
 const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold', 'say', 'jump'] as const;
 
 /** The actions of a camera statement: `at <t>: camera <action> ...`. */
-const CAMERA_ACTIONS = ['set', 'move', 'reset'] as const;
+const CAMERA_ACTIONS = ['set', 'move', 'reset', 'follow'] as const;
 
 /** The camera subject word: reserved — never a cast member id. */
 const CAMERA_SUBJECT = 'camera';
@@ -1009,9 +1038,11 @@ function parsePoseSuffixes(
 /**
  * Parse the body of a camera statement after `at <t>: camera` has
  * been consumed: `set <x> <y> zoom <z>`, `move to <x> <y> zoom <z>
- * over <dur> [smooth]`, or `reset` (Batch 14, SPEC-CAMERA). `reset`
- * expands here, at parse time, to a CameraSetStatement for the static
- * full-stage frame { x: 540, y: 960, zoom: 1 }.
+ * over <dur> [smooth]`, `reset` (Batch 14, SPEC-CAMERA), or
+ * `follow <member> [zoom <z>] [smooth]` (Batch 24,
+ * SPEC-CAMERA-FOLLOW). `reset` expands here, at parse time, to a
+ * CameraSetStatement for the static full-stage frame
+ * { x: 540, y: 960, zoom: 1 }; `follow` keeps its own AST node.
  */
 function parseCameraStatement(
   cur: LineCursor,
@@ -1020,7 +1051,7 @@ function parseCameraStatement(
 ): DslStatement | null {
   const base: CameraStatementBase = { t: t as number, subject: 'camera', line };
   const actionTok = cur.peek();
-  const action = cur.word('a camera action (set, move, reset)');
+  const action = cur.word('a camera action (set, move, reset, follow)');
 
   if (action === null || t === null) return null;
 
@@ -1059,6 +1090,31 @@ function parseCameraStatement(
       cur.endOfLine('the camera reset statement');
       if (!cur.ok) return null;
       return { ...base, kind: 'camera-set', ...CAMERA_RESET };
+    }
+    case 'follow': {
+      const member = cur.word('a cast member name');
+      // Suffixes: [zoom <z>] [smooth], either order, each at most once.
+      let zoom: number | undefined;
+      let smooth = false;
+      while (!cur.done) {
+        const tok = cur.peek();
+        if (tok && tok.kind === 'word' && tok.text === 'zoom' && zoom === undefined) {
+          cur.keyword('zoom', `'zoom'`);
+          const z = cur.number('a zoom factor');
+          if (z === null) return null;
+          zoom = z;
+        } else if (tok && tok.kind === 'word' && tok.text === 'smooth' && !smooth) {
+          cur.keyword('smooth', `'smooth'`);
+          smooth = true;
+        } else {
+          break;
+        }
+      }
+      cur.endOfLine('the camera follow statement');
+      if (!cur.ok || member === null) return null;
+      const stmt: CameraFollowStatement = { ...base, kind: 'camera-follow', member, smooth };
+      if (zoom !== undefined) stmt.zoom = zoom;
+      return stmt;
     }
     default: {
       cur.fail(

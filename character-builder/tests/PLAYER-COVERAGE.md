@@ -21,21 +21,25 @@ surface in this programme. Marks:
 Audit basis: full read-throughs of all four surfaces in Batch 21
 (story-viewer 1,627 lines; playground 2,518; export template
 1,299; agent-stories after its Batch-21 ports), plus the
-Batch 17–20 player-wiring batches.
+Batch 17–20 player-wiring batches. Updated in Batch 23 (props
+registry 9 → 15 kinds, presets 6 → 7 on all surfaces) and
+Batch 24 (camera-follow row; story-viewer table completion
+closing O1's table gaps; F2 prop-duplicate fix).
 
 ## Coverage table
 
 | Feature | Story-viewer | Playground | Agent-stories | Export template |
 | --- | --- | --- | --- | --- |
-| Presets (6) | **Partial** — 3/6 (see O1) | Implemented (6/6) | Implemented (6/6) | Implemented (6/6) |
-| Inline CharacterSpecs | **Missing** (O1) | **Missing** (O2) | Not audited (O3) | Implemented (`resolveCharacter`) |
-| Part types (per part) | **Partial** — head/torso/arm/leg 6/6, hand 3/6, foot 1/6 (O1) | Implemented | Implemented | Implemented |
+| Presets (7) | Implemented (7/7) — **completed in Batch 24** (was 3/7, see O1) | Implemented (7/7) | Implemented (7/7) | Implemented (7/7) |
+| Inline CharacterSpecs | **Missing** (O1, residual) | **Missing** (O2) | Not audited (O3) | Implemented (`resolveCharacter`) |
+| Part types (per part) | Implemented — head/torso/arm/leg 6/6, hand 6/6, foot 6/6 — **completed in Batch 24** (was hand 3/6, foot 1/6, see O1) | Implemented | Implemented | Implemented |
 | Poses (11) | Implemented | Implemented | Implemented | Implemented |
 | Walk (canonical `walkPose` + key generation) | Implemented (note N1) | Implemented + compile **gated** | Implemented + compile **gated** | Implemented (compiled keys — no generator on this surface, by design) |
 | Move / scale / facing (track sampling) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Dialogue captions | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Camera (incl. sample-time clamp) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
-| Props (9 kinds, back + front layers) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Camera follow (Batch 24) | Implemented (playback — function-evaluation law; no compiler on this surface) | Implemented + compile **gated** (Batch 24: verb port + follow sampler; `the-follow` is a pinned INLINE corpus story) | Implemented + compile **gated** (Batch 24: verb port + follow sampler; `the-follow` is a pinned INLINE corpus story) | Implemented (playback — function-evaluation law) |
+| Props (15 kinds, back + front layers) | Implemented (15/15 — registry completed in Batch 23; duplicate-key drift removed in Batch 24, see F2) | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Scenes / cuts (multi-scene stories) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Expressions (sampled faces) | Implemented (playback; named-expression resolution n/a — no compiler) | Implemented + compile **gated** (Batch 21 port) | Implemented + compile **gated** (Batch 21 port: verb, face track, head-group override) | Implemented (playback) |
 | yOff / jump | Implemented — **fixed in Batch 21** (was divergent, see F1) | Implemented + compile **gated** | Implemented (verb added in Batch 21) + compile **gated** | Implemented (playback of compiled yOff keys) |
@@ -60,6 +64,17 @@ Notes:
 
 ## Fixed in this batch
 
+- **F2 (story-viewer prop-table duplicates, Batch 24):** the
+  viewer's `PROP_KINDS` table carried the six Batch-23 kinds
+  twice — the canonical registry block (Batch 23 coordinator)
+  followed by a second block with a sibling agent's spec-draft
+  values for `ball`, `book`, `flower`, `umbrella` and
+  `watering-can`, which WON under JS object semantics. The viewer
+  therefore drew those five kinds with non-canonical colours and
+  coordinates. Batch 24 removed the duplicate block; the canonical
+  registry values (verified against `src/props/registry.ts`) now
+  govern. Review-only surface, so no gate caught it — found by
+  the Batch-24 story-viewer agent's read-through.
 - **F1 (story-viewer yOff):** the viewer's `resolveTrack` carried
   `yOff` forward across keys (`key.yOff ?? state.yOff`), while the
   canonical law (SPEC-POSES-PLUS; `src/story/interpolate.ts`) is
@@ -74,18 +89,17 @@ Notes:
 
 ## Open items (recorded, not fixed — with reasons)
 
-- **O1 — story-viewer preset/part gaps.** The viewer carries 3 of
-  6 presets (`regular-adult`, `kid`, `broad-worker`; missing
-  `elder`, `round-belly-dad`, `tall-slim`), 3 of 6 hand types
-  (`round`, `kid-round`, `long`; missing `oval`, `mitten`,
-  `soft-square`), 1 of 6 foot types (`shoe` only), and has no
-  inline CharacterSpec resolution path (`buildScene` treats
-  `member.character` as a preset-id string). Reason: the viewer
-  ships five built-in, already-compiled stories that exercise
-  only the implemented types, and it carries no compiler, so it
-  is outside Batch 21's compiler-parity scope. Expanding its
-  tables is mechanical porting for a future batch; until then a
-  compiled story using a missing preset/type cannot play there.
+- **O1 — story-viewer preset/part gaps. CLOSED in Batch 24**
+  (SPEC-CAMERA-FOLLOW Part 2) for the tables: the viewer now
+  carries all 7 presets (`regular-adult`, `kid`, `broad-worker`,
+  `elder`, `round-belly-dad`, `tall-slim`, `youngster` incl. its
+  carried face), all 6 hand types and all 6 foot types, ported
+  from canonical data. Its five built-in stories use only
+  previously-supported types, so their playback is unchanged by
+  construction. **Residual (still open):** the viewer still has
+  no inline CharacterSpec resolution path (`buildScene` treats
+  `member.character` as a preset-id string) — the same residual
+  as O2/O3, kept open for the reason recorded there.
 - **O2 — playground inline CharacterSpecs.** The playground's
   compiler accepts preset ids only in `cast` lines, and its
   player resolves `member.character` as a preset id — an inline

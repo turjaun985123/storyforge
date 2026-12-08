@@ -40,6 +40,7 @@
     at <t>: camera set <x> <y> zoom <z>
     at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
     at <t>: camera reset
+    at <t>: camera follow <member> [zoom <z>] [smooth]
     at <t>: cut to <scene-name>         (Batch 20: hard cut to one
                                          of the story's scenes)
 
@@ -104,6 +105,24 @@
       background + cast — renders through the transform
       screen = (stage - centre) * zoom + (540, 960); the caption
       bar and UI stay fixed (screen-space).
+    - Batch 24 camera follow (SPEC-CAMERA-FOLLOW): 'camera follow
+      <member> [zoom <z>] [smooth]' writes ONE key carrying
+      'follow: <member>', an explicit zoom (the tracked zoom when
+      the suffix is omitted) and NOMINAL x/y — the member's
+      tracked x and the ground-based y (active scene's ground
+      line - 400) at the key time — which sampling IGNORES while
+      the follow is active. An unknown member is an error; set /
+      reset end the follow by writing static keys, and a 'move'
+      issued while following writes its start key as a follow
+      key for the same member (nominal x/y refreshed at the
+      move's t) before its static target key clears the follow.
+      At playback every camera key
+      resolves to a centre FUNCTION of t: a static key is constant,
+      a follow key is (the member's sampled x at t, the active
+      scene's ground line at t - 400); a segment lerps its two
+      endpoint functions — both evaluated AT t — with the
+      starting key's ease, and a trailing follow key follows
+      forever. Static-only stories sample exactly as Batch 14.
     - Batch 15 props + custom scenes (SPEC-PROPS): a story uses
       EITHER 'scene <example-id>' OR a 'scene new <name>' block —
       never both. Block lines come before the first 'at' (a block
@@ -283,7 +302,7 @@
 </head>
 <body>
 <h1>DSL playground — write a story, watch it play</h1>
-<p class="sub">storyforge character-builder · DSL v0.2 (SPEC-DSL + SPEC-DSL-V02) + dialogue (SPEC-DIALOGUE) + camera (SPEC-CAMERA) + props &amp; custom scenes (SPEC-PROPS) + multi-scene cuts (SPEC-SCENES) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
+<p class="sub">storyforge character-builder · DSL v0.2 (SPEC-DSL + SPEC-DSL-V02) + dialogue (SPEC-DIALOGUE) + camera (SPEC-CAMERA) + props &amp; custom scenes (SPEC-PROPS) + multi-scene cuts (SPEC-SCENES) + camera follow (SPEC-CAMERA-FOLLOW) · stage 1080 × 1920 (9:16), +y down · edit the script, compile, and the compiled story plays · UNVERIFIED — CI pending</p>
 
 <div class="layout">
   <div class="editor-pane">
@@ -308,7 +327,7 @@ at 10: kid pose rest in 0.5
       <button class="compile" id="waveBtn" type="button">Load ‘the-wave’</button>
       <button class="compile" id="homeBtn" type="button">Load ‘homecoming’</button>
       <button class="compile" id="outingBtn" type="button">Load ‘the-outing’</button>
-      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset · cut to — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/prop/cast build a custom scene with props (SPEC-PROPS.md); several scene blocks + ‘cut to &lt;scene&gt;’ make a multi-scene story (SPEC-SCENES.md); ‘face &lt;expression&gt;’ and ‘face eyes|mouth|brows &lt;style&gt;’ add expression keys (SPEC-EXPRESSIONS.md)</span>
+      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset/follow · cut to — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/prop/cast build a custom scene with props (SPEC-PROPS.md); several scene blocks + ‘cut to &lt;scene&gt;’ make a multi-scene story (SPEC-SCENES.md); ‘face &lt;expression&gt;’ and ‘face eyes|mouth|brows &lt;style&gt;’ add expression keys (SPEC-EXPRESSIONS.md)</span>
     </div>
     <label>Diagnostics</label>
     <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
@@ -919,9 +938,28 @@ function compileStoryScript(text) {
   // `move` starts from it. The compiled story carries `camera`
   // ONLY when at least one camera statement was authored (absent
   // = static full stage). Camera touches no member state/dialogue.
-  const CAM_FIELDS = ['x', 'y', 'zoom', 'ease'];
+  // Batch 24 (SPEC-CAMERA-FOLLOW): a follow key additionally
+  // carries `follow` (a member id); its x/y are NOMINAL (the
+  // member's tracked x and the ground-based y at the key time)
+  // and its zoom is always explicit (the tracked zoom when the
+  // statement omits the suffix). trackedCamera takes the nominal
+  // state after a follow, so a later `move` starts from it.
+  const CAM_FIELDS = ['x', 'y', 'zoom', 'ease', 'follow'];
   const cameraKeys = [];
   let trackedCamera = { x: 540, y: 960, zoom: 1 };
+  // The ground line of the scene active at time tt, from the
+  // cuts collected so far over the opening scene — a follow
+  // key's nominal y is this ground - 400 (the follow target's y
+  // at the key time). At finalise the cuts array is complete,
+  // which is where follow keys' nominal y is settled (R17).
+  const groundAtTime = (tt) => {
+    let g = sceneDefs[0].scene.groundLineY;
+    const byName = new Map(liveDefs().map((d) => [d.scene.name, d.scene]));
+    for (const c of cuts.slice().sort((a, b) => a.t - b.t)) {
+      if (c.t <= tt && byName.has(c.name)) g = byName.get(c.name).groundLineY;
+    }
+    return g;
+  };
   function addCameraKeyFields(t, fields, line) {
     let key = cameraKeys.find((k) => Math.abs(k.t - t) < 1e-9);
     if (!key) {
@@ -1307,6 +1345,7 @@ function compileStoryScript(text) {
         //   camera set <x> <y> zoom <z>                    (one key)
         //   camera move to <x> <y> zoom <z> over <dur> [smooth]
         //   camera reset                                   (= set 540 960 zoom 1)
+        //   camera follow <member> [zoom <z>] [smooth]    (Batch 24)
         const cverb = rest[0];
         const cargs = rest.slice(1);
         const parseZoom = (tok) => {
@@ -1358,16 +1397,73 @@ function compileStoryScript(text) {
           else if (tail.length) { err(line, `unexpected token(s) after camera move statement: ${tail.join(' ')}`); return; }
           // Start key carries the CURRENT tracked state; the ease
           // lives on it (starting key of the segment, as for move).
-          const startFields = { ...trackedCamera };
+          // Batch 24 (R17): a move issued WHILE FOLLOWING writes
+          // its start key as a follow key for the same member —
+          // nominal x refreshed from the member's tracked x at
+          // the move's t, nominal y the ground-based centre at
+          // the move's t, zoom the tracked zoom — so the segment
+          // before the move stays pure follow and the move's own
+          // segment glides off the live member position; the
+          // target key is static and clears the follow.
+          const startFields = { x: trackedCamera.x, y: trackedCamera.y, zoom: trackedCamera.zoom };
+          if (trackedCamera.follow !== undefined) {
+            startFields.x = memberState(trackedCamera.follow).trackedX;
+            startFields.y = groundAtTime(t) - 400;
+            startFields.follow = trackedCamera.follow;
+          }
           if (smooth) startFields.ease = 'smooth';
           addCameraKeyFields(t, startFields, line);
           addCameraKeyFields(t + dur, { x, y, zoom: z }, line);
           trackedCamera = { x, y, zoom: z };
           return;
         }
+        if (cverb === 'follow') {
+          // Batch 24 (SPEC-CAMERA-FOLLOW): one key carrying
+          // `follow: <member>`, an explicit zoom (the tracked
+          // zoom when the suffix is omitted) and NOMINAL x/y —
+          // the member's tracked x and the ground-based y at
+          // the key time — which sampling ignores while the
+          // follow is active. 'smooth' eases the segment that
+          // starts at this key, as for the other camera verbs.
+          const target = cargs[0];
+          if (target === undefined) {
+            err(line, `malformed 'camera follow' — expected: camera follow <member> [zoom <z>] [smooth]`);
+            return;
+          }
+          let z = null, smooth = false, ci = 1;
+          while (ci < cargs.length) {
+            if (cargs[ci] === 'zoom' && z === null && ci + 1 < cargs.length) {
+              z = parseZoom(cargs[ci + 1]);
+              if (z === null) return;
+              ci += 2;
+            } else if (cargs[ci] === 'smooth' && !smooth) {
+              smooth = true;
+              ci += 1;
+            } else {
+              err(line, `unexpected token(s) after camera follow statement: ${cargs.slice(ci).join(' ')}`);
+              return;
+            }
+          }
+          if (!findMember(target)) {
+            err(line, `camera follow: unknown member '${target}' (cast members: ${allMemberIds().join(', ')})`);
+            return;
+          }
+          const zoom = z ?? trackedCamera.zoom;
+          const nominalX = memberState(target).trackedX;
+          const nominalY = groundAtTime(t) - 400;
+          const fields = { x: nominalX, y: nominalY, zoom, follow: target };
+          if (smooth) fields.ease = 'smooth';
+          addCameraKeyFields(t, fields, line);
+          // The tracked state gains the follow target (R17):
+          // set / reset clear it by writing static tracked state,
+          // a later follow replaces it, and a move issued while
+          // following starts from it (see the move branch).
+          trackedCamera = { x: nominalX, y: nominalY, zoom, follow: target };
+          return;
+        }
         err(line, cverb === undefined
-          ? `missing camera statement after 'camera' (camera verbs: set, move, reset)`
-          : `unknown camera statement '${cverb}' (camera verbs: set, move, reset)`);
+          ? `missing camera statement after 'camera' (camera verbs: set, move, reset, follow)`
+          : `unknown camera statement '${cverb}' (camera verbs: set, move, reset, follow)`);
         return;
       }
       if (memberId === 'cut') {
@@ -1873,6 +1969,16 @@ function compileStoryScript(text) {
   const cameraOut = cameraKeys
     .map(({ _lines, ...k }) => k)
     .sort((a, b) => a.t - b.t);
+  // Batch 24 (R17): a follow key's nominal y is read from the
+  // scene active at its t under the script's FULL cut list — the
+  // canonical compiler computes it from the statement list up
+  // front, so the file order of cut statements does not matter;
+  // groundAtTime sees every cut by finalise (the cuts array only
+  // ever holds valid cuts). Sampling ignores the value — this
+  // is shape fidelity only.
+  for (const k of cameraOut) {
+    if (k.follow !== undefined) k.y = groundAtTime(k.t) - 400;
+  }
   // SPEC-SCENES: 'scene' is the OPENING scene (the first block);
   // with 2+ scenes the story also carries 'scenes' — the cut
   // list [{t: 0, scene}, ...] in time order, each entry holding
@@ -1892,16 +1998,26 @@ function compileStoryScript(text) {
   return { story, errors };
 }
 
-// Camera sampling (SPEC-CAMERA): keys sorted by t; before the
-// first key its state holds, after the last key its state holds;
-// between keys x/y/zoom lerp with the STARTING key's ease. The
-// returned centre is CLAMPED at sample time: the frame is
-// (1080/zoom) x (1920/zoom); when it fits the stage on an axis the
-// centre clamps into [f/2, stage - f/2] on that axis, and when the
+// Camera sampling (SPEC-CAMERA + SPEC-CAMERA-FOLLOW, Batch 24):
+// keys sorted by t. Every key resolves to a centre FUNCTION of
+// t: a static key is the constant (x, y); a follow key is the
+// follow target (the followed member's sampled x at t, the
+// active scene's ground line at t - 400) — its authored x/y are
+// nominal and ignored while the follow is active. Before the
+// first key its function holds, after the last key its function
+// holds (a trailing follow key follows forever); between keys
+// the two endpoint functions — both evaluated AT t — lerp with
+// the STARTING key's ease, zoom included. The returned centre
+// is CLAMPED at sample time, last: the frame is (1080/zoom) x
+// (1920/zoom); when it fits the stage on an axis the centre
+// clamps into [f/2, stage - f/2] on that axis, and when the
 // frame is larger than the stage (zoom < 1) the centre is the
 // stage centre on that axis. No keys -> the static full-stage
-// state {540, 960, 1}.
-function sampleCameraState(keys, t) {
+// state {540, 960, 1}. Static-only key lists sample exactly as
+// Batch 14. `followEnv` supplies the follow inputs:
+// { xAt(memberId, t) -> sampled x (undefined when unknown),
+//   groundYAt(t) -> the active scene's ground line at t }.
+function sampleCameraState(keys, t, followEnv) {
   const clampCentre = (s) => {
     const fw = 1080 / s.zoom, fh = 1920 / s.zoom;
     return {
@@ -1910,16 +2026,26 @@ function sampleCameraState(keys, t) {
       zoom: s.zoom,
     };
   };
+  const centreOf = (key, tt) => {
+    if (key.follow !== undefined && followEnv) {
+      const mx = followEnv.xAt(key.follow, tt);
+      if (mx !== undefined) {
+        return { x: mx, y: followEnv.groundYAt(tt) - 400, zoom: key.zoom };
+      }
+    }
+    return { x: key.x, y: key.y, zoom: key.zoom };
+  };
   if (!keys || keys.length === 0) return { x: 540, y: 960, zoom: 1 };
-  if (t <= keys[0].t) return clampCentre(keys[0]);
+  if (t <= keys[0].t) return clampCentre(centreOf(keys[0], t));
   const last = keys[keys.length - 1];
-  if (t >= last.t) return clampCentre(last);
+  if (t >= last.t) return clampCentre(centreOf(last, t));
   let i = 0;
   while (i < keys.length - 2 && keys[i + 1].t <= t) i++;
   const a = keys[i], b = keys[i + 1];
   const u = (t - a.t) / (b.t - a.t);
   const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
-  return clampCentre({ x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), zoom: lerp(a.zoom, b.zoom, e) });
+  const ca = centreOf(a, t), cb = centreOf(b, t);
+  return clampCentre({ x: lerp(ca.x, cb.x, e), y: lerp(ca.y, cb.y, e), zoom: lerp(ca.zoom, cb.zoom, e) });
 }
 
 // MULTI-SCENE (SPEC-SCENES, Batch 20): the active scene at t is
@@ -1981,7 +2107,20 @@ function makeSampler(story) {
     // Sampled camera state (SPEC-CAMERA): stage-space centre +
     // zoom, centre already clamped. A VIEW only — the cast above
     // stays in stage space; the renderer applies the transform.
-    return { ...sceneNow, cast, dialogue: active, camera: sampleCameraState(story.camera, tc), sceneName: sceneNow.name };
+    // Batch 24: the follow environment — a followed member's
+    // sampled x comes from its resolved track (an untracked
+    // member holds its authored x from the first scene casting
+    // it), and the ground is the ACTIVE scene's at t.
+    const followEnv = {
+      xAt: (id, tt) => {
+        const keys = resolved.get(id);
+        if (keys) return sampleTrack(keys, tt).x;
+        const m = findStoryMember(story, id);
+        return m ? m.x : undefined;
+      },
+      groundYAt: (tt) => activeSceneAt(story, tt).groundLineY,
+    };
+    return { ...sceneNow, cast, dialogue: active, camera: sampleCameraState(story.camera, tc, followEnv), sceneName: sceneNow.name };
   };
 }
 

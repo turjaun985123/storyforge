@@ -2,9 +2,10 @@
 
 Status: v0.3, plus dialogue (Batch 13), camera (Batch 14), props +
 custom scenes (Batch 15), expressions (Batch 18), poses +
-vertical motion (Batch 19), multi-scene stories (Batch 20) and
+vertical motion (Batch 19), multi-scene stories (Batch 20),
 props + / casting + (Batch 23: six new prop kinds, the
-`youngster` preset, the `bored` expression).
+`youngster` preset, the `bored` expression) and camera follow
+(Batch 24: the `camera follow` verb).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -14,9 +15,10 @@ sources: `SPEC-DSL.md`
 `SPEC-EXPRESSIONS.md` (the expression `face` verb, §3.11) and
 `SPEC-POSES-PLUS.md` (six new poses, §7.2, and the `jump` verb, §3.12),
 `SPEC-SCENES.md` (multiple scenes and the `cut` statement,
-§3.13 and §6.4) and `SPEC-PROPS-PLUS.md` (the six new prop
+§3.13 and §6.4), `SPEC-PROPS-PLUS.md` (the six new prop
 kinds, the `youngster` preset and the `bored` expression,
-Batch 23).
+Batch 23) and `SPEC-CAMERA-FOLLOW.md` (the `camera follow`
+verb, §3.10, Batch 24).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -73,6 +75,17 @@ a park scene with a kite prop on stage, both children cast, a
 `bored` beat before the fun. Every script that compiled before
 compiles identically now.
 
+**Version note (Batch 24):** **additive** — the `camera`
+family gains a fourth form, `camera follow <member>`
+(§3.10): the camera centre tracks a cast member instead of a
+fixed point, gliding on and off the member at segment
+boundaries. The worked example is
+`examples/v08/the-follow.story`: the kid walks across
+`first-meeting` under a following camera, which then glides
+off to a static framing. Every script that compiled before
+compiles identically now — scripts without `follow` sample
+their camera exactly as before.
+
 ## 1. What this language is
 
 A `.story` file is a plain-text script that compiles to a `StorySpec` —
@@ -103,8 +116,9 @@ Hard limits (unchanged in v0.2):
   still no held-object mechanism of any kind. No verbs beyond §3, §6.3 and §12. Dialogue is the
   `say` verb only (§3.9): timed caption text — no lip sync, no
   volume, no styling. The camera is the `camera` verbs only
-  (§3.10): a keyframed centre + zoom — no follow, no rotation, no
-  shake. If a story needs something beyond that, it
+  (§3.10): a keyframed centre + zoom, plus `follow`, which
+  tracks a cast member — no rotation, no shake. If a story
+  needs something beyond that, it
   cannot be expressed — say so instead of improvising syntax.
   Invented syntax is a compile error, not a feature.
 
@@ -452,6 +466,7 @@ start the other member's line until the first has ended.
 at <t>: camera set <x> <y> zoom <z>
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
 at <t>: camera reset
+at <t>: camera follow <member> [zoom <z>] [smooth]
 ```
 
 Example:
@@ -482,7 +497,7 @@ the last key the state holds; between two keys, centre and zoom
 linear pan across the gap between them. Use `move` when the
 travel time and its shaping are the point.
 
-The three forms:
+The four forms:
 
 - **`set`** writes one key at `t` carrying centre `(x, y)` and
   `zoom`. It carries no ease, so a segment starting at a `set`
@@ -496,6 +511,76 @@ The three forms:
   the story `duration` is an error, as with a member `move`.
 - **`reset`** is exactly `set 540 960 zoom 1` — back to the full
   stage.
+- **`follow`** (Batch 24) writes one key at `t` that *tracks a
+  member* instead of naming a centre: from that key on, the
+  camera centre follows the member (the target law below)
+  until the next camera statement. `zoom <z>` sets the zoom
+  the follow carries; omit it and the key carries the camera's
+  tracked zoom at that point in the file (tracked in file
+  order exactly like `move`'s current state). `smooth` works
+  as on any starting key: it shapes the segment that *starts*
+  at this key. Naming a member who is not in the cast is an
+  unknown-member error, like any member statement. (A member
+  named `camera` can never be followed — the id is reserved,
+  §6.3.)
+
+**What `follow` aims at — the target law.** While a follow key
+is the camera's active key, the centre is not a fixed point
+but a function of time:
+
+```
+target(t) = (memberX(t), groundY − 400)
+```
+
+where `memberX(t)` is the member's sampled x at `t` (§5) and
+`groundY` is the ground line of the scene active at `t` — so
+a follow that runs across a cut (§6.4) re-aims at the new
+scene's ground line by itself. The `− 400` puts the member
+below centre: the member stands on the ground line and the
+centre sits 400 units above it, so the member appears in the
+lower half of the frame with headroom above. The sample-time
+clamp below still applies last, exactly as for static keys.
+In the compiled story a follow key still carries `x`/`y`
+fields — the member's tracked x and the ground-based target y
+*at the key's own time* — but sampling ignores them while the
+key's `follow` is in effect; they are bookkeeping, not a
+second target.
+
+**Gliding on and off.** Segments between keys glide between
+*functions*, not fixed points: the centre at time `t` in a
+segment is the lerp — shaped by the starting key's ease — of
+the two endpoint keys' centres, **each evaluated at `t`**. A
+static key's centre is constant; a follow key's centre is the
+moving target above. So a `follow` after a static key glides
+the camera onto the member (the target keeps moving while the
+glide runs), a `set`/`move`/`reset` after a follow glides off
+the member to the new fixed framing, and a follow key with no
+later camera key simply follows to the end of the story.
+**Follow ends at the next camera statement** — any
+`set`/`move`/`reset` writes a static key, and from that key
+the camera is static-tracked again. Static→static segments
+behave exactly as they always have: `follow` changes nothing
+for scripts that do not use it.
+
+**Worked framing note.** In `first-meeting` (ground line
+1500) the follow target is `(kidX(t), 1100)`. With
+`at 1: camera follow kid zoom 1.6` and the kid walking
+300 → 820 over [1, 5] (the `the-follow` example,
+`examples/v08/the-follow.story`): at t = 2 the kid is at
+x 430 and the centre is exactly (430, 1100) — the 675×1200
+frame at zoom 1.6 centred on the kid, who tracks dead centre
+for most of the walk. Near the stage edges the clamp wins
+over the target: at zoom 1.6 the centre's x cannot leave
+[337.5, 742.5], so for the first steps (kid x < 337.5) and
+the last stretch (kid x > 742.5, from about t = 4.4) the
+camera holds at the clamp and the kid drifts off-centre
+rather than the frame leaving the stage. Practical rule:
+choose the zoom for the walk you are following — the wider
+the zoom, the longer the member stays dead centre — and end
+the follow with a `move … smooth` when you want a gentle
+hand-off to a static framing (in `the-follow`, a
+`camera move to 540 1000 zoom 1 over 2 smooth` at t = 6
+glides off the kid and settles back to the full-stage view).
 
 Keys at the same `t` merge and conflict under the same law as
 member keys (§5.1): two camera statements at the same `t` setting
@@ -1532,6 +1617,7 @@ the compiler prints, not the table below.)
 | Camera zoom out of range | `camera set 340 1100 zoom 5` | validation **error**: zoom outside 0.5..4 (§3.10) |
 | Camera move past the end | `at 5: camera move to 700 1100 zoom 2 over 2` in a 6-second story | the statement's line: move end (t + dur) outside `[0, duration]` |
 | Conflicting camera keys | `at 2: camera set 340 1100 zoom 2` and `at 2: camera set 500 1100 zoom 2` | the second statement's line: both set the camera's `x` at t = 2 (same value would have merged) |
+| Follow target not in the cast | `at 1: camera follow bob` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) (§3.10) |
 | Unknown expression | `at 2: kid face ecstatic` | the statement's line: unknown expression, listing the known ids (§3.11) |
 | Unknown face style | `at 2: kid face eyes dots` | the statement's line: unknown style for that aspect, listing its valid styles (§3.11) |
 | Empty face statement | `at 2: kid face` | the statement's line: face names neither an expression nor an aspect (§3.11) |
@@ -1774,6 +1860,7 @@ at <t>: <member> say "<text>" for <dur>                                 (dialogu
 at <t>: camera set <x> <y> zoom <z>                                     (camera)
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
 at <t>: camera reset                                                    (camera)
+at <t>: camera follow <member> [zoom <z>] [smooth]                      (camera, Batch 24: centre tracks the member, §3.10)
 at <t>: cut to <scene-name>                                             (Batch 20: hard cut to another scene block, §3.13; t must be > 0)
 at <t>: <member> face <expression-id>                                   (expressions, §3.11 — a step, no transitions)
 at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]     (granular: any non-empty subset, in this order)

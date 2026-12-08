@@ -1094,15 +1094,27 @@ function sampleTrack(resolvedKeys, t) {
   };
 }
 
-// CAMERA (SPEC-CAMERA): keys sorted by t; before the first key
-// its state holds, after the last key its state holds; between
-// keys x/y/zoom lerp with the STARTING key's ease. The returned
-// centre is CLAMPED at sample time: the frame is (1080/zoom) x
-// (1920/zoom); when it fits the stage on an axis the centre
-// clamps into [f/2, stage - f/2] on that axis, and when the
-// frame is larger than the stage (zoom < 1) the centre is the
-// stage centre on that axis. No keys -> {540, 960, 1}.
-function sampleCameraState(keys, t) {
+// CAMERA (SPEC-CAMERA + SPEC-CAMERA-FOLLOW): keys sorted by t.
+// Every key resolves to a centre FUNCTION of t: a static key is
+// the constant (x, y); a FOLLOW key (SPEC-CAMERA-FOLLOW) is
+// (memberX(t), activeSceneGroundY - 400) — its authored x/y are
+// nominal (written at key time) and are ignored while follow is
+// active; followTarget(id) supplies the member's sampled x and
+// the active scene's ground line at t, or undefined for an
+// unknown member (the compiler rejects those; the nominal x/y
+// are then used). Before the first key its function holds,
+// after the last key its function holds (a trailing follow key
+// follows forever); between keys the two endpoint functions are
+// BOTH evaluated at t and lerped with the STARTING key's ease —
+// static->static reproduces the SPEC-CAMERA law exactly. Zoom
+// lerps the same way between key zooms (follow keys always
+// carry an explicit zoom). The returned centre is CLAMPED at
+// sample time: the frame is (1080/zoom) x (1920/zoom); when it
+// fits the stage on an axis the centre clamps into
+// [f/2, stage - f/2] on that axis, and when the frame is larger
+// than the stage (zoom < 1) the centre is the stage centre on
+// that axis. No keys -> {540, 960, 1}.
+function sampleCameraState(keys, t, followTarget) {
   const clampCentre = (s) => {
     const fw = 1080 / s.zoom, fh = 1920 / s.zoom;
     return {
@@ -1111,16 +1123,24 @@ function sampleCameraState(keys, t) {
       zoom: s.zoom,
     };
   };
+  const keyCentre = (key) => {
+    if (key.follow !== undefined && followTarget) {
+      const target = followTarget(key.follow);
+      if (target) return { x: target.x, y: target.groundY - 400, zoom: key.zoom };
+    }
+    return { x: key.x, y: key.y, zoom: key.zoom };
+  };
   if (!keys || keys.length === 0) return { x: 540, y: 960, zoom: 1 };
-  if (t <= keys[0].t) return clampCentre(keys[0]);
+  if (t <= keys[0].t) return clampCentre(keyCentre(keys[0]));
   const last = keys[keys.length - 1];
-  if (t >= last.t) return clampCentre(last);
+  if (t >= last.t) return clampCentre(keyCentre(last));
   let i = 0;
   while (i < keys.length - 2 && keys[i + 1].t <= t) i++;
   const a = keys[i], b = keys[i + 1];
   const u = (t - a.t) / (b.t - a.t);
   const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u;
-  return clampCentre({ x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), zoom: lerp(a.zoom, b.zoom, e) });
+  const ca = keyCentre(a), cb = keyCentre(b);
+  return clampCentre({ x: lerp(ca.x, cb.x, e), y: lerp(ca.y, cb.y, e), zoom: lerp(ca.zoom, cb.zoom, e) });
 }
 
 // MULTI-SCENE (SPEC-SCENES, Batch 20): the active scene at t is
@@ -1176,7 +1196,18 @@ function sampleStoryFrame(t) {
   });
   const dialogue = (STORY.dialogue ?? []).filter(
     (d) => tc >= d.start && tc < d.start + d.duration);
-  return { scene, sceneName: scene.name, cast, dialogue, camera: sampleCameraState(STORY.camera, tc) };
+  // SPEC-CAMERA-FOLLOW: a follow key's target at tc — the
+  // member's sampled x (its resolved track, else its authored x)
+  // and the ACTIVE scene's ground line. Unknown member ->
+  // undefined (the compiler rejects those; the nominal key x/y
+  // are then used by sampleCameraState).
+  const followTarget = (id) => {
+    const keys = RESOLVED_TRACKS.get(id);
+    const member = findStoryMember(STORY, id);
+    if (!keys && !member) return undefined;
+    return { x: keys ? sampleTrack(keys, tc).x : member.x, groundY: scene.groundLineY };
+  };
+  return { scene, sceneName: scene.name, cast, dialogue, camera: sampleCameraState(STORY.camera, tc, followTarget) };
 }
 
 // =====================================================================

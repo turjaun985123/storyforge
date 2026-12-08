@@ -98,3 +98,7 @@ path = "bin/dump_episode.rs"
 [[bin]]
 name = "dump_measurements"
 path = "bin/dump_measurements.rs"
+
+[[bin]]
+name = "dump_camera_follow"
+path = "bin/dump_camera_follow.rs"

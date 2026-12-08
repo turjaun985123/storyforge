@@ -320,6 +320,14 @@ fn camera_json(keys: &[CameraKey]) -> String {
                     Ease::Smooth => ",\"ease\":\"smooth\"",
                 });
             }
+            // SPEC-CAMERA-FOLLOW (Batch 24): a follow key carries
+            // `follow: memberId` in the canonical bytes (the TS
+            // compiler emits the field from the same key object);
+            // absent stays absent on static keys — a backend that
+            // drops it fails byte equality on follow stories.
+            if let Some(follow) = &k.follow {
+                out.push_str(&format!(",\"follow\":{}", esc(follow)));
+            }
             out.push('}');
             out
         })

@@ -193,6 +193,23 @@
       "sha256": "3c06573f2319b02b1536302838ddb10e24219dfe6e0493797de1d7a018f0885d",
       "story": "kite-day",
       "t": 10.5
+    },
+    {
+      "byteLength": null,
+      "file": "the-follow-t3.svg",
+      "path": "tests/fixtures/render/the-follow-t3.svg",
+      "pins": [
+        "NEW frame (CAMERA-FOLLOW batch, Batch 24) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
+        "Beat: MID-FOLLOW at t=3 — the camera follows the kid (camera follow kid zoom 1.6 at t=1) while the kid walks 300 -> 820 over [1, 5]. The sampled camera at t=3 is (560, 1100, 1.6) (camera-follow-golden.json sampling table: pure follow, clamp no-op), so the world group transform is translate(540 960) scale(1.6) translate(-560 -1100) — NON-identity, and the centre is the SAMPLED followed centre, not any key's nominal values and not the static centre (540, 960).",
+        "Kid MID-WALK at stage x 560 (the walk key at t=3 exactly), in the walkPose(0) stance (s = 0 at that key: legs together, arms at rest angles, torsoBend 0.04), facing right; its ground point lands at screen (540, 1600) — horizontally CENTRED, which is the follow's whole point. The coordinator's adoption read-through verifies the centring from the path coordinates, not from the transform alone.",
+        "Adult at stage x 340 in wave-right (scene state held; the story authors no adult statements) — under this transform its ground point lands at screen x = (340 - 560) * 1.6 + 540 = 188, still inside the framed window on the left.",
+        "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun (880, 260, r 90) — drawn under the same camera transform; the sun's stage position maps above the framed window (screen y = (260 - 1100) * 1.6 + 960 = -384), so it is not visible in the frame, but its element is still EMITTED (the renderer draws the assembled scene; absence of the sun element is a failure, invisibility is not). No props in first-meeting.",
+        "Faces present on both members: face entries immediately after each head path, in render-list order, as in every frame since Batch 17 (both members wear their scene/default faces — the story authors no face statements).",
+        "NO caption element: the story has no dialogue. Canonical number formatting and the final newline per the manifest laws."
+      ],
+      "sha256": null,
+      "story": "the-follow",
+      "t": 3
     }
   ],
   "hashLaw": "sha256 is the lowercase hex SHA-256 of the pinned file's exact bytes (UTF-8, including the final newline). byteLength is the byte count of the file, not the character count. Both are null until the adoption run fills them (see adoptionProtocol); a null hash in a CI run that is NOT the adoption run is a gate failure, not a skip.",
@@ -211,7 +228,14 @@
   "statusNoteBatch20": "Batch 20 (MULTI-SCENE): the-outing-t8 ADOPTED from run 47988717844 — TS and Rust agreed byte-for-byte (28498 bytes, sha256 e2ddd787…) and the coordinator's full read-through verified the PARK scene (sky #CDEAC0 / ground #74C365 at horizon 1450, tree + bush present, home house absent), the kid at x 660 in walkPose(0.5) facing right and grounded on 1450 with the happy face carried across the cut (face entries [9, 9, 17, 17, 21] after its head), the adult at x 300 in rest with the neutral face ([2, 2, 24, 24, 17]), caption absent, identity transform. The seven earlier frames stayed byte-identical, as expected.",
   "statusNoteBatch22": "Batch 22 (EPISODE): the three showcase frames (gust t=12.5 / sad t=23 / final t=43) are ADOPTED. Bytes from run 47993851457's RENDER job (TS == Rust byte-for-byte), each read in full by the coordinator against its pins before pinning (see the ADOPTED pin on each frame entry); theKiteScript.text holds the landed showcase script verbatim; the final frame IS the programme's first NON-STATIC pinned frame (zoom 2), and the gust frame's camera is also non-identity (scale 1.2625 mid-lerp). The eight earlier frames stay byte-identical.",
   "statusNoteBatch23": "Batch 23 (PROPS-PLUS): the kite-day frame (kite-day-t10.5.svg) was ADOPTED from run 47998190014 (TS == Rust byte-identical; coordinator read-through recorded in the frame's pins) — sha256/byteLength now pinned and the frame is byte-gated on every PR like the other eleven. theKiteDayScript carries the landed script verbatim.",
+  "statusNoteBatch24": "Batch 24 (CAMERA-FOLLOW): one frame added — the-follow-t3 (story 'the-follow', see theFollowScript), sha256/byteLength NULL pending the adoption run under PARITY-CAMERA-FOLLOW section 6 (TS == Rust byte agreement as precondition, then the coordinator's full read-through: follow transform translate(540 960) scale(1.6) translate(-560 -1100), kid centred at screen x 540, adult at screen x 188, sun element emitted though off-frame, no caption). It is the programme's first FOLLOW frame — the world transform carries a member-tracked centre, not a keyframed one. The twelve earlier frames stay byte-identical.",
   "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
+  "theFollowScript": {
+    "file": "examples/v08/the-follow.story",
+    "note": "Eighth story source, added by the CAMERA-FOLLOW batch (Batch 24) for the the-follow-t3 frame. Per SPEC-CAMERA-FOLLOW.md Part 1: scene first-meeting, duration 8; the kid is placed at x 300 facing right and walks to 820 over 4s (cycles 2) from t=1; at t=1 the camera follows the kid at zoom 1.6; at t=6 a smooth 2s camera move glides off the member to the static (540, 1000, zoom 1). Its compile/sample surface (camera track with two follow keys, samples at t = 0/1/2/3/5/6/7/8) is gated by the CAMERA-FOLLOW batch (tests/fixtures/camera-follow-golden.json, tests/PARITY-CAMERA-FOLLOW.md); this fixture pins only its t=3 SVG frame.",
+    "status": "LANDED (Batch 24): the text below is the canonical script, byte-identical to camera-follow-golden.json's script.text and to examples/v08/the-follow.story as materialized by the coordinator. The frame entry's sha256/byteLength stay null until the adoption run (PARITY-CAMERA-FOLLOW section 6).",
+    "text": "story the-follow duration 8\nscene first-meeting\n\nat 0: kid place 300 facing right\nat 1: kid walk to 820 over 4 cycles 2\nat 1: camera follow kid zoom 1.6\nat 6: camera move to 540 1000 zoom 1 over 2 smooth\n"
+  },
   "theJumpScript": {
     "file": "examples/v05/the-jump.story",
     "note": "Fourth story source, added by the POSES+ batch (Batch 19) for the the-jump-t2.5 frame. Per SPEC-POSES-PLUS.md: scene first-meeting, duration 6; at t=1 the adult takes pose point-right; at t=2 the kid takes pose jump and jumps (jump for 1, height 90 — sugar keys yOff 0 at t=2, -90 at t=2.5, 0 at t=3, launch and mid keys ease smooth); at t=3.5 the kid returns to pose rest; at t=4 the adult returns to pose rest. Its compile/assert surface (the six new pose ids, yOff samples at t = 0/1/2/2.5/3/3.5, story_check 'yoff' checks) is gated by the POSES+ batch; this fixture pins only its t=2.5 SVG frame.",
