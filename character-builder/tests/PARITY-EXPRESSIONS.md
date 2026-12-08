@@ -111,7 +111,10 @@ both members:
    brow `none`).
 2. **Fills** exactly `#1A1A1A` (SPEC-FACES fill law default).
 3. **Point counts** equal the fixture's `geometry` signature — kid
-   (surprised) `[9, 9, 24, 24, 24]`, adult (neutral control)
+   (surprised) `[9, 9, 48, 48, 24]` — each surprised-o eye is
+   TWO circle primitives (outline O + pupil), 24 points each
+   under the conversion law; coordinator correction in Batch 18
+   fix round 2, the original derivation assumed one — adult (neutral control)
    `[2, 2, 24, 24, 17]`. The counts are the style signature under
    the SPEC-FACES conversion law; a backend still painting the
    neutral face on the kid at t=3 fails here even if its points

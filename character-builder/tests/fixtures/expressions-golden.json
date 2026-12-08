@@ -457,7 +457,7 @@
       },
       "kid": {
         "activeExpression": "surprised",
-        "derivation": "Raised brows are a pre-sampled path of 9 points (FACES batch conversion record); surprised-o eyes are circle primitives -> 24-point loops; the open-o mouth is a full-turn elliptical arc -> 24-point loop. Counts [9, 9, 24, 24, 24] vs the neutral adult's [2, 2, 24, 24, 17] are the observable proof the surprised face — not the default — is on the kid at t=3.",
+        "derivation": "Raised brows are a pre-sampled path of 9 points (FACES batch conversion record); the open-o mouth is a full-turn elliptical arc -> 24-point loop; surprised-o eyes are TWO circle primitives (the outline 'O' plus its centred pupil — eyes.ts surprisedOEye), each converting to a 24-point loop and concatenated by the SPEC-FACES conversion law, so each eye entry is 48 points. Counts [9, 9, 48, 48, 24] vs the neutral adult's [2, 2, 24, 24, 17] are the observable proof the surprised face — not the default — is on the kid at t=3. COORDINATOR CORRECTION (Batch 18 fix round 2, run 47983965081): the original derivation assumed ONE circle per surprised-o eye (24 points); the landed sampler emits two, and BOTH backends produced 48 with points in exact agreement — the derivation was corrected to the source, the code was not touched.",
         "entries": [
           {
             "fill": "#1A1A1A",
@@ -472,12 +472,12 @@
           {
             "fill": "#1A1A1A",
             "name": "face.eyeLeft",
-            "points": 24
+            "points": 48
           },
           {
             "fill": "#1A1A1A",
             "name": "face.eyeRight",
-            "points": 24
+            "points": 48
           },
           {
             "fill": "#1A1A1A",
