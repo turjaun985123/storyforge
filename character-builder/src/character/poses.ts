@@ -257,6 +257,108 @@ export const JUMP_POSE: CharacterPose = frozen({
   torsoLean: 0,
 });
 
+/**
+ * BOW — deep forward bow (Batch 28, SPEC-POSES2): legs at the rest
+ * stance (8 / 0), arms hanging slightly out from the body (15 / 10) as
+ * the torso hinges forward — torsoBend 0.35 (a ratio, not degrees) is
+ * the deepest hunch in the library, well inside the -0.3..0.6 torso
+ * range. The head follows the torso, so the face tips toward the
+ * ground: the classic respectful bow silhouette.
+ */
+export const BOW_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: 15, elbowBend: 10 },
+  armRight: { shoulderAngle: 15, elbowBend: 10 },
+  legLeft: { hipAngle: 8, kneeBend: 0 },
+  legRight: { hipAngle: 8, kneeBend: 0 },
+  torsoBend: 0.35,
+  torsoLean: 0,
+});
+
+/**
+ * CLAP — hands coming together in front of the body (Batch 28): both
+ * upper arms swing in across the front (shoulderAngle -65: direction
+ * (sin, cos) = (-0.91, 0.42), inward and slightly down) and the elbows
+ * bend 55, bringing the forearm direction to -65 + 55 = -10 degrees —
+ * nearly straight down, tipped slightly inward — so the hands meet low
+ * in front of the body, mid-clap. Legs at the rest stance, torso
+ * tipped a hair forward (bend 0.03 ratio). A clap reads as a held
+ * beat; alternate with REST for applause.
+ */
+export const CLAP_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: -65, elbowBend: 55 },
+  armRight: { shoulderAngle: -65, elbowBend: 55 },
+  legLeft: { hipAngle: 8, kneeBend: 0 },
+  legRight: { hipAngle: 8, kneeBend: 0 },
+  torsoBend: 0.03,
+  torsoLean: 0,
+});
+
+/**
+ * SHRUG — shoulders up, palms up, "I don't know" (Batch 28): upper
+ * arms drift out (38) and the elbows bend hard (118), putting the
+ * forearm direction at 38 + 118 = 156 degrees, (sin, cos) = (0.41,
+ * -0.91) — forearms pointing up and out, hands raised beside the
+ * shoulders. Legs at the rest stance, torso upright (bend 0).
+ */
+export const SHRUG_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: 38, elbowBend: 118 },
+  armRight: { shoulderAngle: 38, elbowBend: 118 },
+  legLeft: { hipAngle: 8, kneeBend: 0 },
+  legRight: { hipAngle: 8, kneeBend: 0 },
+  torsoBend: 0,
+  torsoLean: 0,
+});
+
+/**
+ * WAVE_LEFT — the exact mirror of WAVE_RIGHT (Batch 28): LEFT arm
+ * raised high, waving (-150 / -15, up on the inward side, hand above
+ * the head near the midline), right arm at rest (10 / 8), legs at the
+ * rest stance, torso upright. Like WAVE_RIGHT, the waving arm's values
+ * sit outside the authored ArmSpec ranges on purpose — the FK handles
+ * them exactly; do not "fix" the numbers.
+ */
+export const WAVE_LEFT_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: -150, elbowBend: -15 },
+  armRight: { shoulderAngle: 10, elbowBend: 8 },
+  legLeft: { hipAngle: 8, kneeBend: 0 },
+  legRight: { hipAngle: 8, kneeBend: 0 },
+  torsoBend: 0,
+  torsoLean: 0,
+});
+
+/**
+ * DANCE_A — dance beat A (Batch 28): left leg stepping out (20 / 10),
+ * right leg tucked back (-15 / 40, shin at -55 by the sign law); left
+ * arm thrown up (-160 / -20: forearm at -180, straight up), right arm
+ * swung across-down (-30 / 30, forearm at 0 — straight down). Torso
+ * tipped 0.06 into the move. Alternate with DANCE_B for a dance loop.
+ * The raised arm exceeds the authored ArmSpec ranges by design, like
+ * WAVE_RIGHT / JUMP.
+ */
+export const DANCE_A_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: -160, elbowBend: -20 },
+  armRight: { shoulderAngle: -30, elbowBend: 30 },
+  legLeft: { hipAngle: 20, kneeBend: 10 },
+  legRight: { hipAngle: -15, kneeBend: 40 },
+  torsoBend: 0.06,
+  torsoLean: 0,
+});
+
+/**
+ * DANCE_B — dance beat B (Batch 28): the mirror of DANCE_A — right leg
+ * stepping out (20 / 10), left leg tucked back (-15 / 40); right arm
+ * thrown up (-160 / -20), left arm swung across-down (-30 / 30).
+ * Torso tipped 0.06. Alternate with DANCE_A for a dance loop.
+ */
+export const DANCE_B_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: -30, elbowBend: 30 },
+  armRight: { shoulderAngle: -160, elbowBend: -20 },
+  legLeft: { hipAngle: -15, kneeBend: 40 },
+  legRight: { hipAngle: 20, kneeBend: 10 },
+  torsoBend: 0.06,
+  torsoLean: 0,
+});
+
 /** Ids of every pose in the library. */
 export type PoseId =
   | 'rest'
@@ -269,7 +371,13 @@ export type PoseId =
   | 'crouch'
   | 'point-right'
   | 'run'
-  | 'jump';
+  | 'jump'
+  | 'bow'
+  | 'clap'
+  | 'shrug'
+  | 'wave-left'
+  | 'dance-a'
+  | 'dance-b';
 
 /** One library entry: the pose plus human-facing metadata. */
 export interface PoseDescriptor {
@@ -360,6 +468,48 @@ export const POSE_LIBRARY: Readonly<Record<PoseId, PoseDescriptor>> = Object.fre
     description:
       'Airborne tuck (Batch 19): legs tucked (-15/35, -5/50), both arms thrown up (-140/-10, exceeds authored ArmSpec ranges by design), torso -0.02. Pair with the DSL jump verb (yOff) for actual air.',
     pose: JUMP_POSE,
+  },
+  bow: {
+    id: 'bow',
+    label: 'Bow',
+    description:
+      'Deep forward bow (Batch 28): legs at rest (8/0), arms hanging 15/10, torso hinged forward at bend 0.35 — the deepest hunch in the library.',
+    pose: BOW_POSE,
+  },
+  clap: {
+    id: 'clap',
+    label: 'Clap',
+    description:
+      'Hands meeting low in front of the body, mid-clap (Batch 28): both arms swung in across the front (-65/55), torso tipped 0.03. Alternate with rest for applause.',
+    pose: CLAP_POSE,
+  },
+  shrug: {
+    id: 'shrug',
+    label: 'Shrug',
+    description:
+      'Palms-up shrug (Batch 28): arms out 38 with elbows bent 118, forearms pointing up-out, hands raised beside the shoulders; torso upright.',
+    pose: SHRUG_POSE,
+  },
+  'wave-left': {
+    id: 'wave-left',
+    label: 'Wave (left)',
+    description:
+      'Mirror of wave-right (Batch 28): left arm raised up-inward over the head (-150/-15), waving; right arm at rest. Exceeds authored ArmSpec ranges by design.',
+    pose: WAVE_LEFT_POSE,
+  },
+  'dance-a': {
+    id: 'dance-a',
+    label: 'Dance A',
+    description:
+      'Dance beat A (Batch 28): left leg out (20/10), right leg tucked (-15/40), left arm thrown up (-160/-20), right arm swung down (-30/30), torso 0.06. Alternate with dance-b.',
+    pose: DANCE_A_POSE,
+  },
+  'dance-b': {
+    id: 'dance-b',
+    label: 'Dance B',
+    description:
+      'Dance beat B (Batch 28): mirror of dance-a — right leg out (20/10), left leg tucked (-15/40), right arm thrown up (-160/-20), left arm swung down (-30/30), torso 0.06. Alternate with dance-a.',
+    pose: DANCE_B_POSE,
   },
 });
 

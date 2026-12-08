@@ -393,29 +393,13 @@ fn active_hold(story: &StorySpec, member_id: &str, t: f64) -> Option<String> {
 
 /// Resolve a held prop kind id to the scene registry's
 /// [`PropKind`], or `None` when the id names no kind (the
-/// renderer then paints nothing — see the header).
+/// renderer then paints nothing — see the header). Delegates
+/// to [`PropKind::from_id`], which derives from the canonical
+/// [`PropKind::ALL`] table — this function used to hand-keep
+/// its own `[PropKind; 18]` copy (Batch 28 derivation
+/// cleanup).
 fn prop_kind_from_id(id: &str) -> Option<PropKind> {
-    const ALL: [PropKind; 18] = [
-        PropKind::Tree,
-        PropKind::House,
-        PropKind::Rock,
-        PropKind::Bush,
-        PropKind::Table,
-        PropKind::Chair,
-        PropKind::Lamp,
-        PropKind::Box,
-        PropKind::Fence,
-        PropKind::Kite,
-        PropKind::Ball,
-        PropKind::Book,
-        PropKind::Flower,
-        PropKind::Umbrella,
-        PropKind::WateringCan,
-        PropKind::Window,
-        PropKind::Door,
-        PropKind::Rug,
-    ];
-    ALL.into_iter().find(|kind| kind.id() == id)
+    PropKind::from_id(id)
 }
 
 /// The held prop's elements (SPEC-HELD): the kind's registry

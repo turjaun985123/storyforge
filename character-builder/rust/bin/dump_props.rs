@@ -261,26 +261,11 @@ fn main() {
     from_prop.push_str(&format!("],\"kinds\":{{{kinds_prop}}}}}"));
 
     // Registry surface 2: crate::scene::prop_primitives directly.
-    let scene_kinds = [
-        scene::PropKind::Tree,
-        scene::PropKind::House,
-        scene::PropKind::Rock,
-        scene::PropKind::Bush,
-        scene::PropKind::Table,
-        scene::PropKind::Chair,
-        scene::PropKind::Lamp,
-        scene::PropKind::Box,
-        scene::PropKind::Fence,
-        scene::PropKind::Kite,
-        scene::PropKind::Ball,
-        scene::PropKind::Book,
-        scene::PropKind::Flower,
-        scene::PropKind::Umbrella,
-        scene::PropKind::WateringCan,
-        scene::PropKind::Window,
-        scene::PropKind::Door,
-        scene::PropKind::Rug,
-    ];
+    // The kind list DERIVES from the canonical table
+    // (scene::PropKind::ALL) since Batch 28 — this dumper used
+    // to hand-keep the eighteen-variant array, so a registry
+    // addition could silently go undumped here.
+    let scene_kinds = scene::PropKind::ALL;
     let mut from_scene = String::from("{\"kindOrder\":[");
     let mut kinds_scene = String::new();
     for (i, kind) in scene_kinds.iter().enumerate() {

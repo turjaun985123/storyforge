@@ -1025,39 +1025,27 @@ fn block_stmt_keyword(stmt: &Stmt) -> &'static str {
 }
 
 /// The eighteen prop registry ids (SPEC-PROPS + SPEC-PROPS-PLUS
-/// + SPEC-INTERIORS),
-/// in registry order — the DSL compiler validates `prop` kinds
-/// against this list, mirroring how it validates scene ids
-/// against [`example_scene_ids`].
-const PROP_KINDS: [&str; 18] = [
-    "tree", "house", "rock", "bush", "table", "chair", "lamp", "box", "fence", "kite", "ball",
-    "book", "flower", "umbrella", "watering-can", "window", "door", "rug",
-];
+/// + SPEC-INTERIORS), in registry order — the DSL compiler
+/// validates `prop` kinds against this list, mirroring how it
+/// validates scene ids against [`example_scene_ids`].
+/// DERIVED from
+/// the canonical kind table ([`PropKind::ALL`] in the scene
+/// model) since Batch 28: this module used to hand-keep a
+/// `[&str; 18]` copy (and `story.rs` / `svg.rs` / the props
+/// dumper kept theirs), the same lag class that bit the TS
+/// compiler in Batches 23 and 27. A registry addition now
+/// reaches the DSL compiler's validation and error text
+/// automatically.
+fn prop_kind_ids() -> Vec<&'static str> {
+    PropKind::ALL.iter().map(|kind| kind.id()).collect()
+}
 
 /// Resolve a `prop` kind id to the scene model's
 /// [`PropKind`] (the registry enum), or `None` when unknown.
+/// Delegates to [`PropKind::from_id`], which derives from the
+/// same canonical table as [`prop_kind_ids`].
 fn parse_prop_kind(id: &str) -> Option<PropKind> {
-    match id {
-        "tree" => Some(PropKind::Tree),
-        "house" => Some(PropKind::House),
-        "rock" => Some(PropKind::Rock),
-        "bush" => Some(PropKind::Bush),
-        "table" => Some(PropKind::Table),
-        "chair" => Some(PropKind::Chair),
-        "lamp" => Some(PropKind::Lamp),
-        "box" => Some(PropKind::Box),
-        "fence" => Some(PropKind::Fence),
-        "kite" => Some(PropKind::Kite),
-        "ball" => Some(PropKind::Ball),
-        "book" => Some(PropKind::Book),
-        "flower" => Some(PropKind::Flower),
-        "umbrella" => Some(PropKind::Umbrella),
-        "watering-can" => Some(PropKind::WateringCan),
-        "window" => Some(PropKind::Window),
-        "door" => Some(PropKind::Door),
-        "rug" => Some(PropKind::Rug),
-        _ => None,
-    }
+    PropKind::from_id(id)
 }
 
 /// Resolve a `weather` value to the scene model's
@@ -1073,6 +1061,13 @@ fn parse_weather_kind(id: &str) -> Option<WeatherKind> {
 /// The head model's eye style ids, in registry order — the
 /// granular `face` statement validates eye styles against
 /// this list (rule 19), mirroring the TS `EYE_STYLE_IDS`.
+/// MUST STAY A COPY (Batch 28 sweep): face styles are free
+/// strings in the Rust head model (`FaceSpec` carries the
+/// style as a `String`; there is no style enum or table in
+/// Rust to derive from) — the canonical registry is the TS
+/// string list, and this copy is the Rust mirror of it. The
+/// same applies to [`MOUTH_STYLE_IDS`] and [`BROW_STYLE_IDS`]
+/// below.
 const EYE_STYLE_IDS: [&str; 6] = [
     "dot",
     "round-open",
@@ -1092,6 +1087,11 @@ const BROW_STYLE_IDS: [&str; 5] = ["none", "neutral", "raised", "worried", "angr
 
 /// The seven character preset ids (the scene registry's
 /// `resolve_preset` set), for the `cast` diagnostic.
+/// MUST STAY A COPY (Batch 28 sweep): `resolve_preset` in
+/// the scene model is a match function with no id table to
+/// derive from, so this list mirrors its arm set by hand;
+/// adding a preset means adding a `resolve_preset` arm AND
+/// an entry here.
 const PRESET_IDS: [&str; 7] = [
     "regular-adult",
     "kid",
@@ -3068,7 +3068,7 @@ fn build_custom_scene(
                     None => {
                         errors.push(format!(
                             "line {line}: unknown prop kind '{kind}' (known: {})",
-                            PROP_KINDS.join(", ")
+                            prop_kind_ids().join(", ")
                         ));
                         None
                     }
@@ -4071,7 +4071,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     if parse_prop_kind(kind_id).is_none() {
                         errors.push(format!(
                             "line {line}: unknown prop kind '{kind_id}' (known: {})",
-                            PROP_KINDS.join(", ")
+                            prop_kind_ids().join(", ")
                         ));
                         continue;
                     }

@@ -151,6 +151,11 @@ pub fn base_face() -> FaceSpec {
 
 /// The expression ids, in registry order. This is the list the
 /// DSL compiler names in its unknown-expression error.
+/// MUST STAY A COPY (Batch 28 sweep): the registry's
+/// construction surface is the [`expression_face`] match
+/// below, which has no id table to derive from — this list
+/// mirrors its arm set by hand, so adding an expression means
+/// adding a match arm AND an entry here.
 pub const EXPRESSION_IDS: [&str; 10] = [
     "neutral",
     "happy",

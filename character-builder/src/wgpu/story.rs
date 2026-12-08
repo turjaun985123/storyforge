@@ -1700,35 +1700,14 @@ pub fn validate_camera(story: &StorySpec) -> Vec<String> {
     issues
 }
 
-/// The eighteen canonical prop kind ids (SPEC-PROPS /
-/// SPEC-PROPS-PLUS / SPEC-INTERIORS), via [`PropKind::id`] —
-/// the membership
-/// list [`validate_holds`] checks hold values against.
-const PROP_KINDS: [PropKind; 18] = [
-    PropKind::Tree,
-    PropKind::House,
-    PropKind::Rock,
-    PropKind::Bush,
-    PropKind::Table,
-    PropKind::Chair,
-    PropKind::Lamp,
-    PropKind::Box,
-    PropKind::Fence,
-    PropKind::Kite,
-    PropKind::Ball,
-    PropKind::Book,
-    PropKind::Flower,
-    PropKind::Umbrella,
-    PropKind::WateringCan,
-    PropKind::Window,
-    PropKind::Door,
-    PropKind::Rug,
-];
-
 /// Validate a story's hold keys against the SPEC-HELD rule: a
 /// key that carries a hold VALUE (the `Some(Some(kind))` state)
 /// must name one of the eighteen canonical prop kind ids. The
-/// other two states need no check — an absent field is no
+/// membership list is [`PropKind::ALL`] (the canonical kind
+/// table in the scene model) — derived, not hand-kept, since
+/// Batch 28; this module used to carry its own
+/// `[PropKind; 18]` copy. The other two states need no
+/// check — an absent field is no
 /// change, and an authored `null` (`hold none`) is empty hands,
 /// always legal. Returns one human-readable message per problem
 /// found (empty = valid); it NEVER panics.
@@ -1737,11 +1716,11 @@ pub fn validate_holds(story: &StorySpec) -> Vec<String> {
     for (i, track) in story.tracks.iter().enumerate() {
         for (j, key) in track.keys.iter().enumerate() {
             if let Some(Some(kind)) = &key.hold {
-                if !PROP_KINDS.iter().any(|k| k.id() == kind.as_str()) {
+                if !PropKind::ALL.iter().any(|k| k.id() == kind.as_str()) {
                     issues.push(format!(
                         "tracks[{i}].keys[{j}].hold: unknown prop kind '{kind}' for member '{}' (known: {}) — a member can only hold a kind from the prop registry.",
                         track.member_id,
-                        PROP_KINDS
+                        PropKind::ALL
                             .iter()
                             .map(|k| k.id())
                             .collect::<Vec<_>>()

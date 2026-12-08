@@ -259,14 +259,16 @@ export const EYE_STYLE_FNS: Record<EyeStyleId, EyeStyleFn> = {
   'closed': closedEye,
 };
 
-export const EYE_STYLE_IDS: readonly EyeStyleId[] = [
-  'dot',
-  'round-open',
-  'happy-arc',
-  'tired-half',
-  'surprised-o',
-  'closed',
-];
+/**
+ * Every eye style id, DERIVED from EYE_STYLE_FNS above (Batch 28
+ * sweep): the dispatch record is typed Record<EyeStyleId, ...>, so
+ * its keys are exactly the registered ids, in registration order —
+ * a hand-kept copy of the list would only be a second place for a
+ * new style to be forgotten.
+ */
+export const EYE_STYLE_IDS: readonly EyeStyleId[] = Object.keys(
+  EYE_STYLE_FNS,
+) as EyeStyleId[];
 
 /** Primitives for ONE eye, dispatched on eyes.style. Unknown styles fall back to 'dot'. */
 export function eyePrimitives(eyes: EyesSpec, radius: number, side: EyeSide): EyePrimitive[] {

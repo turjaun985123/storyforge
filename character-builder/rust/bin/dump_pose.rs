@@ -4,7 +4,7 @@
 //! Usage: cargo run --bin dump_pose
 //!
 //! The Rust half of the PARITY-POSES-PLUS sections 2-3 gates:
-//! resolves the eleven library pose ids through
+//! resolves the seventeen library pose ids through
 //! `scene::resolve_pose` and, for each of the six Batch-19 poses,
 //! assembles the regular-adult spec (built from the part modules'
 //! `::new` creation defaults — the Rust registry defaults, exactly
@@ -42,8 +42,11 @@ use storyforge_head::leg::{LegSide, LegSpec, LegType};
 use storyforge_head::scene::resolve_pose;
 use storyforge_head::torso::{TorsoSpec, TorsoType};
 
-/// The eleven library pose ids in canonical (append-only) order.
-const POSE_IDS: [&str; 11] = [
+/// The seventeen library pose ids in canonical (append-only)
+/// order (Batch 28 extended the list with the six POSES-2 poses;
+/// the PARITY-POSES-PLUS section 2 gate now expects all seventeen,
+/// and PARITY-POSES2 section 2 pins the new six's values).
+const POSE_IDS: [&str; 17] = [
     "rest",
     "wave-right",
     "step",
@@ -55,6 +58,12 @@ const POSE_IDS: [&str; 11] = [
     "point-right",
     "run",
     "jump",
+    "bow",
+    "clap",
+    "shrug",
+    "wave-left",
+    "dance-a",
+    "dance-b",
 ];
 
 /// The six Batch-19 poses the assembled-joints gate pins.

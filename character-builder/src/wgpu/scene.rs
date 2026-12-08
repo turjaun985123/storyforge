@@ -116,8 +116,10 @@
 //! an inline `CharacterPose`; absent means REST. Ids are resolved
 //! by [`resolve_pose`] mirroring the TS pose library
 //! (`src/character/poses.ts`): `rest`, `wave-right`, `step`,
-//! `sit-prep`, `think`, and Batch 19's `sit`, `kneel`,
-//! `crouch`, `point-right`, `run`, `jump`. The SCREAMING_SNAKE
+//! `sit-prep`, `think`, Batch 19's `sit`, `kneel`,
+//! `crouch`, `point-right`, `run`, `jump`, and Batch 28's
+//! `bow`, `clap`, `shrug`, `wave-left`, `dance-a`, `dance-b`.
+//! The SCREAMING_SNAKE
 //! spellings used in
 //! SPEC-SCENE's prose (`WAVE_RIGHT`, `STEP`, ...) are accepted as
 //! aliases. An unknown pose id likewise panics with a named error.
@@ -302,6 +304,41 @@ impl PropKind {
             PropKind::Door => "door",
             PropKind::Rug => "rug",
         }
+    }
+
+    /// All kinds, in canonical registry order — THE kind table
+    /// every other Rust surface derives its prop-kind list from
+    /// (Batch 28 derivation cleanup: the DSL compiler's
+    /// membership list and error text, `validate_holds`, the
+    /// SVG renderer's held-kind lookup, and the props dumper
+    /// all read this const instead of hand-keeping copies, so a
+    /// registry addition reaches them automatically).
+    pub const ALL: [PropKind; 18] = [
+        PropKind::Tree,
+        PropKind::House,
+        PropKind::Rock,
+        PropKind::Bush,
+        PropKind::Table,
+        PropKind::Chair,
+        PropKind::Lamp,
+        PropKind::Box,
+        PropKind::Fence,
+        PropKind::Kite,
+        PropKind::Ball,
+        PropKind::Book,
+        PropKind::Flower,
+        PropKind::Umbrella,
+        PropKind::WateringCan,
+        PropKind::Window,
+        PropKind::Door,
+        PropKind::Rug,
+    ];
+
+    /// Resolve an authored id to its kind, or `None` when the
+    /// id names no kind. Derived from [`PropKind::ALL`] +
+    /// [`PropKind::id`], so it can never drift from the table.
+    pub fn from_id(id: &str) -> Option<PropKind> {
+        PropKind::ALL.iter().copied().find(|kind| kind.id() == id)
     }
 }
 
@@ -760,8 +797,9 @@ pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
 /// Build the `CharacterPose` for a pose id, mirroring the TS pose
 /// library (`rest`, `wave-right`, `step`, `sit-prep`, `think`,
 /// plus Batch 19's `sit`, `kneel`, `crouch`, `point-right`,
-/// `run`, `jump`; SCREAMING_SNAKE aliases accepted). Returns
-/// `None` for an unknown id.
+/// `run`, `jump`, plus Batch 28's `bow`, `clap`, `shrug`,
+/// `wave-left`, `dance-a`, `dance-b`; SCREAMING_SNAKE aliases
+/// accepted). Returns `None` for an unknown id.
 pub fn resolve_pose(id: &str) -> Option<CharacterPose> {
     fn pose(
         arm_left: (f64, f64),
@@ -897,6 +935,74 @@ pub fn resolve_pose(id: &str) -> Option<CharacterPose> {
             (-15.0, 35.0),
             (-5.0, 50.0),
             -0.02,
+            0.0,
+        )),
+        // Batch 28 (SPEC-POSES2): six more poses appended; the
+        // existing eleven above do not move. Values are the spec
+        // table verbatim (the TS poses.ts additions land with the
+        // same numbers).
+        // bow: legs at rest (8/0), arms hanging slightly forward
+        // (15/10), torso bent well forward in deference (bend 0.35).
+        "bow" | "BOW" => Some(pose(
+            (15.0, 10.0),
+            (15.0, 10.0),
+            (8.0, 0.0),
+            (8.0, 0.0),
+            0.35,
+            0.0,
+        )),
+        // clap: both arms raised inward and bent (-65/55) so the
+        // hands meet in front of the chest; legs at rest, torso
+        // bend 0.03.
+        "clap" | "CLAP" => Some(pose(
+            (-65.0, 55.0),
+            (-65.0, 55.0),
+            (8.0, 0.0),
+            (8.0, 0.0),
+            0.03,
+            0.0,
+        )),
+        // shrug: upper arms out (38) with elbows bent hard up
+        // (118) — palms-up "who knows"; legs at rest, torso upright.
+        "shrug" | "SHRUG" => Some(pose(
+            (38.0, 118.0),
+            (38.0, 118.0),
+            (8.0, 0.0),
+            (8.0, 0.0),
+            0.0,
+            0.0,
+        )),
+        // wave-left: mirror of wave-right — left arm raised
+        // up-inward (-150/-15), right arm and legs at rest.
+        "wave-left" | "WAVE_LEFT" => Some(pose(
+            (-150.0, -15.0),
+            (10.0, 8.0),
+            (8.0, 0.0),
+            (8.0, 0.0),
+            0.0,
+            0.0,
+        )),
+        // dance-a: left leg forward (20/10), right leg back
+        // (-15/40), left arm thrown up (-160/-20), right arm swung
+        // (-30/30), torso bend 0.06. Like jump/wave, the raised-arm
+        // values sit outside the authored ArmSpec ranges by design.
+        "dance-a" | "DANCE_A" => Some(pose(
+            (-160.0, -20.0),
+            (-30.0, 30.0),
+            (20.0, 10.0),
+            (-15.0, 40.0),
+            0.06,
+            0.0,
+        )),
+        // dance-b: dance-a mirrored — right leg forward (20/10),
+        // left leg back (-15/40), right arm thrown up (-160/-20),
+        // left arm swung (-30/30), torso bend 0.06.
+        "dance-b" | "DANCE_B" => Some(pose(
+            (-30.0, 30.0),
+            (-160.0, -20.0),
+            (-15.0, 40.0),
+            (20.0, 10.0),
+            0.06,
             0.0,
         )),
         _ => None,

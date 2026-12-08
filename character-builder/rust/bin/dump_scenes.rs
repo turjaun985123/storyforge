@@ -154,8 +154,9 @@ fn pose_fields(p: &CharacterPose) -> [f64; 10] {
 }
 
 /// The pose library ids in registration order (the same list the
-/// TS dumper reads from character/poses' listPoseIds).
-const POSE_IDS: [&str; 11] = [
+/// TS dumper reads from character/poses' listPoseIds; Batch 28
+/// appended the six POSES-2 poses).
+const POSE_IDS: [&str; 17] = [
     "rest",
     "wave-right",
     "step",
@@ -167,6 +168,12 @@ const POSE_IDS: [&str; 11] = [
     "point-right",
     "run",
     "jump",
+    "bow",
+    "clap",
+    "shrug",
+    "wave-left",
+    "dance-a",
+    "dance-b",
 ];
 
 /// A sampled pose is emitted as its library id when it equals a

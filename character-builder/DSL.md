@@ -10,7 +10,8 @@ props + / casting + (Batch 23: six new prop kinds, the
 suffix on `cut`), held props (Batch 26: the
 `hold <kind>` / `hold none` statements) and interiors
 (Batch 27: the `wall` scene-block line, room backgrounds,
-and the `window` / `door` / `rug` prop kinds).
+and the `window` / `door` / `rug` prop kinds) and poses + 2
+(Batch 28: six more poses, §7.2).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -29,7 +30,8 @@ scene-block line, §6.3, and the `fade` suffix on `cut`,
 `hold none` statements, §3.14, Batch 26) and
 `SPEC-INTERIORS.md` (the `wall` scene-block line and room
 backgrounds, §6.3, and the `window` / `door` / `rug` prop
-kinds, Batch 27).
+kinds, Batch 27) and
+`SPEC-POSES2.md` (six more poses, §7.2, Batch 28).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -146,6 +148,19 @@ Every script that compiled before compiles identically
 now — a block with no `wall` line is the same horizon
 scene as always.
 
+**Version note (Batch 28):** **additive** — the pose
+library grows from eleven to seventeen (§7.2): `bow`,
+`clap`, `shrug`, `wave-left`, and the dance pair
+`dance-a` / `dance-b`. The list is append-only, as
+always: the eleven existing poses keep their exact
+values. (`wave-left` is a pose in its own right — the
+mirror of `wave-right`, raising the character's own
+left arm; it is not a facing rename.) The worked
+example is `examples/v12/the-talent-show.story`: the
+kid dances while the adult claps, then takes a bow.
+Every script that compiled before compiles identically
+now.
+
 ## 1. What this language is
 
 A `.story` file is a plain-text script that compiles to a `StorySpec` —
@@ -256,7 +271,7 @@ at 1.5: adult pose wave-right
 Creates a key at time `t` carrying that pose. Between this key and the
 member's previous key, the pose is interpolated numerically (every
 joint angle lerps); after the last key, the pose holds. `<pose-id>`
-must be one of the eleven library poses (§7.2). Write the suffixes in
+must be one of the seventeen library poses (§7.2). Write the suffixes in
 the order shown — `smooth`, then `facing`. The optional `facing`
 suffix sets facing on the same key:
 
@@ -1598,11 +1613,12 @@ the ids other layers of the library use.
 A preset is an identity: the same preset always builds the same
 character. Never expect two different characters from one preset id.
 
-### 7.2 The eleven poses
+### 7.2 The seventeen poses
 
 These are the only legal `<pose-id>` values. The first five are
-the original library (v0.1); Batch 19 appended six more — the list
-is append-only, and the original five's values never move.
+the original library (v0.1); Batch 19 appended six more and
+Batch 28 six more again — the list is append-only, and the
+earlier poses' values never move.
 
 | Pose id | What it reads as | Use it for |
 |---|---|---|
@@ -1617,6 +1633,12 @@ is append-only, and the original five's values never move.
 | `point-right` | Right arm horizontal at shoulder height (−90°), pointing straight forward; left arm and legs at rest. | Showing someone something, accusing, giving directions. |
 | `run` | A frozen running stride: legs split fore and aft (35°/10° and −30°/60°), arms counter-pumped, torso leaning in (0.12). Like `step`, a single frozen stride — it does not travel by itself. | Running in place, or under a fast `move` for a chase; use `walk` for walking. |
 | `jump` | Airborne tuck: legs tucked (−15°/35° and −5°/50°), both arms thrown up (−140°), torso tipped very slightly back. Carries **no** vertical offset by itself — pair it with the `jump` verb (§3.12) to actually leave the ground. | The peak of a leap, a startled hop, celebrating mid-air. |
+| `bow` | A deep forward bow: legs in the standing stance (8°/0°), arms hanging slightly forward (15°/10°), torso bent well forward (0.35). | Thanking an audience, a formal greeting, taking a bow after a performance. |
+| `clap` | Both arms raised and bent in front (−65°/55°), hands meeting ahead of the chest; legs at rest, torso nearly upright. A single frozen clap — repeat the key to keep applauding. | Applause, cheering someone on, keeping time to music. |
+| `shrug` | Both arms out with elbows bent hard (38°/118°), so the forearms point up beside the body; legs and torso at rest. | "I don't know", helplessness, indifference, a playful who-knows. |
+| `wave-left` | The mirror of `wave-right`: left arm raised up-inward over the head (−150°/−15°), right arm and legs at rest. | Greeting with the left hand — or when the right hand is busy (say, holding something, §3.14). |
+| `dance-a` | One half of a dance step: left leg forward (20°/10°), right leg back and bent (−15°/40°), left arm thrown up (−160°/−20°), right arm swung across (−30°/30°), torso tipped slightly (0.06). | Dancing — alternate with `dance-b` every beat (a key every ~1 s reads as a dance; the lerp between keys does the bounce). |
+| `dance-b` | The other half: the exact mirror of `dance-a` — right leg forward, left leg back, right arm thrown up, left arm swung across. | Dancing, paired with `dance-a`. |
 
 Poses are whole-body: a `pose` key replaces **all** joint angles at
 once. There is no per-limb authoring in v0.1.
@@ -1626,7 +1648,10 @@ Pose ids are named in the character's own frame, not the viewer's:
 way the member faces. A left-facing member waving with `wave-right`
 raises the arm on its own right — which appears on the viewer's left
 — and the facing mirror is applied by the sampler, never by renaming
-the pose. There is no `wave-left`; use the same id for both facings.
+the pose. `wave-left` (Batch 28) is the separate mirror pose: it
+raises the arm on the character's own **left** side. It is a
+different pose, not a facing rename — pick the id for the arm you
+want raised, and let the sampler's mirror handle the facing.
 
 ### 7.3 Character widths and spacing
 
@@ -2095,7 +2120,8 @@ node scripts/export_frames.mjs <story.story> <outDir> [fps]
 ```
 
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`,
-`sit`, `kneel`, `crouch`, `point-right`, `run`, `jump`.
+`sit`, `kneel`, `crouch`, `point-right`, `run`, `jump`,
+`bow`, `clap`, `shrug`, `wave-left`, `dance-a`, `dance-b`.
 Expressions: `neutral`, `happy`, `joyful`, `sad`, `surprised`,
 `angry`, `worried`, `sleepy`, `bored`, `thinking`. Face styles —
 eyes: `dot`, `round-open`, `happy-arc`, `tired-half`,

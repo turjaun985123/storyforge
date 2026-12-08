@@ -805,7 +805,7 @@ jobs:
           if-no-files-found: ignore
 
   props-parity:
-    name: PROPS — registry + compile (canonical JSON incl. scene block) + placement + error cases + CLI gate
+    name: PROPS — registry + compile (canonical JSON incl. scene block) + placement + error cases + CLI gate + registry tripwire (Batch 28)
     runs-on: ubuntu-22.04
     defaults:
       run:
@@ -852,6 +852,19 @@ jobs:
         working-directory: character-builder/rust
         run: cargo run --quiet --bin dump_props > ../rust-props.json
 
+      - name: Generate registry tripwire corpus (one prop + one hold script per registry kind, generated FROM the registry — PARITY-POSES2 section 7)
+        run: node scripts/check_tripwire.mjs --gen tripwire-inputs
+
+      - name: Dump TS tripwire compilations
+        run: node scripts/dump_dsl.mjs tripwire-inputs > ts-tripwire.json
+
+      - name: Dump Rust tripwire compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../tripwire-inputs > ../rust-tripwire.json
+
+      - name: Registry tripwire verify (every kind compiles clean in prop + hold scripts, both compilers; TS + both Rust registry surfaces agree on the kind list)
+        run: node scripts/check_tripwire.mjs --verify tripwire-inputs ts-tripwire.json rust-tripwire.json ts-props.json rust-props.json
+
       - name: CLI gate — happy path (compiled homecoming story on stdout)
         run: node scripts/compile_story.mjs props-inputs/canonical.story > cli-props.json
 
@@ -875,6 +888,9 @@ jobs:
             character-builder/cli-props.json
             character-builder/ts-props.json
             character-builder/rust-props.json
+            character-builder/ts-tripwire.json
+            character-builder/rust-tripwire.json
+            character-builder/tripwire-inputs
           if-no-files-found: ignore
 
   render-parity:
@@ -965,7 +981,10 @@ jobs:
       - name: Dump TS frames — the-visit (export_frames, for the the-visit-t8.5 frame, Batch 27)
         run: node scripts/export_frames.mjs examples/v11/the-visit.story frames-visit
 
-      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8 + the-lost-kite gust t = 12.5 / sad t = 23 / final t = 43 + kite-day t = 10.5 + the-follow t = 3 + the-storm t = 2 + the-gift t = 6.5 + the-visit t = 8.5, from the fps-8 grids)
+      - name: Dump TS frames — the-talent-show (export_frames, for the the-talent-show-t4.5 frame, Batch 28)
+        run: node scripts/export_frames.mjs examples/v12/the-talent-show.story frames-talent
+
+      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8 + the-lost-kite gust t = 12.5 / sad t = 23 / final t = 43 + kite-day t = 10.5 + the-follow t = 3 + the-storm t = 2 + the-gift t = 6.5 + the-visit t = 8.5 + the-talent-show t = 4.5, from the fps-8 grids)
         run: |
           mkdir -p ts-svg
           cp frames-a/frame-0000.svg ts-svg/homecoming-t0.svg
@@ -984,6 +1003,7 @@ jobs:
           cp frames-storm/frame-0016.svg ts-svg/the-storm-t2.svg
           cp frames-gift/frame-0052.svg ts-svg/the-gift-t6.5.svg
           cp frames-visit/frame-0068.svg ts-svg/the-visit-t8.5.svg
+          cp frames-talent/frame-0036.svg ts-svg/the-talent-show-t4.5.svg
 
       - name: Cargo check (Rust render mirror)
         working-directory: character-builder/rust
@@ -1017,6 +1037,8 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v10/the-gift.story ../render-times-gift.txt '../rust-svg-a/the-gift-t{t}.svg'
           printf '8.5' > ../render-times-visit.txt
           cargo run --quiet --bin dump_svg -- ../examples/v11/the-visit.story ../render-times-visit.txt '../rust-svg-a/the-visit-t{t}.svg'
+          printf '4.5' > ../render-times-talent.txt
+          cargo run --quiet --bin dump_svg -- ../examples/v12/the-talent-show.story ../render-times-talent.txt '../rust-svg-a/the-talent-show-t{t}.svg'
 
       - name: Dump Rust frames (run 2 — determinism)
         working-directory: character-builder/rust
@@ -1035,6 +1057,7 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v09/the-storm.story ../render-times-storm.txt '../rust-svg-b/the-storm-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v10/the-gift.story ../render-times-gift.txt '../rust-svg-b/the-gift-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v11/the-visit.story ../render-times-visit.txt '../rust-svg-b/the-visit-t{t}.svg'
+          cargo run --quiet --bin dump_svg -- ../examples/v12/the-talent-show.story ../render-times-talent.txt '../rust-svg-b/the-talent-show-t{t}.svg'
           diff -r ../rust-svg-a ../rust-svg-b
           echo 'render: Rust renderer determinism OK (two runs byte-identical)'
 
@@ -1109,6 +1132,7 @@ jobs:
             character-builder/frames-storm/manifest.json
             character-builder/frames-gift/manifest.json
             character-builder/frames-visit/manifest.json
+            character-builder/frames-talent/manifest.json
             character-builder/cli-render.json
           if-no-files-found: ignore
 
@@ -1437,10 +1461,10 @@ jobs:
       - name: Build TS modules for the canonical harness (Batch 22 — the episode corpus's DERIVE-IN-CI cells resolve their canonical expectation through scripts/compile_story.mjs, which needs .build)
         run: npx tsc -p tsconfig.build.json
 
-      - name: Generate INLINE gate inputs (9 canonical scripts + 5 episode scripts + kite-day + 2 error scripts, verbatim from fixtures)
+      - name: Generate INLINE gate inputs (10 canonical scripts + 5 episode scripts + kite-day + 2 error scripts, verbatim from fixtures)
         run: python3 scripts/compare_inline.py --gen inline-inputs
 
-      - name: Parity comparator (extraction harnesses — 2 pages x 15 stories; 9 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories + kite-day DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
+      - name: Parity comparator (extraction harnesses — 2 pages x 16 stories; 10 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories + kite-day DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
         # The comparator output is captured to a file for the artifact
         # WITHOUT a pipe: a `| tee` here masked the comparator's exit
         # code in the batch's first run (failures printed, step green).
@@ -1889,4 +1913,83 @@ jobs:
             character-builder/cli-interiors.json
             character-builder/ts-interiors.json
             character-builder/rust-interiors.json
+          if-no-files-found: ignore
+
+  poses2-parity:
+    name: POSES-2 — pose registry (17 poses, both backends + page census) + assembled joints (6 poses x 2 presets) + compile + sampling + story_check (TS vs Rust vs golden)
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate POSES-2 gate inputs (canonical, sampling times)
+        run: python3 scripts/compare_poses2.py --fixtures tests/fixtures/poses2-golden.json --gen poses2-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs poses2-inputs > ts-poses2-compile.json
+
+      - name: Cargo check (Rust DSL + pose library mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../poses2-inputs > ../rust-poses2-compile.json
+
+      - name: CLI gate — happy path (the-talent-show)
+        run: node scripts/compile_story.mjs poses2-inputs/canonical.story > cli-poses2.json
+
+      - name: Dump TS poses-2 (library values + assembled joints for the 6 new poses x 2 presets)
+        run: node scripts/dump_poses2.mjs > ts-poses2.json
+
+      - name: Dump Rust poses-2 (library values + assembled joints for the 6 new poses x 2 presets)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_poses2 > ../rust-poses2.json
+
+      - name: Dump TS poses-2 samples (the-talent-show at the 5 fixture times)
+        run: node scripts/dump_scenes.mjs poses2-inputs/canonical.story "$(cat poses2-inputs/times.txt)" > ts-poses2-samples.json
+
+      - name: Dump Rust poses-2 samples (the-talent-show at the 5 fixture times)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_scenes -- ../poses2-inputs/canonical.story ../poses2-inputs/times.txt > ../rust-poses2-samples.json
+
+      - name: Parity comparator (registry + page census + joints + compile + sampling + story_check pin, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_poses2.py --fixtures tests/fixtures/poses2-golden.json --assembly-fixtures tests/fixtures/assembly-golden.json --expressions-fixtures tests/fixtures/expressions-golden.json --ts-dsl ts-poses2-compile.json --rust-dsl rust-poses2-compile.json --cli-out cli-poses2.json --ts-poses ts-poses2.json --rust-poses rust-poses2.json --ts-samples ts-poses2-samples.json --rust-samples rust-poses2-samples.json --assert-file examples/v12/the-talent-show.assert.json --root .
+
+      - name: story_check gate (the-talent-show, 18 checks incl. dance/clap/bow/wave-left poses + joyful face)
+        run: node scripts/story_check.mjs examples/v12/the-talent-show.story examples/v12/the-talent-show.assert.json
+
+      - name: Upload poses-2 artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: poses2-parity
+          path: |
+            character-builder/ts-poses2-compile.json
+            character-builder/rust-poses2-compile.json
+            character-builder/cli-poses2.json
+            character-builder/ts-poses2.json
+            character-builder/rust-poses2.json
+            character-builder/ts-poses2-samples.json
+            character-builder/rust-poses2-samples.json
           if-no-files-found: ignore

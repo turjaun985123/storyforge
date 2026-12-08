@@ -1,0 +1,1537 @@
+{
+ "fixtureVersion": "0.1",
+ "status": "UNVERIFIED — Batch 28 fixture authored by Agent 9 (poses/gate/frame prep). All joint values are HAND-DERIVED from the canonical FK laws and marked DERIVE — the coordinator cross-checks every joint against the TS + Rust assembly dumpers in CI and only then flips this fixture to CI-GREEN. No local builds/tests were run.",
+ "scope": "POSES-2 batch only (SPEC-POSES2.md, Batch 28): the six new library poses (bow, clap, shrug, wave-left, dance-a, dance-b) assembled on regular-adult + kid; the example story the-talent-show; the registry-derivation tripwire + census live in PARITY-POSES2.md, not in this fixture's data. Layered on Batches 1-27 — the existing 11 poses and every earlier fixture are byte-untouched.",
+ "sourceSpec": "SPEC-POSES2.md",
+ "toleranceRigUnits": 0.5,
+ "coordinateLaw": "By reference from poses-plus-golden.json / assembly-golden.json: body space = torso local space, origin = neck (0,0), +x right, +y DOWN, rig units. Pose FK is computed in each limb's LOCAL space (+x outward) and the attach step mirrors the left side (body x = anchor.x - local.x on the left, anchor.x + local.x on the right).",
+ "fkLaw": "By reference from poses-plus-golden.json fkLaw (SPEC-ARMS / SPEC-LEGS canonical FK + the leg sign law shin angle = hipAngle - kneeBend). Lengths: regular-adult upper 78, fore 70, thigh 85, shin 82 (assembly-golden fixtures[0]); kid upper 54, fore 46, thigh 56, shin 52 (assembly-golden fixtures[1]). Cross-checks of this derivation against assembly-golden.json: bow/clap/shrug/wave-left legs are the REST angles (8/0) and reproduce the REST knee/ankle/footAnchor joints EXACTLY on both presets; wave-left's right arm is the REST arm (10/8) and reproduces the REST elbow/wrist/handAnchor exactly; dance-b is the exact side-swap of dance-a, so its joints are dance-a's x-mirrored and groundY is identical.",
+ "anchorLaw": "By reference from poses-plus-golden.json anchorLaw: anchors do NOT move with torsoBend (formula-only torso anchors at spine t=0/t=1). All 12 fixtures share their preset's REST anchors — regular-adult shoulderL/R (-/+27.3, 0), hipL/R (-/+20.995, 130); kid shoulderL/R (-/+16.15, 0), hipL/R (-/+13.7275, 85) — and headCentre (0, -52.8) (both presets wear the round r=60 head). bow at bend 0.35 is the stress case: the largest bend in the library moves no anchor.",
+ "groundLaw": "Footless both presets: groundY = max(ankleL.y, ankleR.y) in body space. dance-a/dance-b ground on the FORWARD leg's ankle (adult 290.628109, kid 188.83279); the REST-legged poses ground at the assembly REST groundY (adult 295.374767, kid 191.948951).",
+ "inputLaw": "Every pose fixture assembles the preset's CharacterSpec EXACTLY as input in assembly-golden.json (fixtures[0] = regular-adult, fixtures[1] = kid; same part specs, registry fills #FFFFFF, footless) with the pose below applied to copies. The input characters are not repeated here — assembly-golden.json by reference.",
+ "poseFixtures": [
+  {
+   "id": "bow-regular-adult",
+   "preset": "regular-adult",
+   "poseId": "bow",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 15,
+     "elbowBend": 10
+    },
+    "armRight": {
+     "shoulderAngle": 15,
+     "elbowBend": 10
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0.35,
+    "torsoLean": 0
+   },
+   "derivation": "Deep bow: torso bend 0.35 (the largest bend in the library), arms hanging slightly forward (15/10), legs at REST (8/0) — every leg joint equals the assembly-golden REST joints exactly.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": -47.487886,
+      "y": 75.342214
+     },
+     "wristL": {
+      "x": -77.071164,
+      "y": 138.78376
+     },
+     "handAnchorL": {
+      "x": -79.606873,
+      "y": 144.221606
+     },
+     "elbowR": {
+      "x": 47.487886,
+      "y": 75.342214
+     },
+     "wristR": {
+      "x": 77.071164,
+      "y": 138.78376
+     },
+     "handAnchorR": {
+      "x": 79.606873,
+      "y": 144.221606
+     },
+     "kneeL": {
+      "x": -32.824714,
+      "y": 214.172786
+     },
+     "ankleL": {
+      "x": -44.236908,
+      "y": 295.374767
+     },
+     "footAnchorL": {
+      "x": -45.071946,
+      "y": 301.316376
+     },
+     "kneeR": {
+      "x": 32.824714,
+      "y": 214.172786
+     },
+     "ankleR": {
+      "x": 44.236908,
+      "y": 295.374767
+     },
+     "footAnchorR": {
+      "x": 45.071946,
+      "y": 301.316376
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 295.374767,
+    "height": 408.174767,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb rises above the head (adult handAnchor min y see joints, kid see joints — both far below the counterpart threshold), so the head top remains the outline minimum, as in the assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "bow-kid",
+   "preset": "kid",
+   "poseId": "bow",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 15,
+     "elbowBend": 10
+    },
+    "armRight": {
+     "shoulderAngle": 15,
+     "elbowBend": 10
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0.35,
+    "torsoLean": 0
+   },
+   "derivation": "Deep bow: torso bend 0.35 (the largest bend in the library), arms hanging slightly forward (15/10), legs at REST (8/0) — every leg joint equals the assembly-golden REST joints exactly.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -16.15,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 16.15,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -13.7275,
+      "y": 85.0
+     },
+     "hipR": {
+      "x": 13.7275,
+      "y": 85.0
+     },
+     "elbowL": {
+      "x": -30.126228,
+      "y": 52.159995
+     },
+     "wristL": {
+      "x": -49.566668,
+      "y": 93.850153
+     },
+     "handAnchorL": {
+      "x": -52.102378,
+      "y": 99.288
+     },
+     "elbowR": {
+      "x": 30.126228,
+      "y": 52.159995
+     },
+     "wristR": {
+      "x": 49.566668,
+      "y": 93.850153
+     },
+     "handAnchorR": {
+      "x": 52.102378,
+      "y": 99.288
+     },
+     "kneeL": {
+      "x": -21.521194,
+      "y": 140.455012
+     },
+     "ankleL": {
+      "x": -28.758195,
+      "y": 191.948951
+     },
+     "footAnchorL": {
+      "x": -29.593234,
+      "y": 197.89056
+     },
+     "kneeR": {
+      "x": 21.521194,
+      "y": 140.455012
+     },
+     "ankleR": {
+      "x": 28.758195,
+      "y": 191.948951
+     },
+     "footAnchorR": {
+      "x": 29.593234,
+      "y": 197.89056
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 191.948951,
+    "height": 304.748951,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb rises above the head (adult handAnchor min y see joints, kid see joints — both far below the counterpart threshold), so the head top remains the outline minimum, as in the assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "clap-regular-adult",
+   "preset": "regular-adult",
+   "poseId": "clap",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -65,
+     "elbowBend": 55
+    },
+    "armRight": {
+     "shoulderAngle": -65,
+     "elbowBend": 55
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0.03,
+    "torsoLean": 0
+   },
+   "derivation": "Both arms raised and folded inward: shoulder -65 swings the upper arm up-forward, elbow 55 folds the forearm to -10 absolute, so the hands meet in front of the chest (handAnchor |x| ~56.6 on the adult, wrists crossing the body midline under the attach mirror). Legs at REST.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": 43.392007,
+      "y": 32.964224
+     },
+     "wristL": {
+      "x": 55.54738,
+      "y": 101.900767
+     },
+     "handAnchorL": {
+      "x": 56.589269,
+      "y": 107.809614
+     },
+     "elbowR": {
+      "x": -43.392007,
+      "y": 32.964224
+     },
+     "wristR": {
+      "x": -55.54738,
+      "y": 101.900767
+     },
+     "handAnchorR": {
+      "x": -56.589269,
+      "y": 107.809614
+     },
+     "kneeL": {
+      "x": -32.824714,
+      "y": 214.172786
+     },
+     "ankleL": {
+      "x": -44.236908,
+      "y": 295.374767
+     },
+     "footAnchorL": {
+      "x": -45.071946,
+      "y": 301.316376
+     },
+     "kneeR": {
+      "x": 32.824714,
+      "y": 214.172786
+     },
+     "ankleR": {
+      "x": 44.236908,
+      "y": 295.374767
+     },
+     "footAnchorR": {
+      "x": 45.071946,
+      "y": 301.316376
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 295.374767,
+    "height": 408.174767,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb rises above the head (adult handAnchor min y see joints, kid see joints — both far below the counterpart threshold), so the head top remains the outline minimum, as in the assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "clap-kid",
+   "preset": "kid",
+   "poseId": "clap",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -65,
+     "elbowBend": 55
+    },
+    "armRight": {
+     "shoulderAngle": -65,
+     "elbowBend": 55
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0.03,
+    "torsoLean": 0
+   },
+   "derivation": "Both arms raised and folded inward: shoulder -65 swings the upper arm up-forward, elbow 55 folds the forearm to -10 absolute, so the hands meet in front of the chest (handAnchor |x| ~56.6 on the adult, wrists crossing the body midline under the attach mirror). Legs at REST.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -16.15,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 16.15,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -13.7275,
+      "y": 85.0
+     },
+     "hipR": {
+      "x": 13.7275,
+      "y": 85.0
+     },
+     "elbowL": {
+      "x": 32.79062,
+      "y": 22.821386
+     },
+     "wristL": {
+      "x": 40.778437,
+      "y": 68.122543
+     },
+     "handAnchorL": {
+      "x": 41.820326,
+      "y": 74.031389
+     },
+     "elbowR": {
+      "x": -32.79062,
+      "y": 22.821386
+     },
+     "wristR": {
+      "x": -40.778437,
+      "y": 68.122543
+     },
+     "handAnchorR": {
+      "x": -41.820326,
+      "y": 74.031389
+     },
+     "kneeL": {
+      "x": -21.521194,
+      "y": 140.455012
+     },
+     "ankleL": {
+      "x": -28.758195,
+      "y": 191.948951
+     },
+     "footAnchorL": {
+      "x": -29.593234,
+      "y": 197.89056
+     },
+     "kneeR": {
+      "x": 21.521194,
+      "y": 140.455012
+     },
+     "ankleR": {
+      "x": 28.758195,
+      "y": 191.948951
+     },
+     "footAnchorR": {
+      "x": 29.593234,
+      "y": 197.89056
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 191.948951,
+    "height": 304.748951,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb rises above the head (adult handAnchor min y see joints, kid see joints — both far below the counterpart threshold), so the head top remains the outline minimum, as in the assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "shrug-regular-adult",
+   "preset": "regular-adult",
+   "poseId": "shrug",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 38,
+     "elbowBend": 118
+    },
+    "armRight": {
+     "shoulderAngle": 38,
+     "elbowBend": 118
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0,
+    "torsoLean": 0
+   },
+   "derivation": "Shoulders shrugged: upper arm out-down (38), forearm folded hard up (38+118 = 156 absolute) so the hands rise beside the head (handAnchor y -7.96 on the adult — above the shoulders, still below the head top -112.8). Legs at REST, bend 0.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": -75.321595,
+      "y": 61.464839
+     },
+     "wristL": {
+      "x": -103.79316,
+      "y": -2.483343
+     },
+     "handAnchorL": {
+      "x": -106.23358,
+      "y": -7.964616
+     },
+     "elbowR": {
+      "x": 75.321595,
+      "y": 61.464839
+     },
+     "wristR": {
+      "x": 103.79316,
+      "y": -2.483343
+     },
+     "handAnchorR": {
+      "x": 106.23358,
+      "y": -7.964616
+     },
+     "kneeL": {
+      "x": -32.824714,
+      "y": 214.172786
+     },
+     "ankleL": {
+      "x": -44.236908,
+      "y": 295.374767
+     },
+     "footAnchorL": {
+      "x": -45.071946,
+      "y": 301.316376
+     },
+     "kneeR": {
+      "x": 32.824714,
+      "y": 214.172786
+     },
+     "ankleR": {
+      "x": 44.236908,
+      "y": 295.374767
+     },
+     "footAnchorR": {
+      "x": 45.071946,
+      "y": 301.316376
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 295.374767,
+    "height": 408.174767,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb rises above the head (adult handAnchor min y see joints, kid see joints — both far below the counterpart threshold), so the head top remains the outline minimum, as in the assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "shrug-kid",
+   "preset": "kid",
+   "poseId": "shrug",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 38,
+     "elbowBend": 118
+    },
+    "armRight": {
+     "shoulderAngle": 38,
+     "elbowBend": 118
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0,
+    "torsoLean": 0
+   },
+   "derivation": "Shoulders shrugged: upper arm out-down (38), forearm folded hard up (38+118 = 156 absolute) so the hands rise beside the head (handAnchor y -7.96 on the adult — above the shoulders, still below the head top -112.8). Legs at REST, bend 0.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -16.15,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 16.15,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -13.7275,
+      "y": 85.0
+     },
+     "hipR": {
+      "x": 13.7275,
+      "y": 85.0
+     },
+     "elbowL": {
+      "x": -49.39572,
+      "y": 42.552581
+     },
+     "wristL": {
+      "x": -68.105605,
+      "y": 0.52949
+     },
+     "handAnchorL": {
+      "x": -70.546025,
+      "y": -4.951783
+     },
+     "elbowR": {
+      "x": 49.39572,
+      "y": 42.552581
+     },
+     "wristR": {
+      "x": 68.105605,
+      "y": 0.52949
+     },
+     "handAnchorR": {
+      "x": 70.546025,
+      "y": -4.951783
+     },
+     "kneeL": {
+      "x": -21.521194,
+      "y": 140.455012
+     },
+     "ankleL": {
+      "x": -28.758195,
+      "y": 191.948951
+     },
+     "footAnchorL": {
+      "x": -29.593234,
+      "y": 197.89056
+     },
+     "kneeR": {
+      "x": 21.521194,
+      "y": 140.455012
+     },
+     "ankleR": {
+      "x": 28.758195,
+      "y": 191.948951
+     },
+     "footAnchorR": {
+      "x": 29.593234,
+      "y": 197.89056
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 191.948951,
+    "height": 304.748951,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb rises above the head (adult handAnchor min y see joints, kid see joints — both far below the counterpart threshold), so the head top remains the outline minimum, as in the assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "wave-left-regular-adult",
+   "preset": "regular-adult",
+   "poseId": "wave-left",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -150,
+     "elbowBend": -15
+    },
+    "armRight": {
+     "shoulderAngle": 10,
+     "elbowBend": 8
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0,
+    "torsoLean": 0
+   },
+   "derivation": "Mirror of wave-right on the left arm: shoulder -150 throws the left upper arm up-outward, elbow -15 puts the forearm at -165 absolute; the left hand rises ABOVE the head top on the adult (handAnchorL y -140.960344 < -112.8), so adult height/bbox are NOT pinned (heightPending, the jump precedent). Right arm and legs at REST — every right/leg joint equals the REST joints exactly.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": 11.7,
+      "y": -67.549981
+     },
+     "wristL": {
+      "x": 29.817333,
+      "y": -135.164789
+     },
+     "handAnchorL": {
+      "x": 31.370247,
+      "y": -140.960344
+     },
+     "elbowR": {
+      "x": 40.844558,
+      "y": 76.815005
+     },
+     "wristR": {
+      "x": 62.475747,
+      "y": 143.388961
+     },
+     "handAnchorR": {
+      "x": 64.329849,
+      "y": 149.0953
+     },
+     "kneeL": {
+      "x": -32.824714,
+      "y": 214.172786
+     },
+     "ankleL": {
+      "x": -44.236908,
+      "y": 295.374767
+     },
+     "footAnchorL": {
+      "x": -45.071946,
+      "y": 301.316376
+     },
+     "kneeR": {
+      "x": 32.824714,
+      "y": 214.172786
+     },
+     "ankleR": {
+      "x": 44.236908,
+      "y": 295.374767
+     },
+     "footAnchorR": {
+      "x": 45.071946,
+      "y": 301.316376
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 295.374767,
+    "height": null,
+    "heightPending": "PENDING-COORDINATOR (derivation limit, the poses-plus jump precedent): a raised hand's OUTLINE passes at or above the head top (adult wave-left handAnchorL y -140.960344; dance handAnchor y -149.296024 adult / -102.743402 kid vs head top -112.8), so the assembled minY — and therefore height and bbox — is set by the arm/hand outline samplers, not by any joint. Hand-deriving 66-point arm outlines + 48-point hand outlines through two attach transforms is impractical and error-prone; the coordinator either pins height/bbox from the CI dumpers or leaves them unpinned. groundY and every joint ARE pinned: groundY is ankle-derived and exact."
+   }
+  },
+  {
+   "id": "wave-left-kid",
+   "preset": "kid",
+   "poseId": "wave-left",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -150,
+     "elbowBend": -15
+    },
+    "armRight": {
+     "shoulderAngle": 10,
+     "elbowBend": 8
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0,
+    "torsoLean": 0
+   },
+   "derivation": "Mirror of wave-right on the left arm: shoulder -150 throws the left upper arm up-outward, elbow -15 puts the forearm at -165 absolute; the left hand rises ABOVE the head top on the adult (handAnchorL y -140.960344 < -112.8), so adult height/bbox are NOT pinned (heightPending, the jump precedent). Right arm and legs at REST — every right/leg joint equals the REST joints exactly.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -16.15,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 16.15,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -13.7275,
+      "y": 85.0
+     },
+     "hipR": {
+      "x": 13.7275,
+      "y": 85.0
+     },
+     "elbowL": {
+      "x": 10.85,
+      "y": -46.765372
+     },
+     "wristL": {
+      "x": 22.755676,
+      "y": -91.19796
+     },
+     "handAnchorL": {
+      "x": 24.30859,
+      "y": -96.993515
+     },
+     "elbowR": {
+      "x": 25.527002,
+      "y": 53.179619
+     },
+     "wristR": {
+      "x": 39.741783,
+      "y": 96.928218
+     },
+     "handAnchorR": {
+      "x": 41.595885,
+      "y": 102.634558
+     },
+     "kneeL": {
+      "x": -21.521194,
+      "y": 140.455012
+     },
+     "ankleL": {
+      "x": -28.758195,
+      "y": 191.948951
+     },
+     "footAnchorL": {
+      "x": -29.593234,
+      "y": 197.89056
+     },
+     "kneeR": {
+      "x": 21.521194,
+      "y": 140.455012
+     },
+     "ankleR": {
+      "x": 28.758195,
+      "y": 191.948951
+     },
+     "footAnchorR": {
+      "x": 29.593234,
+      "y": 197.89056
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 191.948951,
+    "height": null,
+    "heightPending": "PENDING-COORDINATOR (derivation limit, the poses-plus jump precedent): a raised hand's OUTLINE passes at or above the head top (adult wave-left handAnchorL y -140.960344; dance handAnchor y -149.296024 adult / -102.743402 kid vs head top -112.8), so the assembled minY — and therefore height and bbox — is set by the arm/hand outline samplers, not by any joint. Hand-deriving 66-point arm outlines + 48-point hand outlines through two attach transforms is impractical and error-prone; the coordinator either pins height/bbox from the CI dumpers or leaves them unpinned. groundY and every joint ARE pinned: groundY is ankle-derived and exact."
+   }
+  },
+  {
+   "id": "dance-a-regular-adult",
+   "preset": "regular-adult",
+   "poseId": "dance-a",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -160,
+     "elbowBend": -20
+    },
+    "armRight": {
+     "shoulderAngle": -30,
+     "elbowBend": 30
+    },
+    "legLeft": {
+     "hipAngle": 20,
+     "kneeBend": 10
+    },
+    "legRight": {
+     "hipAngle": -15,
+     "kneeBend": 40
+    },
+    "torsoBend": 0.06,
+    "torsoLean": 0
+   },
+   "derivation": "Dance pose A: left arm thrown straight up (shoulder -160, elbow -20 -> forearm at -180, pointing straight up: elbow/wrist/handAnchor share x), right arm half-raised (forearm at 0, straight down from the elbow); left leg steps forward (20/10 -> shin 10), right leg trails folded (-15/40 -> shin -55); bend 0.06. The raised hand passes above the head top on BOTH presets (adult handAnchorL y -149.296024; kid -102.743402, inside the head-top margin once hand outlines are counted), so height/bbox are NOT pinned for either preset (heightPending).",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": -0.622429,
+      "y": -73.296024
+     },
+     "wristL": {
+      "x": -0.622429,
+      "y": -143.296024
+     },
+     "handAnchorL": {
+      "x": -0.622429,
+      "y": -149.296024
+     },
+     "elbowR": {
+      "x": -11.7,
+      "y": 67.549981
+     },
+     "wristR": {
+      "x": -11.7,
+      "y": 137.549981
+     },
+     "handAnchorR": {
+      "x": -11.7,
+      "y": 143.549981
+     },
+     "kneeL": {
+      "x": -50.066712,
+      "y": 209.873873
+     },
+     "ankleL": {
+      "x": -64.305863,
+      "y": 290.628109
+     },
+     "footAnchorL": {
+      "x": -65.347752,
+      "y": 296.536955
+     },
+     "kneeR": {
+      "x": -1.004619,
+      "y": 212.103695
+     },
+     "ankleR": {
+      "x": -68.175086,
+      "y": 259.136963
+     },
+     "footAnchorR": {
+      "x": -73.089999,
+      "y": 262.578422
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 290.628109,
+    "height": null,
+    "heightPending": "PENDING-COORDINATOR (derivation limit, the poses-plus jump precedent): a raised hand's OUTLINE passes at or above the head top (adult wave-left handAnchorL y -140.960344; dance handAnchor y -149.296024 adult / -102.743402 kid vs head top -112.8), so the assembled minY — and therefore height and bbox — is set by the arm/hand outline samplers, not by any joint. Hand-deriving 66-point arm outlines + 48-point hand outlines through two attach transforms is impractical and error-prone; the coordinator either pins height/bbox from the CI dumpers or leaves them unpinned. groundY and every joint ARE pinned: groundY is ankle-derived and exact."
+   }
+  },
+  {
+   "id": "dance-a-kid",
+   "preset": "kid",
+   "poseId": "dance-a",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -160,
+     "elbowBend": -20
+    },
+    "armRight": {
+     "shoulderAngle": -30,
+     "elbowBend": 30
+    },
+    "legLeft": {
+     "hipAngle": 20,
+     "kneeBend": 10
+    },
+    "legRight": {
+     "hipAngle": -15,
+     "kneeBend": 40
+    },
+    "torsoBend": 0.06,
+    "torsoLean": 0
+   },
+   "derivation": "Dance pose A: left arm thrown straight up (shoulder -160, elbow -20 -> forearm at -180, pointing straight up: elbow/wrist/handAnchor share x), right arm half-raised (forearm at 0, straight down from the elbow); left leg steps forward (20/10 -> shin 10), right leg trails folded (-15/40 -> shin -55); bend 0.06. The raised hand passes above the head top on BOTH presets (adult handAnchorL y -149.296024; kid -102.743402, inside the head-top margin once hand outlines are counted), so height/bbox are NOT pinned for either preset (heightPending).",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -16.15,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 16.15,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -13.7275,
+      "y": 85.0
+     },
+     "hipR": {
+      "x": 13.7275,
+      "y": 85.0
+     },
+     "elbowL": {
+      "x": 2.319088,
+      "y": -50.743402
+     },
+     "wristL": {
+      "x": 2.319088,
+      "y": -96.743402
+     },
+     "handAnchorL": {
+      "x": 2.319088,
+      "y": -102.743402
+     },
+     "elbowR": {
+      "x": -10.85,
+      "y": 46.765372
+     },
+     "wristR": {
+      "x": -10.85,
+      "y": 92.765372
+     },
+     "handAnchorR": {
+      "x": -10.85,
+      "y": 98.765372
+     },
+     "kneeL": {
+      "x": -32.880628,
+      "y": 137.622787
+     },
+     "ankleL": {
+      "x": -41.910333,
+      "y": 188.83279
+     },
+     "footAnchorL": {
+      "x": -42.952222,
+      "y": 194.741636
+     },
+     "kneeR": {
+      "x": -0.766367,
+      "y": 139.091846
+     },
+     "ankleR": {
+      "x": -43.362273,
+      "y": 168.917821
+     },
+     "footAnchorR": {
+      "x": -48.277185,
+      "y": 172.35928
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 188.83279,
+    "height": null,
+    "heightPending": "PENDING-COORDINATOR (derivation limit, the poses-plus jump precedent): a raised hand's OUTLINE passes at or above the head top (adult wave-left handAnchorL y -140.960344; dance handAnchor y -149.296024 adult / -102.743402 kid vs head top -112.8), so the assembled minY — and therefore height and bbox — is set by the arm/hand outline samplers, not by any joint. Hand-deriving 66-point arm outlines + 48-point hand outlines through two attach transforms is impractical and error-prone; the coordinator either pins height/bbox from the CI dumpers or leaves them unpinned. groundY and every joint ARE pinned: groundY is ankle-derived and exact."
+   }
+  },
+  {
+   "id": "dance-b-regular-adult",
+   "preset": "regular-adult",
+   "poseId": "dance-b",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -30,
+     "elbowBend": 30
+    },
+    "armRight": {
+     "shoulderAngle": -160,
+     "elbowBend": -20
+    },
+    "legLeft": {
+     "hipAngle": -15,
+     "kneeBend": 40
+    },
+    "legRight": {
+     "hipAngle": 20,
+     "kneeBend": 10
+    },
+    "torsoBend": 0.06,
+    "torsoLean": 0
+   },
+   "derivation": "Dance pose B: the exact side-swap of dance-a (left/right limbs exchanged), so every joint is the x-mirror of dance-a's on the same preset and groundY is identical. Height/bbox unpinned for the same reason as dance-a.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": 11.7,
+      "y": 67.549981
+     },
+     "wristL": {
+      "x": 11.7,
+      "y": 137.549981
+     },
+     "handAnchorL": {
+      "x": 11.7,
+      "y": 143.549981
+     },
+     "elbowR": {
+      "x": 0.622429,
+      "y": -73.296024
+     },
+     "wristR": {
+      "x": 0.622429,
+      "y": -143.296024
+     },
+     "handAnchorR": {
+      "x": 0.622429,
+      "y": -149.296024
+     },
+     "kneeL": {
+      "x": 1.004619,
+      "y": 212.103695
+     },
+     "ankleL": {
+      "x": 68.175086,
+      "y": 259.136963
+     },
+     "footAnchorL": {
+      "x": 73.089999,
+      "y": 262.578422
+     },
+     "kneeR": {
+      "x": 50.066712,
+      "y": 209.873873
+     },
+     "ankleR": {
+      "x": 64.305863,
+      "y": 290.628109
+     },
+     "footAnchorR": {
+      "x": 65.347752,
+      "y": 296.536955
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 290.628109,
+    "height": null,
+    "heightPending": "PENDING-COORDINATOR (derivation limit, the poses-plus jump precedent): a raised hand's OUTLINE passes at or above the head top (adult wave-left handAnchorL y -140.960344; dance handAnchor y -149.296024 adult / -102.743402 kid vs head top -112.8), so the assembled minY — and therefore height and bbox — is set by the arm/hand outline samplers, not by any joint. Hand-deriving 66-point arm outlines + 48-point hand outlines through two attach transforms is impractical and error-prone; the coordinator either pins height/bbox from the CI dumpers or leaves them unpinned. groundY and every joint ARE pinned: groundY is ankle-derived and exact."
+   }
+  },
+  {
+   "id": "dance-b-kid",
+   "preset": "kid",
+   "poseId": "dance-b",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -30,
+     "elbowBend": 30
+    },
+    "armRight": {
+     "shoulderAngle": -160,
+     "elbowBend": -20
+    },
+    "legLeft": {
+     "hipAngle": -15,
+     "kneeBend": 40
+    },
+    "legRight": {
+     "hipAngle": 20,
+     "kneeBend": 10
+    },
+    "torsoBend": 0.06,
+    "torsoLean": 0
+   },
+   "derivation": "Dance pose B: the exact side-swap of dance-a (left/right limbs exchanged), so every joint is the x-mirror of dance-a's on the same preset and groundY is identical. Height/bbox unpinned for the same reason as dance-a.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "shoulderL": {
+      "x": -16.15,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 16.15,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -13.7275,
+      "y": 85.0
+     },
+     "hipR": {
+      "x": 13.7275,
+      "y": 85.0
+     },
+     "elbowL": {
+      "x": 10.85,
+      "y": 46.765372
+     },
+     "wristL": {
+      "x": 10.85,
+      "y": 92.765372
+     },
+     "handAnchorL": {
+      "x": 10.85,
+      "y": 98.765372
+     },
+     "elbowR": {
+      "x": -2.319088,
+      "y": -50.743402
+     },
+     "wristR": {
+      "x": -2.319088,
+      "y": -96.743402
+     },
+     "handAnchorR": {
+      "x": -2.319088,
+      "y": -102.743402
+     },
+     "kneeL": {
+      "x": 0.766367,
+      "y": 139.091846
+     },
+     "ankleL": {
+      "x": 43.362273,
+      "y": 168.917821
+     },
+     "footAnchorL": {
+      "x": 48.277185,
+      "y": 172.35928
+     },
+     "kneeR": {
+      "x": 32.880628,
+      "y": 137.622787
+     },
+     "ankleR": {
+      "x": 41.910333,
+      "y": 188.83279
+     },
+     "footAnchorR": {
+      "x": 42.952222,
+      "y": 194.741636
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 188.83279,
+    "height": null,
+    "heightPending": "PENDING-COORDINATOR (derivation limit, the poses-plus jump precedent): a raised hand's OUTLINE passes at or above the head top (adult wave-left handAnchorL y -140.960344; dance handAnchor y -149.296024 adult / -102.743402 kid vs head top -112.8), so the assembled minY — and therefore height and bbox — is set by the arm/hand outline samplers, not by any joint. Hand-deriving 66-point arm outlines + 48-point hand outlines through two attach transforms is impractical and error-prone; the coordinator either pins height/bbox from the CI dumpers or leaves them unpinned. groundY and every joint ARE pinned: groundY is ankle-derived and exact."
+   }
+  }
+ ],
+ "script": {
+  "file": "examples/v12/the-talent-show.story (landed with this batch by Agent 8; text below is byte-identical, including the trailing newline)",
+  "note": "Authored per SPEC-POSES2.md section 3: first-meeting, duration 12; kid dances dance-a/dance-b alternating every 1s from t=2 through t=8 (dance-a at 2,4,6,8; dance-b at 3,5,7 — the t=8 key is dance-a, the alternation's next step, and the kid holds it until the bow); adult pose clap at 2, 4, 6 (pose steps — the adult's pose carries between them, the restated keys are ordinary pose keys); kid face joyful at 8.5; kid pose bow at 9; adult say 'Bravo!' at 9.2 for 1.8 (window [9.2, 11), inside the 12s duration); adult pose wave-left at 9.5.",
+  "text": "story the-talent-show duration 12\nscene first-meeting\n\nat 2: kid pose dance-a\nat 2: adult pose clap\nat 3: kid pose dance-b\nat 4: kid pose dance-a\nat 4: adult pose clap\nat 5: kid pose dance-b\nat 6: kid pose dance-a\nat 6: adult pose clap\nat 7: kid pose dance-b\nat 8: kid pose dance-a\nat 8.5: kid face joyful\nat 9: kid pose bow\nat 9.2: adult say \"Bravo!\" for 1.8\nat 9.5: adult pose wave-left\n"
+ },
+ "expectedStory": {
+  "dialogue": [
+   {
+    "duration": 1.8,
+    "memberId": "adult",
+    "start": 9.2,
+    "text": "Bravo!"
+   }
+  ],
+  "duration": 12,
+  "name": "the-talent-show",
+  "scene": {
+   "background": {
+    "ground": "#8ED081",
+    "horizonY": 1500,
+    "kind": "horizon",
+    "sky": "#BFE7FF",
+    "sun": {
+     "colour": "#FFD93D",
+     "r": 90,
+     "x": 880,
+     "y": 260
+    }
+   },
+   "cast": [
+    {
+     "character": "regular-adult",
+     "id": "adult",
+     "pose": "wave-right",
+     "x": 340
+    },
+    {
+     "character": "kid",
+     "facing": "left",
+     "id": "kid",
+     "pose": "rest",
+     "x": 700
+    }
+   ],
+   "groundLineY": 1500,
+   "name": "first-meeting",
+   "stage": {
+    "height": 1920,
+    "width": 1080
+   }
+  },
+  "tracks": [
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "pose": "clap",
+      "t": 2,
+      "x": 340
+     },
+     {
+      "pose": "clap",
+      "t": 4
+     },
+     {
+      "pose": "clap",
+      "t": 6
+     },
+     {
+      "pose": "wave-left",
+      "t": 9.5
+     }
+    ],
+    "memberId": "adult"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "pose": "dance-a",
+      "t": 2,
+      "x": 700
+     },
+     {
+      "pose": "dance-b",
+      "t": 3
+     },
+     {
+      "pose": "dance-a",
+      "t": 4
+     },
+     {
+      "pose": "dance-b",
+      "t": 5
+     },
+     {
+      "pose": "dance-a",
+      "t": 6
+     },
+     {
+      "pose": "dance-b",
+      "t": 7
+     },
+     {
+      "pose": "dance-a",
+      "t": 8
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.8,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 1,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 8.5
+     },
+     {
+      "pose": "bow",
+      "t": 9
+     }
+    ],
+    "memberId": "kid"
+   }
+  ]
+ },
+ "expectedStoryDerivation": "Scene copied verbatim from poses-plus-golden.json expectedStory.scene (the canonical first-meeting: ground 1500, adult regular-adult wave-right at 340, kid kid-preset rest at 700 facing left, horizon + sun). dialogue carries the one say line (required field; sorted by (start, memberId)); camera is ABSENT (no camera statement). Tracks in cast order (adult, kid); keys sorted by t. Adult: bare inserted {t:0}; the t=2 clap statement creates the track's first key, so it carries the first-key x-completion {t:2, pose:'clap', x:340}; the restated clap keys at t=4 and t=6 carry pose only; wave-left at 9.5 pose only. Kid: bare {t:0}; the t=2 dance-a key carries x:700 (first created key); the six following dance keys carry pose only; the t=8.5 face statement writes {t:8.5, face:<joyful>} — the full resolved joyful FaceSpec from expressions-golden.json (happy-arc/grin openness 1/raised raise 0.8, placement pins spacing 0.38, eyes y -0.10, mouth width 0.42 y 0.38, brows y -0.38) — and NO x (not the first created key); the t=9 bow key carries pose only. DERIVE: the coordinator cross-checks this expectedStory byte-for-byte against the TS + Rust + CLI compiles in CI (PARITY-POSES2.md section 3).",
+ "canonicalJsonLaw": "By reference from poses-plus-golden.json / dsl-golden.json: canonical JSON comparison (sorted keys, no whitespace, numbers pinned to 6 decimals first, then exact byte equality).",
+ "samplingLaw": "By reference from poses-plus-golden.json samplingLaw (SPEC-STORY): pose/x lerp between surrounding RESOLVED keys with the STARTING key's ease; facing and face step. Pose ids are pinned only where the sampled pose IS exactly that library pose; mid-transition samples pin the exact lerped angles.",
+ "sampling": [
+  {
+   "t": 2,
+   "members": {
+    "adult": {
+     "poseId": "clap",
+     "x": 340
+    },
+    "kid": {
+     "poseId": "dance-a",
+     "x": 700
+    }
+   },
+   "why": "Both opening keys fire exactly at their t: the dance starts and the clapping starts together."
+  },
+  {
+   "t": 4.5,
+   "members": {
+    "adult": {
+     "poseId": "clap",
+     "x": 340
+    },
+    "kid": {
+     "poseAngles": {
+      "armLeft": {
+       "shoulderAngle": -95,
+       "elbowBend": 5
+      },
+      "armRight": {
+       "shoulderAngle": -95,
+       "elbowBend": 5
+      },
+      "legLeft": {
+       "hipAngle": 2.5,
+       "kneeBend": 25
+      },
+      "legRight": {
+       "hipAngle": 2.5,
+       "kneeBend": 25
+      },
+      "torsoBend": 0.06,
+      "torsoLean": 0
+     },
+     "x": 700
+    }
+   },
+   "why": "Kid: mid-segment [4, 5] at u = 0.5 linear (no statement wrote smooth), dance-a -> dance-b: the two poses are side-swaps, so the midpoint is perfectly symmetric (both arms at -95/5, both legs at 2.5/25). Adult: the segment [4, 6] runs clap -> clap, so the sampled pose IS clap exactly. This is the t=4.5 SVG adoption frame's story state (PARITY-POSES2.md section 6)."
+  },
+  {
+   "t": 8.5,
+   "members": {
+    "kid": {
+     "face": "joyful",
+     "poseAngles": {
+      "armLeft": {
+       "shoulderAngle": -72.5,
+       "elbowBend": -5
+      },
+      "armRight": {
+       "shoulderAngle": -7.5,
+       "elbowBend": 20
+      },
+      "legLeft": {
+       "hipAngle": 14,
+       "kneeBend": 5
+      },
+      "legRight": {
+       "hipAngle": -3.5,
+       "kneeBend": 20
+      },
+      "torsoBend": 0.205,
+      "torsoLean": 0
+     },
+     "x": 700
+    }
+   },
+   "why": "The face key fires exactly at its t (face is a step track — joyful is in effect AT 8.5) while the pose is mid-lerp [8, 9] dance-a -> bow at u = 0.5: a sampler that steps poses, or delays the face to the next pose key, fails here."
+  },
+  {
+   "t": 9.5,
+   "members": {
+    "adult": {
+     "poseId": "wave-left",
+     "x": 340
+    },
+    "kid": {
+     "poseId": "bow",
+     "x": 700
+    }
+   },
+   "why": "The wave-left key fires exactly at its t; the kid's bow (key at t=9) is the resolved pose. The adult's 'Bravo!' window [9.2, 11) is active — the caption at this t reads 'adult: Bravo!'."
+  },
+  {
+   "t": 10,
+   "members": {
+    "adult": {
+     "poseId": "wave-left",
+     "x": 340
+    },
+    "kid": {
+     "poseId": "bow",
+     "x": 700
+    }
+   },
+   "why": "Settled final tableau: adult waving with the left arm, kid holding the bow, caption still active ([9.2, 11))."
+  }
+ ],
+ "storyCheckPlan": {
+  "law": "scripts/story_check.mjs runs the shipped assert file; the gate requires >= 10 checks and all passing in both backends' sampled stories (PARITY-POSES2.md section 5).",
+  "assertFile": "examples/v12/the-talent-show.assert.json (landed with this batch by Agent 8 — 18 checks: scene, x x2, ground x2, nosay, pose x11 covering every dance step + clap + bow + wave-left, say, face joyful styles at t=10, ground at t=12)"
+ },
+ "pendingCoordinator": [
+  "DERIVE cross-check: every joint in poseFixtures (hand-derived above) must be verified against the TS + Rust assembly dumpers in CI before this fixture flips to CI-GREEN; any disagreement is resolved in favour of the dumpers ONLY where the derivation is shown wrong — the FK/anchor laws above are the arbiter, fixtures elsewhere are canonical.",
+  "height/bbox for wave-left (adult), dance-a and dance-b (both presets) — outline-derived; joints and groundY are pinned (see each fixture's heightPending).",
+  "expectedStory byte cross-check against the five compilers (PARITY-POSES2.md section 3)."
+ ]
+}

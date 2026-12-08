@@ -65,6 +65,15 @@ export type DrawPrimitive = LinePrimitive | ArcPrimitive | PathPrimitive;
 // ---------------------------------------------------------------------------
 // Style registries
 // ---------------------------------------------------------------------------
+//
+// Batch 28 sweep note: MOUTH_STYLES / BROW_STYLES below are the
+// CANONICAL runtime id lists for this module and must stay
+// hand-kept copies of the MouthStyleId / BrowStyleId unions —
+// mouth and brow dispatch in this module is by `switch` on the
+// style id, so (unlike eyes.ts, whose EYE_STYLE_IDS derives from
+// its EYE_STYLE_FNS dispatch record) there is no record here for
+// the lists to derive from. A new style means: extend the union,
+// the switch, and the matching list below, together.
 
 export const MOUTH_STYLES: readonly MouthStyleId[] = [
   'smile',

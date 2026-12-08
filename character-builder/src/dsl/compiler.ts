@@ -259,8 +259,8 @@
  *       when authored, else 'back'; `scale` is emitted only when
  *       authored (absent = 1, the scene model's default). Unknown
  *       kinds are an error (`dsl.unknownPropKind`, against
- *       PROP_KINDS below — the SPEC-PROPS kind list, mirroring the
- *       props registry); duplicate prop ids are an error
+ *       PROP_KINDS below — derived from the props registry's
+ *       PROP_KIND_IDS, Batch 28); duplicate prop ids are an error
  *       (`dsl.duplicatePropId`). Prop ids and member ids are
  *       SEPARATE namespaces (SPEC-PROPS): the same id may name a
  *       prop and a member. The scene's `props` field is ABSENT
@@ -512,6 +512,7 @@ import { BROW_STYLES, MOUTH_STYLES } from '../parts/head/face/mouthBrows';
 import type { BrowStyleId, EyeStyleId, FaceSpec, MouthStyleId } from '../parts/head/types';
 import { resolveCharacter } from '../scene/assembleScene';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
+import { PROP_KIND_IDS } from '../props/registry';
 import type { PropKind } from '../props/types';
 import type {
   BackgroundSpec,
@@ -1633,36 +1634,24 @@ function insertCameraKey(
 }
 
 /**
- * The prop kinds of SPEC-PROPS + SPEC-PROPS-PLUS (Batch 23) +
- * SPEC-INTERIORS (Batch 27), mirroring the props registry
- * (kind -> primitives). The compiler validates `prop` lines
- * against this list; the registry itself is the geometry
- * source of truth. (Batch 27 fix round: this hand-kept list
- * lagged the registry at 15 kinds — the Batch 23 first-run
- * defect class — and the TS compiler rejected window/rug
- * placements the registry, the Rust compiler, and every page
- * table already knew.)
+ * The prop kinds the compiler validates `prop` lines and `hold`
+ * statements against — DERIVED from the props registry
+ * (src/props/registry.ts, PROP_KIND_IDS), which is the single
+ * source of truth for kind ids and geometry alike.
+ *
+ * Batch 28 root fix: this was a hand-kept copy of the registry's
+ * id list and lagged it twice (Batch 23's fix round extended it
+ * 9 -> 15 by hand; the Batch 27 fix round again found it at 15
+ * while the registry already had 18, so the TS compiler rejected
+ * window/rug placements every other surface accepted). Deriving
+ * it — the same pattern grammar.ts already used for its
+ * 'prop-kinds' known-id source — makes a registry addition
+ * visible here automatically; the PROPS-job tripwire (SPEC-
+ * POSES2 §2) proves the compiler accepts every registered kind.
+ * No import cycle: props/registry.ts imports only types from
+ * props/types.ts, and grammar.ts already imports this value.
  */
-export const PROP_KINDS = [
-  'tree',
-  'house',
-  'rock',
-  'bush',
-  'table',
-  'chair',
-  'lamp',
-  'box',
-  'fence',
-  'kite',
-  'ball',
-  'book',
-  'flower',
-  'umbrella',
-  'watering-can',
-  'window',
-  'door',
-  'rug',
-] as const;
+export const PROP_KINDS: readonly PropKind[] = PROP_KIND_IDS;
 
 /**
  * A prop placement in a built custom scene (SPEC-PROPS "Placement"):

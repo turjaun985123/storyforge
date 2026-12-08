@@ -22,10 +22,12 @@ Implements tests/PARITY-POSES-PLUS.md sections 2-6 and 8:
     rust/bin/dump_poses_plus.rs; A is the shipped
     examples/v05/the-jump.assert.json.
       - section 2 (registry): both backends' pose id lists are
-        exactly the eleven ids in append-only order; the two
-        libraries agree value-for-value on all eleven; each new
-        pose's library value deep-equals the fixture's
-        poseFixtures[].pose.
+        exactly the seventeen ids in append-only order (Batch 28
+        appended six poses; this gate's list grew with the
+        library — the Batch-19 fixture pins below are unchanged);
+        the two libraries agree value-for-value on all seventeen;
+        each Batch-19 pose's library value deep-equals the
+        fixture's poseFixtures[].pose.
       - section 3 (assembled joints): for each new pose, both
         backends' assembled joints / headCentre / groundY /
         height (where pinned) match the fixture within 0.5 rig
@@ -85,6 +87,15 @@ EXPECTED_POSE_IDS = [
     "point-right",
     "run",
     "jump",
+    # Batch 28 (POSES-2): the library grew append-only; the six
+    # new ids' VALUES are pinned by poses2-golden.json, this list
+    # only keeps the registry-order gate honest across the growth.
+    "bow",
+    "clap",
+    "shrug",
+    "wave-left",
+    "dance-a",
+    "dance-b",
 ]
 
 JOINT_TOL = 0.5
@@ -210,7 +221,7 @@ def main():
         if dump["poseIds"] != EXPECTED_POSE_IDS:
             fail(
                 f"section 2: {label} pose id list {dump['poseIds']} != "
-                f"the eleven ids in append-only order {EXPECTED_POSE_IDS}"
+                f"the seventeen ids in append-only order {EXPECTED_POSE_IDS}"
             )
     library = {}
     for pose_id in EXPECTED_POSE_IDS:

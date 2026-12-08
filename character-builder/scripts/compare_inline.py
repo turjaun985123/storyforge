@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """storyforge / character-builder — INLINE COMPILER parity comparator (CI gate).
-UNVERIFIED — CI pending (Batch 27: INTERIORS corpus extension)
+UNVERIFIED — CI pending (Batch 28: POSES-2 corpus extension)
 
 Implements the gate in SPEC-INLINE.md ("The gate (new)"), extended
 by SPEC-EPISODE.md (Batch 22): the two inline DSL compilers — the
@@ -40,6 +40,12 @@ expectedStory):
     indoor floor default, no sun field) and the three new
     prop kinds' placements must byte-equal the fixture's
     expectedStory.)
+  the-talent-show -> tests/fixtures/poses2-golden.json
+    (Batch 28: the poses-2 story joins the corpus as a
+    PINNED-expectation script — each page's compiled dance /
+    clap / bow / wave-left pose keys and the joyful face key
+    must byte-equal the fixture's expectedStory, which gates
+    the pages' pose tables on the six new poses.)
 
 EPISODE CORPUS (Batch 22 — expectations from
 tests/fixtures/episode-golden.json):
@@ -185,6 +191,7 @@ CANONICAL = [
     ("snow-day", "weather-golden.json"),
     ("the-gift", "held-golden.json"),
     ("the-visit", "interiors-golden.json"),
+    ("the-talent-show", "poses2-golden.json"),
 ]
 
 # Batch 22: the episode corpus' expectations live here.
