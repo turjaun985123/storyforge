@@ -1,0 +1,478 @@
+{
+ "blendLaw": "SPEC-TRANSITIONS section 1: the latest face key at or before t governs. If it carries faceBlend b and t is in [t_key, t_key + b), the sampled face blends from the PREVIOUS resolved face (the prior face key's face, else the scene character's own face) to the key's face: every numeric field lerps linearly with u = (t - t_key)/b; style-id fields take the SOURCE ids while u < 0.5 and the TARGET ids from u = 0.5. At/after t_key + b the face is exactly the key's face. No faceBlend = the Batch-18 step law, unchanged. For this story's sad -> happy blend the ONLY numeric fields that differ between source and target are mouth.openness (0 -> 0.5) and brows.raise (0 -> 0.5); eyes.openness is 1 on both sides, gaze is 0/0 on both sides, and all placement fields (spacing 0.38, eyes y -0.1, mouth width 0.42, mouth y 0.38, brows y -0.38) are pinned identically by the expression registry, so the blended faces below are fully determined.",
+ "cameraCutLaw": "SPEC-TRANSITIONS section 3: a segment whose END key carries cut: true holds the START key's resolved centre/zoom for the whole segment; at the end key's t the new state applies. Segments whose end key has no cut glide as before (Batch-14 law, starting key's ease). PINNED READING for a LEADING cut key (this story's cut at t=7 is the first camera key): before it, the state is the static seed {x: 540, y: 960, zoom: 1} the compiler tracks (R12) — a leading cut does not reach backwards and apply its value to earlier times. DISCHARGED by the Batch 30 coordinator ruling (INTEGRATION-TRANSITIONS.md): the reading is realised by COMPILER SEEDING — when a cut is the script's first camera statement and its t > 0, every compiler first writes the tracked static seed as a key {t: 0, x: 540, y: 960, zoom: 1} (the R12 tracked state materialised, as `move` materialises its start key), so the compiled camera track is [seed@0, cut@7, reset@10] and the ordinary segment law (the segment ending at the cut key holds its start key) yields the pinned rows with the sampler law unchanged.",
+ "cameraSampling": [
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "t": 0,
+   "why": "No camera key has fired; the state is the static full-stage seed. Under the pinned leading-cut reading (cameraCutLaw) the t=7 cut key does NOT reach back to t=0."
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "t": 6.9,
+   "why": "OLD CENTRE: an instant before the cut, the frame is still the static full stage — the segment ending at the cut key holds its start state for the whole segment. This is the row the cut exists for; see openDerivationRisks for the before-first-key tension the coordinator must discharge."
+  },
+  {
+   "camera": {
+    "x": 620,
+    "y": 1100,
+    "zoom": 1.7
+   },
+   "t": 7,
+   "why": "NEW CENTRE: at the cut key's t the new state applies whole — no glide, no partial zoom. The sample-time clamp is a no-op here: at zoom 1.7 the frame is 635.294118 x 1129.411765, so x clamps into [317.647059, 762.352941] and y into [564.705882, 1355.294118]; (620, 1100) is inside both."
+  },
+  {
+   "camera": {
+    "x": 580,
+    "y": 1030,
+    "zoom": 1.35
+   },
+   "t": 8.5,
+   "why": "The segment [7, 10] ENDS at the reset key, which carries no cut, so it glides normally with the starting (cut) key's ease — absent = linear: u = 0.5 gives the exact midpoint (580, 1030) zoom 1.35; the clamp is a no-op (frame 800 x 1422.222222; x into [400, 680], y into [711.111111, 1208.888889]). A sampler that treats a cut key's OUTGOING segment as held fails here — cut affects only the segment ENDING at the cut key."
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "t": 10,
+   "why": "The reset key holds at its t: back to the static full stage for the bow."
+  }
+ ],
+ "canonicalJsonLaw": "By reference from dsl-golden.json: canonical JSON comparison (sorted keys, no whitespace, numbers pinned to 6 decimals first, then exact byte equality).",
+ "danceLaw": "SPEC-TRANSITIONS section 2: `dance for <dur>` at t writes pose keys at t + k (k = 0, 1, 2, ...) while t + k < t + dur, alternating dance-a, dance-b, dance-a, ... starting with dance-a. The keys are ordinary pose keys; sampling between them is the ordinary pose lerp (the t=2.5 row pins the symmetric midpoint).",
+ "errorCases": [
+  {
+   "expect": "compile error, no story (SPEC-TRANSITIONS section 2 requires dur > 0). Diagnostic code/wording DERIVE — pinned by the coordinator against the landed compilers; verdict + no-story are pinned here.",
+   "name": "dance-nonpositive-duration",
+   "script": "story bad-dance duration 6\nscene first-meeting\n\nat 3: kid dance for 0\n"
+  },
+  {
+   "expect": "compile error, no story (section 1 requires blend seconds > 0). Code/wording DERIVE as above.",
+   "name": "blend-nonpositive",
+   "script": "story bad-blend duration 6\nscene first-meeting\n\nat 4: adult face happy blend 0\n"
+  },
+  {
+   "expect": "compile/validation error, no story: zoom range [0.5, 4] is the existing Batch-14 validation law and applies to cut keys unchanged.",
+   "name": "cut-zoom-out-of-range",
+   "script": "story bad-cut duration 12\nscene first-meeting\n\nat 7: camera cut to 620 1100 zoom 9\n"
+  }
+ ],
+ "errorMatchLaw": "Verdict parity (error + no story) in both canonical compilers; exact diagnostic text pinned only where a case says so — the two new-verb cases pin verdict only, per the backend-family precedent.",
+ "expectedStory": {
+  "camera": [
+   {
+    "t": 0,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   {
+    "cut": true,
+    "t": 7,
+    "x": 620,
+    "y": 1100,
+    "zoom": 1.7
+   },
+   {
+    "t": 10,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   }
+  ],
+  "dialogue": [
+   {
+    "duration": 2,
+    "memberId": "kid",
+    "start": 8,
+    "text": "Did you see?"
+   }
+  ],
+  "duration": 12,
+  "name": "the-recital",
+  "scene": {
+   "background": {
+    "ground": "#8ED081",
+    "horizonY": 1500,
+    "kind": "horizon",
+    "sky": "#BFE7FF",
+    "sun": {
+     "colour": "#FFD93D",
+     "r": 90,
+     "x": 880,
+     "y": 260
+    }
+   },
+   "cast": [
+    {
+     "character": "regular-adult",
+     "id": "adult",
+     "pose": "wave-right",
+     "x": 340
+    },
+    {
+     "character": "kid",
+     "facing": "left",
+     "id": "kid",
+     "pose": "rest",
+     "x": 700
+    }
+   ],
+   "groundLineY": 1500,
+   "name": "first-meeting",
+   "stage": {
+    "height": 1920,
+    "width": 1080
+   }
+  },
+  "tracks": [
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0,
+        "style": "worried",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0,
+        "style": "sad",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 1,
+      "x": 340
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "faceBlend": 2,
+      "t": 4
+     }
+    ],
+    "memberId": "adult"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "pose": "dance-a",
+      "t": 2,
+      "x": 700
+     },
+     {
+      "pose": "dance-b",
+      "t": 3
+     },
+     {
+      "pose": "dance-a",
+      "t": 4
+     },
+     {
+      "pose": "dance-b",
+      "t": 5
+     },
+     {
+      "pose": "dance-a",
+      "t": 6
+     },
+     {
+      "pose": "bow",
+      "t": 10.5
+     }
+    ],
+    "memberId": "kid"
+   }
+  ]
+ },
+ "expectedStoryDerivation": "HAND-DERIVED, not captured. Scene: first-meeting verbatim from the scene/camera-follow fixtures. Tracks: every track opens with the bare {t: 0} seed key (Batch-10 law); the first CREATED key on each track carries the R2 first-key x-completion (adult's sad face key at t=1 carries x 340; the kid's first dance key at t=2 carries x 700) and later keys carry only their own fields (the Batch-28 poses2 derivation pattern). Face keys carry the FULL resolved FaceSpec from the expressions registry (sad / happy verbatim from expressions-golden.json); the blend key additionally carries faceBlend: 2 (SPEC-TRANSITIONS section 1). Dance expansion (section 2): keys at t+k while t+k < 2+5, alternating dance-a first: 2a, 3b, 4a, 5b, 6a — plain pose keys, not marked generated. Camera (section 3 + R12 + the Batch 30 coordinator ruling): the cut is the script's first camera statement at t=7 > 0, so every compiler first writes the tracked static seed key {t: 0, x: 540, y: 960, zoom: 1} (the ruling's leading-cut seeding, INTEGRATION-TRANSITIONS.md — this seed key supersedes the fixture's original no-seed derivation, which would have let the cut reach backwards); the cut then writes ONE key {cut: true, x: 620, y: 1100, zoom: 1.7} at t=7; reset is set 540 960 zoom 1 at t=10 (R12). Dialogue: one line, kid, start 8, duration 2.",
+ "fixtureVersion": 1,
+ "openDerivationRisks": [
+  "LEADING-CUT READING — DISCHARGED by the Batch 30 coordinator ruling (parent ruling; INTEGRATION-TRANSITIONS.md): Agent 9's pinned reading wins over the example author's backwards-reaching derivation. All five DSL compilers seed the tracked static key {t: 0, x: 540, y: 960, zoom: 1} when a cut is the first camera statement at t > 0 (TS R23, Rust rule 26, both inline pages; the CLI rides the TS compiler); the sampler law is unchanged. The compiled camera track therefore carries the seed key and expectedStory was amended to include it (the one fixture amendment the ruling sanctions, recorded here); every sampling/cameraSampling row stands exactly as pinned. The example author's assert camera check at t=6.5 (which pinned the cut value) was corrected to {540, 960, 1} as an author derivation error under the same ruling; the story file itself is untouched. ORIGINAL RISK TEXT: LEADING-CUT READING (principal risk — CONFIRMED LIVE in the landed tree, coordinator must reconcile before the first push): the camera rows at t=0 and t=6.9 pin the static seed {540, 960, 1}. The landed TS compiler (R23) writes ONE key for `camera cut` — {x: 620, y: 1100, zoom: 1.7, cut: true} at t=7, no seed key — and the landed sampler's before-first branch (time <= first.t) returns the FIRST key's state, its header calling a first-key cut 'meaningless but harmless'. Mechanically, that puts (620, 1100, 1.7) on screen for the whole [0, 7) span: the cut reaches backwards, the t=5 adoption frame would render zoomed instead of identity, and SPEC-TRANSITIONS section 4's beat ('camera cut at 7') would not exist. The pinned reading completes the before-first case from the cut law: the de-facto start state is the compiler's tracked seed and the segment into the cut key holds it. Reconciliation options belong to the coordinator/spec (e.g. the sampler's before-first branch yields the static seed when the first key carries cut, or the compiler seeds the tracked state when a cut leads) — what is NOT an option is silently editing these rows to the backwards-reaching values, which would pin a frame the spec never described. The Rust mirror must be checked for the same branch.",
+  "SCRIPT BYTE-IDENTITY — DISCHARGED by the fixture agent before handoff: examples/v13/the-recital.story landed during this batch and is byte-identical to this fixture's script text, including the say duration 'for 2' and the trailing newline (verified by direct comparison).",
+  "FIELD SPELLINGS — DISCHARGED by the fixture agent before handoff: faceBlend is the landed field name on Keyframe (src/story/types.ts) and cut?: boolean on CameraKey (src/story/camera.ts); the Rust Keyframe carries faceBlend and CameraKey cut: Option<bool> (src/wgpu/story.rs).",
+  "ERROR-CASE WORDING: the two new-verb error cases pin verdict + no-story only; their diagnostic codes are DERIVE until the coordinator pins them from the landed compilers."
+ ],
+ "pendingCoordinator": [
+  "Wire the TRANSITIONS CI job (29th job) per PARITY-TRANSITIONS.md: five-compiler compile of the-recital (INLINE corpus gains it), sampling + cameraSampling rows exact in both backends, story_check >= 12 checks, 3 error cases (verdict parity).",
+  "Discharge openDerivationRisks — above all the leading-cut reading — against the landed tree before the first push.",
+  "Adopt tests/fixtures/render/the-recital-t5.svg under the PARITY-RENDER section 2 protocol (agreement + read-verify) and pin sha256/byteLength in render-golden.json.",
+  "Write INTEGRATION-TRANSITIONS.md; flip this fixture's status and PARITY-TRANSITIONS.md to CI-GREEN; update PLAYER-COVERAGE.md and the README batch table."
+ ],
+ "sampling": [
+  {
+   "members": {
+    "adult": {
+     "face": {
+      "brows": {
+       "raise": 0,
+       "style": "worried",
+       "y": -0.38
+      },
+      "eyes": {
+       "gazeX": 0,
+       "gazeY": 0,
+       "openness": 1,
+       "spacing": 0.38,
+       "style": "dot",
+       "y": -0.1
+      },
+      "mouth": {
+       "openness": 0,
+       "style": "sad",
+       "width": 0.42,
+       "y": 0.38
+      }
+     },
+     "x": 340
+    }
+   },
+   "t": 1,
+   "why": "The sad step key fires exactly at its t (it carries no blend): the adult's face at t=1 is the sad combo exactly (dot / sad / worried, mouth openness 0, brow raise 0)."
+  },
+  {
+   "members": {
+    "adult": {
+     "face": {
+      "brows": {
+       "raise": 0,
+       "style": "worried",
+       "y": -0.38
+      },
+      "eyes": {
+       "gazeX": 0,
+       "gazeY": 0,
+       "openness": 1,
+       "spacing": 0.38,
+       "style": "dot",
+       "y": -0.1
+      },
+      "mouth": {
+       "openness": 0,
+       "style": "sad",
+       "width": 0.42,
+       "y": 0.38
+      }
+     },
+     "x": 340
+    }
+   },
+   "t": 4,
+   "why": "The blend key governs from t=4, but u = 0 at its own t: the sampled face is the SOURCE (sad) exactly — styles and numerics. A sampler that jumps to the target at the key time, or starts the blend from the character's own face instead of the previous resolved face (sad), fails here."
+  },
+  {
+   "members": {
+    "adult": {
+     "face": {
+      "brows": {
+       "raise": 0.125,
+       "style": "worried",
+       "y": -0.38
+      },
+      "eyes": {
+       "gazeX": 0,
+       "gazeY": 0,
+       "openness": 1,
+       "spacing": 0.38,
+       "style": "dot",
+       "y": -0.1
+      },
+      "mouth": {
+       "openness": 0.125,
+       "style": "sad",
+       "width": 0.42,
+       "y": 0.38
+      }
+     },
+     "x": 340
+    }
+   },
+   "t": 4.5,
+   "why": "u = 0.25: styles are still the SOURCE's (dot / sad / worried — the style switch happens at u = 0.5, not before); numerics are a quarter of the way: mouth openness 0.125, brow raise 0.125; every other numeric field is unchanged because source and target agree on it."
+  },
+  {
+   "members": {
+    "adult": {
+     "face": {
+      "brows": {
+       "raise": 0.25,
+       "style": "raised",
+       "y": -0.38
+      },
+      "eyes": {
+       "gazeX": 0,
+       "gazeY": 0,
+       "openness": 1,
+       "spacing": 0.38,
+       "style": "happy-arc",
+       "y": -0.1
+      },
+      "mouth": {
+       "openness": 0.25,
+       "style": "grin",
+       "width": 0.42,
+       "y": 0.38
+      }
+     },
+     "x": 340
+    },
+    "kid": {
+     "poseId": "dance-b",
+     "x": 700
+    }
+   },
+   "t": 5,
+   "why": "u = 0.5, the blend midpoint SPEC-TRANSITIONS section 4 pins: styles are the TARGET's (happy-arc / grin / raised — u >= 0.5 takes target ids), numerics exactly halfway (mouth openness 0.25, brow raise 0.25). The kid is on the exact dance-b key at t=5. This is the the-recital-t5 SVG adoption frame's story state (PARITY-TRANSITIONS.md section 6)."
+  },
+  {
+   "members": {
+    "adult": {
+     "face": {
+      "brows": {
+       "raise": 0.5,
+       "style": "raised",
+       "y": -0.38
+      },
+      "eyes": {
+       "gazeX": 0,
+       "gazeY": 0,
+       "openness": 1,
+       "spacing": 0.38,
+       "style": "happy-arc",
+       "y": -0.1
+      },
+      "mouth": {
+       "openness": 0.5,
+       "style": "grin",
+       "width": 0.42,
+       "y": 0.38
+      }
+     },
+     "x": 340
+    },
+    "kid": {
+     "poseId": "dance-a",
+     "x": 700
+    }
+   },
+   "t": 6,
+   "why": "u = 1: the blend window [4, 6) has closed; the adult's face is the happy combo exactly (grin openness 0.5, brow raise 0.5). The kid lands on the last dance key (dance-a at t=6, the expansion's fifth key)."
+  },
+  {
+   "members": {
+    "kid": {
+     "poseId": "dance-a",
+     "x": 700
+    }
+   },
+   "t": 2,
+   "why": "The dance expansion's first key fires: dance-a at t=2, carrying the track's x-completion (700)."
+  },
+  {
+   "members": {
+    "kid": {
+     "poseAngles": {
+      "armLeft": {
+       "elbowBend": 5,
+       "shoulderAngle": -95
+      },
+      "armRight": {
+       "elbowBend": 5,
+       "shoulderAngle": -95
+      },
+      "legLeft": {
+       "hipAngle": 2.5,
+       "kneeBend": 25
+      },
+      "legRight": {
+       "hipAngle": 2.5,
+       "kneeBend": 25
+      },
+      "torsoBend": 0.06,
+      "torsoLean": 0
+     },
+     "x": 700
+    }
+   },
+   "t": 2.5,
+   "why": "Mid-segment [2, 3] at u = 0.5 linear: dance-a -> dance-b are side-swaps, so the midpoint is perfectly symmetric (both arms -95/5, both legs 2.5/25, bend 0.06) — the Batch-28 midpoint, reached here through the sugar's generated keys; a sampler that steps poses fails it."
+  },
+  {
+   "members": {
+    "kid": {
+     "poseId": "bow",
+     "x": 700
+    }
+   },
+   "t": 10.5,
+   "why": "The bow key fires exactly at its t, after the dance track has rested on dance-a since t=6."
+  }
+ ],
+ "samplingLaw": "Rows are checked against BOTH backends' samplers exactly (canonical JSON). Face rows pin the adult's full sampled FaceSpec object (a blended face is not a named expression, so the full object is the only honest pin). Pose rows pin poseId where the sampled pose IS a library pose and the exact lerped angle object mid-segment. Camera rows pin the sampled (clamped) camera state.",
+ "scope": "TRANSITIONS batch only (SPEC-TRANSITIONS.md, Batch 30): face blends (Keyframe.faceBlend), the dance sugar verb, camera cut keys, and the example story the-recital. Everything else is regression surface.",
+ "script": {
+  "file": "examples/v13/the-recital.story (landed with this batch by the example agent; text below is the fixture author's canonical authoring from SPEC-TRANSITIONS.md section 4 and must be byte-identical to the landed file, including the trailing newline — see openDerivationRisks)",
+  "note": "Authored per SPEC-TRANSITIONS section 4: first-meeting, duration 12; adult face sad at 1, kid dance for 5 at 2 (keys at 2..6), adult face happy blend 2 at 4, camera cut at 7 to (620, 1100) zoom 1.7, kid says 'Did you see?' at 8, camera reset at 10, kid bow at 10.5. The say duration (2) is the one value section 4 does not pin; it is the fixture author's choice and is flagged in openDerivationRisks.",
+  "text": "story the-recital duration 12\nscene first-meeting\n\nat 1: adult face sad\nat 2: kid dance for 5\nat 4: adult face happy blend 2\nat 7: camera cut to 620 1100 zoom 1.7\nat 8: kid say \"Did you see?\" for 2\nat 10: camera reset\nat 10.5: kid pose bow\n"
+ },
+ "sourceSpec": "SPEC-TRANSITIONS.md",
+ "status": "IN FLIGHT — CI pending (Batch 30). Fixture hand-derived from SPEC-TRANSITIONS.md + the canonical laws it builds on; the CI coordinator cross-checks every pin against the landed backends and discharges openDerivationRisks before flipping this status.",
+ "storyCheckPlan": {
+  "assertFile": "examples/v13/the-recital.assert.json (landed with this batch by the example agent)",
+  "law": "scripts/story_check.mjs runs the shipped assert file; the gate requires >= 12 checks (SPEC-TRANSITIONS section 4) and all passing against both backends' sampled stories (PARITY-TRANSITIONS.md section 5).",
+  "requiredCoverage": [
+   "scene first-meeting at t=0",
+   "adult face sad styles at t=1 (dot / sad / worried)",
+   "adult face at t=4.5: SOURCE styles with numeric aspects mouthOpenness 0.125 / browRaise 0.125",
+   "adult face at t=5: TARGET styles (happy-arc / grin / raised) with numeric aspects mouthOpenness 0.25 / browRaise 0.25 (the Batch-29 numeric-aspect face check is what makes the blend midpoint assertable at all)",
+   "kid pose dance-a / dance-b / dance-a / dance-b / dance-a at the exact key times 2 / 3 / 4 / 5 / 6",
+   "camera at t=6.9 = {540, 960, 1} and at t=7 = {620, 1100, 1.7}",
+   "say kid 'Did you see?' active at t=9; nosay at t=11",
+   "kid pose bow at t=10.5; ground contact for both members"
+  ]
+ }
+}

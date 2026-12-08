@@ -32,7 +32,10 @@ the final census is 15 unique kinds on all four surfaces),
 and Batch 27 (props registry 15 → 18 kinds — window, door,
 rug; room-backgrounds row — PARITY-INTERIORS §8; the census
 now stands at 18 unique kinds on all four surfaces, gated
-by the INTERIORS job).
+by the INTERIORS job), and Batch 30 (face-blend, dance-sugar
+and camera-cut rows — PARITY-TRANSITIONS; `the-recital` is a
+pinned INLINE corpus story, which also gates the pages'
+leading-cut seed key).
 
 ## Coverage table
 
@@ -53,6 +56,9 @@ by the INTERIORS job).
 | Weather (Batch 25 — `weather rain\|snow`, deterministic screen-space field) | Implemented (playback — `weatherElements` formulas + active-scene rule; no compiler on this surface) | Implemented + compile **gated** (Batch 25: `weather` block line port; `the-storm` + `snow-day` are pinned INLINE corpus stories) + playback (field drawn after the world group, before the fade overlay) | Implemented + compile **gated** (Batch 25: `weather` block line port; pinned INLINE corpus stories) + playback (same draw order) | Implemented (playback — same formulas, screen space after the world, before the fade overlay) |
 | Fade cuts (Batch 25 — `cut … fade <dur>`, fade-through-black) | Implemented (playback — `fadeAlphaAt` triangle law, black rect after weather, under captions) | Implemented + compile **gated** (Batch 25: fade suffix port; the-storm's `fade: 1.2` is byte-pinned by the INLINE corpus) + playback (same overlay law) | Implemented + compile **gated** (Batch 25: fade suffix port; pinned corpus) + playback (same overlay law) | Implemented (playback — same overlay law) |
 | Held props (Batch 26 — `hold <kind>` / `hold none`, right-hand anchor, scale 0.55) | Implemented (playback — sampled hold track drives the held entry after the hands; no compiler on this surface) | Implemented + compile **gated** (Batch 26: verb port incl. the `hold <dur>` disambiguation; `the-gift` is a pinned INLINE corpus story) + playback (held entry drawn after the member's hands) | Implemented + compile **gated** (Batch 26: verb port; pinned corpus) + playback (same entry position) | Implemented (playback — compiled hold keys sampled; held entry after the hands, before the weather field) |
+| Face blends (Batch 30 — `face … blend <dur>`, numerics lerp, styles switch at u = 0.5) | Implemented (playback — blend resolved at rig-build from the sampled blend fields) | Implemented + compile **gated** (Batch 30: blend suffix port; `the-recital` is a pinned INLINE corpus story) + playback | Implemented + compile **gated** (Batch 30: blend suffix port; pinned corpus) + playback | Implemented (playback — blend applied at draw time) |
+| Dance sugar (Batch 30 — `dance for <dur>`, ordinary alternating pose keys) | Implemented (playback — the expansion arrives as compiled pose keys; no generator on this surface) | Implemented + compile **gated** (Batch 30: verb port; the expansion is byte-pinned by the INLINE corpus) | Implemented + compile **gated** (Batch 30: verb port; pinned corpus) | Implemented (playback — compiled pose keys) |
+| Camera cut (Batch 30 — `camera cut to …`, incoming segment holds; leading cut seeds the static key) | Implemented (playback — cut-hold segment law in the camera sampler) | Implemented + compile **gated** (Batch 30: verb port incl. the leading-cut seed; the seed + cut keys are byte-pinned by the INLINE corpus) + playback | Implemented + compile **gated** (Batch 30: verb port incl. the leading-cut seed; pinned corpus) + playback | Implemented (playback — cut-hold segment law) |
 | Expressions (sampled faces) | Implemented (playback; named-expression resolution n/a — no compiler) | Implemented + compile **gated** (Batch 21 port) | Implemented + compile **gated** (Batch 21 port: verb, face track, head-group override) | Implemented (playback) |
 | yOff / jump | Implemented — **fixed in Batch 21** (was divergent, see F1) | Implemented + compile **gated** | Implemented (verb added in Batch 21) + compile **gated** | Implemented (playback of compiled yOff keys) |
 | Face mirroring (left-facing members) | Implemented | Implemented | Implemented (note N2) | Implemented |

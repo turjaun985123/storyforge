@@ -280,6 +280,14 @@ fn key_json(k: &Keyframe) -> String {
     if let Some(face) = &k.face {
         push(&mut out, "face", face_json(face));
     }
+    // Batch 30 (SPEC-TRANSITIONS): the face key's blend
+    // seconds — a plain number field beside `face`, emitted
+    // only when authored (absence = the Batch-18 step law);
+    // a backend that drops it fails byte equality on blend
+    // stories.
+    if let Some(face_blend) = k.face_blend {
+        push(&mut out, "faceBlend", num64(face_blend));
+    }
     // Batch 26 (SPEC-HELD): the three-state `hold` field —
     // a kind id string, or JSON null for `hold none`
     // (explicitly empty-handed); an absent field stays absent.
@@ -356,6 +364,13 @@ fn camera_json(keys: &[CameraKey]) -> String {
             // drops it fails byte equality on follow stories.
             if let Some(follow) = &k.follow {
                 out.push_str(&format!(",\"follow\":{}", esc(follow)));
+            }
+            // SPEC-TRANSITIONS (Batch 30): a cut key carries
+            // `cut: true` in the canonical bytes — serialized
+            // ONLY when true (the TS model's law), so static
+            // keys stay byte-identical to before this batch.
+            if k.cut == Some(true) {
+                out.push_str(",\"cut\":true");
             }
             out.push('}');
             out

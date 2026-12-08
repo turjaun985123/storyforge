@@ -39,19 +39,22 @@
  *   at <t>: <member> move to <x> over <dur> [smooth]
  *   at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
  *   at <t>: <member> face left|right
- *   at <t>: <member> face <expression-id>          Batch 18 alternative
- *   at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]
+ *   at <t>: <member> face <expression-id> [blend <dur>]
+ *   at <t>: <member> face eyes <style> [mouth <style>] [brows <style>] [blend <dur>]
  *                                                  forms of the face verb
+ *                                                  (blend: Batch 30)
  *   at <t>: <member> scale <s>
  *   at <t>: <member> place <x> [facing <dir>]
  *   at <t>: <member> hold <dur>
  *   at <t>: <member> hold <prop-kind> | hold none     Batch 26 forms
  *   at <t>: <member> say "<text>" for <dur>
  *   at <t>: <member> jump for <dur> [height <n>]
+ *   at <t>: <member> dance for <dur>                  Batch 30
  *   at <t>: camera set <x> <y> zoom <z>
  *   at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
  *   at <t>: camera reset
  *   at <t>: camera follow <member> [zoom <z>] [smooth]
+ *   at <t>: camera cut to <x> <y> zoom <z>             Batch 30
  *   at <t>: cut to <scene-name> [fade <dur>]
  *
  * Batch 26 addition (SPEC-HELD, additive): the `hold` verb gains a
@@ -134,6 +137,21 @@
  * the compiler's `dsl.sunIndoors` (compilation law in compiler.ts
  * R20, which amends R13's "always horizon" decision for wall blocks
  * only). Blocks without a `wall` line compile byte-identically.
+ *
+ * Batch 30 additions (SPEC-TRANSITIONS, additive): three forms.
+ * (1) The face verb's expression and granular forms gain a trailing
+ * `blend <dur>` suffix: the compiled face key carries
+ * `faceBlend: <dur>` beside its face, and sampling blends the face
+ * from the previously resolved face over [t, t + dur) (numeric
+ * fields lerp; style ids switch at u = 0.5) — compilation law in
+ * compiler.ts R21. The facing form takes no blend. (2) A new verb
+ * `dance for <dur>`: sugar writing ordinary pose keys alternating
+ * dance-a / dance-b every 1.0s while the key time is < t + dur
+ * (compiler.ts R22). (3) A fifth camera action, `camera cut to
+ * <x> <y> zoom <z>`: one camera key carrying `cut: true`; the
+ * segment ENDING at it holds the starting key's state instead of
+ * gliding (compiler.ts R23). Scripts without any of the three
+ * compile byte-identically.
  *
  * Batch 14 additions (SPEC-CAMERA, additive): camera statements have NO
  * member — the literal word `camera` sits in the member position as the
@@ -491,8 +509,8 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
   {
     verb: 'face',
     syntax:
-      'face left|right | face <expression-id> | ' +
-      'face eyes <style> [mouth <style>] [brows <style>]',
+      'face left|right | face <expression-id> [blend <dur>] | ' +
+      'face eyes <style> [mouth <style>] [brows <style>] [blend <dur>]',
     summary:
       "Three forms, disambiguated by the token after 'face'. (1) " +
       "'face left|right' (v0.1): sets the member's facing key at t " +
@@ -507,14 +525,24 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
       '(seeded from the scene character\'s face, cumulative) and ' +
       'writes the merged full face. Face state is a STEP track like ' +
       'facing: the active face changes exactly at the key\'s t and ' +
-      'never blends. Same-time law: two face statements at one t merge ' +
-      'on disjoint aspects; the same aspect twice (or any statement ' +
-      'beside a named expression, which touches all three) is a ' +
-      'conflict error. Unknown expression/style ids are errors listing ' +
-      "the valid ids; a bare 'face' is an error.",
+      'never blends — with ONE exception (Batch 30, SPEC-TRANSITIONS): ' +
+      'forms (2) and (3) may end with `blend <dur>` (dur > 0), which ' +
+      'writes `faceBlend: <dur>` on the key; inside [t, t + dur) the ' +
+      'sampled face blends from the previously resolved face (numeric ' +
+      'fields lerp linearly, style ids switch at u = 0.5), and from ' +
+      't + dur on the face is exactly the key\'s face. The blend rides ' +
+      'with the face at a shared t: a statement carrying one sets it, ' +
+      'one without leaves an existing blend standing, and two different ' +
+      'blends at one t conflict. Same-time law: two face statements at ' +
+      'one t merge on disjoint aspects; the same aspect twice (or any ' +
+      'statement beside a named expression, which touches all three) ' +
+      'is a conflict error. Unknown expression/style ids are errors ' +
+      "listing the valid ids; a bare 'face' is an error.",
     args: [
       { name: 'direction', kind: 'facing', optional: true },
       { name: 'expression', kind: 'name', optional: true },
+      { name: 'blend', kind: 'keyword', literal: 'blend', optional: true },
+      { name: 'blendSeconds', kind: 'number', optional: true },
     ],
   },
   {
@@ -590,6 +618,25 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
       { name: 'seconds', kind: 'number' },
       { name: 'height', kind: 'keyword', literal: 'height', optional: true },
       { name: 'heightPx', kind: 'number', optional: true },
+    ],
+  },
+  {
+    verb: 'dance',
+    syntax: 'dance for <dur>',
+    summary:
+      'Dance sugar (Batch 30, SPEC-TRANSITIONS): writes ordinary ' +
+      'pose keys — dance-a at t, then alternating dance-b / dance-a ' +
+      'every 1.0s while the key time is < t + dur (so `dance for ' +
+      '3.5` at t=2 writes keys at 2, 3, 4, 5, and `dance for 5` ' +
+      'writes 2..6). The keys are plain pose keys, NOT marked ' +
+      'generated: they merge/conflict under the usual same-time law, ' +
+      'and the tracked pose ends as the last written pose. Duration ' +
+      'must be positive, with the authored value in the error ' +
+      'message. The verb sets no x/facing/face — pair it with other ' +
+      'statements for those.',
+    args: [
+      { name: 'for', kind: 'keyword', literal: 'for' },
+      { name: 'seconds', kind: 'number' },
     ],
   },
 ];
@@ -702,6 +749,29 @@ export const DSL_CAMERA_VERBS: readonly DslVerbPattern[] = [
       { name: 'zoom', kind: 'keyword', literal: 'zoom', optional: true },
       { name: 'z', kind: 'number', optional: true },
       SMOOTH_SUFFIX,
+    ],
+  },
+  {
+    verb: 'cut',
+    syntax: 'cut to <x> <y> zoom <z>',
+    summary:
+      'Camera cut (Batch 30, SPEC-TRANSITIONS): writes one camera ' +
+      'key at t carrying the target centre/zoom plus `cut: true`. ' +
+      'The segment ENDING at the key does not glide: sampling holds ' +
+      "the starting key's resolved centre/zoom for the whole " +
+      "segment, and the cut key's state applies as a step exactly " +
+      'at t. The tracked camera state retargets to the target (and ' +
+      'any follow ends), exactly as for `set`. Same merge/conflict ' +
+      'law as the other camera verbs, with `cut` as one more key ' +
+      'field. Cut takes explicit x/y/zoom only — no follow form. ' +
+      'Not to be confused with the story-level `cut to ' +
+      '<scene-name>` statement, which sits in member position.',
+    args: [
+      { name: 'to', kind: 'keyword', literal: 'to' },
+      { name: 'x', kind: 'number' },
+      { name: 'y', kind: 'number' },
+      { name: 'zoom', kind: 'keyword', literal: 'zoom' },
+      { name: 'z', kind: 'number' },
     ],
   },
 ];

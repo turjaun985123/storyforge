@@ -502,6 +502,82 @@
  *     the sun (the story is withheld anyway). Blocks without a
  *     `wall` line take the R13 horizon path untouched — same
  *     fields, same defaults, same bytes.
+ *
+ * Transitions (Batch 30, SPEC-TRANSITIONS — additive; R1–R20
+ * unchanged, and scripts with no blend / dance / camera-cut
+ * statement compile byte-identically):
+ *
+ * R21. FACE BLEND — the Batch-18 face forms gain an optional
+ *     trailing `blend <dur>`: `face <expression-id> blend <dur>`
+ *     and `face eyes <style> [...] blend <dur>` write the face
+ *     key exactly as R14 does, plus `faceBlend: <dur>` on the
+ *     SAME key (Keyframe.faceBlend — a plain number field beside
+ *     `face`, not part of the FaceSpec). The blend is a SAMPLING
+ *     law (SPEC-TRANSITIONS §1: inside [t, t + dur) the sampled
+ *     face lerps its numeric fields from the previously resolved
+ *     face to this key's face, style ids switching at u = 0.5);
+ *     the compiler only stores it. Merge law: faceBlend rides
+ *     WITH the face through insertFaceKey — a face statement
+ *     carrying a blend sets it on the merged key; one without
+ *     leaves an existing blend standing; two DIFFERENT blends at
+ *     one t (on aspect-disjoint face statements) are a
+ *     `dsl.keyConflict`, both lines named, exactly like a field
+ *     conflict — the aspect law governs the face itself,
+ *     unchanged. The v0.1 `face left|right` form takes no blend
+ *     (the parser has no blend slot on it; facing never blends).
+ *     Errors: a non-positive blend is `dsl.badFaceBlend`, the
+ *     authored value in the message (the parser diagnoses the
+ *     same values first for scripts that come through it; this
+ *     check covers hand-built ASTs), and an errored statement
+ *     writes NO key and changes no tracked face — the jump
+ *     treatment (R15). A blend statement authors state for R9,
+ *     exactly as its underlying face statement does.
+ *
+ * R22. DANCE — `dance for <dur>` is sugar writing ORDINARY pose
+ *     keys (never marked generated, so a transition `in` may land
+ *     on them and the plain R6 merge law governs them): dance-a
+ *     at t, then alternating dance-b / dance-a every 1.0s while
+ *     the key time is < t + dur (`dance for 3.5` at t=2 writes
+ *     keys at 2, 3, 4, 5; `dance for 5` at t=2 writes 2..6). The
+ *     tracked pose ends as the LAST written pose (dance-a for an
+ *     odd key count, dance-b for an even one). A key landing on
+ *     an existing key at the same t merges when disjoint and is
+ *     a `dsl.keyConflict` when the other key sets a different
+ *     pose — the dance has no special collision law. Errors: a
+ *     non-positive duration is `dsl.badDance`, the authored
+ *     value in the message (parser first, compiler re-check —
+ *     the R15 pattern), and an errored dance writes NO keys. A
+ *     dance authors state for R9. It touches no tracked
+ *     x/facing/face.
+ *
+ * R23. CAMERA CUT — `camera cut to <x> <y> zoom <z>` writes ONE
+ *     camera key at t carrying { x, y, zoom, cut: true } and
+ *     retargets the tracked camera state to the target (clearing
+ *     any follow, like `set`). The cut is a SAMPLING law
+ *     (SPEC-TRANSITIONS §3): the segment ENDING at a cut key
+ *     holds the starting key's resolved centre/zoom instead of
+ *     gliding, and the cut key's state applies at its t. `cut`
+ *     joins CAMERA_FIELDS (stored as the boolean true; absent =
+ *     no cut), so the R12 merge law covers it: a cut key landing
+ *     on an existing key at the same t merges as a disjoint field
+ *     and agrees silently with an identical cut. A `move` issued
+ *     after a cut behaves exactly as after a `set` (its start key
+ *     carries the tracked — cut target — state, no cut flag: the
+ *     flag belongs to the key the `cut` statement created). Cut
+ *     takes explicit x/y/zoom only — there is no follow form.
+ *     Zoom range and key-time range remain validateStory's job
+ *     (R7), as for every camera verb.
+ *     LEADING-CUT SEED (Batch 30 coordinator ruling, recorded in
+ *     INTEGRATION-TRANSITIONS.md): when a `cut` is the FIRST
+ *     camera statement of the script (no camera key written yet)
+ *     and its t > 0, the compiler first writes the tracked static
+ *     seed key { t: 0, x: 540, y: 960, zoom: 1 } — the R12 tracked
+ *     state materialised as a key, exactly as `move` materialises
+ *     its start key. Without it the sampler's before-first law
+ *     would hold the cut key's state backwards over [0, t) and
+ *     the cut would never be visible. A cut at t = 0 needs no
+ *     seed (nothing precedes it), and a cut after any earlier
+ *     camera key holds that key's state per the segment law.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -590,19 +666,26 @@ export type DslStatement =
       facing?: Facing;
     })
   | (DslStatementBase & { verb: 'face'; facing: Facing })
-  /** Batch 18: `face <expression-id>` — a full-face key (R14). */
-  | (DslStatementBase & { verb: 'expression'; expression: string })
+  /**
+   * Batch 18: `face <expression-id>` — a full-face key (R14).
+   * Batch 30: `blend` is the optional `blend <dur>` suffix (R21)
+   * — blend seconds written onto the key as `faceBlend`.
+   */
+  | (DslStatementBase & { verb: 'expression'; expression: string; blend?: number })
   /**
    * Batch 18: `face eyes <style> [mouth <style>] [brows <style>]`
    * — style overrides merged onto the tracked face (R14). Style
    * ids are raw strings here; the compile step validates them
    * against the head model's style lists.
+   * Batch 30: `blend` is the optional trailing `blend <dur>`
+   * suffix (R21), as on the expression form.
    */
   | (DslStatementBase & {
       verb: 'face-styles';
       eyes?: string;
       mouth?: string;
       brows?: string;
+      blend?: number;
     })
   | (DslStatementBase & { verb: 'scale'; scale: number })
   /** v0.2: `hold <dur>` — repeat the tracked pose at t + duration (R9). */
@@ -622,6 +705,11 @@ export type DslStatement =
    */
   | (DslStatementBase & { verb: 'jump'; duration: number; height?: number })
   /**
+   * Batch 30: `dance for <dur>` — alternating dance-a / dance-b
+   * pose keys every 1.0s (R22).
+   */
+  | (DslStatementBase & { verb: 'dance'; duration: number })
+  /**
    * Batch 14: camera statements (R12). These are NOT member
    * statements — `member` carries the sentinel 'camera' and the
    * compiler routes them before any member lookup.
@@ -635,6 +723,11 @@ export type DslStatement =
    */
   | (DslStatementBase & { verb: 'cut'; sceneName: string; fade?: number })
   | (DslStatementBase & { verb: 'camera-set'; x: number; y: number; zoom: number })
+  /**
+   * Batch 30: `camera cut to <x> <y> zoom <z>` — one camera key
+   * carrying `cut: true` (R23).
+   */
+  | (DslStatementBase & { verb: 'camera-cut'; x: number; y: number; zoom: number })
   | (DslStatementBase & {
       verb: 'camera-move';
       x: number;
@@ -806,6 +899,10 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     eyes?: string;
     mouth?: string;
     brows?: string;
+    /** Batch 30: the parser's face `blend <dur>` spelling
+     * (ExpressionStatement.blend / FaceStylesStatement.blend:
+     * blend seconds for the compiled key's `faceBlend`, R21). */
+    blend?: number;
     /** Batch 20: the parser's cut target scene name. */
     sceneName?: string;
     /** Batch 25: the parser's cut fade duration (`fade <dur>`). */
@@ -864,11 +961,12 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
   const actionRaw = raw.action ?? raw.cameraAction ?? raw.op ?? raw.mode ?? raw.verb;
   const cameraProbe = `${raw.kind} ${actionRaw ?? ''}`.toLowerCase();
   if (raw.kind.includes('camera') || memberRaw === 'camera' || actionRaw !== undefined && memberRaw === 'camera') {
-    let camAction: 'set' | 'move' | 'reset' | 'follow' | undefined;
+    let camAction: 'set' | 'move' | 'reset' | 'follow' | 'cut' | undefined;
     if (cameraProbe.includes('reset')) camAction = 'reset';
     else if (cameraProbe.includes('follow')) camAction = 'follow';
     else if (cameraProbe.includes('move')) camAction = 'move';
     else if (cameraProbe.includes('set')) camAction = 'set';
+    else if (cameraProbe.includes('cut')) camAction = 'cut';
     else if (raw.duration !== undefined || raw.overDuration !== undefined || raw.dur !== undefined) {
       camAction = 'move';
     } else {
@@ -906,6 +1004,11 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
         ...(raw.smooth ? { smooth: true } : {}),
       };
     }
+    if (camAction === 'cut') {
+      // Batch 30 (R23): the parser's CameraCutStatement — a
+      // set-shaped target whose compiled key carries `cut: true`.
+      return { ...camBase, verb: 'camera-cut', x: camX, y: camY, zoom: camZoom };
+    }
     return { ...camBase, verb: 'camera-set', x: camX, y: camY, zoom: camZoom };
   }
   if (raw.kind === 'say') {
@@ -941,7 +1044,12 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     };
   }
   if (raw.kind === 'expression') {
-    return { ...base, verb: 'expression', expression: raw.expression ?? '' };
+    return {
+      ...base,
+      verb: 'expression',
+      expression: raw.expression ?? '',
+      ...(raw.blend !== undefined ? { blend: raw.blend } : {}),
+    };
   }
   if (raw.kind === 'face-styles') {
     return {
@@ -950,6 +1058,16 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       ...(raw.eyes !== undefined ? { eyes: raw.eyes } : {}),
       ...(raw.mouth !== undefined ? { mouth: raw.mouth } : {}),
       ...(raw.brows !== undefined ? { brows: raw.brows } : {}),
+      ...(raw.blend !== undefined ? { blend: raw.blend } : {}),
+    };
+  }
+  if (raw.kind === 'dance') {
+    // Batch 30 (R22): the parser's dance duration rides the
+    // shared `duration` field, like jump's.
+    return {
+      ...base,
+      verb: 'dance',
+      duration: raw.duration ?? Number.NaN,
     };
   }
   switch (stmt.kind) {
@@ -995,7 +1113,12 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       // Unreachable in practice (the widened early return above
       // handles 'expression' first); present so the switch stays
       // exhaustive over the parser's Batch-18 statement union.
-      return { ...base, verb: 'expression', expression: stmt.expression };
+      return {
+        ...base,
+        verb: 'expression',
+        expression: stmt.expression,
+        ...(stmt.blend !== undefined ? { blend: stmt.blend } : {}),
+      };
     case 'face-styles':
       // Unreachable in practice (the widened early return above
       // handles 'face-styles' first); present so the switch stays
@@ -1006,7 +1129,19 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
         ...(stmt.eyes !== undefined ? { eyes: stmt.eyes } : {}),
         ...(stmt.mouth !== undefined ? { mouth: stmt.mouth } : {}),
         ...(stmt.brows !== undefined ? { brows: stmt.brows } : {}),
+        ...(stmt.blend !== undefined ? { blend: stmt.blend } : {}),
       };
+    case 'dance':
+      // Unreachable in practice (the widened early return above
+      // handles 'dance' first); present so the switch stays
+      // exhaustive over the parser's Batch-30 statement union.
+      return { ...base, verb: 'dance', duration: stmt.duration };
+    case 'camera-cut':
+      // Unreachable in practice (the widened camera early return
+      // above handles 'camera-cut' first); present so the switch
+      // stays exhaustive over the parser's Batch-30 statement
+      // union.
+      return { ...base, verb: 'camera-cut', x: stmt.x, y: stmt.y, zoom: stmt.zoom };
     case 'scale':
       return { ...base, verb: 'scale', scale: stmt.scale };
     case 'hold':
@@ -1504,6 +1639,27 @@ function insertFaceKey(
       return;
     }
   }
+  // Batch 30 (R21): faceBlend rides with the face — a statement
+  // carrying a blend sets it on the merged key, one without leaves
+  // an existing blend standing, and two different blends at one t
+  // conflict like any other field set twice.
+  if (key.faceBlend !== undefined) {
+    if (existing.key.faceBlend === undefined) {
+      existing.key.faceBlend = key.faceBlend;
+    } else if (existing.key.faceBlend !== key.faceBlend) {
+      diagnostics.push({
+        line,
+        severity: 'error',
+        code: 'dsl.keyConflict',
+        message:
+          `conflicting face blend for member '${state.member.id}' at t=${key.t}: ` +
+          `'faceBlend' is set to ${key.faceBlend} here, but the key from line ` +
+          `${existing.faceLine ?? existing.line} already sets it to ` +
+          `${existing.key.faceBlend} — merge the two statements or move one`,
+      });
+      return;
+    }
+  }
   existing.key.face = key.face;
   existing.faceAspects = new Set([...(existing.faceAspects ?? []), ...aspects]);
   if (existing.faceLine === undefined) existing.faceLine = line;
@@ -1593,7 +1749,7 @@ interface CameraDraft {
   line: number;
 }
 
-const CAMERA_FIELDS = ['x', 'y', 'zoom', 'ease', 'follow'] as const;
+const CAMERA_FIELDS = ['x', 'y', 'zoom', 'ease', 'follow', 'cut'] as const;
 
 /**
  * Insert a camera key into the camera drafts (R12): the member
@@ -1864,7 +2020,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R19.
+ * for the compilation rules R1–R23.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -2075,6 +2231,35 @@ export function compile(source: string): CompileResult {
       cameraTracked.y = target.y;
       cameraTracked.zoom = target.zoom;
       cameraTracked.follow = undefined; // R17: a static key ends any follow
+      continue;
+    }
+    if (stmt.verb === 'camera-cut') {
+      // R23: one key at t carrying the target state plus
+      // `cut: true` — the segment ENDING at it holds the previous
+      // state (sampling law, SPEC-TRANSITIONS §3). The tracked
+      // state retargets exactly as for `set`, clearing any follow.
+      // Leading-cut seed (R23, coordinator ruling): a cut that is
+      // the script's first camera statement, at t > 0, first
+      // writes the tracked static seed at t=0 so the cut does not
+      // reach backwards.
+      if (cameraDrafts.length === 0 && stmt.t > 0) {
+        insertCameraKey(
+          cameraDrafts,
+          { t: 0, x: 540, y: 960, zoom: 1 },
+          stmt.line,
+          diagnostics,
+        );
+      }
+      insertCameraKey(
+        cameraDrafts,
+        { t: stmt.t, x: stmt.x, y: stmt.y, zoom: stmt.zoom, cut: true },
+        stmt.line,
+        diagnostics,
+      );
+      cameraTracked.x = stmt.x;
+      cameraTracked.y = stmt.y;
+      cameraTracked.zoom = stmt.zoom;
+      cameraTracked.follow = undefined; // R17/R23: a static key ends any follow
       continue;
     }
     if (stmt.verb === 'camera-follow') {
@@ -2489,12 +2674,30 @@ export function compile(source: string): CompileResult {
           });
           break;
         }
+        // R21: the blend re-check (the parser diagnoses the same
+        // values first; this covers hand-built ASTs). An errored
+        // statement writes no key and changes no tracked face.
+        if (stmt.blend !== undefined && !(stmt.blend > 0)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badFaceBlend',
+            message:
+              `face blend duration for member '${member.id}' must be positive, ` +
+              `got ${stmt.blend}`,
+          });
+          break;
+        }
         state.stateAuthored = true; // R9, like the facing verb
         const face = getExpression(stmt.expression as ExpressionId);
         state.trackedFace = face;
         insertFaceKey(
           state,
-          { t: stmt.t, face: cloneFace(face) },
+          {
+            t: stmt.t,
+            face: cloneFace(face),
+            ...(stmt.blend !== undefined ? { faceBlend: stmt.blend } : {}),
+          },
           ALL_FACE_ASPECTS,
           stmt.line,
           diagnostics,
@@ -2543,6 +2746,20 @@ export function compile(source: string): CompileResult {
           }
         }
         if (!stylesOk) break;
+        // R21: the blend re-check, as on the expression form — an
+        // errored statement writes no key and changes no tracked
+        // face.
+        if (stmt.blend !== undefined && !(stmt.blend > 0)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badFaceBlend',
+            message:
+              `face blend duration for member '${member.id}' must be positive, ` +
+              `got ${stmt.blend}`,
+          });
+          break;
+        }
         state.stateAuthored = true; // R9, like the facing verb
         if (state.trackedFace === undefined) {
           state.trackedFace = cloneFace(sceneFaceOf(member));
@@ -2564,7 +2781,11 @@ export function compile(source: string): CompileResult {
         state.trackedFace = merged;
         insertFaceKey(
           state,
-          { t: stmt.t, face: cloneFace(merged) },
+          {
+            t: stmt.t,
+            face: cloneFace(merged),
+            ...(stmt.blend !== undefined ? { faceBlend: stmt.blend } : {}),
+          },
           aspects,
           stmt.line,
           diagnostics,
@@ -2619,6 +2840,34 @@ export function compile(source: string): CompileResult {
             diagnostics,
           );
         }
+        break;
+      }
+      case 'dance': {
+        // R22: sugar — ordinary pose keys alternating dance-a /
+        // dance-b every 1.0s from t while the key time is
+        // < t + dur. The keys are NOT marked generated, so the
+        // plain R6 merge law (via insertKey) governs collisions,
+        // and the tracked pose ends as the last written pose.
+        if (!(stmt.duration > 0)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badDance',
+            message:
+              `dance duration for member '${member.id}' must be positive, ` +
+              `got ${stmt.duration}`,
+          });
+          break;
+        }
+        state.stateAuthored = true; // R9
+        const end = stmt.t + stmt.duration;
+        let lastPose: string | undefined;
+        for (let k = 0; stmt.t + k < end; k += 1) {
+          const pose = k % 2 === 0 ? 'dance-a' : 'dance-b';
+          insertKey(state, { t: stmt.t + k, pose }, stmt.line, diagnostics);
+          lastPose = pose;
+        }
+        if (lastPose !== undefined) state.trackedPose = lastPose;
         break;
       }
       case 'scale': {

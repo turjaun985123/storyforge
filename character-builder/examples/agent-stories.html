@@ -78,6 +78,20 @@
   the player draws room backgrounds as two bands with no
   sun. The prop table was NOT touched in this batch (the
   window/door/rug kinds are another agent's deliverable).
+  Batch 30 (TRANSITIONS), Agent 6/10: the inline compiler
+  gained the three SPEC-TRANSITIONS features — `face
+  <expression> blend <dur>` (also after the granular form):
+  the key carries `faceBlend` seconds and the sampler lerps
+  the previous resolved face's numeric fields into the
+  key's face over the window (style ids switch at the
+  midpoint; without `blend` the Batch-18 step law is
+  unchanged); `<member> dance for <dur>` sugar, writing
+  ordinary alternating dance-a/dance-b pose keys every 1s
+  while the key time is < t + dur; and `camera cut to
+  <x> <y> zoom <z>`, whose key carries `cut: true` — the
+  sampler holds the START key's centre/zoom for the whole
+  segment into a cut key instead of gliding. The Batch-29
+  R17 follow glide-off nominal-x refresh is untouched.
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -294,7 +308,7 @@
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. A custom scene may carry <em>weather</em> (<em>weather rain</em> or <em>weather snow</em> in its block), drawn over the world in screen space, and a cut may fade through black (<em>cut to &lt;scene-name&gt; fade &lt;dur&gt;</em>). A scene block with a <em>wall</em> line (<em>wall #F3E5CF</em>) is a room instead of an outdoor horizon: the wall colour fills the band above the horizon line, the floor colour (the block's <em>groundcolor</em>, or a warm default) fills below it, and a room never has a sun — a <em>sun</em> line in a walled block is an error. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. A custom scene may carry <em>weather</em> (<em>weather rain</em> or <em>weather snow</em> in its block), drawn over the world in screen space, and a cut may fade through black (<em>cut to &lt;scene-name&gt; fade &lt;dur&gt;</em>). A scene block with a <em>wall</em> line (<em>wall #F3E5CF</em>) is a room instead of an outdoor horizon: the wall colour fills the band above the horizon line, the floor colour (the block's <em>groundcolor</em>, or a warm default) fills below it, and a room never has a sun — a <em>sun</em> line in a walled block is an error. Faces can blend instead of stepping (<em>face happy blend 2</em>), dancing is one verb (<em>dance for 5</em> writes alternating <em>dance-a</em>/<em>dance-b</em> keys), and the camera can cut (<em>camera cut to &lt;x&gt; &lt;y&gt; zoom &lt;z&gt;</em>) instead of gliding. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -910,6 +924,49 @@ const clonePose = (pose) => ({
 });
 const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref]) : clonePose(ref));
 
+// Batch 30 (SPEC-TRANSITIONS §1): blend one resolved FaceSpec
+// into another — every numeric field lerps linearly with u;
+// style-id (string) fields take the SOURCE's id while u < 0.5
+// and the TARGET's from u = 0.5. Placement numbers ride along
+// like any numeric field (source and target share the seed's
+// placement pins in practice, so they stay put).
+function blendFace(source, target, u) {
+  const mix = (s, t) => {
+    const out = {};
+    for (const k of Object.keys(t)) {
+      const sv = s ? s[k] : undefined;
+      const tv = t[k];
+      if (typeof tv === 'number' && typeof sv === 'number') out[k] = lerp(sv, tv, u);
+      else if (tv !== null && typeof tv === 'object') out[k] = mix(sv, tv);
+      else out[k] = u < 0.5 ? (sv !== undefined ? sv : tv) : tv;
+    }
+    return out;
+  };
+  return mix(source, target);
+}
+
+// The face in effect at time t under the Batch-30 law: the
+// governing face key is the LAST key at or before t that
+// authored a face. Inside its blend window [t_key, t_key + b)
+// the face blends from the face in effect just before that
+// key (its `_facePrev`, resolved in resolveTrack); at/after
+// the window — and for every key without `faceBlend` — the
+// face is exactly the governing key's face (the Batch-18
+// step law). Returns undefined when no face key has taken
+// effect yet (the member keeps its own head face).
+function faceAt(resolvedKeys, t) {
+  let g = -1;
+  for (let i = 0; i < resolvedKeys.length; i++) {
+    if (resolvedKeys[i].faceKey && resolvedKeys[i].t <= t + 1e-9) g = i;
+  }
+  if (g === -1) return undefined;
+  const key = resolvedKeys[g];
+  if (key.faceBlend !== undefined && t >= key.t - 1e-9 && t < key.t + key.faceBlend) {
+    return blendFace(key._facePrev, key.face, (t - key.t) / key.faceBlend);
+  }
+  return key.face;
+}
+
 // Resolve a track's keys to FULL states against the scene member's
 // authored state: missing fields carry forward; the first key falls
 // back to the member's scene state. Ease stays on its own key.
@@ -919,6 +976,15 @@ const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref])
 // explicit 0s on its launch/landing keys; a pose key landing
 // mid-jump therefore grounds the member, by design.)
 function resolveTrack(track, member) {
+  // Batch 30 (SPEC-TRANSITIONS §1): the scene character's own
+  // face — the blend source when the FIRST face key carries a
+  // blend (the same seed the compiler's tracked face uses:
+  // the preset's carried face, else its head type's default,
+  // else the neutral expression).
+  const preset = PRESETS[member.character];
+  const ownFace = preset
+    ? cloneFace(preset.face ?? defaultFaceSpec(preset.head))
+    : cloneFace(EXPRESSIONS.neutral);
   let state = {
     pose: resolvePoseRef(member.pose ?? 'rest'),
     x: member.x,
@@ -937,6 +1003,10 @@ function resolveTrack(track, member) {
     hold: undefined,
   };
   return track.keys.map((key) => {
+    // Batch 30: the face in effect JUST BEFORE this key — the
+    // blend source if this key authors a blended face. The
+    // member's own face stands in when no face key precedes.
+    const facePrev = state.face !== undefined ? state.face : ownFace;
     state = {
       pose: key.pose !== undefined ? resolvePoseRef(key.pose) : state.pose,
       x: key.x !== undefined ? key.x : state.x,
@@ -945,7 +1015,16 @@ function resolveTrack(track, member) {
       face: key.face !== undefined ? key.face : state.face,
       hold: key.hold !== undefined ? key.hold : state.hold,
     };
-    return { t: key.t, ease: key.ease ?? 'linear', ...state, yOff: key.yOff ?? 0 };
+    return {
+      t: key.t, ease: key.ease ?? 'linear', ...state, yOff: key.yOff ?? 0,
+      // Batch 30: `faceBlend` rides ONLY on keys that authored
+      // a face (it never carries forward, like yOff); `faceKey`
+      // marks those keys for faceAt; `_facePrev` is the blend
+      // source resolved above. Internal to the sampler.
+      faceBlend: key.face !== undefined ? key.faceBlend : undefined,
+      faceKey: key.face !== undefined,
+      _facePrev: facePrev,
+    };
   });
 }
 
@@ -968,9 +1047,25 @@ function lerpPose(a, b, u) {
 // the first key the first key's resolved state holds (as in the
 // story viewer); after the last key the state holds.
 function sampleTrack(resolvedKeys, t) {
-  if (t <= resolvedKeys[0].t) return resolvedKeys[0];
+  if (t <= resolvedKeys[0].t) {
+    const first = resolvedKeys[0];
+    // Batch 30: sampling exactly ON a blended first face key
+    // sits at u = 0 of its window — the face is the source
+    // (the member's own face), not the key's target face.
+    if (Math.abs(t - first.t) < 1e-9 && first.faceKey && first.faceBlend !== undefined) {
+      return { ...first, face: faceAt(resolvedKeys, t) };
+    }
+    return first;
+  }
   const last = resolvedKeys[resolvedKeys.length - 1];
-  if (t >= last.t) return last;
+  if (t >= last.t) {
+    // Batch 30: the last key may still be inside its blend
+    // window — blend instead of stepping straight to it.
+    if (last.faceKey && last.faceBlend !== undefined && t < last.t + last.faceBlend) {
+      return { ...last, face: faceAt(resolvedKeys, t) };
+    }
+    return last;
+  }
   let i = 0;
   while (i < resolvedKeys.length - 2 && resolvedKeys[i + 1].t <= t) i++;
   const a = resolvedKeys[i], b = resolvedKeys[i + 1];
@@ -985,8 +1080,9 @@ function sampleTrack(resolvedKeys, t) {
     yOff: lerp(a.yOff, b.yOff, e),
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
-    face: a.face, // STEP like facing (SPEC-EXPRESSIONS): the starting
-    // key's face holds the whole segment; faces never interpolate.
+    face: faceAt(resolvedKeys, t), // Batch 18 STEP law, Batch 30
+    // blend-aware: faceAt returns the governing face key's face,
+    // blended from the previous face inside its blend window.
     hold: a.hold, // STEP like face (SPEC-HELD): the starting key's
     // held kind (or null) holds the whole segment.
     // (The before-first / after-last returns above hand back the
@@ -1121,6 +1217,20 @@ function sampleTrack(resolvedKeys, t) {
 //     id; nothing after `face` is an error (empty statement).
 //     Scripts without face statements compile exactly as
 //     before (the tracked face is never seeded).
+// Batch 30 (TRANSITIONS, SPEC-TRANSITIONS) additions:
+//   * face <expression> blend <dur> / face eyes … blend <dur> —
+//     a trailing `blend <dur>` (dur > 0) writes `faceBlend` on
+//     the face key; sampling blends the previous resolved face
+//     into the key's face over [t, t + dur) — numeric fields
+//     lerp linearly, style ids switch at the midpoint. Without
+//     `blend`, faces step exactly as in Batch 18/21.
+//   * dance for <dur> — sugar writing ordinary alternating
+//     dance-a/dance-b pose keys every 1.0s while the key time
+//     is < t + dur; the tracked pose ends as the last written.
+//   * camera cut to <x> <y> zoom <z> — one camera key carrying
+//     `cut: true`; the segment INTO a cut key holds the start
+//     key's centre/zoom (no glide) and the new state applies
+//     at the key's t. Static, so it clears a tracked follow.
 // Batch 26 (HELD PROPS, SPEC-HELD) addition:
 //   * hold <kind> / hold none — the `hold` verb gains a second
 //     form beside the v0.2 duration hold, disambiguated by the
@@ -1371,7 +1481,8 @@ function compileStoryScript(text) {
   const dialogue = [];
 
   // Camera keys (SPEC-CAMERA): a separate key list (fields x, y,
-  // zoom, ease) under the same merge/conflict law as member keys.
+  // zoom, ease; Batch 24 adds follow, Batch 30 adds cut) under
+  // the same merge/conflict law as member keys.
   // trackedCamera is the camera's current state in FILE order,
   // starting from the static full-stage state {540, 960, 1}; a
   // `move` starts from it. The compiled story carries `camera`
@@ -1383,7 +1494,7 @@ function compileStoryScript(text) {
   // `move` starts from the follow state and glides off the member
   // under the sampler's function-evaluation law. A `set`/`reset`
   // writes a static key and clears the tracked follow.
-  const CAM_FIELDS = ['x', 'y', 'zoom', 'ease', 'follow'];
+  const CAM_FIELDS = ['x', 'y', 'zoom', 'ease', 'follow', 'cut'];
   const cameraKeys = [];
   let trackedCamera = { x: 540, y: 960, zoom: 1 };
   function addCameraKeyFields(t, fields, line) {
@@ -1552,7 +1663,7 @@ function compileStoryScript(text) {
   // simply gains the face as a disjoint field. The per-key
   // aspect bookkeeping (_faceAspects / _faceLine) is stripped
   // at finalise, like _lines.
-  function addFaceKeyFields(id, t, face, aspects, line) {
+  function addFaceKeyFields(id, t, face, aspects, line, blend) {
     const st = memberState(id);
     let key = findKey(st, t);
     if (!key) {
@@ -1567,6 +1678,9 @@ function compileStoryScript(text) {
       key.face = cloneFace(face);
       key._faceAspects = new Set(aspects);
       key._faceLine = line;
+      // Batch 30 (SPEC-TRANSITIONS §1): `faceBlend` rides on
+      // the face key itself (seconds > 0); absent = step law.
+      if (blend !== undefined) key.faceBlend = blend;
       return;
     }
     const clash = aspects.filter((a) => key._faceAspects && key._faceAspects.has(a));
@@ -1578,6 +1692,17 @@ function compileStoryScript(text) {
     if (!key._faceAspects) key._faceAspects = new Set();
     for (const a of aspects) key._faceAspects.add(a);
     if (key._faceLine === undefined) key._faceLine = line;
+    // Batch 30: a merging face statement may also carry the
+    // blend — a second, DIFFERENT blend at the same t is a
+    // conflict (the key blends once, into its merged face);
+    // the same value restated merges silently.
+    if (blend !== undefined) {
+      if (key.faceBlend !== undefined && key.faceBlend !== blend) {
+        err(line, `member '${id}': conflicting face blend at t=${t}: the key already blends over ${key.faceBlend}s (line ${key._faceLine}), this statement says ${blend}s — a face key carries one blend duration`);
+        return;
+      }
+      key.faceBlend = blend;
+    }
   }
 
   const parseNum = (tok, line, what) => {
@@ -1882,6 +2007,8 @@ function compileStoryScript(text) {
         //   camera reset                                   (= set 540 960 zoom 1)
         // Batch 24 (SPEC-CAMERA-FOLLOW) adds:
         //   camera follow <member> [zoom <z>] [smooth]     (one key)
+        // Batch 30 (SPEC-TRANSITIONS) adds:
+        //   camera cut to <x> <y> zoom <z>                 (one key, cut: true)
         const cverb = rest[0];
         const cargs = rest.slice(1);
         const parseZoom = (tok) => {
@@ -1897,6 +2024,37 @@ function compileStoryScript(text) {
           if (cargs.length) { err(line, `unexpected token(s) after camera reset: ${cargs.join(' ')}`); return; }
           addCameraKeyFields(t, { x: 540, y: 960, zoom: 1 }, line);
           trackedCamera = { x: 540, y: 960, zoom: 1 };
+          return;
+        }
+        if (cverb === 'cut') {
+          // Batch 30 (SPEC-TRANSITIONS §3):
+          //   camera cut to <x> <y> zoom <z>                 (one key)
+          // Like `set`, but the key carries `cut: true`: the
+          // sampler holds the START key's centre/zoom for the
+          // whole segment INTO this key (no glide) and the new
+          // state applies exactly at its t. A static key, so it
+          // also clears any tracked follow. Explicit x/y/zoom
+          // only — no follow form this batch.
+          if (cargs.length !== 5 || cargs[0] !== 'to' || cargs[3] !== 'zoom') {
+            err(line, `malformed 'camera cut' — expected: camera cut to <x> <y> zoom <z>`);
+            return;
+          }
+          const x = parseNum(cargs[1], line, 'camera x');
+          const y = parseNum(cargs[2], line, 'camera y');
+          const z = parseZoom(cargs[4]);
+          if (x === null || y === null || z === null) return;
+          // Leading-cut seed (Batch 30 coordinator ruling; the
+          // canonical compilers' R23/rule 26): a cut that is the
+          // script's first camera statement, at t > 0, first
+          // writes the tracked static seed key at t=0 — otherwise
+          // the sampler's before-first law would hold the cut's
+          // state backwards over [0, t) and the cut would never
+          // be visible.
+          if (cameraKeys.length === 0 && t > 0) {
+            addCameraKeyFields(0, { x: 540, y: 960, zoom: 1 }, line);
+          }
+          addCameraKeyFields(t, { x, y, zoom: z, cut: true }, line);
+          trackedCamera = { x, y, zoom: z };
           return;
         }
         if (cverb === 'set') {
@@ -2000,8 +2158,8 @@ function compileStoryScript(text) {
           return;
         }
         err(line, cverb === undefined
-          ? `missing camera statement after 'camera' (camera verbs: set, move, reset, follow)`
-          : `unknown camera statement '${cverb}' (camera verbs: set, move, reset, follow)`);
+          ? `missing camera statement after 'camera' (camera verbs: set, move, reset, follow, cut)`
+          : `unknown camera statement '${cverb}' (camera verbs: set, move, reset, follow, cut)`);
         return;
       }
       const member = findMemberAnywhere(memberId);
@@ -2214,6 +2372,23 @@ function compileStoryScript(text) {
         // left/right = the v0.1 facing verb (unchanged below),
         // eyes/mouth/brows = the granular form, any other word =
         // a named expression; nothing after `face` is an error.
+        // Batch 30 (SPEC-TRANSITIONS §1): both face forms accept
+        // a trailing `blend <dur>` — the key then carries
+        // `faceBlend: <dur>` and sampling blends into the face
+        // over that window instead of stepping. The suffix is
+        // stripped here, before the form dispatch (the facing
+        // form takes no blend: `face left blend …` leaves the
+        // extra tokens to its own unexpected-token error).
+        let blendSecs;
+        let fargs = args;
+        if (args[0] !== 'left' && args[0] !== 'right'
+          && args.length >= 2 && args[args.length - 2] === 'blend') {
+          const b = parseNum(args[args.length - 1], line, 'face blend duration');
+          if (b === null) return;
+          if (b <= 0) { err(line, `'face' blend duration must be > 0, got ${b}`); return; }
+          blendSecs = b;
+          fargs = args.slice(0, -2);
+        }
         if (args[0] === 'left' || args[0] === 'right') {
           if (args.length > 1) { err(line, `unexpected token(s) after face statement: ${args.slice(1).join(' ')}`); return; }
           addKeyFields(memberId, t, { facing: args[0] }, line);
@@ -2221,28 +2396,28 @@ function compileStoryScript(text) {
           st.facingAuthored = true;
           return;
         }
-        if (args[0] === 'eyes' || args[0] === 'mouth' || args[0] === 'brows') {
+        if (fargs[0] === 'eyes' || fargs[0] === 'mouth' || fargs[0] === 'brows') {
           // Granular form: aspect/style pairs in the fixed
           // order eyes, mouth, brows, each aspect at most once.
           const styles = {};
           let lastAspect = -1;
           let malformed = false;
-          for (let i = 0; i < args.length; i += 2) {
-            const aspectIdx = FACE_ASPECTS.indexOf(args[i]);
+          for (let i = 0; i < fargs.length; i += 2) {
+            const aspectIdx = FACE_ASPECTS.indexOf(fargs[i]);
             if (aspectIdx === -1) {
-              err(line, `unexpected token '${args[i]}' in face statement — aspects must appear in the order eyes, mouth, brows`);
+              err(line, `unexpected token '${fargs[i]}' in face statement — aspects must appear in the order eyes, mouth, brows`);
               malformed = true; break;
             }
             if (aspectIdx <= lastAspect) {
-              err(line, `face aspects must appear in the order eyes, mouth, brows, each at most once (got '${args[i]}' out of order or repeated)`);
+              err(line, `face aspects must appear in the order eyes, mouth, brows, each at most once (got '${fargs[i]}' out of order or repeated)`);
               malformed = true; break;
             }
             lastAspect = aspectIdx;
-            if (args[i + 1] === undefined) {
-              err(line, `face aspect '${args[i]}' needs a style id (known ${args[i]} styles: ${(args[i] === 'eyes' ? EYE_STYLE_IDS : args[i] === 'mouth' ? MOUTH_STYLE_IDS : BROW_STYLE_IDS).join(', ')})`);
+            if (fargs[i + 1] === undefined) {
+              err(line, `face aspect '${fargs[i]}' needs a style id (known ${fargs[i]} styles: ${(fargs[i] === 'eyes' ? EYE_STYLE_IDS : fargs[i] === 'mouth' ? MOUTH_STYLE_IDS : BROW_STYLE_IDS).join(', ')})`);
               malformed = true; break;
             }
-            styles[args[i]] = args[i + 1];
+            styles[fargs[i]] = fargs[i + 1];
           }
           if (malformed) return;
           // Validate EVERY named style first: an unknown style
@@ -2270,24 +2445,24 @@ function compileStoryScript(text) {
           if (styles.mouth !== undefined) { merged.mouth = { ...merged.mouth, style: styles.mouth }; aspects.push('mouth'); }
           if (styles.brows !== undefined) { merged.brows = { ...merged.brows, style: styles.brows }; aspects.push('brows'); }
           st.trackedFace = merged;
-          addFaceKeyFields(memberId, t, merged, aspects, line);
+          addFaceKeyFields(memberId, t, merged, aspects, line, blendSecs);
           return;
         }
         // Named-expression form: exactly one other word. The
         // registry's complete FaceSpec REPLACES the tracked
         // face (merged onto nothing) and lands on one key.
-        if (args.length === 0) {
+        if (fargs.length === 0) {
           err(line, `empty face statement — expected a facing direction ('left' or 'right'), an expression id (known: ${EXPRESSION_IDS.join(', ')}), or a face aspect ('eyes', 'mouth', 'brows') after 'face'`);
           return;
         }
-        if (args.length > 1) { err(line, `unexpected token(s) after face statement: ${args.slice(1).join(' ')}`); return; }
-        const expr = EXPRESSIONS[args[0]];
+        if (fargs.length > 1) { err(line, `unexpected token(s) after face statement: ${fargs.slice(1).join(' ')}`); return; }
+        const expr = EXPRESSIONS[fargs[0]];
         if (!expr) {
-          err(line, `unknown expression '${args[0]}' for member '${memberId}' (known: ${EXPRESSION_IDS.join(', ')})`);
+          err(line, `unknown expression '${fargs[0]}' for member '${memberId}' (known: ${EXPRESSION_IDS.join(', ')})`);
           return;
         }
         st.trackedFace = cloneFace(expr);
-        addFaceKeyFields(memberId, t, st.trackedFace, [...FACE_ASPECTS], line);
+        addFaceKeyFields(memberId, t, st.trackedFace, [...FACE_ASPECTS], line, blendSecs);
         return;
       }
 
@@ -2372,9 +2547,37 @@ function compileStoryScript(text) {
         return;
       }
 
+      if (verb === 'dance') {
+        // Batch 30 (SPEC-TRANSITIONS §2) sugar: `at <t>: <member>
+        // dance for <dur>` writes ORDINARY pose keys — dance-a
+        // at t, then alternating dance-b / dance-a every 1.0s
+        // while the key time is < t + dur (so `dance for 3.5`
+        // at t=2 writes keys at 2, 3, 4, 5; `dance for 5` at
+        // t=2 writes 2..6). The keys are plain pose keys under
+        // the ordinary merge/conflict law (addKeyFields), NOT
+        // marked generated, and the tracked pose ends as the
+        // last written pose. Like jump, an errored dance writes
+        // no keys (the duration is validated up front).
+        if (args[0] !== 'for' || args[1] === undefined || args.length > 2) {
+          err(line, `malformed 'dance' — expected: dance for <dur>`);
+          return;
+        }
+        const danceDur = parseNum(args[1], line, 'dance duration');
+        if (danceDur === null) return;
+        if (danceDur <= 0) { err(line, `'dance' duration must be > 0, got ${danceDur}`); return; }
+        for (let k = 0; ; k++) {
+          const keyT = t + k;
+          if (!(keyT < t + danceDur - 1e-9)) break;
+          const poseId = k % 2 === 0 ? 'dance-a' : 'dance-b';
+          addKeyFields(memberId, keyT, { pose: poseId }, line);
+          st.trackedPose = poseId;
+        }
+        return;
+      }
+
       err(line, verb === undefined
-        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale, hold, say)`
-        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale, hold, say)`);
+        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale, hold, say, jump, dance)`
+        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale, hold, say, jump, dance)`);
       return;
     }
 
@@ -2502,6 +2705,14 @@ function sampleCameraState(keys, t, followCentreAt) {
   const u = (t - a.t) / (b.t - a.t);
   const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
   const ca = centreAt(a), cb = centreAt(b);
+  // Batch 30 (SPEC-TRANSITIONS §3): a segment whose END key
+  // carries `cut` holds the START key's resolved centre/zoom
+  // for the whole segment (no glide) — the start key's centre
+  // FUNCTION still evaluated at t, so cutting away from a
+  // follow keeps tracking the member until the cut instant,
+  // where the cut key's own state takes over (the t >= b.t
+  // paths above and the next segment).
+  if (b.cut) return clampCentre({ ...ca, zoom: a.zoom });
   return clampCentre({ x: lerp(ca.x, cb.x, e), y: lerp(ca.y, cb.y, e), zoom: lerp(a.zoom, b.zoom, e) });
 }
 

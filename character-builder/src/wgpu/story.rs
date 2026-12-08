@@ -196,6 +196,21 @@
 //! the key's nominal `x` — the y still follows the active
 //! scene's ground line.
 //!
+//! CAMERA CUT (Batch 30, SPEC-TRANSITIONS §3): a [`CameraKey`]
+//! may carry `cut: true` — authored only via the DSL's
+//! `camera cut to <x> <y> zoom <z>` statement. A segment whose
+//! END key carries `cut` does NOT glide: sampling holds the
+//! START key's resolved state — its centre FUNCTION evaluated
+//! at `t` (so a follow start key keeps tracking its member
+//! right up to the cut) and its zoom — for the whole segment,
+//! and the cut key's state applies exactly at its own `t` (a
+//! step, like a scene cut; the starting key's ease is inert
+//! on such a segment). A cut on the FIRST key is meaningless
+//! but harmless (no segment ends at it), and segments whose
+//! end key carries no cut are byte-identical to before this
+//! batch. The field is serialized ONLY when true, so
+//! pre-Batch-30 stories serialize byte-identically.
+//!
 //! EXPRESSIONS (Batch 18, SPEC-EXPRESSIONS): a [`Keyframe`] may
 //! carry a full [`FaceSpec`] in its optional `face` field — the
 //! member's face from that key on. Face is a STEP track like
@@ -208,6 +223,31 @@
 //! `face` statement) serialize byte-identically. The named
 //! expression presets that resolve to these full faces live in
 //! the sibling `expressions` module.
+//!
+//! FACE BLENDS (Batch 30, SPEC-TRANSITIONS §1): a face-carrying
+//! [`Keyframe`] may ALSO carry `faceBlend` — a blend duration
+//! in seconds (`> 0`), authored only via the DSL's
+//! `face <expression> blend <dur>` statement. Absent = the
+//! Batch-18 step law above, unchanged. When the GOVERNING face
+//! key at `t` (the latest face key at or before `t`) carries a
+//! blend `b` and `t` lies in the half-open window
+//! `[key.t, key.t + b)`, the sampled face is a BLEND from the
+//! PREVIOUS resolved face (the face in effect just before that
+//! key — the prior face key's face, or, for the first face key,
+//! the scene character's own head face) to the key's face:
+//! every numeric field of the resolved [`FaceSpec`] lerps
+//! linearly with `u = (t - key.t) / b` (see [`blend_faces`] for
+//! the field list), and the style-id fields take the SOURCE
+//! face's ids while `u < 0.5`, the TARGET's from `u = 0.5`. At
+//! or after `key.t + b` the face is exactly the key's face.
+//! Blend windows may overlap later keys: the latest face key at
+//! or before `t` still governs, its window measured from its
+//! own `t`. Blending is a SAMPLING law only — keyframes store
+//! the plain face plus the blend seconds, and renderers consume
+//! the sampled face exactly as before. The field is OPTIONAL
+//! exactly like `face`: absent stays absent through a serde
+//! round-trip, so pre-Batch-30 stories serialize
+//! byte-identically.
 //!
 //! VERTICAL MOTION (Batch 19, SPEC-POSES-PLUS): a [`Keyframe`]
 //! may carry `yOff` — the vertical offset of the member's
@@ -395,6 +435,19 @@ pub struct Keyframe {
     /// with `None` AND serialize back WITHOUT the field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<FaceSpec>,
+    /// Blend duration in seconds for THIS key's `face` (Batch
+    /// 30, SPEC-TRANSITIONS §1): when present (`> 0`), the
+    /// sampled face inside `[t, t + face_blend)` blends from the
+    /// previously resolved face to this key's face (numeric
+    /// fields lerp linearly; style ids switch at `u = 0.5`) —
+    /// see FACE BLENDS in the header and [`blend_faces`].
+    /// Meaningful only on a key that carries a `face`; the DSL
+    /// compiler only ever writes it there. Absent = the
+    /// Batch-18 step law. `#[serde(default)]` +
+    /// `skip_serializing_if`: pre-Batch-30 stories deserialize
+    /// with `None` AND serialize back WITHOUT the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_blend: Option<f64>,
     /// What the member holds in its right hand from this key on
     /// (Batch 26, SPEC-HELD): a STEP value like `face`, never
     /// interpolated. THREE-STATE, mirroring the TS
@@ -495,6 +548,26 @@ pub struct CameraKey {
     /// [`sample_camera`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<String>,
+    /// Camera cut (Batch 30, SPEC-TRANSITIONS): when `true`,
+    /// the segment ENDING at this key does not glide — sampling
+    /// holds the STARTING key's resolved centre/zoom for the
+    /// whole segment and this key's state applies exactly at
+    /// its `t` (a step, like a scene cut). Authored only via
+    /// the DSL `camera cut to ...` statement. Absent = the
+    /// segment into this key lerps as usual. A cut on the
+    /// FIRST key is meaningless but harmless (no segment ends
+    /// at it). Serialized ONLY when true (the TS model's law),
+    /// via [`cut_not_true`]: a hand-authored `Some(false)`
+    /// deserializes but serializes away, exactly as the TS
+    /// `cut?: boolean` field omits `false`.
+    #[serde(default, skip_serializing_if = "cut_not_true")]
+    pub cut: Option<bool>,
+}
+
+/// Serde skip predicate for [`CameraKey::cut`]: the field is
+/// serialized only when it is `Some(true)` (see the field).
+fn cut_not_true(cut: &Option<bool>) -> bool {
+    *cut != Some(true)
 }
 
 /// The camera state at one instant: frame centre `(x, y)` in
@@ -831,28 +904,117 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
     }
 }
 
+/// Blend two resolved faces with progress `u` (Batch 30,
+/// SPEC-TRANSITIONS §1): EVERY numeric field of the
+/// [`FaceSpec`] lerps linearly (`a + (b - a) * u`) — the field
+/// list is the whole resolved face:
+///   * eyes:  `openness`, `gaze_x`, `gaze_y`, `spacing`, `y`;
+///   * mouth: `openness`, `width`, `y`;
+///   * brows: `raise`, `y`.
+/// The three style-id fields (`eyes.style`, `mouth.style`,
+/// `brows.style`) do NOT lerp: they take the SOURCE face's ids
+/// while `u < 0.5` and the TARGET's from `u = 0.5`. The result
+/// is a fresh face; neither input is mutated.
+pub fn blend_faces(source: &FaceSpec, target: &FaceSpec, u: f64) -> FaceSpec {
+    let style_side = if u < 0.5 { source } else { target };
+    FaceSpec {
+        eyes: crate::head::EyesSpec {
+            style: style_side.eyes.style.clone(),
+            openness: lerp(source.eyes.openness, target.eyes.openness, u),
+            gaze_x: lerp(source.eyes.gaze_x, target.eyes.gaze_x, u),
+            gaze_y: lerp(source.eyes.gaze_y, target.eyes.gaze_y, u),
+            spacing: lerp(source.eyes.spacing, target.eyes.spacing, u),
+            y: lerp(source.eyes.y, target.eyes.y, u),
+        },
+        mouth: crate::head::MouthSpec {
+            style: style_side.mouth.style.clone(),
+            openness: lerp(source.mouth.openness, target.mouth.openness, u),
+            width: lerp(source.mouth.width, target.mouth.width, u),
+            y: lerp(source.mouth.y, target.mouth.y, u),
+        },
+        brows: crate::head::BrowsSpec {
+            style: style_side.brows.style.clone(),
+            raise: lerp(source.brows.raise, target.brows.raise, u),
+            y: lerp(source.brows.y, target.brows.y, u),
+        },
+    }
+}
+
 /// The active face on one member's track at time `t`
-/// (SPEC-EXPRESSIONS): the face carried by the LATEST keyframe
-/// with `t_key <= t` that carries one, or `None` when no key up
-/// to `t` carries a face — the scene character's own head face
-/// then holds. Face is a STEP: it changes exactly at a face
-/// key's `t`, never blends, and is independent of the pose / x
-/// segments (a face key may sit mid-segment). Keys are consumed
-/// in authored order (the data model requires them sorted by
-/// `t`), so the last match wins, including between keys sharing
-/// a `t`. `t` is taken as given — [`sample_member_state`]
-/// passes the CLAMPED sample time. The returned face is a fresh
-/// copy; the authored story is never mutated or aliased.
+/// (SPEC-EXPRESSIONS + SPEC-TRANSITIONS §1): the face carried
+/// by the LATEST keyframe with `t_key <= t` that carries one,
+/// or `None` when no key up to `t` carries a face — the scene
+/// character's own head face then holds. Without `faceBlend`
+/// the face is a STEP: it changes exactly at a face key's `t`
+/// and is independent of the pose / x segments (a face key may
+/// sit mid-segment). When the governing key carries a
+/// `faceBlend` and `t` is inside its blend window, the result
+/// is [`blend_faces`] of the PREVIOUS face key's face into the
+/// governing key's face (see [`blended_face_at`]). Keys are
+/// consumed in authored order (the data model requires them
+/// sorted by `t`), so the last match wins, including between
+/// keys sharing a `t`. `t` is taken as given —
+/// [`sample_member_state`] passes the CLAMPED sample time. The
+/// returned face is a fresh copy; the authored story is never
+/// mutated or aliased.
+///
+/// NOTE: this entry point does not know the scene character's
+/// own head face, so a blend on the FIRST face key — whose
+/// source IS that own face — cannot blend here and falls back
+/// to the key's face whole. [`sample_member_state`] routes
+/// through [`blended_face_at`] with the member's own face
+/// whenever a track carries a blend, so the sampled pipeline
+/// always blends per spec; this function stays exact for every
+/// non-blend track and for blends from a prior face key.
 pub fn active_face_at(track: &MemberTrack, t: f64) -> Option<FaceSpec> {
-    let mut active: Option<&FaceSpec> = None;
+    blended_face_at(track, t, None)
+}
+
+/// [`active_face_at`] with the member's own head face supplied
+/// as `base_face`: the blend source for a FIRST face key that
+/// carries a `faceBlend` (SPEC-TRANSITIONS §1 — a blend on the
+/// first face key blends from the character's own face). The
+/// scan tracks, in authored order among keys with `t_key <= t`,
+/// the governing (latest) face key and the face key before it;
+/// inside the governing key's window `[key.t, key.t + b)` the
+/// result is `blend_faces(previous_or_base, governing, u)` with
+/// `u = (t - key.t) / b`, and at/after the window it is the
+/// governing face whole. A non-positive blend is not a blend
+/// at all (the step law applies; `NaN > 0` is false, so a NaN
+/// blend steps too) — the DSL only ever authors `b > 0`, and
+/// the sampler stays total. The condition is exactly the TS
+/// `blend > 0 && t < key.t + blend`, no extra finiteness guard,
+/// so the two samplers agree on every input.
+pub fn blended_face_at(
+    track: &MemberTrack,
+    t: f64,
+    base_face: Option<&FaceSpec>,
+) -> Option<FaceSpec> {
+    // (face, face_blend, key_t) of the latest face key at or
+    // before `t`, and the face of the face key before it.
+    let mut previous: Option<&FaceSpec> = None;
+    let mut governing: Option<(&FaceSpec, Option<f64>, f64)> = None;
     for key in &track.keys {
         if key.t <= t {
             if let Some(face) = &key.face {
-                active = Some(face);
+                if let Some((prev_face, _, _)) = governing {
+                    previous = Some(prev_face);
+                }
+                governing = Some((face, key.face_blend, key.t));
             }
         }
     }
-    active.cloned()
+    let (target, blend, key_t) = governing?;
+    if let Some(b) = blend {
+        if b > 0.0 && t < key_t + b {
+            let source = previous.or(base_face);
+            if let Some(source) = source {
+                let u = (t - key_t) / b;
+                return Some(blend_faces(source, target, u));
+            }
+        }
+    }
+    Some(target.clone())
 }
 
 /// The active hold on one member's track at time `t`
@@ -976,10 +1138,27 @@ pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f64) -> Option
     match story.tracks.iter().find(|tr| tr.member_id == member_id) {
         Some(track) if !track.keys.is_empty() => {
             let mut state = sample_resolved(&resolve_track(&story.name, base, track), t);
-            // The face step track rides on the segment state:
-            // scanned from the authored keys at the same
-            // clamped `t` (SPEC-EXPRESSIONS).
-            state.face = active_face_at(track, t);
+            // The face track rides on the segment state: scanned
+            // from the authored keys at the same clamped `t`
+            // (SPEC-EXPRESSIONS). When the track carries a
+            // `faceBlend` anywhere, the scan goes through
+            // `blended_face_at` with the member's OWN head face
+            // (resolved from the ACTIVE scene's cast entry — the
+            // member this frame draws) as the blend source for a
+            // first face key (Batch 30, SPEC-TRANSITIONS §1);
+            // tracks without a blend take the plain step scan
+            // and never pay for the character resolution.
+            state.face = if track
+                .keys
+                .iter()
+                .any(|k| k.face.is_some() && k.face_blend.is_some())
+            {
+                let scene = active_scene(story, t);
+                let own_face = resolve_member_character(&scene.name, member).head.face;
+                blended_face_at(track, t, Some(&own_face))
+            } else {
+                active_face_at(track, t)
+            };
             // The hold step track rides the same way (Batch 26,
             // SPEC-HELD): present on the sampled state only
             // once a hold key is in force at `t`.
@@ -1156,6 +1335,7 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
             scale: None,
             facing: params.facing,
             face: None,
+            face_blend: None,
             hold: None,
             ease: Some(Ease::Linear),
         });
@@ -1528,6 +1708,13 @@ fn camera_key_centre(story: &StorySpec, key: &CameraKey, t: f64) -> (f64, f64) {
 /// — both evaluated AT `t` — with the STARTING key's ease, and
 /// `zoom` lerps between the key zooms the same way. For
 /// static-to-static segments this is exactly the Batch-14 law.
+/// Batch 30 (SPEC-TRANSITIONS): a segment whose END key
+/// carries `cut` instead holds the START key's resolved state
+/// — its centre function evaluated at `t` (a follow start key
+/// keeps tracking its member right up to the cut) and its
+/// zoom — for the whole segment; the end key's state applies
+/// from its own `t` on, which the after-last branch above and
+/// the next segment already implement.
 fn sample_camera_raw(story: &StorySpec, keys: &[CameraKey], t: f64) -> CameraState {
     debug_assert!(!keys.is_empty());
     let mut sorted: Vec<CameraKey> = keys.to_vec();
@@ -1558,6 +1745,18 @@ fn sample_camera_raw(story: &StorySpec, keys: &[CameraKey], t: f64) -> CameraSta
         .unwrap_or(0)
         .min(sorted.len() - 2);
     let (a, b) = (&sorted[i], &sorted[i + 1]);
+    // Batch 30 (SPEC-TRANSITIONS): a segment whose END key
+    // carries `cut` holds the START key's resolved state for
+    // the whole segment — no glide at all (the starting key's
+    // ease is inert on such a segment).
+    if b.cut == Some(true) {
+        let (ax, ay) = camera_key_centre(story, a, t);
+        return CameraState {
+            x: ax,
+            y: ay,
+            zoom: a.zoom,
+        };
+    }
     let span = b.t - a.t;
     let u = if span > 0.0 { (t - a.t) / span } else { 0.0 };
     let eased = a.ease.unwrap_or_default().apply(u);

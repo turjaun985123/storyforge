@@ -46,6 +46,14 @@ expectedStory):
     clap / bow / wave-left pose keys and the joyful face key
     must byte-equal the fixture's expectedStory, which gates
     the pages' pose tables on the six new poses.)
+  the-recital -> tests/fixtures/transitions-golden.json
+    (Batch 30: the transitions story joins the corpus as a
+    PINNED-expectation script — each page's compiled faceBlend
+    key, dance expansion keys, the leading-cut SEED key
+    {t: 0, x: 540, y: 960, zoom: 1} and the cut key must
+    byte-equal the fixture's expectedStory, which gates the
+    pages' Batch-30 compiler surfaces including the
+    coordinator's leading-cut seeding ruling.)
 
 EPISODE CORPUS (Batch 22 — expectations from
 tests/fixtures/episode-golden.json):
@@ -192,6 +200,7 @@ CANONICAL = [
     ("the-gift", "held-golden.json"),
     ("the-visit", "interiors-golden.json"),
     ("the-talent-show", "poses2-golden.json"),
+    ("the-recital", "transitions-golden.json"),
 ]
 
 # Batch 22: the episode corpus' expectations live here.

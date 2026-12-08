@@ -135,6 +135,21 @@
   field were present. None of the five built-in stories
   uses a room background, so their playback is unchanged;
   the support is for embedded/compiled stories that do.
+
+  Transitions (SPEC-TRANSITIONS, Batch 30): a face key may
+  carry 'faceBlend' (seconds > 0): inside
+  [t_key, t_key + faceBlend) the drawn face blends from the
+  previous resolved face (or the character's own face for
+  the first face key) to the key's face — every numeric
+  field lerps linearly, style ids take the source's before
+  the midpoint and the target's from it. Without faceBlend
+  the face steps as before. A camera key may carry 'cut':
+  the segment ENDING at a cut key holds the start key's
+  resolved centre/zoom (no glide); the new state applies
+  at the cut key's t. None of the five built-in stories
+  uses faceBlend or cut keys, so their playback is
+  unchanged; the support is for embedded/compiled stories
+  that do.
 -->
 <html lang="en">
 <head>
@@ -676,6 +691,15 @@ const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref])
 // previously carried yOff forward, contradicting the canonical
 // law; the `jump` sugar's explicit launch/landing 0s masked it for
 // DSL-compiled stories.)
+// SPEC-TRANSITIONS: a face key may also carry `faceBlend`
+// (seconds). Resolution remembers, alongside the carried face,
+// the face in effect just BEFORE the authoring key (`faceSrc`,
+// undefined when the authoring key is the first face key — the
+// blend then starts from the character's own face), the
+// authoring key's t (`faceKeyT`) and its blend seconds
+// (`faceBlend`); all three carry forward unchanged over keys
+// that do not author a face, so a blend window is always
+// measured from its own key's t.
 function resolveTrack(track, member) {
   let state = {
     pose: resolvePoseRef(member.pose ?? 'rest'),
@@ -683,6 +707,9 @@ function resolveTrack(track, member) {
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
     face: undefined,
+    faceSrc: undefined,
+    faceKeyT: undefined,
+    faceBlend: undefined,
     // SPEC-HELD: `hold` starts ABSENT (undefined) like face —
     // a key's hold is a prop kind id or null (explicitly
     // empty-handed); before the first hold key the member
@@ -690,17 +717,42 @@ function resolveTrack(track, member) {
     hold: undefined,
   };
   return track.keys.map((key) => {
+    const authorsFace = key.face !== undefined;
     state = {
       pose: key.pose !== undefined ? resolvePoseRef(key.pose) : state.pose,
       x: key.x !== undefined ? key.x : state.x,
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
-      face: key.face !== undefined ? key.face : state.face,
+      face: authorsFace ? key.face : state.face,
+      faceSrc: authorsFace ? state.face : state.faceSrc,
+      faceKeyT: authorsFace ? key.t : state.faceKeyT,
+      faceBlend: authorsFace ? key.faceBlend : state.faceBlend,
       hold: key.hold !== undefined ? key.hold : state.hold,
       yOff: key.yOff !== undefined ? key.yOff : 0, // per-key, NOT carried
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
   });
+}
+// SPEC-TRANSITIONS face blend: every numeric field of the
+// resolved FaceSpec lerps linearly with u; style-id fields
+// (and anything non-numeric) take the SOURCE face's value
+// while u < 0.5 and the TARGET's from u = 0.5. Both faces are
+// FULL FaceSpecs of the same shape, so the walk is over the
+// target's fields.
+function blendFaces(from, to, u) {
+  const out = {};
+  for (const k of Object.keys(to)) {
+    const a = from ? from[k] : undefined;
+    const b = to[k];
+    if (typeof b === 'number' && typeof a === 'number') {
+      out[k] = a + (b - a) * u;
+    } else if (b !== null && typeof b === 'object') {
+      out[k] = blendFaces(a ?? {}, b, u);
+    } else {
+      out[k] = u < 0.5 && a !== undefined ? a : b;
+    }
+  }
+  return out;
 }
 
 function lerpPose(a, b, u) {
@@ -734,7 +786,11 @@ function sampleTrack(resolvedKeys, t) {
     x: lerp(a.x, b.x, e),
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
-    face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
+    face: a.face, // STEP too (SPEC-EXPRESSIONS): the face VALUE never lerps here;
+    // SPEC-TRANSITIONS blends it at rig-build time from the three fields below
+    faceSrc: a.faceSrc,
+    faceKeyT: a.faceKeyT,
+    faceBlend: a.faceBlend,
     hold: a.hold, // STEP too (SPEC-HELD): the held prop never interpolates
     yOff: lerp(a.yOff, b.yOff, e), // SPEC-POSES-PLUS: lerps exactly like x
   };
@@ -933,7 +989,12 @@ const STORIES = { 'the-wave': STORY, 'the-wave-talk': THE_WAVE_TALK, 'the-wave-z
 // STARTING key's ease ('smooth': u*u*(3-2u), else linear) —
 // static->static reproduces the SPEC-CAMERA law exactly. Zoom
 // lerps the same way between key zooms (follow keys always carry
-// an explicit zoom). No keys -> { x: 540, y: 960, zoom: 1 }. The
+// an explicit zoom). SPEC-TRANSITIONS: a key may carry 'cut' —
+// the segment ENDING at a cut key holds the START key's resolved
+// centre/zoom for the whole segment (its function still
+// evaluated at t, so a followed member is tracked right up to
+// the cut) and the cut key's state applies from its own t. No
+// keys -> { x: 540, y: 960, zoom: 1 }. The
 // centre is clamped at sample time: frame size = (1080 / zoom) x
 // (1920 / zoom); if the frame fits the stage on an axis, the
 // centre clamps into [frame/2, stage - frame/2] on that axis; if
@@ -981,6 +1042,9 @@ function sampleCamera(s, t) {
   let i = 0;
   while (i < keys.length - 2 && keys[i + 1].t <= tc) i++;
   const a = keys[i], b = keys[i + 1];
+  // SPEC-TRANSITIONS: a segment whose END key carries 'cut'
+  // holds the start key's resolved centre/zoom — no glide.
+  if (b.cut) return clampCameraCentre(keyCentre(a));
   const u = (tc - a.t) / (b.t - a.t);
   const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
   const ca = keyCentre(a), cb = keyCentre(b);
@@ -1121,6 +1185,17 @@ function sampleStory(t) {
     // only once a face key has taken effect; before that the member
     // carries no face and the renderer uses the character's own.
     if (s.face !== undefined) sampled.face = s.face;
+    // SPEC-TRANSITIONS: inside the governing face key's blend
+    // window [faceKeyT, faceKeyT + faceBlend) the sampled member
+    // also carries the blend progress u and, when the authoring
+    // key was not the first face key, the source face; the rig
+    // build blends from faceBlendFrom, or from the character's
+    // own face when faceBlendFrom is absent (first face key).
+    if (s.face !== undefined && s.faceBlend > 0 && s.faceKeyT !== undefined
+        && tc >= s.faceKeyT && tc < s.faceKeyT + s.faceBlend) {
+      sampled.faceBlendU = (tc - s.faceKeyT) / s.faceBlend;
+      if (s.faceSrc !== undefined) sampled.faceBlendFrom = s.faceSrc;
+    }
     // SPEC-HELD: same law — the sampled member carries `hold`
     // only once a hold key is in effect (its value may be null:
     // explicitly empty-handed after a `hold none`).
@@ -1777,9 +1852,20 @@ function buildScene(spec) {
     const pose = typeof member.pose === 'string' || member.pose === undefined
       ? resolvePoseRef(member.pose ?? 'rest')
       : member.pose;
+    // SPEC-TRANSITIONS: inside a blend window the face override
+    // is the blend from the previous resolved face (or the
+    // character's own face — buildHeadGroup's fallback,
+    // preset.face ?? the head type's default — when the
+    // blending key is the first face key) to the key's face.
+    let faceOverride = member.face;
+    if (faceOverride !== undefined && member.faceBlendU !== undefined) {
+      faceOverride = blendFaces(
+        member.faceBlendFrom ?? preset.face ?? defaultFaceSpec(preset.head),
+        faceOverride, member.faceBlendU);
+    }
     // SPEC-HELD: the sampled member's hold (a prop kind id, or
     // null/absent for empty hands) rides into the rig build.
-    const rig = buildCharacterRig(preset, pose, member.face, member.hold);
+    const rig = buildCharacterRig(preset, pose, faceOverride, member.hold);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();

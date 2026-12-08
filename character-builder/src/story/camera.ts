@@ -70,6 +70,19 @@
  * match a later frame. The one exception is the degenerate fallback
  * in followTargetAt (a member no scene contains), where the nominal
  * centre is all a follow key has.
+ *
+ * CAMERA CUT addition (SPEC-TRANSITIONS, Batch 30): a key may carry
+ * `cut: true` (authored via the DSL `camera cut to ...` statement).
+ * A segment whose END key carries `cut` does NOT glide: for the
+ * whole segment the sampled state is the START key's resolved
+ * centre — its centre FUNCTION evaluated at t, so a follow start
+ * key keeps tracking its member right up to the cut — and the
+ * start key's zoom; at the end key's t the end key's own state
+ * applies (the ordinary "at/after a key" reading takes over). The
+ * starting key's ease is inert on such a segment. `cut` on the
+ * first key is meaningless but harmless (no segment ends at it),
+ * and static segments without a cut end key are byte-identical to
+ * the pre-Batch-30 law.
  */
 
 import { applyEase, resolveTrack, sampleTrack } from './interpolate';
@@ -123,6 +136,15 @@ export interface CameraKey {
    * statement omits one). Absent = a static key.
    */
   follow?: string;
+  /**
+   * Cut flag (SPEC-TRANSITIONS, Batch 30): when true, the segment
+   * ENDING at this key holds the STARTING key's resolved
+   * centre/zoom for its whole length instead of gliding — this
+   * key's state applies as a step exactly at its t. See the module
+   * header's Batch-30 paragraph. Absent = glide as usual; a cut on
+   * the first key is meaningless but harmless.
+   */
+  cut?: boolean;
 }
 
 /**
@@ -305,7 +327,9 @@ function keyCentreAt(story: StorySpec, key: CameraKey, time: number): StagePoint
  * last key the last key's function holds, and between keys the two
  * endpoint functions — each evaluated AT t — lerp with the starting
  * key's eased progress, zoom lerping between the key zooms the same
- * way. For purely static tracks every function is a constant and the
+ * way — UNLESS the segment's end key carries `cut` (Batch 30), in
+ * which case the start key's function and zoom hold for the whole
+ * segment. For purely static tracks every function is a constant and the
  * arithmetic is the pre-follow law exactly. The returned centre is
  * sample-clamped (see clampCameraCentre), so the state is ready to
  * drive stageToScreen directly.
@@ -343,6 +367,17 @@ export function sampleCamera(story: StorySpec, t: number): CameraState {
   }
   const a = sorted[i];
   const b = sorted[i + 1];
+
+  // Batch 30 (SPEC-TRANSITIONS): a segment whose END key carries
+  // `cut` holds the START key's resolved state for the whole
+  // segment — its centre function evaluated at t (a follow start
+  // key keeps tracking) and its zoom — with no glide at all; the
+  // end key's state applies from its own t on, which the branches
+  // above and the next segment already implement.
+  if (b.cut === true) {
+    const centre = keyCentreAt(story, a, time);
+    return clampCameraCentre({ x: centre.x, y: centre.y, zoom: a.zoom });
+  }
 
   const u = (time - a.t) / (b.t - a.t);
   const eased = applyEase(a.ease, u);

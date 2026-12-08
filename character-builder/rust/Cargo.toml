@@ -122,3 +122,7 @@ path = "bin/dump_poses2.rs"
 [[bin]]
 name = "dump_agent_test_3"
 path = "bin/dump_agent_test_3.rs"
+
+[[bin]]
+name = "dump_transitions"
+path = "bin/dump_transitions.rs"

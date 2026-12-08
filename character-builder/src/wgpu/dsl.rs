@@ -53,16 +53,18 @@
 //! at <t>: <member> move to <x> over <dur> [smooth]
 //! at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
 //! at <t>: <member> face left|right
-//! at <t>: <member> face <expression-id>
-//! at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]
+//! at <t>: <member> face <expression-id> [blend <dur>]
+//! at <t>: <member> face eyes <style> [mouth <style>] [brows <style>] [blend <dur>]
 //! at <t>: <member> scale <s>
 //! at <t>: <member> say "<text>" for <dur>
 //! at <t>: <member> jump for <dur> [height <n>]
+//! at <t>: <member> dance for <dur>
 //!
 //! at <t>: camera set <x> <y> zoom <z>
 //! at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
 //! at <t>: camera reset
 //! at <t>: camera follow <member> [zoom <z>] [smooth]
+//! at <t>: camera cut to <x> <y> zoom <z>
 //!
 //! at <t>: cut to <scene-name> [fade <dur>]
 //! ```
@@ -145,6 +147,15 @@
 //! horizon background exactly as before, and only a block
 //! carrying BOTH `wall` and `sun` gains a new diagnostic
 //! (a room has no sun).
+//!
+//! The TRANSITIONS batch (SPEC-TRANSITIONS, Batch 30) adds
+//! the `blend <dur>` suffix on the two full-face statement
+//! forms, the `dance for <dur>` verb, and the
+//! `camera cut to ...` action — rule 26 below. It is
+//! likewise additive: a script with no blend, dance, or
+//! camera-cut statement compiles byte-identically to
+//! before — its face keys gain NO `faceBlend` field and its
+//! camera keys NO `cut` field.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -689,6 +700,84 @@
 //!     diagnostic, as always. A block with NO `wall` line
 //!     builds the rule-18 horizon background byte-identically
 //!     to before this batch.
+//! 26. TRANSITIONS (Batch 30, SPEC-TRANSITIONS; the TS
+//!     compiler's R21–R23). FACE BLEND. The two full-face
+//!     statement forms (rule 19) gain an optional trailing
+//!     `blend <dur>`: `face <expression-id> blend <dur>` and
+//!     `face eyes <style> [...] blend <dur>` write the face
+//!     key exactly as rule 19 does, plus `faceBlend: <dur>`
+//!     on the SAME key (`Keyframe.face_blend` — a plain
+//!     number field beside `face`, not part of the FaceSpec).
+//!     The blend is a SAMPLING law (SPEC-TRANSITIONS section
+//!     1: inside [t, t + dur) the sampled face lerps its
+//!     numeric fields from the previously resolved face to
+//!     this key's face, style ids switching at u = 0.5); the
+//!     compiler only stores it. Merge law (in
+//!     [`push_face_key`]): faceBlend rides WITH the face — a
+//!     face statement carrying a blend sets it on the merged
+//!     key; one without leaves an existing blend standing;
+//!     two DIFFERENT blends at one t (on aspect-disjoint
+//!     face statements) are a conflict diagnostic naming
+//!     both lines, exactly like a field conflict — the
+//!     aspect law governs the face itself, unchanged. The
+//!     v0.1 `face left|right` form takes NO blend (the
+//!     parser has no blend slot on it; facing never blends).
+//!     A non-positive blend is diagnosed by the PARSER with
+//!     the authored value (mirroring the TS parser's message
+//!     verbatim, like jump's duration) and re-checked here
+//!     (the TS compiler's `dsl.badFaceBlend` wording); an
+//!     errored statement writes NO key and changes no
+//!     tracked face — the jump treatment (rule 20). A blend
+//!     statement authors state for rule 14, exactly as its
+//!     underlying face statement does. DANCE. `dance for
+//!     <dur>` is sugar writing ORDINARY pose keys (never
+//!     marked generated, so a rule 13 transition may land on
+//!     them and the plain rule 9 merge law governs them):
+//!     dance-a at t, then alternating dance-b / dance-a
+//!     every 1.0s while the key time is < t + dur (`dance
+//!     for 3.5` at t=2 writes keys at 2, 3, 4, 5; `dance
+//!     for 5` at t=2 writes 2..6). The tracked pose ends as
+//!     the LAST written pose. A non-positive duration is
+//!     diagnosed by the parser (TS-verbatim, like jump) and
+//!     re-checked here (the TS compiler's `dsl.badDance`
+//!     wording); an errored dance writes NO keys. There is
+//!     NO span check — the keys the loop produces are the
+//!     keys compiled, exactly as in the TS compiler. A
+//!     dance authors state for rule 14; it touches no
+//!     tracked x / facing / face. CAMERA CUT. `camera cut
+//!     to <x> <y> zoom <z>` writes ONE camera key at t
+//!     carrying { x, y, zoom, cut: true } and retargets the
+//!     tracked camera state to the target (clearing any
+//!     follow, like `set`). The cut is a SAMPLING law
+//!     (SPEC-TRANSITIONS section 3): the segment ENDING at
+//!     a cut key holds the starting key's resolved
+//!     centre/zoom instead of gliding, and the cut key's
+//!     state applies at its t (see CAMERA CUT in the story
+//!     module's header). `cut` is a partial field under the
+//!     rule 17 merge law (in [`merge_camera_key`]): a cut
+//!     key landing on an existing key at the same t merges
+//!     it in as a disjoint field, an identical cut agrees
+//!     silently, and a key WITHOUT cut never clears an
+//!     existing one. A `move` issued after a cut behaves
+//!     exactly as after a `set` (its start key carries the
+//!     tracked — cut target — state, no cut flag: the flag
+//!     belongs to the key the `cut` statement created). Cut
+//!     takes explicit x/y/zoom only — there is no follow
+//!     form. The zoom passes rule 17's range check like
+//!     every camera verb in this compiler. LEADING-CUT
+//!     SEED (Batch 30 coordinator ruling, recorded in
+//!     INTEGRATION-TRANSITIONS.md; the TS compiler's R23
+//!     carries the same paragraph): when a `cut` is the
+//!     FIRST camera statement of the script (no camera key
+//!     written yet) and its t > 0, the compiler first
+//!     writes the tracked static seed key { t: 0, x: 540,
+//!     y: 960, zoom: 1 } — the tracked state materialised
+//!     as a key, exactly as `move` materialises its start
+//!     key — so the sampler's before-first law cannot hold
+//!     the cut's state backwards over [0, t). A cut at
+//!     t = 0 needs no seed, and a cut after any earlier
+//!     camera key holds that key's state per the segment
+//!     law.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -850,17 +939,24 @@ enum Action {
     /// a face key at t carrying the named expression's
     /// complete FaceSpec. The id is recorded verbatim; its
     /// existence is compilation law (the semantic phase).
+    /// TRANSITIONS batch (rule 26): the optional trailing
+    /// `blend <dur>` rides along as `blend` — the blend
+    /// seconds written onto the key's `faceBlend`.
     FaceExpr {
         expression: String,
+        blend: Option<f64>,
     },
     /// EXPRESSIONS batch granular face statement (rule 19):
     /// `face eyes <style> [mouth <style>] [brows <style>]` —
     /// a non-empty subset of aspects, in that fixed order,
     /// each with its style id recorded verbatim.
+    /// TRANSITIONS batch (rule 26): the optional trailing
+    /// `blend <dur>`, as on the expression form.
     FaceStyles {
         eyes: Option<String>,
         mouth: Option<String>,
         brows: Option<String>,
+        blend: Option<f64>,
     },
     Scale {
         scale: f64,
@@ -872,6 +968,13 @@ enum Action {
     Jump {
         dur: f64,
         height: Option<f64>,
+    },
+    /// TRANSITIONS batch `dance for <dur>` (rule 26): sugar
+    /// writing ordinary pose keys alternating dance-a /
+    /// dance-b every 1.0s. The key expansion is compilation
+    /// law (the semantic phase).
+    Dance {
+        dur: f64,
     },
     /// DIALOGUE batch `say "<text>" for <dur>` (rule 16): the
     /// decoded string contents and the line's duration.
@@ -907,6 +1010,16 @@ enum Action {
         member: String,
         zoom: Option<f64>,
         smooth: bool,
+    },
+    /// TRANSITIONS batch `camera cut to <x> <y> zoom <z>`
+    /// (rule 26): one camera key at t carrying the target
+    /// frame plus `cut: true` — the segment ENDING at it
+    /// holds the previous camera state instead of gliding
+    /// (the sampling law lives in the story model).
+    CameraCut {
+        x: f64,
+        y: f64,
+        zoom: f64,
     },
     /// MULTI-SCENE batch `cut to <scene-name>` (rule 21): a
     /// story-level statement with NO member — the literal word
@@ -1661,6 +1774,7 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
         "hold" => parse_hold(rest, line, &member, errors)?,
         "say" => parse_say(rest, line, &member, errors)?,
         "jump" => parse_jump(rest, line, &member, errors)?,
+        "dance" => parse_dance(rest, line, &member, errors)?,
         "place" => parse_place(rest, line, &member, errors)?,
         "move" => parse_move(rest, line, &member, errors)?,
         "walk" => parse_walk(rest, line, &member, errors)?,
@@ -1685,7 +1799,7 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
         }
         other => {
             errors.push(format!(
-                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, hold, place, move, walk, face, scale, say, or jump)"
+                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, hold, place, move, walk, face, scale, say, jump, or dance)"
             ));
             return None;
         }
@@ -1734,6 +1848,52 @@ fn parse_hold(
     })
 }
 
+/// The trailing `blend <dur>` suffix of a face statement
+/// (rule 26): `tail` begins with the word `blend`. Exactly
+/// two tokens — the word and a finite duration. A
+/// non-positive duration is diagnosed with the authored
+/// token text, mirroring the TS parser's message verbatim
+/// (the jump treatment); a missing or non-numeric duration,
+/// or junk after it, is a parse diagnostic in this
+/// compiler's house style.
+fn parse_blend_tail(
+    tail: &[Tok],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<f64> {
+    if tail.len() < 2 {
+        errors.push(format!(
+            "line {line}: 'blend' in 'face' for member '{member}' is missing its duration (expected 'blend <dur>')"
+        ));
+        return None;
+    }
+    if tail.len() > 2 {
+        errors.push(format!(
+            "line {line}: unexpected token '{}' in 'face' for member '{member}' after the blend duration",
+            tail[2].text()
+        ));
+        return None;
+    }
+    match parse_num(tail[1].text()) {
+        Some(v) if v > 0.0 => Some(v),
+        Some(_) => {
+            errors.push(format!(
+                "line {line}: blend duration must be positive (got {})",
+                tail[1].text()
+            ));
+            None
+        }
+        None => {
+            errors.push(format!(
+                "line {line}: invalid blend duration '{}' (expected a finite number)",
+                tail[1].text()
+            ));
+            None
+        }
+    }
+}
+
 /// Parse a `face` statement's body (the tokens after
 /// `at <t>: <member> face`), EXPRESSIONS batch (rule 19).
 /// Three forms, told apart by the next token:
@@ -1745,7 +1905,10 @@ fn parse_hold(
 ///   ([`Action::FaceExpr`]).
 /// Nothing after `face` is a diagnostic (an empty face
 /// statement). Ids are recorded verbatim; their existence is
-/// compilation law (the semantic phase).
+/// compilation law (the semantic phase). TRANSITIONS batch
+/// (rule 26): the two full-face forms — never the facing
+/// form — may end with `blend <dur>` (see
+/// [`parse_blend_tail`]).
 fn parse_face(
     rest: &[Tok],
     line: usize,
@@ -1811,6 +1974,14 @@ fn parse_face(
                 next_rank = rank + 1;
                 i += 2;
             }
+            // Rule 26: the granular form may end with
+            // `blend <dur>` — the suffix is told apart from
+            // the aspect pairs because it comes after them.
+            let mut blend: Option<f64> = None;
+            if i < rest.len() && rest[i].text() == "blend" {
+                blend = Some(parse_blend_tail(&rest[i..], line, member, errors)?);
+                i = rest.len();
+            }
             if i < rest.len() {
                 errors.push(format!(
                     "line {line}: unexpected token '{}' in 'face' for member '{member}' (expected an aspect: 'eyes', 'mouth', or 'brows')",
@@ -1822,17 +1993,29 @@ fn parse_face(
                 eyes,
                 mouth,
                 brows,
+                blend,
             })
         }
         _ => {
-            if rest.len() != 1 {
-                errors.push(format!(
-                    "line {line}: malformed 'face' for member '{member}' (expected 'face <expression-id>' with nothing after the id)"
-                ));
-                return None;
+            // Rule 26: the expression form may end with
+            // `blend <dur>` — the suffix is told apart from
+            // the expression id because it comes after it.
+            // Any other trailing shape keeps the pre-Batch-30
+            // malformed diagnostic.
+            let mut blend: Option<f64> = None;
+            if rest.len() > 1 {
+                if rest[1].text() == "blend" {
+                    blend = Some(parse_blend_tail(&rest[1..], line, member, errors)?);
+                } else {
+                    errors.push(format!(
+                        "line {line}: malformed 'face' for member '{member}' (expected 'face <expression-id>' with nothing after the id)"
+                    ));
+                    return None;
+                }
             }
             Some(Action::FaceExpr {
                 expression: rest[0].text().to_string(),
+                blend,
             })
         }
     }
@@ -2072,7 +2255,10 @@ fn parse_camera_frame(
 /// time (mirroring the TS parser), to the equivalent `set`
 /// (540, 960, zoom 1), so compilation only ever sees set/move.
 /// Batch 24 adds `follow <member> [zoom <z>] [smooth]`
-/// (rule 22), parsed by its own arm below.
+/// (rule 22), parsed by its own arm below. Batch 30 adds
+/// `cut to <x> <y> zoom <z>` (rule 26) — like `follow`, it
+/// keeps its own AST node (it does NOT expand to `set`,
+/// because the key it compiles to carries `cut: true`).
 fn parse_camera_action(
     verb: &str,
     rest: &[Tok],
@@ -2200,9 +2386,28 @@ fn parse_camera_action(
                 smooth,
             })
         }
+        "cut" => {
+            // rest: ["to", "<x>", "<y>", "zoom", "<z>"] — a
+            // set-shaped target after the literal `to`
+            // (rule 26).
+            if rest.is_empty() || rest[0].text() != "to" {
+                errors.push(format!(
+                    "line {line}: malformed 'camera cut' (expected 'camera cut to <x> <y> zoom <z>')"
+                ));
+                return None;
+            }
+            let (x, y, zoom, used) = parse_camera_frame(&rest[1..], line, "cut", errors)?;
+            if rest.len() != 1 + used {
+                errors.push(format!(
+                    "line {line}: malformed 'camera cut' (expected 'camera cut to <x> <y> zoom <z>')"
+                ));
+                return None;
+            }
+            Some(Action::CameraCut { x, y, zoom })
+        }
         other => {
             errors.push(format!(
-                "line {line}: unknown camera action '{other}' for subject 'camera' (expected 'set', 'move', 'reset', or 'follow')"
+                "line {line}: unknown camera action '{other}' for subject 'camera' (expected 'set', 'move', 'reset', 'follow', or 'cut')"
             ));
             None
         }
@@ -2436,6 +2641,45 @@ fn parse_jump(
     Some(Action::Jump { dur, height })
 }
 
+/// `dance for <dur>` (rule 26): the literal `for` and a
+/// finite duration — nothing else. A non-positive duration
+/// is a parse diagnostic whose wording mirrors the TS
+/// parser verbatim (the authored token text, as the TS
+/// parser quotes it — the jump treatment); the pose-key
+/// expansion is compilation law (the semantic phase), and
+/// the compiler re-checks the duration there.
+fn parse_dance(
+    rest: &[Tok],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    if rest.len() != 2 || rest[0].text() != "for" {
+        errors.push(format!(
+            "line {line}: malformed 'dance' for member '{member}' (expected 'dance for <dur>')"
+        ));
+        return None;
+    }
+    let dur = match parse_num(rest[1].text()) {
+        Some(dur) => dur,
+        None => {
+            errors.push(format!(
+                "line {line}: invalid dance duration '{}' (expected a finite number)",
+                rest[1].text()
+            ));
+            return None;
+        }
+    };
+    if dur <= 0.0 {
+        errors.push(format!(
+            "line {line}: dance duration must be positive (got {})",
+            rest[1].text()
+        ));
+        return None;
+    }
+    Some(Action::Dance { dur })
+}
+
 // ---------------------------------------------------------------------------
 // Compilation (statements -> StorySpec)
 // ---------------------------------------------------------------------------
@@ -2482,6 +2726,11 @@ fn blank_key(t: f64) -> Keyframe {
         scale: None,
         facing: None,
         face: None,
+        // Mechanical enabling fix (Batch 30): the story model
+        // gained `face_blend`; a blank key carries none. The
+        // `face … blend <dur>` statement itself is the Rust DSL
+        // agent's deliverable.
+        face_blend: None,
         hold: None,
         ease: None,
     }
@@ -2641,6 +2890,7 @@ fn blank_camera_key(t: f64) -> CameraKey {
         zoom: 1.0,
         ease: None,
         follow: None,
+        cut: None,
     }
 }
 
@@ -2699,6 +2949,12 @@ fn follow_nominal(
 /// fills it into an equal-t key that has none, the same
 /// target merges silently, two different targets conflict,
 /// and a key WITHOUT follow never clears an existing one.
+/// `cut` (rule 26) is the third partial field, with follow's
+/// shape minus the conflict case: a key carrying cut fills
+/// it into an equal-t key that has none, an identical cut
+/// merges silently, and a key WITHOUT cut never clears an
+/// existing one (only `true` is ever stored, so two cuts at
+/// one t always agree).
 fn merge_camera_key(
     keys: &mut Vec<CameraKeyBuilder>,
     new_key: CameraKey,
@@ -2759,6 +3015,9 @@ fn merge_camera_key(
             Some(_) => {}
             None => ek.follow = Some(follow),
         }
+    }
+    if new_key.cut == Some(true) {
+        ek.cut = Some(true);
     }
 }
 
@@ -2863,6 +3122,11 @@ fn scene_face_of(member: &CastMember) -> FaceSpec {
 /// aspect and both lines, when an aspect repeats. A key no
 /// face statement has touched yet (e.g. a pose key at the
 /// same t) simply gains the face as a disjoint field.
+/// Rule 26: the key's `faceBlend` rides WITH the face — a
+/// statement carrying a blend sets it on the merged key, one
+/// without leaves an existing blend standing, and two
+/// DIFFERENT blends at one t are a conflict diagnostic (the
+/// whole merge withheld, as for an aspect clash).
 fn push_face_key(
     w: &mut MemberWork,
     mut key: Keyframe,
@@ -2909,6 +3173,26 @@ fn push_face_key(
             existing.face_line.unwrap_or(existing.line)
         ));
         return;
+    }
+    // Rule 26: faceBlend rides with the face (see the doc
+    // above) — checked after the aspect law, before the face
+    // is replaced, exactly as in the TS compiler's
+    // insertFaceKey.
+    if let Some(blend) = key.face_blend {
+        match existing.key.face_blend {
+            Some(existing_blend) if existing_blend != blend => {
+                errors.push(format!(
+                    "line {line}: conflicting face blend for member '{member}' at t={}: 'faceBlend' is set to {} here, but the key from line {} already sets it to {} — merge the two statements or move one",
+                    fmt_num(t as f64),
+                    fmt_num(blend),
+                    existing.face_line.unwrap_or(existing.line),
+                    fmt_num(existing_blend)
+                ));
+                return;
+            }
+            Some(_) => {}
+            None => existing.key.face_blend = Some(blend),
+        }
     }
     existing.key.face = key.face;
     existing.face_aspects |= aspects;
@@ -3755,6 +4039,40 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     // Rule 22: a static key ends any follow.
                     cam_tracked_follow = None;
                 }
+                Action::CameraCut { x, y, zoom } => {
+                    // Rule 26: one key at t carrying the
+                    // target frame plus `cut: true` — the
+                    // segment ENDING at it holds the previous
+                    // state (the sampling law lives in the
+                    // story model). The tracked state
+                    // retargets exactly as for `set`, clearing
+                    // any follow; a later `move` behaves as
+                    // after a `set` (its start key carries the
+                    // cut target, no cut flag).
+                    if !check_camera_zoom(line, zoom, &mut errors) {
+                        continue;
+                    }
+                    // Leading-cut seed (rule 26, coordinator
+                    // ruling): a cut that is the script's first
+                    // camera statement, at t > 0, first writes
+                    // the tracked static seed at t=0 so the cut
+                    // does not reach backwards.
+                    if cam_keys.is_empty() && t > 0.0 {
+                        let mut seed = blank_camera_key(0.0);
+                        seed.x = cam_num(540.0);
+                        seed.y = cam_num(960.0);
+                        seed.zoom = cam_num(1.0);
+                        merge_camera_key(&mut cam_keys, seed, line, &mut errors);
+                    }
+                    let mut key = blank_camera_key(t);
+                    key.x = cam_num(x);
+                    key.y = cam_num(y);
+                    key.zoom = cam_num(zoom);
+                    key.cut = Some(true);
+                    merge_camera_key(&mut cam_keys, key, line, &mut errors);
+                    cam_tracked = (x, y, zoom);
+                    cam_tracked_follow = None;
+                }
                 Action::CameraFollow {
                     member: follow_member,
                     zoom,
@@ -3866,7 +4184,8 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 _ => {
                     // The parser only ever pairs the `camera`
                     // subject with camera actions (set / move /
-                    // follow, with reset pre-expanded to set).
+                    // follow / cut, with reset pre-expanded to
+                    // set).
                 }
             }
             continue;
@@ -4154,6 +4473,41 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 landing.y_off = Some(0.0);
                 push_key(w, landing, line, &member_id, false, false, &mut errors);
             }
+            Action::Dance { dur } => {
+                // Rule 26 (TRANSITIONS batch): sugar writing
+                // ORDINARY pose keys — dance-a at t, then
+                // alternating dance-b / dance-a every 1.0s
+                // while the key time is < t + dur — pushed as
+                // ordinary keys (never marked generated) under
+                // the plain merge law. The tracked pose ends
+                // as the last written pose. The parser has
+                // already rejected a non-positive duration;
+                // the re-check mirrors the TS compiler (which
+                // re-checks for hand-built ASTs) and is
+                // unreachable from parsed scripts. NO span
+                // check: the keys the loop produces are the
+                // keys compiled, exactly as in the TS
+                // compiler. It touches no tracked x / facing /
+                // face.
+                if !(dur > 0.0) {
+                    errors.push(format!(
+                        "line {line}: dance duration for member '{member_id}' must be positive, got {}",
+                        fmt_num(dur)
+                    ));
+                    continue;
+                }
+                w.state_authored = true; // rule 14
+                let end = t + dur;
+                let mut i = 0usize;
+                while t + i as f64 < end {
+                    let pose_id = if i % 2 == 0 { "dance-a" } else { "dance-b" };
+                    let mut key = blank_key(t + i as f64);
+                    key.pose = Some(PoseRefOwned::Id(pose_id.to_string()));
+                    push_key(w, key, line, &member_id, false, false, &mut errors);
+                    w.tracked_pose = Some(PoseRefOwned::Id(pose_id.to_string()));
+                    i += 1;
+                }
+            }
             Action::Walk {
                 to_x,
                 dur,
@@ -4245,7 +4599,21 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 w.facing_authored = true;
                 push_key(w, key, line, &member_id, false, false, &mut errors);
             }
-            Action::FaceExpr { expression } => {
+            Action::FaceExpr { expression, blend } => {
+                // Rule 26: the blend re-check first (the
+                // parser diagnoses the same values; this
+                // mirrors the TS compiler's re-check) — an
+                // errored statement writes no key and changes
+                // no tracked face.
+                if let Some(b) = blend {
+                    if !(b > 0.0) {
+                        errors.push(format!(
+                            "line {line}: face blend duration for member '{member_id}' must be positive, got {}",
+                            fmt_num(b)
+                        ));
+                        continue;
+                    }
+                }
                 // Rule 19: the registry's complete FaceSpec
                 // replaces the tracked face (merged onto
                 // nothing) and lands on one key. An unknown id
@@ -4265,13 +4633,28 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 w.tracked_face = Some(face.clone());
                 let mut key = blank_key(t);
                 key.face = Some(face);
+                // Rule 26: the blend rides on the SAME key.
+                key.face_blend = blend;
                 push_face_key(w, key, FACE_ASPECT_ALL, line, &member_id, &mut errors);
             }
             Action::FaceStyles {
                 eyes,
                 mouth,
                 brows,
+                blend,
             } => {
+                // Rule 26: the blend re-check, as on the
+                // expression form — an errored statement
+                // writes no key and changes no tracked face.
+                if let Some(b) = blend {
+                    if !(b > 0.0) {
+                        errors.push(format!(
+                            "line {line}: face blend duration for member '{member_id}' must be positive, got {}",
+                            fmt_num(b)
+                        ));
+                        continue;
+                    }
+                }
                 // Rule 19: validate every named aspect's style
                 // first (an unknown style drops the statement
                 // — no key, no tracked change), then merge the
@@ -4329,6 +4712,8 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 w.tracked_face = Some(merged.clone());
                 let mut key = blank_key(t);
                 key.face = Some(merged);
+                // Rule 26: the blend rides on the SAME key.
+                key.face_blend = blend;
                 push_face_key(w, key, aspects, line, &member_id, &mut errors);
             }
             Action::Scale { scale } => {
@@ -4410,7 +4795,10 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     },
                 ));
             }
-            Action::CameraSet { .. } | Action::CameraMove { .. } | Action::CameraFollow { .. } => {
+            Action::CameraSet { .. }
+            | Action::CameraMove { .. }
+            | Action::CameraFollow { .. }
+            | Action::CameraCut { .. } => {
                 // Unreachable: camera actions are compiled in
                 // the `member_id == "camera"` branch above, and
                 // the parser only ever pairs them with the

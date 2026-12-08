@@ -91,10 +91,28 @@
 // frame.cast[i].character.head.face — exactly where the render
 // list / SVG / players already read it (Batch 17), so they follow
 // with no change. The step scan is story-level bookkeeping over
-// the authored keys (faces never lerp, so there is nothing for
-// story/interpolate.ts to resolve), and it lives here beside the
-// dialogue filter for the same reason. Pure addition: a story
-// whose keys carry no face samples byte-identically to before.
+// the authored keys, and it lives here beside the dialogue filter
+// for the same reason. Pure addition: a story whose keys carry no
+// face samples byte-identically to before.
+//
+// TRANSITIONS batch addition (SPEC-TRANSITIONS): a face key may
+// also carry `faceBlend` (Keyframe.faceBlend, seconds > 0) — the
+// one exception to the step law above. Inside the blend window
+// [t_key, t_key + faceBlend) the sampled face is a BLEND from the
+// previous resolved face (the prior face key's face, else the
+// scene character's own head face) to the governing key's face:
+// every numeric field of the FaceSpec lerps linearly with
+// u = (t - t_key) / faceBlend, and the style ids take the source
+// face's while u < 0.5, the target's from u = 0.5. At/after the
+// window the face is exactly the key's face. The blend lives in
+// activeFaceAt / blendFaces below — still story-level bookkeeping
+// over the authored keys, NOT in story/interpolate.ts (faces are
+// not segment state; blend windows are measured from face keys and
+// may overlap pose segments freely). sampleStory supplies the
+// scene character's own face as the blend source for a first face
+// key. Pure addition: a story whose keys carry no faceBlend
+// samples byte-identically to before — the blend branch is reached
+// only when the governing key authors a positive blend.
 //
 // A story is a scene + time (SPEC-STORY): per cast member, a track
 // of keyframes animates pose / x / scale / facing over the story's
@@ -171,10 +189,12 @@ export interface SampledMemberState {
   /**
    * The member's active face at the sample time (SPEC-EXPRESSIONS):
    * the full FaceSpec of the latest keyframe at or before the
-   * sample time that carries one, as a fresh copy. ABSENT when no
-   * key up to the sample time carries a face — the member then
-   * keeps its scene character's own head face, and its sampled
-   * scene entry is exactly as before this batch.
+   * sample time that carries one, as a fresh copy — or, while that
+   * key's `faceBlend` window is open (SPEC-TRANSITIONS), the blend
+   * of the previous resolved face into it (see activeFaceAt).
+   * ABSENT when no key up to the sample time carries a face — the
+   * member then keeps its scene character's own head face, and its
+   * sampled scene entry is exactly as before this batch.
    */
   face?: FaceSpec;
 }
@@ -329,28 +349,102 @@ function cloneFace(face: FaceSpec): FaceSpec {
   };
 }
 
+/** Plain linear interpolation: a at u = 0, b at u = 1. */
+function lerpNumber(a: number, b: number, u: number): number {
+  return a + (b - a) * u;
+}
+
+/**
+ * Blend two full faces at progress u (SPEC-TRANSITIONS): EVERY
+ * numeric field of the FaceSpec lerps linearly — eyes.openness,
+ * eyes.gazeX, eyes.gazeY, eyes.spacing, eyes.y (placement fields
+ * included: the spec lerps "whatever numeric fields the resolved
+ * face carries", and expression faces pin placement identically,
+ * so placement only ever moves for granular-authored faces whose
+ * placements genuinely differ) — while the three style ids
+ * (eyes.style, mouth.style, brows.style) take the SOURCE face's
+ * while u < 0.5 and the TARGET face's from u = 0.5 (styles are
+ * discrete; a half-drawn style is not a face). Returns a fresh
+ * face; inputs are never mutated.
+ */
+export function blendFaces(source: FaceSpec, target: FaceSpec, u: number): FaceSpec {
+  const sourceStyles = u < 0.5;
+  return {
+    eyes: {
+      style: sourceStyles ? source.eyes.style : target.eyes.style,
+      openness: lerpNumber(source.eyes.openness, target.eyes.openness, u),
+      gazeX: lerpNumber(source.eyes.gazeX, target.eyes.gazeX, u),
+      gazeY: lerpNumber(source.eyes.gazeY, target.eyes.gazeY, u),
+      spacing: lerpNumber(source.eyes.spacing, target.eyes.spacing, u),
+      y: lerpNumber(source.eyes.y, target.eyes.y, u),
+    },
+    mouth: {
+      style: sourceStyles ? source.mouth.style : target.mouth.style,
+      openness: lerpNumber(source.mouth.openness, target.mouth.openness, u),
+      width: lerpNumber(source.mouth.width, target.mouth.width, u),
+      y: lerpNumber(source.mouth.y, target.mouth.y, u),
+    },
+    brows: {
+      style: sourceStyles ? source.brows.style : target.brows.style,
+      raise: lerpNumber(source.brows.raise, target.brows.raise, u),
+      y: lerpNumber(source.brows.y, target.brows.y, u),
+    },
+  };
+}
+
 /**
  * The active face on one member's track at time t
  * (SPEC-EXPRESSIONS): the face carried by the LATEST keyframe with
  * t_key <= t that carries one, or undefined when no key up to t
  * carries a face — the scene character's own head face then holds.
- * Face is a STEP: it changes exactly at a face key's t, never
- * blends, and is independent of the pose/x segments (a face key may
- * sit mid-segment). Keys are consumed in authored order (the data
+ * Face is a STEP: it changes exactly at a face key's t, and is
+ * independent of the pose/x segments (a face key may sit
+ * mid-segment). Keys are consumed in authored order (the data
  * model requires them sorted by t), so the last match wins,
  * including between keys sharing a t. `t` is taken as given —
  * sampleStory passes the CLAMPED sample time, exactly as
  * activeDialogue clamps its own. The returned face is a fresh
  * copy; the authored story is never mutated or aliased.
+ *
+ * BLEND exception (SPEC-TRANSITIONS): when the governing (latest)
+ * face key also carries a positive `faceBlend` b and t lies inside
+ * [t_key, t_key + b), the returned face is blendFaces(source,
+ * target, u) with u = (t - t_key) / b, where target is the key's
+ * face and source is the PREVIOUS resolved face — the face of the
+ * latest face key BEFORE the governing one, or, when there is no
+ * earlier face key, `ownFace` (the scene character's own head
+ * face, which sampleStory supplies). At/after t_key + b the face
+ * is exactly the key's face. A governing key without faceBlend —
+ * and every key in a story authored before this batch — takes the
+ * step path above, byte-identically. If no source is available at
+ * all (no earlier face key and no `ownFace` passed — only possible
+ * for a direct caller of this helper), the blend cannot be formed
+ * and the key's face steps in, exactly as without the blend.
  */
-export function activeFaceAt(track: MemberTrack, t: number): FaceSpec | undefined {
-  let active: FaceSpec | undefined;
+export function activeFaceAt(
+  track: MemberTrack,
+  t: number,
+  ownFace?: FaceSpec,
+): FaceSpec | undefined {
+  let governing: { face: FaceSpec; t: number; faceBlend?: number } | undefined;
+  let previous: FaceSpec | undefined;
   for (const key of track.keys) {
     if (key.t <= t && key.face !== undefined) {
-      active = key.face;
+      previous = governing?.face;
+      governing = { face: key.face, t: key.t, faceBlend: key.faceBlend };
     }
   }
-  return active === undefined ? undefined : cloneFace(active);
+  if (governing === undefined) {
+    return undefined;
+  }
+  const blend = governing.faceBlend;
+  if (blend !== undefined && blend > 0 && t < governing.t + blend) {
+    const source = previous ?? ownFace;
+    if (source !== undefined) {
+      return blendFaces(source, governing.face, (t - governing.t) / blend);
+    }
+  }
+  return cloneFace(governing.face);
 }
 
 /**
@@ -438,7 +532,13 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
       continue;
     }
     const sampled = sampleTrack(resolveTrack(track, member), time, track.memberId);
-    const face = activeFaceAt(track, time);
+    // The member's own head face is resolved only when the track
+    // carries a face at all: it is the blend source for a FIRST
+    // face key carrying faceBlend (SPEC-TRANSITIONS). Face-less
+    // tracks never pay for (or trip over) the resolution.
+    const face = track.keys.some((key) => key.face !== undefined)
+      ? activeFaceAt(track, time, resolveCharacter(member).head.face)
+      : undefined;
     sampledById.set(track.memberId, {
       pose: sampled.pose,
       x: sampled.x,

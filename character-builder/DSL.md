@@ -10,8 +10,10 @@ props + / casting + (Batch 23: six new prop kinds, the
 suffix on `cut`), held props (Batch 26: the
 `hold <kind>` / `hold none` statements) and interiors
 (Batch 27: the `wall` scene-block line, room backgrounds,
-and the `window` / `door` / `rug` prop kinds) and poses + 2
-(Batch 28: six more poses, §7.2).
+and the `window` / `door` / `rug` prop kinds), poses + 2
+(Batch 28: six more poses, §7.2) and transitions
+(Batch 30: face blends, the `dance` verb and the
+`camera cut` form).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -31,7 +33,9 @@ scene-block line, §6.3, and the `fade` suffix on `cut`,
 `SPEC-INTERIORS.md` (the `wall` scene-block line and room
 backgrounds, §6.3, and the `window` / `door` / `rug` prop
 kinds, Batch 27) and
-`SPEC-POSES2.md` (six more poses, §7.2, Batch 28).
+`SPEC-POSES2.md` (six more poses, §7.2, Batch 28) and
+`SPEC-TRANSITIONS.md` (face blends, §3.11, the `dance`
+verb, §3.2, and the `camera cut` form, §3.10, Batch 30).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -187,6 +191,24 @@ is added (§5.2), the `in`-after-a-walk workaround is stated
 (§3.2), and §7.2 gains a worked dance snippet and §3.10 a
 framing-recipes note. Every script that compiled before
 compiles identically now.
+
+**Version note (Batch 30):** **additive** — three
+smoothness upgrades. Faces can blend: the named `face`
+form gains a `blend <dur>` suffix (§3.11) — inside the
+blend window the face's numeric settings lerp from the
+previous face to the new one while the style ids switch
+at the window's midpoint; without `blend`, a face change
+is the same step as always. Dancing is one verb:
+`dance for <dur>` (§3.2) writes the alternating
+`dance-a` / `dance-b` pose keys every 1.0s that authors
+previously wrote out by hand. And the camera can cut:
+`camera cut to <x> <y> zoom <z>` (§3.10) writes a key
+whose incoming segment holds the previous framing instead
+of gliding — the new framing applies exactly at the key's
+time. The worked example is
+`examples/v13/the-recital.story`: a dance, a sad face
+blending into a happy one, and a camera cut. Every script
+that compiled before compiles identically now.
 
 ## 1. What this language is
 
@@ -347,6 +369,37 @@ Rules and failure cases:
   that its start lands after the walk's final key, or use a
   plain `pose` statement for the first gesture.
 - Without `in`, `pose` behaves exactly as in v0.1.
+
+#### Dancing: `dance for <dur>` (Batch 30)
+
+```
+at <t>: <member> dance for <dur>
+```
+
+Example:
+
+```
+at 2: kid dance for 5
+```
+
+Sugar for the dance pair (§7.2), in the same family as
+`jump` (§3.12): it writes ordinary pose keys — `dance-a` at
+`t`, then alternating `dance-b` / `dance-a` every 1.0s, for
+every key time strictly before `t + dur`. `dance for 5` at
+t = 2 writes keys at 2, 3, 4, 5 and 6 (dance-a, dance-b,
+dance-a, dance-b, dance-a); `dance for 3.5` at t = 2 writes
+keys at 2, 3, 4 and 5. `dur` must be > 0; a non-positive
+value is an error.
+
+The keys are plain pose keys, not marked generated: they
+merge and conflict under the same-time law (§5.1) exactly
+as if you had written the `pose` statements by hand, the
+pose lerps between them as usual, and the member's tracked
+pose after the statement is the last key written. There is
+no separate "stop dancing" — write a `pose` statement for
+whatever comes next. (Before Batch 30, authors wrote this
+alternation out key by key; §7.2's worked dance snippet is
+exactly what this verb generates.)
 
 ### 3.3 `move` — glide a member to a new x
 
@@ -575,6 +628,7 @@ at <t>: camera set <x> <y> zoom <z>
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
 at <t>: camera reset
 at <t>: camera follow <member> [zoom <z>] [smooth]
+at <t>: camera cut to <x> <y> zoom <z>
 ```
 
 Example:
@@ -603,9 +657,10 @@ the last key the state holds; between two keys, centre and zoom
 **lerp**, shaped by the ease of the key that *starts* the segment
 (§4). So two `set`s are not a cut — they are the endpoints of a
 linear pan across the gap between them. Use `move` when the
-travel time and its shaping are the point.
+travel time and its shaping are the point; use `cut to`
+(below) when you want an actual jump-cut.
 
-The four forms:
+The five forms:
 
 - **`set`** writes one key at `t` carrying centre `(x, y)` and
   `zoom`. It carries no ease, so a segment starting at a `set`
@@ -637,6 +692,31 @@ The four forms:
   the cast is an unknown-member error, like any member statement. (A member
   named `camera` can never be followed — the id is reserved,
   §6.3.)
+- **`cut to`** (Batch 30) writes one key at `t` carrying
+  centre `(x, y)`, `zoom` and the `cut` flag — the camera
+  counterpart of the scene `cut` (§3.13). **The hold law:**
+  a segment whose *end* key carries `cut` does not glide at
+  all — it holds the *starting* key's resolved centre and
+  zoom for the whole segment, and the cut key's framing
+  applies exactly at `t`. The flag lives on the key the cut
+  lands on, so the destination decides: a plain `set` in
+  the same place would glide in across the segment. If the
+  starting key is a `follow`, the hold keeps tracking the
+  member for the whole segment (the start key's centre is
+  still its function of `t`) — the camera follows right up
+  to the cut instant, then jumps. `cut` takes explicit
+  numbers only: there is no `camera cut to <member>` form —
+  to land on a member, `follow` it or compute the framing
+  yourself. Segments *starting* at a cut key are untouched:
+  they glide onward as usual. One seeding rule (Batch 30
+  coordinator ruling): if a `cut` is your script's FIRST
+  camera statement and its `t` is after 0, the compiler
+  first writes the static full-stage key
+  `{540, 960, zoom 1}` at `t = 0` — a cut never reaches
+  backwards, so the view before a leading cut is the plain
+  full stage, and the cut jumps at its `t` exactly as the
+  hold law describes. (A cut at `t = 0`, or after any
+  earlier camera statement, writes no seed.)
 
 **What `follow` aims at — the target law.** While a follow key
 is the camera's active key, the centre is not a fixed point
@@ -760,6 +840,7 @@ screen.
 
 ```
 at <t>: <member> face <expression-id>
+at <t>: <member> face <expression-id> blend <dur>
 at <t>: <member> face eyes <style> mouth <style> brows <style>
 ```
 
@@ -776,13 +857,15 @@ expression** — the eyes, mouth and brows it wears from time `t`
 on. (The argument decides which verb you wrote: `left`/`right`
 turns; an expression id or an aspect list emotes.)
 
-**Expressions are steps, never blends.** A face changes *exactly*
+**Expressions are steps by default.** A face changes *exactly*
 at its key time and then holds, unchanged, until the member's
 next face key — the same step law as facing (§3.5), and the
-opposite of poses, which lerp between keys. There are **no
-transitions in v1**: no `smooth`, no `in <dur>` form — a change
-of expression is a cut. Before a member's first face key it
-wears the face its scene character was cast with (in the
+opposite of poses, which lerp between keys. There is no
+`smooth` and no `in <dur>` form — by default a change of
+expression is a cut. The one exception is the `blend <dur>`
+suffix on the named form (Batch 30, the blend law below),
+which spreads that one change over `<dur>` seconds. Before
+a member's first face key it wears the face its scene character was cast with (in the
 built-in scenes, the registry default face: dot eyes, smile
 mouth, neutral brows — except `youngster`, whose cast face
 is its own happy-arc / smile / raised; see §7.1). A face key
@@ -847,6 +930,39 @@ scalar-only and reachable ONLY via the named form —
 (mouth openness 1) cannot be produced by the granular form,
 which sets styles only and leaves the tracked face's scalars
 in place.
+
+**Blending: `face <expression-id> blend <dur>` (Batch 30).**
+
+```
+at 4: adult face happy blend 2
+```
+
+Written on the named form, `blend <dur>` (`dur` must be
+> 0) turns that one step into a transition. The key stores
+the plain target face plus the blend duration; sampling
+does the rest. Inside the window `[t, t + dur)` the
+sampled face is a blend from the face in effect just
+before this key — the previous face key's face, or the
+member's scene face when this is its first face key — to
+the key's face:
+
+- every **numeric** setting the face carries (eye
+  openness, mouth openness, brow raise, gaze) lerps
+  linearly, with `u = (time − t) / dur`;
+- the **style ids** — which eye, mouth and brow style is
+  drawn — stay the source face's while `u < 0.5` and
+  switch to the target's at `u = 0.5`. At the window's
+  midpoint the face already wears the new styles, with
+  the intensities exactly halfway between the two faces.
+
+At `t + dur` the face is exactly the key's face and the
+ordinary step law resumes. A later face key inside a
+blend window takes over as usual: the latest face key at
+or before the sample time governs, and its own window is
+measured from its own `t`. Blending is a sampling law
+only — the compiled keys carry the plain face and the
+blend seconds, nothing else changes, and a script with
+no `blend` compiles and samples exactly as before.
 
 Valid styles — eyes: `dot`, `round-open`, `happy-arc`,
 `tired-half`, `surprised-o`, `closed`; mouth: `smile`, `flat`,
@@ -2083,7 +2199,7 @@ the remaining keys depend on the kind:
 | dialogue present | `{"t", "member", "field": "say", "text": "<line>"}` | a dialogue line is ACTIVE at `t` (on `[start, start + duration)`) whose speaker is `member` and whose text equals `text` exactly. |
 | dialogue absent | `{"t", "member", "field": "nosay"}` | NO dialogue line is active at `t` for any member. (`member` must still name a real cast member; the verdict ignores it.) |
 | camera | `{"t", "field": "camera", "x": <n>, "y": <n>, "zoom": <n>, "tol": <n>}` | the sampled camera at `t` — centre and zoom AFTER the sample-time clamp (§3.10) — matches on every component within `tol` (defaults to 0.001). Camera checks name **no member**. |
-| face | `{"t", "member", "field": "face", "eyes": "<style>", "mouth": "<style>", "brows": "<style>"}` | the member's sampled face at `t` carries the given style id on every aspect the check names. Any non-empty subset of `eyes`/`mouth`/`brows` may be asserted; unnamed aspects are not checked. Style ids, not expression names: a `happy` face is asserted as `eyes: "happy-arc", mouth: "grin", brows: "raised"`. Face is a step track — the active face is the latest face key at or before `t`, or the character's own head face before any face key (§3.11). A face check may also name optional numeric aspects — `mouthOpenness`, `browRaise`, `eyesOpenness`, `gazeX`, `gazeY` (each a number, with optional `tol`) — asserted against the sampled face's scalars. Warning: style-only face checks CANNOT distinguish `happy` from `joyful` (identical style ids; they differ in mouth openness 0.5 vs 1 and brow raise 0.5 vs 0.8) or `bored`'s lowered brows from plain neutral styles — assert the numeric aspects when the distinction matters. |
+| face | `{"t", "member", "field": "face", "eyes": "<style>", "mouth": "<style>", "brows": "<style>"}` | the member's sampled face at `t` carries the given style id on every aspect the check names. Any non-empty subset of `eyes`/`mouth`/`brows` may be asserted; unnamed aspects are not checked. Style ids, not expression names: a `happy` face is asserted as `eyes: "happy-arc", mouth: "grin", brows: "raised"`. Face is a step track — the active face is the latest face key at or before `t`, or the character's own head face before any face key (§3.11). A face check may also name optional numeric aspects — `mouthOpenness`, `browRaise`, `eyesOpenness`, `gazeX`, `gazeY` (each a number, with optional `tol`) — asserted against the sampled face's scalars. Warning: style-only face checks CANNOT distinguish `happy` from `joyful` (identical style ids; they differ in mouth openness 0.5 vs 1 and brow raise 0.5 vs 0.8) or `bored`'s lowered brows from plain neutral styles — assert the numeric aspects when the distinction matters. The same machinery pins a blend (§3.11): sample inside the window — at its midpoint (u = 0.5) the style ids are already the target's while each numeric aspect sits exactly halfway between the source and target faces, so one face check at that `t` (styles plus numeric aspects) pins the blend's midpoint exactly. |
 | vertical offset | `{"t", "member", "field": "yoff", "value": <n>, "tol": <n>}` | the member's sampled `yOff` at `t` is within `tol` of `value` (`tol` defaults to 1). Negative is up; a grounded member reads 0; at a jump's peak the value is exactly `-height` (§3.12). |
 | active scene | `{"t", "field": "scene", "value": "<scene-name>"}` | the active scene at `t` (§6.4) has the given name. Scene checks name **no member**. |
 | held prop | `{"t", "member", "field": "hold", "kind": "<kind-id>"}` or `"kind": "none"` | the member's resolved hold at `t` (Batch 26, §3.14) is the given registry kind — hold is a step track, so the value is the latest `hold` statement's at or before `t`. `"none"` asserts the hand is empty: it passes whether the sampled hold is an explicit `null` (a `hold none` is in effect) or absent entirely (no `hold` statement yet) — both are the same empty hand, and the checker does not distinguish them. |
@@ -2239,14 +2355,17 @@ at <t>: <member> hold <dur>                                             (v0.2 �
 at <t>: <member> hold <prop-kind>                                       (Batch 26 — a WORD: hold a registry prop in the right hand, §3.14)
 at <t>: <member> hold none                                              (Batch 26: empty the hand, §3.14)
 at <t>: <member> jump for <dur> [height <n>]                            (Batch 19: sugar for three yOff keys — launch/peak/landing, §3.12)
+at <t>: <member> dance for <dur>                                        (Batch 30: sugar for alternating dance-a/dance-b pose keys every 1s, §3.2)
 at <t>: <member> say "<text>" for <dur>                                 (dialogue)
 at <t>: camera set <x> <y> zoom <z>                                     (camera)
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
 at <t>: camera reset                                                    (camera)
 at <t>: camera follow <member> [zoom <z>] [smooth]                      (camera, Batch 24: centre tracks the member, §3.10)
+at <t>: camera cut to <x> <y> zoom <z>                                  (camera, Batch 30: jump-cut — the incoming segment holds the old framing, no glide in, §3.10)
 at <t>: cut to <scene-name>                                             (Batch 20: hard cut to another scene block, §3.13; t must be > 0)
 at <t>: cut to <scene-name> fade <dur>                                  (Batch 25: fade through black over <dur>s, 0 < dur ≤ 4, §3.13)
-at <t>: <member> face <expression-id>                                   (expressions, §3.11 — a step, no transitions)
+at <t>: <member> face <expression-id>                                   (expressions, §3.11 — a step, unless blended)
+at <t>: <member> face <expression-id> blend <dur>                       (Batch 30: numeric settings blend over <dur>s; style ids switch at the midpoint, §3.11)
 at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]     (granular: any non-empty subset, in this order)
 ```
 

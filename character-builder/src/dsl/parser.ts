@@ -139,6 +139,38 @@
  *   kinds in scene blocks. `hold <dur>` scripts parse exactly as
  *   before.
  *
+ * Batch 30 additions (SPEC-TRANSITIONS, additive):
+ * - `face <expression-id> blend <dur>` and the granular form with
+ *   a trailing `blend <dur>`: ExpressionStatement and
+ *   FaceStylesStatement gain an optional `blend` (blend seconds,
+ *   > 0). The suffix is told apart from the expression/style ids
+ *   because it comes AFTER them, as the line's last two tokens.
+ *   What a blend compiles to (Keyframe.faceBlend — the face key
+ *   blends from the previously resolved face over the window) is
+ *   compilation law (compiler.ts R21) and sampling law
+ *   (SPEC-TRANSITIONS §1), not the parser's business. A
+ *   non-positive blend is diagnosed HERE with the authored value,
+ *   like the jump/hold/say durations, and re-checked by the
+ *   compiler (R21). The v0.1 `face left|right` form takes NO blend
+ *   (facing never blends).
+ * - `dance for <dur>`: a new DanceStatement (kind 'dance')
+ *   carrying the duration. What it compiles to (ordinary pose
+ *   keys alternating dance-a / dance-b every 1.0s) is
+ *   compilation law (compiler.ts R22), not the parser's
+ *   business. A non-positive duration is diagnosed HERE, like
+ *   jump's, and re-checked by the compiler (R22).
+ * - A fifth camera action: `camera cut to <x> <y> zoom <z>`
+ *   (CameraCutStatement, kind 'camera-cut'). The parser records
+ *   the target centre/zoom verbatim; that the key it compiles to
+ *   carries `cut: true` — and that the segment ENDING at it holds
+ *   the previous camera state instead of gliding — is
+ *   compilation law (compiler.ts R23) and sampling law
+ *   (SPEC-TRANSITIONS §3). Unlike `reset`, `cut` keeps its own
+ *   AST node — it does not expand at parse time. `cut` in CAMERA
+ *   position is an action word only: the story-level
+ *   `at <t>: cut to <scene-name>` statement (Batch 20) sits in
+ *   MEMBER position and is untouched.
+ *
  * Batch 27 addition (SPEC-INTERIORS, additive):
  * - A scene-block scalar line `wall <#hex>` (at most one per
  *   block, like the other scalars; the FIRST value stands on a
@@ -500,6 +532,19 @@ export interface JumpStatement extends StatementBase {
   height?: number;
 }
 
+/**
+ * `at <t>: <member> dance for <dur>` (Batch 30, SPEC-TRANSITIONS)
+ * Dance sugar: ordinary pose keys alternating dance-a / dance-b
+ * every 1.0s from t while the key time is < t + duration. The
+ * expansion is compilation law (compiler.ts R22); the parser
+ * records only the duration (positive — diagnosed here, like
+ * jump's, and re-checked by the compiler).
+ */
+export interface DanceStatement extends StatementBase {
+  kind: 'dance';
+  duration: number;
+}
+
 /** `at <t>: <member> face left|right` — a facing key at t. */
 export interface FaceStatement extends StatementBase {
   kind: 'face';
@@ -514,6 +559,12 @@ export interface FaceStatement extends StatementBase {
 export interface ExpressionStatement extends StatementBase {
   kind: 'expression';
   expression: string;
+  /**
+   * Batch 30 (SPEC-TRANSITIONS): the optional `blend <dur>`
+   * suffix — blend seconds (> 0) written onto the compiled face
+   * key as `faceBlend`; absent = the Batch-18 step law.
+   */
+  blend?: number;
 }
 
 /**
@@ -530,6 +581,12 @@ export interface FaceStylesStatement extends StatementBase {
   eyes?: string;
   mouth?: string;
   brows?: string;
+  /**
+   * Batch 30 (SPEC-TRANSITIONS): the optional trailing
+   * `blend <dur>` suffix — blend seconds (> 0) written onto the
+   * compiled face key as `faceBlend`; absent = the step law.
+   */
+  blend?: number;
 }
 
 /** `at <t>: <member> scale <s>` — a scale key at t. */
@@ -613,6 +670,23 @@ export interface CameraFollowStatement extends CameraStatementBase {
 }
 
 /**
+ * `at <t>: camera cut to <x> <y> zoom <z>` (Batch 30,
+ * SPEC-TRANSITIONS)
+ * One camera key at t carrying `cut: true`: the segment ENDING at
+ * the key holds the previous camera state instead of gliding, and
+ * this key's centre/zoom apply as a step at t. The parser records
+ * the target verbatim; the cut flag and the sampling law are
+ * compilation/sampling law (compiler.ts R23, SPEC-TRANSITIONS §3).
+ * Cut takes explicit x/y/zoom only — no follow form this batch.
+ */
+export interface CameraCutStatement extends CameraStatementBase {
+  kind: 'camera-cut';
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/**
  * `at <t>: cut to <scene-name>` (Batch 20, SPEC-SCENES)
  * A story-level statement: at time t the story hard-cuts to the
  * named scene (one of the script's scene selections). There is NO
@@ -653,9 +727,11 @@ export type DslStatement =
   | HoldPropStatement
   | SayStatement
   | JumpStatement
+  | DanceStatement
   | CameraSetStatement
   | CameraMoveStatement
   | CameraFollowStatement
+  | CameraCutStatement
   | CutStatement;
 
 /**
@@ -686,10 +762,10 @@ export interface ParseResult {
 // Per-line cursor
 // ---------------------------------------------------------------------------
 
-const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold', 'say', 'jump'] as const;
+const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold', 'say', 'jump', 'dance'] as const;
 
 /** The actions of a camera statement: `at <t>: camera <action> ...`. */
-const CAMERA_ACTIONS = ['set', 'move', 'reset', 'follow'] as const;
+const CAMERA_ACTIONS = ['set', 'move', 'reset', 'follow', 'cut'] as const;
 
 /** The camera subject word: reserved — never a cast member id. */
 const CAMERA_SUBJECT = 'camera';
@@ -1145,11 +1221,13 @@ function parsePoseSuffixes(
 /**
  * Parse the body of a camera statement after `at <t>: camera` has
  * been consumed: `set <x> <y> zoom <z>`, `move to <x> <y> zoom <z>
- * over <dur> [smooth]`, `reset` (Batch 14, SPEC-CAMERA), or
+ * over <dur> [smooth]`, `reset` (Batch 14, SPEC-CAMERA),
  * `follow <member> [zoom <z>] [smooth]` (Batch 24,
- * SPEC-CAMERA-FOLLOW). `reset` expands here, at parse time, to a
+ * SPEC-CAMERA-FOLLOW), or `cut to <x> <y> zoom <z>` (Batch 30,
+ * SPEC-TRANSITIONS). `reset` expands here, at parse time, to a
  * CameraSetStatement for the static full-stage frame
- * { x: 540, y: 960, zoom: 1 }; `follow` keeps its own AST node.
+ * { x: 540, y: 960, zoom: 1 }; `follow` and `cut` keep their own
+ * AST nodes.
  */
 function parseCameraStatement(
   cur: LineCursor,
@@ -1158,7 +1236,7 @@ function parseCameraStatement(
 ): DslStatement | null {
   const base: CameraStatementBase = { t: t as number, subject: 'camera', line };
   const actionTok = cur.peek();
-  const action = cur.word('a camera action (set, move, reset, follow)');
+  const action = cur.word('a camera action (set, move, reset, follow, cut)');
 
   if (action === null || t === null) return null;
 
@@ -1197,6 +1275,19 @@ function parseCameraStatement(
       cur.endOfLine('the camera reset statement');
       if (!cur.ok) return null;
       return { ...base, kind: 'camera-set', ...CAMERA_RESET };
+    }
+    case 'cut': {
+      // Batch 30 (SPEC-TRANSITIONS): `camera cut to <x> <y> zoom
+      // <z>` — a set-shaped target, but the compiled key carries
+      // `cut: true`, so it keeps its own AST node (like follow).
+      cur.keyword('to', `'to'`);
+      const x = cur.number('a frame centre x');
+      const y = cur.number('a frame centre y');
+      cur.keyword('zoom', `'zoom'`);
+      const zoom = cur.number('a zoom factor');
+      cur.endOfLine('the camera cut statement');
+      if (!cur.ok || x === null || y === null || zoom === null) return null;
+      return { ...base, kind: 'camera-cut', x, y, zoom };
     }
     case 'follow': {
       const member = cur.word('a cast member name');
@@ -1237,6 +1328,29 @@ function parseCameraStatement(
 const FACE_ASPECTS = ['eyes', 'mouth', 'brows'] as const;
 
 /**
+ * Parse the optional trailing `blend <dur>` suffix of a face
+ * statement (Batch 30, SPEC-TRANSITIONS): when the next token is
+ * the word 'blend', consume it and a positive duration in seconds;
+ * otherwise return undefined (no suffix). A non-positive duration
+ * is diagnosed HERE with the authored value — the same parser-side
+ * treatment as the jump / hold / say durations — and re-checked by
+ * the compiler (R21) for ASTs that did not come through this
+ * parser. Returns null when the suffix was authored but malformed
+ * (a diagnostic accompanies it).
+ */
+function parseBlendSuffix(cur: LineCursor): number | null | undefined {
+  if (cur.done || cur.peek()?.text !== 'blend') return undefined;
+  cur.keyword('blend', `'blend'`);
+  const blendTok = cur.peek();
+  const blend = cur.number('a blend duration in seconds');
+  if (blend !== null && blend <= 0) {
+    cur.fail(`blend duration must be positive (got ${blendTok?.text ?? '?'})`, blendTok);
+  }
+  if (!cur.ok || blend === null) return null;
+  return blend;
+}
+
+/**
  * Parse a `face` statement's body after `at <t>: <member> face` has
  * been consumed (Batch 18, SPEC-EXPRESSIONS). Three forms, told apart
  * by the next token:
@@ -1245,6 +1359,9 @@ const FACE_ASPECTS = ['eyes', 'mouth', 'brows'] as const;
  *   pairs in the fixed order eyes, mouth, brows, each at most once
  *   (FaceStylesStatement);
  * - any other word — a named expression (ExpressionStatement).
+ * Batch 30 (SPEC-TRANSITIONS): the expression and granular forms —
+ * never the facing form — may end with `blend <dur>` (blend
+ * seconds, recorded as the statement's `blend`).
  * Nothing after `face` is a diagnostic (an empty face statement).
  * Ids are recorded verbatim; their existence is compilation law.
  */
@@ -1291,15 +1408,26 @@ function parseFaceStatement(cur: LineCursor, base: StatementBase): DslStatement 
       styles[aspect] = style;
       nextAspect = idx + 1;
     }
+    // Batch 30: the granular form may end with `blend <dur>`.
+    const blend = parseBlendSuffix(cur);
+    if (blend === null) return null;
     cur.endOfLine('the face statement');
     if (!cur.ok) return null;
-    return { ...base, kind: 'face-styles', ...styles };
+    return blend === undefined
+      ? { ...base, kind: 'face-styles', ...styles }
+      : { ...base, kind: 'face-styles', ...styles, blend };
   }
   if (first.kind === 'word') {
     const expression = cur.word('an expression id');
+    if (expression === null) return null;
+    // Batch 30: the expression form may end with `blend <dur>`.
+    const blend = parseBlendSuffix(cur);
+    if (blend === null) return null;
     cur.endOfLine('the face statement');
-    if (!cur.ok || expression === null) return null;
-    return { ...base, kind: 'expression', expression };
+    if (!cur.ok) return null;
+    return blend === undefined
+      ? { ...base, kind: 'expression', expression }
+      : { ...base, kind: 'expression', expression, blend };
   }
   cur.fail(
     `expected a facing direction ('left' or 'right'), an expression id, or a face ` +
@@ -1371,7 +1499,7 @@ function parseStatement(cur: LineCursor): DslStatement | null {
     return parseCutStatement(cur, t, line);
   }
   const verbTok = cur.peek();
-  const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold, say, jump)');
+  const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold, say, jump, dance)');
 
   if (verb === null || t === null || member === null) return null;
   const base: StatementBase = { t, member, line };
@@ -1490,6 +1618,20 @@ function parseStatement(cur: LineCursor): DslStatement | null {
       return height === undefined
         ? { ...base, kind: 'jump', duration }
         : { ...base, kind: 'jump', duration, height };
+    }
+    case 'dance': {
+      // Batch 30 (SPEC-TRANSITIONS): `dance for <dur>` — the
+      // duration diagnosis mirrors jump's (parser-side, authored
+      // value in the message; the compiler re-checks, R22).
+      cur.keyword('for', `'for'`);
+      const durTok = cur.peek();
+      const duration = cur.number('a dance duration in seconds');
+      if (duration !== null && duration <= 0) {
+        cur.fail(`dance duration must be positive (got ${durTok?.text ?? '?'})`, durTok);
+      }
+      cur.endOfLine('the dance statement');
+      if (!cur.ok || duration === null) return null;
+      return { ...base, kind: 'dance', duration };
     }
     case 'face': {
       // v0.1 facing, Batch-18 expression, or Batch-18 granular —

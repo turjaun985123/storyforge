@@ -72,6 +72,20 @@
  *   head face. A key's `face` is a FULL resolved FaceSpec, never a
  *   partial override — partial edits are merged by the authoring
  *   layer (the DSL compiler) before the key is written.
+ * - faceBlend (SPEC-TRANSITIONS, Batch 30) is the ONE exception to
+ *   the face step law: a face key may also carry `faceBlend`
+ *   (seconds > 0), and inside the window [t_key, t_key + faceBlend)
+ *   the sampled face BLENDS from the previous resolved face (the
+ *   prior face key's face, else the scene character's own head
+ *   face) to this key's face — every numeric field of the FaceSpec
+ *   lerps linearly with u = (t - t_key) / faceBlend, and the style
+ *   ids take the source face's while u < 0.5, the target's from
+ *   u = 0.5. At/after t_key + faceBlend the face is exactly the
+ *   key's face. A key WITHOUT faceBlend steps exactly as before, so
+ *   a story whose keys carry no faceBlend samples byte-identically
+ *   to before this batch. The blend law lives in sample.ts
+ *   (activeFaceAt / blendFaces); keyframes store only the plain
+ *   face plus the blend seconds.
  * - hold (SPEC-HELD, Batch 26) is likewise a STEP track: a key may
  *   author `hold` — a prop kind id (the member holds that prop in
  *   the right hand) or null (explicitly empty-handed). Resolution
@@ -178,11 +192,31 @@ export interface Keyframe {
    * before any such key, is the scene character's own head face.
    * During sampling face is a STEP like facing: it changes exactly
    * at the key's t and never blends (face styles are discrete — a
-   * half-smile/half-frown outline is not a face). Named expressions
-   * and granular overrides live in expressions.ts / the DSL layer;
-   * by the time a face reaches a keyframe it is complete.
+   * half-smile/half-frown outline is not a face) — UNLESS the key
+   * also carries `faceBlend` (see below), the one sanctioned blend.
+   * Named expressions and granular overrides live in expressions.ts
+   * / the DSL layer; by the time a face reaches a keyframe it is
+   * complete.
    */
   face?: FaceSpec;
+  /**
+   * Face blend duration in seconds (SPEC-TRANSITIONS), > 0.
+   * Meaningful only on a key that also carries `face` (the DSL
+   * `face <expression> blend <dur>` writes the pair together); on a
+   * key without `face` it is inert — there is no target face to
+   * blend to. Inside the window [t, t + faceBlend) the sampled
+   * face blends from the PREVIOUS resolved face (the prior face
+   * key's face, or, for the first face key, the scene character's
+   * own head face) to this key's face: every numeric field of the
+   * FaceSpec lerps linearly with u = (t_sample - t) / faceBlend,
+   * and the three style ids (eyes / mouth / brows) take the source
+   * face's while u < 0.5 and the target's from u = 0.5. At/after
+   * t + faceBlend the sampled face is exactly this key's face.
+   * Omitted = the Batch-18 step law, unchanged. Blend windows may
+   * overlap later keys: the latest face key at or before the
+   * sample time governs, its window measured from its own t.
+   */
+  faceBlend?: number;
   /**
    * Held prop (SPEC-HELD): a prop kind id (a key of the prop
    * registry, e.g. 'book') means the member holds that prop in the
@@ -279,6 +313,17 @@ export interface CameraKey {
    * resolves the tracked zoom when the statement omits it).
    */
   follow?: string;
+  /**
+   * Camera cut (SPEC-TRANSITIONS, Batch 30): when true, the segment
+   * ENDING at this key does not glide — sampling holds the STARTING
+   * key's resolved centre/zoom for the whole segment and this key's
+   * state applies exactly at its t (a step, like a scene cut).
+   * Authored only via the DSL `camera cut to ...` statement. Absent
+   * = the segment into this key lerps as usual. A cut on the FIRST
+   * key is meaningless but harmless (no segment ends at it).
+   * Serialised only when true.
+   */
+  cut?: boolean;
   /**
    * Easing of the segment STARTING at this key; default 'linear'.
    * Inert on the last key (no segment starts there).

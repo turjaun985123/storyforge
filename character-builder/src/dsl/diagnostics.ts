@@ -47,6 +47,11 @@ export interface Diagnostic {
  * Batch 26 (SPEC-HELD) adds NO new verb token: `hold <prop-kind>`
  * and `hold none` reuse 'hold' (a word argument, vs the v0.2
  * form's numeric duration).
+ * Batch 30 (SPEC-TRANSITIONS) adds 'dance' (`dance for <dur>`,
+ * alternating dance-pose sugar) — and NO new verb token for its
+ * other two features: face blends are a `blend <dur>` suffix on
+ * the existing face forms, and the camera cut is a camera ACTION
+ * (below), not a member verb.
  */
 export const DSL_VERBS = [
   'pose',
@@ -58,15 +63,17 @@ export const DSL_VERBS = [
   'hold',
   'say',
   'jump',
+  'dance',
 ] as const;
 
 /**
  * The actions a camera statement may use (Batch 14, SPEC-CAMERA;
- * Batch 24, SPEC-CAMERA-FOLLOW adds 'follow'):
- * `at <t>: camera set|move|reset|follow ...`. Camera statements have no
+ * Batch 24, SPEC-CAMERA-FOLLOW adds 'follow'; Batch 30,
+ * SPEC-TRANSITIONS adds 'cut'):
+ * `at <t>: camera set|move|reset|follow|cut ...`. Camera statements have no
  * member — 'camera' in member position is the statement's subject.
  */
-export const DSL_CAMERA_ACTIONS = ['set', 'move', 'reset', 'follow'] as const;
+export const DSL_CAMERA_ACTIONS = ['set', 'move', 'reset', 'follow', 'cut'] as const;
 
 /**
  * The camera subject word. It is a RESERVED word: a cast member named
