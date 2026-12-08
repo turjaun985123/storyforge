@@ -95,7 +95,7 @@ CI job with golden-fixture parity between the TS and Rust backends.
 | 13 | Dialogue — `say` verb, caption bar in every player | CI-green |
 | 14 | Camera — keyframed centre/zoom, screen-space captions | CI-green |
 | 15 | Props + custom scenes — 9 prop kinds, DSL scene block (DSL v0.3) | CI-green |
-| 16 | Render / export — deterministic SVG frames, `export_html`, `export_frames` | In flight — CI pending |
+| 16 | Render / export — deterministic SVG frames, `export_html`, `export_frames` | CI-green — golden SVGs adopted under PARITY-RENDER §2 (see INTEGRATION-RENDER.md) |
 
 Per-batch contracts live in `SPEC-*.md`; integration rulings and CI
 evidence in `INTEGRATION-*.md`; the Batch 11 evidence in
