@@ -87,6 +87,21 @@
       "sha256": "ee62704c008415d7fc0376ad70c3629d940ab83271fa98d9c66c238e3bafe162",
       "story": "the-wave-talk",
       "t": 2
+    },
+    {
+      "byteLength": null,
+      "file": "the-news-t3.svg",
+      "path": "tests/fixtures/render/the-news-t3.svg",
+      "pins": [
+        "NEW frame (EXPRESSIONS batch, Batch 18) — sha256/byteLength null until the adoption run fills them from verified bytes (adoption protocol above); a null hash outside the adoption run is a gate failure, not a skip.",
+        "Kid face SURPRISED: the kid's face statement at t=2 set the expression 'surprised' (eyes surprised-o, mouth open-o, brows raised), and face state is a STEP — at t=3 the face entries after the kid's head path are the surprised face's geometry, not the scene default face (dot eyes, smile mouth, neutral brows).",
+        "Caption present: the adult's line 'We won a prize!' starts at t=2 and is active at t=3 — caption text 'adult: We won a prize!' (caption group outside the world group, same bar law as homecoming-t4.5).",
+        "Adult unchanged at t=3: still wearing its scene/default face (its 'happy' face statement is at t=4.5) and holding its scene state (wave-right pose, x 340); kid at rest, x 700 — the kid's 'happy' face key and wave-right pose are at t=4, after this frame.",
+        "Scene first-meeting: horizon background (sky #BFE7FF, ground #8ED081, horizonY 1500) with sun; no props; static camera (the compiled story has no camera field)."
+      ],
+      "sha256": null,
+      "story": "the-news",
+      "t": 3
     }
   ],
   "hashLaw": "sha256 is the lowercase hex SHA-256 of the pinned file's exact bytes (UTF-8, including the final newline). byteLength is the byte count of the file, not the character count. Both are null until the adoption run fills them (see adoptionProtocol); a null hash in a CI run that is NOT the adoption run is a gate failure, not a skip.",
@@ -100,7 +115,14 @@
   },
   "sourceSpec": "SPEC-RENDER.md",
   "status": "Adopted (Batch 17 re-adoption, PARITY-RENDER section 9 path via PARITY-FACES section 3): the three Batch-16 frames changed ONLY because Batch 17 added face feature painting, and two frames are new (homecoming-t4.5 — first caption-bearing golden frame; wave-talk-t2). Re-adoption record: run 47980790154 produced byte-agreeing frames whose coordinator read-through REJECTED them — the left-facing kid's face was composed by pure translation and landed outside its head in both backends identically; after the placement-recovery fix (origin + facing mirror + scale recovered from the placed outline), run 47981342622 regenerated the frames, TS and Rust agreed byte-for-byte on all five, and the coordinator read all five in full (face entries immediately after each head, 5 per member, inside the head bounds and correctly mirrored for the left-facing kid; captions absent at t0/t3/t7, 'adult: Welcome home!' at t4.5, 'adult: Hello!' at wave-talk t2; backgrounds, props, draw order and canonical numbers verified) before pinning. The pre-faces Batch-16 hashes remain recorded on the three original frames (preFacesSha256/preFacesByteLength).",
+  "statusNoteBatch18": "EXPRESSIONS batch (Batch 18) adds one further frame, the-news-t3 (story 'the-news', see theNewsScript), whose sha256/byteLength are null pending its adoption run under the protocol above. The five frames adopted in Batch 17 remain pinned exactly as recorded; the new frame changes none of their bytes.",
   "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
+  "theNewsScript": {
+    "file": "examples/v04/the-news.story",
+    "note": "Third story source, added by the EXPRESSIONS batch (Batch 18) for the the-news-t3 frame. Per SPEC-EXPRESSIONS.md: scene first-meeting, duration 7; the kid stands at 700 at rest wearing the default face; at t=2 the adult says 'We won a prize!' and the kid's face becomes 'surprised'; at t=4 the kid's face becomes 'happy' together with pose wave-right; at t=4.5 the adult's face becomes 'happy'. Its compile/assert surface (face keys, sampled faces, story_check 'face' checks) is gated by the EXPRESSIONS batch; this fixture pins only its t=3 SVG frame.",
+    "status": "LANDED (Batch 18 coordinator): the text above is examples/v04/the-news.story verbatim (byte-identical to the expressions fixture's script.text, which the EXPRESSIONS gate compiles). The frame entry's pins were written from SPEC-EXPRESSIONS.md's story description and match the landed script.",
+    "text": "story the-news duration 7\nscene first-meeting\n\nat 2: adult say \"We won a prize!\" for 2\nat 2: kid face surprised\nat 4: kid face happy\nat 4: kid pose wave-right\nat 4.5: adult face happy\n"
+  },
   "waveTalkScript": {
     "file": "examples/v02/the-wave-talk.story (identical text)",
     "note": "Second story source, added by the FACES batch (Batch 17) for the wave-talk-t2 frame. The text is the DIALOGUE batch's canonical the-wave-talk script, byte-identical to examples/v02/the-wave-talk.story. Compiled story: scene first-meeting, duration 6, NO camera field (static camera), dialogue lines adult 'Hello!' [1.5, 4.0), kid 'Hi!' [4.2, 5.7), adult 'Let's play!' [5, 6). Its compile/assert surface is gated by the DIALOGUE batch (the-wave-talk.assert.json via story_check); this fixture pins only its t=2 SVG frame.",

@@ -43,3 +43,6 @@ pub mod svg;
 
 #[path = "../src/wgpu/face.rs"]
 pub mod face;
+
+#[path = "../src/wgpu/expressions.rs"]
+pub mod expressions;

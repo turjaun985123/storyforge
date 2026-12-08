@@ -53,13 +53,22 @@
  *   authored within sane ranges.
  * - facing is a STEP function: the starting key's resolved facing holds
  *   for the whole segment; it never blends.
+ * - face (SPEC-EXPRESSIONS, Batch 18) is likewise a STEP track: the
+ *   active face at t is the latest key (t_key <= t) carrying `face`;
+ *   before any such key the member keeps its scene character's own
+ *   head face. A key's `face` is a FULL resolved FaceSpec, never a
+ *   partial override — partial edits are merged by the authoring
+ *   layer (the DSL compiler) before the key is written.
  * - The sampled member states override the base scene's members
  *   (pose / x / scale / facing) and the modified scene is assembled via
  *   assembleScene. Sampling NEVER mutates the story.
  */
 
 import type { CharacterPose } from '../character/types';
+import type { FaceSpec } from '../parts/head/types';
 import type { Facing, PoseRef, SceneSpec } from '../scene/types';
+
+export type { FaceSpec } from '../parts/head/types';
 
 export type { CharacterPose } from '../character/types';
 export type { Facing, PoseRef, SceneSpec } from '../scene/types';
@@ -107,6 +116,19 @@ export interface Keyframe {
    * starting key's resolved facing holds for the whole segment.
    */
   facing?: Facing;
+  /**
+   * Face (SPEC-EXPRESSIONS): a FULL resolved FaceSpec (the head
+   * model's shape — eyes/mouth/brows styles plus openness, gaze,
+   * raise and placement fields). Omitted = no change: the active
+   * face carries forward from the previous face-carrying key, or,
+   * before any such key, is the scene character's own head face.
+   * During sampling face is a STEP like facing: it changes exactly
+   * at the key's t and never blends (face styles are discrete — a
+   * half-smile/half-frown outline is not a face). Named expressions
+   * and granular overrides live in expressions.ts / the DSL layer;
+   * by the time a face reaches a keyframe it is complete.
+   */
+  face?: FaceSpec;
   /**
    * Easing of the segment STARTING at this key; default 'linear'.
    * Inert on the last key (no segment starts there).

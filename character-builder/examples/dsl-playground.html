@@ -616,12 +616,17 @@ const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref])
 // Resolve a track's keys to FULL states against the scene member's
 // authored state: missing fields carry forward; the first key falls
 // back to the member's scene state. Ease stays on its own key.
+// SPEC-EXPRESSIONS: `face` carries forward the same way, but starts
+// ABSENT (undefined) — before the first face key the member keeps
+// the scene character's own head face (buildHeadGroup's fallback);
+// a key's face is a FULL FaceSpec and replaces that face whole.
 function resolveTrack(track, member) {
   let state = {
     pose: resolvePoseRef(member.pose ?? 'rest'),
     x: member.x,
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
+    face: undefined,
   };
   return track.keys.map((key) => {
     state = {
@@ -629,6 +634,7 @@ function resolveTrack(track, member) {
       x: key.x !== undefined ? key.x : state.x,
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
+      face: key.face !== undefined ? key.face : state.face,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
   });
@@ -667,6 +673,7 @@ function sampleTrack(resolvedKeys, t) {
     x: lerp(a.x, b.x, e),
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
+    face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
   };
 }
 
@@ -1462,7 +1469,13 @@ function makeSampler(story) {
       const keys = resolved.get(member.id);
       if (!keys) return member;
       const s = sampleTrack(keys, tc);
-      return { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+      const sampled = { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+      // SPEC-EXPRESSIONS: the active face rides the sampled member
+      // only once a face key has taken effect; before that the
+      // member carries no face and the renderer uses the
+      // character's own.
+      if (s.face !== undefined) sampled.face = s.face;
+      return sampled;
     });
     // Active dialogue at t (SPEC-DIALOGUE): start <= t < start +
     // duration, in story order. Rendering only — geometry untouched.
@@ -1782,14 +1795,17 @@ function facePrimitiveObject(prim, map) {
   return obj;
 }
 
-function buildHeadGroup(preset, anchors) {
+function buildHeadGroup(preset, anchors, faceOverride) {
   const outline = sampleHeadOutline(preset.head, 60);
   const maxY = Math.max(...outline.map((p) => p.y));
   // Head attach convention: the head's neck anchor (bottom centre of
   // the outline) lands on the torso neck anchor.
   const centre = { x: anchors.neck.x, y: anchors.neck.y - maxY };
   const group = shapeFromOutline(outline, '#FFFFFF', INK, (p) => ({ x: centre.x + p.x, y: centre.y + p.y }));
-  const faceSpec = preset.face ?? defaultFaceSpec(preset.head);
+  // SPEC-EXPRESSIONS: the sampled face, when a face key is in
+  // effect, replaces the character's own face whole; otherwise the
+  // preset's explicit face, else the registry default face.
+  const faceSpec = faceOverride ?? preset.face ?? defaultFaceSpec(preset.head);
   const map = (p) => ({ x: centre.x + p.x, y: centre.y + p.y });
   const face = new THREE.Group();
   // SPEC-FACES draw order: brows (left, right), eyes (left, right), mouth.
@@ -1808,7 +1824,7 @@ function buildHeadGroup(preset, anchors) {
 // else the lower ankle) — the scene placement law snaps exactly
 // this onto the scene groundLineY.
 // =====================================================================
-function buildCharacterRig(preset, pose) {
+function buildCharacterRig(preset, pose, face) {
   const body = new THREE.Group();
   const torso = TORSO_TYPES[preset.torso];
   const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
@@ -1861,7 +1877,7 @@ function buildCharacterRig(preset, pose) {
     body.add(shapeFromOutline(handArmSpace, SKIN, INK, toBody));
   }
 
-  body.add(buildHeadGroup(preset, anchors));
+  body.add(buildHeadGroup(preset, anchors, face));
 
   const groundY = footType
     ? soleGroundY
@@ -2006,7 +2022,7 @@ function buildScene(spec) {
     const pose = typeof member.pose === 'string' || member.pose === undefined
       ? resolvePoseRef(member.pose ?? 'rest')
       : member.pose;
-    const rig = buildCharacterRig(preset, pose);
+    const rig = buildCharacterRig(preset, pose, member.face);
     const s = member.scale ?? 1;
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();

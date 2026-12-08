@@ -269,14 +269,55 @@
  *       (validateStory -> validateScene, via R7).
  *     All member/camera/dialogue statements then refer to the
  *     custom cast exactly as they refer to an example scene's.
+ *
+ * Expressions (Batch 18, SPEC-EXPRESSIONS — additive; R1–R13
+ * unchanged):
+ *
+ * R14. FACE STATEMENTS — `face <expression-id>` and `face eyes
+ *     <style> [mouth <style>] [brows <style>]` each write ONE key
+ *     at t carrying a FULL resolved FaceSpec (Keyframe.face);
+ *     sampling treats face as a step track (the model's law, not
+ *     the compiler's). The compiler keeps a TRACKED FACE per member
+ *     beside tracked pose/x/facing, seeded LAZILY — on the member's
+ *     first face statement — from the scene character's own head
+ *     face (resolveCharacter(member).head.face, deep-copied), so
+ *     scripts without face statements never touch it and compile
+ *     byte-identically. An expression statement REPLACES the
+ *     tracked face with the registry's complete FaceSpec for the id
+ *     (src/story/expressions.ts — merged onto nothing); an unknown
+ *     id is `dsl.unknownExpression`, listing the known ids. A
+ *     granular statement merges ONLY the named aspects' STYLE ids
+ *     onto the tracked face (openness / gaze / raise / placement
+ *     carry); an unknown style is `dsl.unknownFaceStyle`, listing
+ *     the valid styles for that aspect, and drops the statement.
+ *     The merge law at a shared t works at ASPECT granularity (the
+ *     spec's pin): two face statements at the same t for one member
+ *     merge when they touch disjoint aspects — the merged key's
+ *     face is the tracked face, which already carries the earlier
+ *     statement's aspects — and touching the same aspect twice is
+ *     `dsl.keyConflict`, both lines named. An expression touches
+ *     ALL aspects, so it conflicts with any other face statement at
+ *     its t. Face keys merge with other verbs' keys at the same t
+ *     as a disjoint field, and R2's first-key x completion applies
+ *     to them exactly as to any key. A face statement authors state
+ *     for R9, like the facing verb. (The v0.1 `face left|right`
+ *     verb is untouched: the parser disambiguates by the token
+ *     after `face` — left/right = facing, eyes/mouth/brows =
+ *     granular, any other word = an expression id.)
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
 import { hasPreset, listPresetIds } from '../character/presets';
 import type { CharacterPresetId } from '../character/presets';
+import { EYE_STYLE_IDS } from '../parts/head/face/eyes';
+import { BROW_STYLES, MOUTH_STYLES } from '../parts/head/face/mouthBrows';
+import type { BrowStyleId, EyeStyleId, FaceSpec, MouthStyleId } from '../parts/head/types';
+import { resolveCharacter } from '../scene/assembleScene';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
 import type { PropKind } from '../props/types';
 import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
+import { getExpression, hasExpression, listExpressionIds } from '../story/expressions';
+import type { ExpressionId } from '../story/expressions';
 import type { CameraKey, DialogueLine, Keyframe, MemberTrack, StorySpec } from '../story/types';
 import { validateStory } from '../story/validate';
 import { generateWalkKeys } from '../story/walk';
@@ -336,6 +377,20 @@ export type DslStatement =
       facing?: Facing;
     })
   | (DslStatementBase & { verb: 'face'; facing: Facing })
+  /** Batch 18: `face <expression-id>` — a full-face key (R14). */
+  | (DslStatementBase & { verb: 'expression'; expression: string })
+  /**
+   * Batch 18: `face eyes <style> [mouth <style>] [brows <style>]`
+   * — style overrides merged onto the tracked face (R14). Style
+   * ids are raw strings here; the compile step validates them
+   * against the head model's style lists.
+   */
+  | (DslStatementBase & {
+      verb: 'face-styles';
+      eyes?: string;
+      mouth?: string;
+      brows?: string;
+    })
   | (DslStatementBase & { verb: 'scale'; scale: number })
   /** v0.2: `hold <dur>` — repeat the tracked pose at t + duration (R9). */
   | (DslStatementBase & { verb: 'hold'; duration: number })
@@ -473,6 +528,11 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     text?: string;
     forDuration?: number;
     sayDuration?: number;
+    /** Batch 18: the parser's expression id + granular style spellings. */
+    expression?: string;
+    eyes?: string;
+    mouth?: string;
+    brows?: string;
     /** Batch 14: the parser's camera spellings (SPEC-CAMERA). The
      * camera verb rides in the member slot ('camera'), so the
      * action may arrive as the statement kind ('camera-set',
@@ -550,6 +610,18 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       duration: raw.duration ?? raw.holdDuration ?? Number.NaN,
     };
   }
+  if (raw.kind === 'expression') {
+    return { ...base, verb: 'expression', expression: raw.expression ?? '' };
+  }
+  if (raw.kind === 'face-styles') {
+    return {
+      ...base,
+      verb: 'face-styles',
+      ...(raw.eyes !== undefined ? { eyes: raw.eyes } : {}),
+      ...(raw.mouth !== undefined ? { mouth: raw.mouth } : {}),
+      ...(raw.brows !== undefined ? { brows: raw.brows } : {}),
+    };
+  }
   switch (stmt.kind) {
     case 'pose': {
       const inDuration =
@@ -589,6 +661,22 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       };
     case 'face':
       return { ...base, verb: 'face', facing: stmt.facing };
+    case 'expression':
+      // Unreachable in practice (the widened early return above
+      // handles 'expression' first); present so the switch stays
+      // exhaustive over the parser's Batch-18 statement union.
+      return { ...base, verb: 'expression', expression: stmt.expression };
+    case 'face-styles':
+      // Unreachable in practice (the widened early return above
+      // handles 'face-styles' first); present so the switch stays
+      // exhaustive over the parser's Batch-18 statement union.
+      return {
+        ...base,
+        verb: 'face-styles',
+        ...(stmt.eyes !== undefined ? { eyes: stmt.eyes } : {}),
+        ...(stmt.mouth !== undefined ? { mouth: stmt.mouth } : {}),
+        ...(stmt.brows !== undefined ? { brows: stmt.brows } : {}),
+      };
     case 'scale':
       return { ...base, verb: 'scale', scale: stmt.scale };
     case 'hold':
@@ -780,6 +868,9 @@ function adaptAst(ast: DslAst): DslScript {
 // Compiler internals
 // ---------------------------------------------------------------------------
 
+/** One aspect of a face a face statement can touch (Batch 18, R14). */
+type FaceAspectName = 'eyes' | 'mouth' | 'brows';
+
 /** A key under construction, with the line that authored it. */
 interface KeyDraft {
   key: Keyframe;
@@ -792,6 +883,12 @@ interface KeyDraft {
    * ('walk') or as a move's end key ('move') — a transition `in`
    * start key may not land on one of these. */
   generated?: 'walk' | 'move';
+  /** Batch 18 (R14): the face aspects face statements have authored
+   * into this draft's key, with the line of the FIRST face statement
+   * that wrote one — the aspect-granular merge/conflict law's
+   * bookkeeping. Absent until a face statement lands on the key. */
+  faceAspects?: Set<FaceAspectName>;
+  faceLine?: number;
 }
 
 /** Per-member compilation state (tracked values follow FILE order, R4). */
@@ -808,6 +905,12 @@ interface MemberState {
   trackedPose?: PoseRef;
   /** True once any statement explicitly authored a facing (R4). */
   facingAuthored: boolean;
+  /** Batch 18 (R14): the member's tracked face — seeded lazily
+   * from the scene character's head face on the member's first
+   * face statement; an expression statement replaces it, a
+   * granular statement merges style ids into it. Undefined until
+   * seeded (scripts without face statements never seed it). */
+  trackedFace?: FaceSpec;
   /** True once a place/pose/move/walk/face statement authored
    * state for this member (R9's holdable-state condition). */
   stateAuthored: boolean;
@@ -896,6 +999,94 @@ function insertKey(
       existing.implicitPose = false;
     }
   }
+}
+
+/** Deep-copy a FaceSpec (the getExpression copy law: keys and the
+ * tracked state own their faces, never alias a shared spec). */
+function cloneFace(face: FaceSpec): FaceSpec {
+  return {
+    eyes: { ...face.eyes },
+    mouth: { ...face.mouth },
+    brows: { ...face.brows },
+  };
+}
+
+/** Every face aspect — what an expression statement touches (R14). */
+const ALL_FACE_ASPECTS: ReadonlySet<FaceAspectName> = new Set(['eyes', 'mouth', 'brows']);
+
+/**
+ * The scene character's own head face — the tracked face's seed
+ * (R14). resolveCharacter throws on an unknown preset id, but an
+ * unknown preset is already a diagnostic by then (R13 / the scene
+ * registry check) and the story is withheld, so the neutral face —
+ * which IS the registry default face — stands in rather than
+ * letting compile() throw.
+ */
+function sceneFaceOf(member: CastMember): FaceSpec {
+  try {
+    return resolveCharacter(member).head.face;
+  } catch {
+    return getExpression('neutral');
+  }
+}
+
+/**
+ * Insert a face key (R14): like insertKey, but the merge law works
+ * at ASPECT granularity. A key landing on an existing draft at the
+ * same t merges when the face statements that wrote into that draft
+ * touched disjoint aspects from this statement's — the draft's face
+ * is replaced by this statement's (full tracked) face, which
+ * already carries the earlier aspects — and is a `dsl.keyConflict`
+ * error, both lines named, when an aspect repeats. A draft no face
+ * statement has touched yet (e.g. a pose key at the same t) simply
+ * gains the face as a disjoint field.
+ */
+function insertFaceKey(
+  state: MemberState,
+  key: Keyframe,
+  aspects: ReadonlySet<FaceAspectName>,
+  line: number,
+  diagnostics: DslDiagnostic[],
+): void {
+  // R2: the member's first created key is completed with tracked x.
+  if (!state.firstKeyCreated) {
+    state.firstKeyCreated = true;
+    if (key.x === undefined) {
+      key = { ...key, x: state.trackedX };
+    }
+  }
+  const existing = state.drafts.find((d) => d.key.t === key.t);
+  if (!existing) {
+    state.drafts.push({
+      key,
+      line,
+      implicitPose: false,
+      faceAspects: new Set(aspects),
+      faceLine: line,
+    });
+    return;
+  }
+  if (existing.faceAspects) {
+    const clash = [...aspects].filter((a) => existing.faceAspects?.has(a));
+    if (clash.length > 0) {
+      diagnostics.push({
+        line,
+        severity: 'error',
+        code: 'dsl.keyConflict',
+        message:
+          `conflicting face for member '${state.member.id}' at t=${key.t}: ` +
+          `the '${clash[0]}' aspect is already set by the face statement from ` +
+          `line ${existing.faceLine ?? existing.line} at the same t — two face ` +
+          `statements at one t may only touch different aspects (eyes / mouth / ` +
+          `brows), and an expression touches all three; merge the two statements ` +
+          `or move one`,
+      });
+      return;
+    }
+  }
+  existing.key.face = key.face;
+  existing.faceAspects = new Set([...(existing.faceAspects ?? []), ...aspects]);
+  if (existing.faceLine === undefined) existing.faceLine = line;
 }
 
 /** The member's scene pose id, when the scene authored it as a plain id (R3/R5). */
@@ -1188,7 +1379,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
  * Compile .story source text to a StorySpec. Collects ALL
  * diagnostics (parse, compile, validation); returns a story only
  * when no error-severity diagnostic exists. See the module header
- * for the compilation rules R1–R12.
+ * for the compilation rules R1–R14.
  */
 /** Sort a result's diagnostics into ascending line order (stable). */
 function finish(result: CompileResult): CompileResult {
@@ -1580,6 +1771,102 @@ export function compile(source: string): CompileResult {
         insertKey(state, { t: stmt.t, facing: stmt.facing }, stmt.line, diagnostics);
         state.trackedFacing = stmt.facing;
         state.facingAuthored = true;
+        break;
+      }
+      case 'expression': {
+        // R14: the registry's complete FaceSpec replaces the
+        // tracked face (merged onto nothing) and lands on one key.
+        if (!hasExpression(stmt.expression)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.unknownExpression',
+            message:
+              `unknown expression '${stmt.expression}' for member '${member.id}' ` +
+              `(known: ${listExpressionIds().join(', ')})`,
+          });
+          break;
+        }
+        state.stateAuthored = true; // R9, like the facing verb
+        const face = getExpression(stmt.expression as ExpressionId);
+        state.trackedFace = face;
+        insertFaceKey(
+          state,
+          { t: stmt.t, face: cloneFace(face) },
+          ALL_FACE_ASPECTS,
+          stmt.line,
+          diagnostics,
+        );
+        break;
+      }
+      case 'face-styles': {
+        // R14: validate every named aspect's style first (an
+        // unknown style drops the statement — no key, no tracked
+        // change), then merge the style ids onto the tracked face.
+        if (
+          stmt.eyes === undefined &&
+          stmt.mouth === undefined &&
+          stmt.brows === undefined
+        ) {
+          // The parser guarantees a non-empty aspect subset; this
+          // guards the seam if a future parser shape forgets.
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.emptyFace',
+            message:
+              `face statement for member '${member.id}' names no aspect — ` +
+              `write 'face eyes <style>', 'face mouth <style>' and/or ` +
+              `'face brows <style>', or a named expression ('face happy')`,
+          });
+          break;
+        }
+        const styleChecks: [FaceAspectName, string | undefined, readonly string[]][] = [
+          ['eyes', stmt.eyes, EYE_STYLE_IDS],
+          ['mouth', stmt.mouth, MOUTH_STYLES],
+          ['brows', stmt.brows, BROW_STYLES],
+        ];
+        let stylesOk = true;
+        for (const [aspect, style, valid] of styleChecks) {
+          if (style !== undefined && !valid.includes(style)) {
+            diagnostics.push({
+              line: stmt.line,
+              severity: 'error',
+              code: 'dsl.unknownFaceStyle',
+              message:
+                `unknown ${aspect} style '${style}' for member '${member.id}' ` +
+                `(known ${aspect} styles: ${valid.join(', ')})`,
+            });
+            stylesOk = false;
+          }
+        }
+        if (!stylesOk) break;
+        state.stateAuthored = true; // R9, like the facing verb
+        if (state.trackedFace === undefined) {
+          state.trackedFace = cloneFace(sceneFaceOf(member));
+        }
+        const merged = cloneFace(state.trackedFace);
+        const aspects = new Set<FaceAspectName>();
+        if (stmt.eyes !== undefined) {
+          merged.eyes = { ...merged.eyes, style: stmt.eyes as EyeStyleId };
+          aspects.add('eyes');
+        }
+        if (stmt.mouth !== undefined) {
+          merged.mouth = { ...merged.mouth, style: stmt.mouth as MouthStyleId };
+          aspects.add('mouth');
+        }
+        if (stmt.brows !== undefined) {
+          merged.brows = { ...merged.brows, style: stmt.brows as BrowStyleId };
+          aspects.add('brows');
+        }
+        state.trackedFace = merged;
+        insertFaceKey(
+          state,
+          { t: stmt.t, face: cloneFace(merged) },
+          aspects,
+          stmt.line,
+          diagnostics,
+        );
         break;
       }
       case 'scale': {

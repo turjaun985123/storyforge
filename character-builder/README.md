@@ -97,6 +97,7 @@ CI job with golden-fixture parity between the TS and Rust backends.
 | 15 | Props + custom scenes — 9 prop kinds, DSL scene block (DSL v0.3) | CI-green |
 | 16 | Render / export — deterministic SVG frames, `export_html`, `export_frames` | CI-green — golden SVGs adopted under PARITY-RENDER §2 (see INTEGRATION-RENDER.md) |
 | 17 | Faces in render — face features (brows, eyes, mouth from the HEAD face model) enter the render list, SVG frames, players and the export template; existing golden frames re-adopted under PARITY-RENDER §2/§9 | **Done — CI green** (`INTEGRATION-FACES.md`) |
+| 18 | Expressions — named expressions (`happy`, `sad`, `surprised`, …) + granular eye/mouth/brow overrides as step-tracked keyframe face state; DSL `face` statements (§3.11 of `DSL.md`) | **In flight — CI pending** |
 
 Per-batch contracts live in `SPEC-*.md`; integration rulings and CI
 evidence in `INTEGRATION-*.md`; the Batch 11 evidence in

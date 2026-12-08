@@ -205,6 +205,32 @@ fn scene_json(s: &SceneSpec) -> String {
     )
 }
 
+/// Serialize a keyframe's `face` (Batch 18, SPEC-EXPRESSIONS): the
+/// complete FaceSpec in the TS type's field shape (eyes {style,
+/// openness, gazeX, gazeY, spacing, y}, mouth {style, openness,
+/// width, y}, brows {style, raise, y}) — the canonical comparator
+/// re-sorts keys, so emission order here only needs to be complete.
+fn face_json(face: &storyforge_head::head::FaceSpec) -> String {
+    format!(
+        "{{\"brows\":{{\"raise\":{},\"style\":{},\"y\":{}}},\
+         \"eyes\":{{\"gazeX\":{},\"gazeY\":{},\"openness\":{},\"spacing\":{},\"style\":{},\"y\":{}}},\
+         \"mouth\":{{\"openness\":{},\"style\":{},\"width\":{},\"y\":{}}}}}",
+        num64(face.brows.raise),
+        esc(&face.brows.style),
+        num64(face.brows.y),
+        num64(face.eyes.gaze_x),
+        num64(face.eyes.gaze_y),
+        num64(face.eyes.openness),
+        num64(face.eyes.spacing),
+        esc(&face.eyes.style),
+        num64(face.eyes.y),
+        num64(face.mouth.openness),
+        esc(&face.mouth.style),
+        num64(face.mouth.width),
+        num64(face.mouth.y),
+    )
+}
+
 fn key_json(k: &Keyframe) -> String {
     let mut out = String::from("{");
     let mut first = true;
@@ -227,6 +253,9 @@ fn key_json(k: &Keyframe) -> String {
     }
     if let Some(facing) = k.facing {
         push(&mut out, "facing", facing_json(facing).to_string());
+    }
+    if let Some(face) = &k.face {
+        push(&mut out, "face", face_json(face));
     }
     if let Some(ease) = k.ease {
         push(

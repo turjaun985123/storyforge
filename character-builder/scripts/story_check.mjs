@@ -45,6 +45,19 @@
 //       checks name NO member: the camera is a view over the
 //       whole stage, not a cast member's state, so the "member"
 //       field is neither required nor validated for this kind.
+//   { "t": <s>, "member": "<id>", "field": "face",
+//     "eyes": "<style-id>", "mouth": "<style-id>", "brows": "<style-id>" }
+//       (Batch 18, SPEC-EXPRESSIONS) the member's SAMPLED face
+//       at t carries the given style id on every aspect the
+//       check names. Any non-empty subset of eyes / mouth /
+//       brows may be asserted; unnamed aspects are not checked.
+//       Face is a STEP track (SPEC-EXPRESSIONS sampling law):
+//       the active face at t is the one written by the latest
+//       keyframe (t_key <= t) carrying a face, and before any
+//       such key it is the character's own head face — style
+//       ids are compared exactly (dot, happy-arc, surprised-o,
+//       closed, ... / smile, grin, open-o, sad, flat, smirk /
+//       none, neutral, raised, worried, angry).
 //
 // Active dialogue is read from sampleStory's output when it
 // carries a dialogue array (the SPEC-DIALOGUE sampling law);
@@ -64,6 +77,17 @@
 // delegates to (the pattern scripts/dump_story.mjs established).
 // Untracked members hold their scene state: x is the authored
 // scene x, pose is the authored scene pose.
+//
+// The sampled face (Batch 18) is read with the same prefer-the-
+// sampler, derive-if-absent pattern as dialogue and camera: the
+// sampler's own state when it carries a face (sampleTrack's
+// sampled state, or the placed character's head face in the
+// sampled rig — sampleStory replaces the head face with the
+// active one), otherwise derived from the compiled story's own
+// track keys under SPEC-EXPRESSIONS' step law (latest key at or
+// before t carrying a face wins; no such key means the
+// character's own head face, read from the sampled rig), so the
+// check means the same thing against either shape.
 //
 // One PASS/FAIL line is printed per check, then a summary. The
 // exit code is 0 only when compilation is clean and every check
@@ -328,6 +352,50 @@ function sampledCameraAt(t) {
   return deriveCameraAt(clampTime(t));
 }
 
+// The style ids of a FaceSpec-shaped value, or null when the
+// value does not carry all three aspect styles as strings.
+function faceStyleIds(face) {
+  const eyes = face?.eyes?.style;
+  const mouth = face?.mouth?.style;
+  const brows = face?.brows?.style;
+  if (
+    typeof eyes === 'string' &&
+    typeof mouth === 'string' &&
+    typeof brows === 'string'
+  ) {
+    return { eyes, mouth, brows };
+  }
+  return null;
+}
+
+// The member's sampled face style ids at t (SPEC-EXPRESSIONS):
+// the active face is a STEP — the latest keyframe (t_key <= t)
+// carrying a full face, or the character's own head face before
+// any such key. Sources, in preference order (see the header):
+// the sampler's member state, the compiled track keys, and the
+// sampled rig's placed character (whose head face sampleStory
+// sets to the active face, and which carries the character's
+// own face when no face key has landed yet). Returns null when
+// no source yields a face — a face check then fails loud.
+function sampledFaceAt(member, t) {
+  const fromState = faceStyleIds(memberStateAt(member, t).face);
+  if (fromState) return fromState;
+
+  const time = clampTime(t);
+  const track = story.tracks.find((tr) => tr.memberId === member.id);
+  if (track) {
+    let active = null;
+    for (const key of track.keys) {
+      if (key.t <= time && key.face) active = key.face;
+    }
+    const fromTrack = faceStyleIds(active);
+    if (fromTrack) return fromTrack;
+  }
+
+  const placed = rigAt(t).cast.find((m) => m.id === member.id);
+  return faceStyleIds(placed?.character?.head?.face);
+}
+
 function describeActiveLines(active) {
   if (active.length === 0) return 'no active line';
   return (
@@ -472,10 +540,43 @@ checks.forEach((check, index) => {
           `expected (x ${check.x}, y ${check.y}, zoom ${check.zoom}) ± ${tol} ` +
           `(diffs ${dx}, ${dy}, ${dz})`,
       );
+    } else if (check.field === 'face') {
+      const aspects = ['eyes', 'mouth', 'brows'].filter(
+        (aspect) => check[aspect] !== undefined,
+      );
+      if (aspects.length === 0) {
+        report(
+          false,
+          'malformed face check (needs at least one of "eyes", "mouth", "brows")',
+        );
+        return;
+      }
+      const badAspect = aspects.find((aspect) => typeof check[aspect] !== 'string');
+      if (badAspect) {
+        report(false, `malformed face check ("${badAspect}" must be a style id string)`);
+        return;
+      }
+      const actual = sampledFaceAt(member, check.t);
+      if (!actual) {
+        report(false, `no sampled face available for '${check.member}' at t=${check.t}`);
+        return;
+      }
+      const mismatches = aspects.filter((aspect) => actual[aspect] !== check[aspect]);
+      const sampledDesc =
+        `sampled face = eyes '${actual.eyes}', mouth '${actual.mouth}', ` +
+        `brows '${actual.brows}'`;
+      report(
+        mismatches.length === 0,
+        mismatches.length === 0
+          ? `${sampledDesc} — matches on ${aspects.join(', ')}`
+          : `${sampledDesc} — differs on ${mismatches
+              .map((aspect) => `${aspect}: expected '${check[aspect]}'`)
+              .join(', ')}`,
+      );
     } else {
       report(
         false,
-        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera)`,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face)`,
       );
     }
   } catch (err) {

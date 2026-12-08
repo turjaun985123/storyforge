@@ -62,6 +62,21 @@
  *   lexes as a comment, so the line simply ends early and the colour
  *   expectation reports end-of-line.
  *
+ * Batch 18 addition (SPEC-EXPRESSIONS, additive):
+ * - The `face` verb gains two forms beside the v0.1 facing form
+ *   (`face left|right`, unchanged): `face <expression-id>`
+ *   (ExpressionStatement, kind 'expression') and `face eyes <style>
+ *   [mouth <style>] [brows <style>]` (FaceStylesStatement, kind
+ *   'face-styles') — any non-empty subset of the three aspects, in
+ *   that fixed order, each at most once; an out-of-order or repeated
+ *   aspect is a diagnostic. Disambiguation is by the token after
+ *   `face`: 'left' / 'right' = the facing verb, 'eyes' / 'mouth' /
+ *   'brows' = the granular form, any other word = an expression id;
+ *   nothing after `face` is a diagnostic (an empty face statement).
+ *   The parser records ids verbatim — whether an expression or
+ *   style id EXISTS is compilation law (compiler.ts R14), exactly
+ *   like pose ids.
+ *
  * Batch 14 addition (SPEC-CAMERA, additive):
  * - Camera statements have NO member: the literal word `camera` sits
  *   in the member position as the statement's SUBJECT, so `camera` is
@@ -340,6 +355,32 @@ export interface FaceStatement extends StatementBase {
   facing: Facing;
 }
 
+/**
+ * `at <t>: <member> face <expression-id>` (Batch 18, SPEC-EXPRESSIONS)
+ * A face key at t carrying the named expression's complete FaceSpec.
+ * The id is recorded verbatim; whether it exists is compilation law.
+ */
+export interface ExpressionStatement extends StatementBase {
+  kind: 'expression';
+  expression: string;
+}
+
+/**
+ * `at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]`
+ * (Batch 18, SPEC-EXPRESSIONS)
+ * A face key at t overriding the STYLE of the named aspects of the
+ * member's tracked face. Any non-empty subset of the aspects, in the
+ * fixed order eyes, mouth, brows, each at most once (the parser
+ * enforces the order). Style ids are recorded verbatim; whether a
+ * style exists for its aspect is compilation law.
+ */
+export interface FaceStylesStatement extends StatementBase {
+  kind: 'face-styles';
+  eyes?: string;
+  mouth?: string;
+  brows?: string;
+}
+
 /** `at <t>: <member> scale <s>` — a scale key at t. */
 export interface ScaleStatement extends StatementBase {
   kind: 'scale';
@@ -408,6 +449,8 @@ export type DslStatement =
   | MoveStatement
   | WalkStatement
   | FaceStatement
+  | ExpressionStatement
+  | FaceStylesStatement
   | ScaleStatement
   | PlaceStatement
   | HoldStatement
@@ -931,6 +974,82 @@ function parseCameraStatement(
   }
 }
 
+/** The granular face aspects, in their fixed authored order (Batch 18). */
+const FACE_ASPECTS = ['eyes', 'mouth', 'brows'] as const;
+
+/**
+ * Parse a `face` statement's body after `at <t>: <member> face` has
+ * been consumed (Batch 18, SPEC-EXPRESSIONS). Three forms, told apart
+ * by the next token:
+ * - `left` / `right` — the v0.1 facing verb (FaceStatement);
+ * - `eyes` / `mouth` / `brows` — the granular form: aspect/style
+ *   pairs in the fixed order eyes, mouth, brows, each at most once
+ *   (FaceStylesStatement);
+ * - any other word — a named expression (ExpressionStatement).
+ * Nothing after `face` is a diagnostic (an empty face statement).
+ * Ids are recorded verbatim; their existence is compilation law.
+ */
+function parseFaceStatement(cur: LineCursor, base: StatementBase): DslStatement | null {
+  const first = cur.peek();
+  if (first === undefined) {
+    cur.fail(
+      `expected a facing direction ('left' or 'right'), an expression id, or a face ` +
+        `aspect ('eyes', 'mouth', 'brows') after 'face' but found end of line`,
+    );
+    return null;
+  }
+  if (first.kind === 'word' && (first.text === 'left' || first.text === 'right')) {
+    const facing = cur.facing('a facing direction');
+    cur.endOfLine('the face statement');
+    if (!cur.ok || facing === null) return null;
+    return { ...base, kind: 'face', facing };
+  }
+  if (first.kind === 'word' && (FACE_ASPECTS as readonly string[]).includes(first.text)) {
+    const styles: { eyes?: string; mouth?: string; brows?: string } = {};
+    let nextAspect = 0;
+    while (!cur.done) {
+      const tok = cur.peek();
+      if (
+        !tok ||
+        tok.kind !== 'word' ||
+        !(FACE_ASPECTS as readonly string[]).includes(tok.text)
+      ) {
+        break;
+      }
+      const aspect = tok.text as (typeof FACE_ASPECTS)[number];
+      const idx = FACE_ASPECTS.indexOf(aspect);
+      if (idx < nextAspect) {
+        cur.fail(
+          `face aspects must appear in the order eyes, mouth, brows, each at most ` +
+            `once ('${aspect}' is repeated or out of order here)`,
+          tok,
+        );
+        return null;
+      }
+      cur.word(`the '${aspect}' aspect`);
+      const style = cur.word(`an ${aspect} style id`);
+      if (style === null) return null;
+      styles[aspect] = style;
+      nextAspect = idx + 1;
+    }
+    cur.endOfLine('the face statement');
+    if (!cur.ok) return null;
+    return { ...base, kind: 'face-styles', ...styles };
+  }
+  if (first.kind === 'word') {
+    const expression = cur.word('an expression id');
+    cur.endOfLine('the face statement');
+    if (!cur.ok || expression === null) return null;
+    return { ...base, kind: 'expression', expression };
+  }
+  cur.fail(
+    `expected a facing direction ('left' or 'right'), an expression id, or a face ` +
+      `aspect ('eyes', 'mouth', 'brows') after 'face' but found ${describe(first)}`,
+    first,
+  );
+  return null;
+}
+
 function parseStatement(cur: LineCursor): DslStatement | null {
   const line = cur.line;
   cur.keyword('at', `'at'`);
@@ -1023,10 +1142,9 @@ function parseStatement(cur: LineCursor): DslStatement | null {
       return { ...base, kind: 'say', text, duration };
     }
     case 'face': {
-      const facing = cur.facing('a facing direction');
-      cur.endOfLine('the face statement');
-      if (!cur.ok || facing === null) return null;
-      return { ...base, kind: 'face', facing };
+      // v0.1 facing, Batch-18 expression, or Batch-18 granular —
+      // told apart by the token after `face` (parseFaceStatement).
+      return parseFaceStatement(cur, base);
     }
     case 'scale': {
       const scale = cur.number('a scale factor');

@@ -18,6 +18,24 @@
 // joint, no dialogue — players use it only for the stage → screen
 // transform, and captions stay screen-space. Pure addition again.
 //
+// EXPRESSIONS batch addition (SPEC-EXPRESSIONS): a keyframe may
+// carry a full `face` (Keyframe.face, a FaceSpec). Face is a STEP
+// track like facing, but it steps at its OWN keys, independent of
+// segments: the active face at the (clamped) sample time is the
+// face of the LATEST keyframe with t_key <= t that carries one;
+// before any such key — and for members whose track never carries
+// one — the scene character's own head face holds. When a face key
+// is active, the sampled member's character is replaced by a copy
+// of its resolved CharacterSpec whose head.face is the active face,
+// so the face lands in the assembled frame at
+// frame.cast[i].character.head.face — exactly where the render
+// list / SVG / players already read it (Batch 17), so they follow
+// with no change. The step scan is story-level bookkeeping over
+// the authored keys (faces never lerp, so there is nothing for
+// story/interpolate.ts to resolve), and it lives here beside the
+// dialogue filter for the same reason. Pure addition: a story
+// whose keys carry no face samples byte-identically to before.
+//
 // A story is a scene + time (SPEC-STORY): per cast member, a track
 // of keyframes animates pose / x / scale / facing over the story's
 // duration. Sampling is DETERMINISTIC and pure: the same (story, t)
@@ -54,13 +72,14 @@
 // states over a scene copy, and assembling the frame. The numbers
 // must not move between the two homes.
 
-import { assembleScene } from '../scene/assembleScene';
-import type { CastMember, SceneRig, SceneSpec } from '../scene/types';
+import { assembleScene, resolveCharacter } from '../scene/assembleScene';
+import type { CastMember, CharacterSpec, SceneRig, SceneSpec } from '../scene/types';
 import type { CharacterPose } from '../character/types';
+import type { FaceSpec } from '../parts/head/types';
 import { sampleCamera } from './camera';
 import type { CameraState } from './camera';
 import { resolveTrack, sampleTrack } from './interpolate';
-import type { DialogueLine, StorySpec } from './types';
+import type { DialogueLine, MemberTrack, StorySpec } from './types';
 
 /** A member's fully sampled state at one instant. */
 export interface SampledMemberState {
@@ -68,6 +87,15 @@ export interface SampledMemberState {
   x: number;
   scale: number;
   facing: 'left' | 'right';
+  /**
+   * The member's active face at the sample time (SPEC-EXPRESSIONS):
+   * the full FaceSpec of the latest keyframe at or before the
+   * sample time that carries one, as a fresh copy. ABSENT when no
+   * key up to the sample time carries a face — the member then
+   * keeps its scene character's own head face, and its sampled
+   * scene entry is exactly as before this batch.
+   */
+  face?: FaceSpec;
 }
 
 /**
@@ -132,6 +160,53 @@ export function activeDialogue(story: StorySpec, t: number): DialogueLine[] {
     .map((line) => ({ ...line }));
 }
 
+/** Deep-copy a face (a FaceSpec is three small flat groups). */
+function cloneFace(face: FaceSpec): FaceSpec {
+  return {
+    eyes: { ...face.eyes },
+    mouth: { ...face.mouth },
+    brows: { ...face.brows },
+  };
+}
+
+/**
+ * The active face on one member's track at time t
+ * (SPEC-EXPRESSIONS): the face carried by the LATEST keyframe with
+ * t_key <= t that carries one, or undefined when no key up to t
+ * carries a face — the scene character's own head face then holds.
+ * Face is a STEP: it changes exactly at a face key's t, never
+ * blends, and is independent of the pose/x segments (a face key may
+ * sit mid-segment). Keys are consumed in authored order (the data
+ * model requires them sorted by t), so the last match wins,
+ * including between keys sharing a t. `t` is taken as given —
+ * sampleStory passes the CLAMPED sample time, exactly as
+ * activeDialogue clamps its own. The returned face is a fresh
+ * copy; the authored story is never mutated or aliased.
+ */
+export function activeFaceAt(track: MemberTrack, t: number): FaceSpec | undefined {
+  let active: FaceSpec | undefined;
+  for (const key of track.keys) {
+    if (key.t <= t && key.face !== undefined) {
+      active = key.face;
+    }
+  }
+  return active === undefined ? undefined : cloneFace(active);
+}
+
+/**
+ * A copy of a member's resolved CharacterSpec with its head face
+ * replaced by `face`: fresh objects along the spec -> head -> face
+ * path only (the rest of the spec is shared by reference and never
+ * mutated, exactly as scene assembly already treats inline specs).
+ * Preset members resolve through scene/assembleScene's own
+ * resolveCharacter, which builds a fresh spec per call, so a
+ * preset's face is overridden without touching the registry.
+ */
+function characterWithFace(member: CastMember, face: FaceSpec): CharacterSpec {
+  const spec = resolveCharacter(member);
+  return { ...spec, head: { ...spec.head, face: cloneFace(face) } };
+}
+
 /**
  * Sample the story at time t and return the frame's StoryFrame:
  * the frame's SceneRig plus the dialogue lines active at t
@@ -143,7 +218,10 @@ export function activeDialogue(story: StorySpec, t: number): DialogueLine[] {
  * (pose, x, scale, facing) overrides the base scene's member; the
  * overridden scene — a copy; the story is never mutated — is then
  * assembled by scene/assembleScene, so a frame is realised by
- * exactly the still-scene pipeline.
+ * exactly the still-scene pipeline. A member with an active face
+ * key at t (SPEC-EXPRESSIONS, see activeFaceAt) additionally has
+ * its character replaced by a face-overridden copy, so the active
+ * face lands in the frame at cast[i].character.head.face.
  *
  * Throws on a track naming a cast member the scene does not have, or
  * on two tracks for the same member (SPEC-STORY: at most one track
@@ -174,11 +252,13 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
       );
     }
     const sampled = sampleTrack(resolveTrack(track, member), time, track.memberId);
+    const face = activeFaceAt(track, time);
     sampledById.set(track.memberId, {
       pose: sampled.pose,
       x: sampled.x,
       scale: sampled.scale,
       facing: sampled.facing,
+      ...(face !== undefined ? { face } : {}),
     });
   }
 
@@ -200,6 +280,9 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
       }
       return {
         ...member,
+        ...(sampled.face !== undefined
+          ? { character: characterWithFace(member, sampled.face) }
+          : {}),
         pose: sampled.pose,
         x: sampled.x,
         scale: sampled.scale,

@@ -1,12 +1,13 @@
 # StoryForge `.story` DSL — Agent Authoring Guide
 
-Status: v0.3, plus dialogue (Batch 13), camera (Batch 14) and props +
-custom scenes (Batch 15). Normative
+Status: v0.3, plus dialogue (Batch 13), camera (Batch 14), props +
+custom scenes (Batch 15) and expressions (Batch 18). Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
-(the `say` verb, §3.9), `SPEC-CAMERA.md` (the `camera` verbs, §3.10)
-and `SPEC-PROPS.md` (the scene block and props, §6.3) and
-`SPEC-RENDER.md` (rendering and exporting, §11).
+(the `say` verb, §3.9), `SPEC-CAMERA.md` (the `camera` verbs, §3.10),
+`SPEC-PROPS.md` (the scene block and props, §6.3),
+`SPEC-RENDER.md` (rendering and exporting, §11) and
+`SPEC-EXPRESSIONS.md` (the expression `face` verb, §3.11).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -484,6 +485,115 @@ dialogue activity are all computed in stage space. The camera
 is only the window the finished frame is viewed through — it
 never changes what the story *is*, only what of it is on
 screen.
+
+### 3.11 `face` — set a member's expression (Batch 18)
+
+```
+at <t>: <member> face <expression-id>
+at <t>: <member> face eyes <style> mouth <style> brows <style>
+```
+
+Example:
+
+```
+at 2: kid face surprised
+at 4: kid face happy
+```
+
+Do not confuse this with §3.5's `face left|right`, which turns the
+member's whole body. This `face` changes the member's **facial
+expression** — the eyes, mouth and brows it wears from time `t`
+on. (The argument decides which verb you wrote: `left`/`right`
+turns; an expression id or an aspect list emotes.)
+
+**Expressions are steps, never blends.** A face changes *exactly*
+at its key time and then holds, unchanged, until the member's
+next face key — the same step law as facing (§3.5), and the
+opposite of poses, which lerp between keys. There are **no
+transitions in v1**: no `smooth`, no `in <dur>` form — a change
+of expression is a cut. Before a member's first face key it
+wears the face its scene character was cast with (in the
+built-in scenes, the registry default face: dot eyes, smile
+mouth, neutral brows). A face key touches nothing else — pose,
+x, facing and scale are all untouched — and a member can change
+expression mid-walk or mid-wave.
+
+**The named form** picks a complete expression from the library
+table. It sets all three aspects at once; it does not merge
+with or build on the member's current face:
+
+| Expression | Eyes | Mouth | Brows | Reads as |
+|---|---|---|---|---|
+| `neutral` | dot | smile | neutral | the default face — calm, at rest |
+| `happy` | happy-arc | grin | raised | pleased, smiling broadly |
+| `joyful` | happy-arc | grin, wide open | raised | delighted — `happy` with the grin fully open |
+| `sad` | dot | sad | worried | unhappy, downcast |
+| `surprised` | surprised-o | open-o | raised | startled |
+| `angry` | dot | flat | angry | annoyed, cross |
+| `worried` | dot | flat | worried | anxious |
+| `sleepy` | closed | flat | neutral | drowsy |
+| `thinking` | dot, gaze shifted | flat | neutral | pondering, looking aside |
+
+Each expression also pins the scalar settings its styles use —
+eye openness and gaze, mouth openness, brow raise — so
+`sleepy`'s closed eyes and `thinking`'s sideways gaze come from
+the expression, not from you. Face *placement* (eye spacing,
+mouth width, feature heights) belongs to the character's head,
+never to an expression: the same expression sits correctly on
+every head shape.
+
+**The granular form** overrides individual aspects:
+
+```
+at 3: kid face eyes tired-half brows worried
+```
+
+Write any non-empty subset of the three aspects, **in the fixed
+order** `eyes`, `mouth`, `brows`. Unlike the named form, the
+granular form **merges onto the member's tracked face** — the
+face established by its earlier face statements, starting from
+its scene face. Aspects you do not name keep their tracked
+styles, so the granular form is how you adjust an expression
+already in play: `face mouth smile` after `face sad` leaves the
+worried brows over a smiling mouth — a brave face. The granular
+form sets styles only; the scalar settings stay whatever the
+tracked face carries.
+
+Valid styles — eyes: `dot`, `round-open`, `happy-arc`,
+`tired-half`, `surprised-o`, `closed`; mouth: `smile`, `flat`,
+`open-o`, `grin`, `sad`, `smirk`; brows: `none`, `neutral`,
+`raised`, `worried`, `angry`. (`brows none` removes the brows.)
+
+**Merging and conflicts at the same t.** Face statements follow
+the same-time law (§5.1), with the face law's own strictness:
+two granular statements for one member at the same `t` merge
+when they touch **different** aspects; setting the **same
+aspect twice** at the same `t` is a conflict error. A named
+expression touches all three aspects, so it cannot merge with
+another face statement at the same `t` — pair it with a `pose`,
+`say` or other non-face statement at that time instead (different
+fields merge freely, as §5.1 describes).
+
+**Errors.** An unknown expression id is an error listing the
+known ids; an unknown style is an error listing the valid styles
+for that aspect; a bare `face` with nothing after it — no
+expression, no aspect — is an error. Scripts without face
+statements compile exactly as before: compiled keyframes gain a
+`face` field only where a face statement wrote one.
+
+**Worked beat** — the Batch 18 example,
+`examples/v04/the-news.story`, on `first-meeting`: the kid
+stands at rest wearing the default face; at t = 2 the adult
+says "We won a prize!" and the kid's face cuts to surprised; at
+t = 4 the kid is happy and waving; at t = 4.5 the adult turns
+happy too:
+
+```
+at 2: kid face surprised
+at 4: kid face happy
+at 4: kid pose wave-right
+at 4.5: adult face happy
+```
 
 ## 4. The ease rule (`smooth`) — two patterns
 
@@ -1005,6 +1115,10 @@ the compiler prints, not the table below.)
 | Camera zoom out of range | `camera set 340 1100 zoom 5` | validation **error**: zoom outside 0.5..4 (§3.10) |
 | Camera move past the end | `at 5: camera move to 700 1100 zoom 2 over 2` in a 6-second story | the statement's line: move end (t + dur) outside `[0, duration]` |
 | Conflicting camera keys | `at 2: camera set 340 1100 zoom 2` and `at 2: camera set 500 1100 zoom 2` | the second statement's line: both set the camera's `x` at t = 2 (same value would have merged) |
+| Unknown expression | `at 2: kid face ecstatic` | the statement's line: unknown expression, listing the known ids (§3.11) |
+| Unknown face style | `at 2: kid face eyes dots` | the statement's line: unknown style for that aspect, listing its valid styles (§3.11) |
+| Empty face statement | `at 2: kid face` | the statement's line: face names neither an expression nor an aspect (§3.11) |
+| Conflicting face aspects | `at 2: kid face sad` and `at 2: kid face eyes closed` | the second statement's line: both set face aspects at t = 2 — a named expression touches all three (§3.11) |
 | Member of the wrong scene | using `worker` in `first-meeting` | unknown member — member ids belong to the chosen scene only |
 
 Two authoring traps that are **not** errors — the script compiles and
@@ -1092,9 +1206,12 @@ editable original, the HTML is the shareable artefact.
 Faces render too (Batch 17): the HTML player, the browser
 players and the SVG frames below all draw each character's
 authored face — brows, eyes and mouth from the library's face
-model — not a bare head outline. Face styles are chosen in the
-character spec (the head's `face` field), not in the DSL: there
-is no `.story` statement for them, so a script simply sees its
+model — not a bare head outline. A character's base face is
+chosen in the character spec (the head's `face` field); since
+Batch 18 a script can also change a member's expression as the
+story plays, with the `face` statements of §3.11 — the frames
+and players draw whichever face is active at the sampled
+instant. Absent any face statement, a script simply sees its
 cast's preset faces. The presets do not pin different
 eye/mouth/brow styles per preset — every preset inherits the
 head registry's default face (dot eyes, smile mouth, neutral
@@ -1167,6 +1284,8 @@ at <t>: <member> say "<text>" for <dur>                                 (dialogu
 at <t>: camera set <x> <y> zoom <z>                                     (camera)
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
 at <t>: camera reset                                                    (camera)
+at <t>: <member> face <expression-id>                                   (expressions, §3.11 — a step, no transitions)
+at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]     (granular: any non-empty subset, in this order)
 ```
 
 Exporting (§11):
@@ -1177,6 +1296,12 @@ node scripts/export_frames.mjs <story.story> <outDir> [fps]
 ```
 
 Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`.
+Expressions: `neutral`, `happy`, `joyful`, `sad`, `surprised`,
+`angry`, `worried`, `sleepy`, `thinking`. Face styles —
+eyes: `dot`, `round-open`, `happy-arc`, `tired-half`,
+`surprised-o`, `closed`; mouth: `smile`, `flat`, `open-o`,
+`grin`, `sad`, `smirk`; brows: `none`, `neutral`, `raised`,
+`worried`, `angry`.
 Scenes and members: `first-meeting` → `adult`, `kid`;
 `worker-at-dawn` → `worker`.
 Prop kinds (scene blocks only): `tree`, `house`, `rock`, `bush`,

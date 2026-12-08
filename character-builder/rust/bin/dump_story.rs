@@ -97,6 +97,7 @@ fn key(
         x,
         scale: None,
         facing,
+        face: None,
         ease,
     }
 }

@@ -36,6 +36,9 @@
  *   at <t>: <member> move to <x> over <dur> [smooth]
  *   at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
  *   at <t>: <member> face left|right
+ *   at <t>: <member> face <expression-id>          Batch 18 alternative
+ *   at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]
+ *                                                  forms of the face verb
  *   at <t>: <member> scale <s>
  *   at <t>: <member> place <x> [facing <dir>]
  *   at <t>: <member> hold <dur>
@@ -378,9 +381,32 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
   },
   {
     verb: 'face',
-    syntax: 'face left|right',
-    summary: "Sets the member's facing key at t (a step value, never blended).",
-    args: [{ name: 'direction', kind: 'facing' }],
+    syntax:
+      'face left|right | face <expression-id> | ' +
+      'face eyes <style> [mouth <style>] [brows <style>]',
+    summary:
+      "Three forms, disambiguated by the token after 'face'. (1) " +
+      "'face left|right' (v0.1): sets the member's facing key at t " +
+      '(a step value, never blended). (2) Batch 18 (SPEC-EXPRESSIONS): ' +
+      "'face <expression-id>' writes a key at t carrying the named " +
+      "expression's COMPLETE FaceSpec from the expression registry " +
+      '(neutral / happy / joyful / sad / surprised / angry / worried / ' +
+      'sleepy / thinking), merged onto nothing. (3) Batch 18 granular: ' +
+      "'face eyes <style> [mouth <style>] [brows <style>]' — any " +
+      'non-empty subset of the aspects, in that fixed order — merges ' +
+      "the named aspects' STYLE ids onto the member's tracked face " +
+      '(seeded from the scene character\'s face, cumulative) and ' +
+      'writes the merged full face. Face state is a STEP track like ' +
+      'facing: the active face changes exactly at the key\'s t and ' +
+      'never blends. Same-time law: two face statements at one t merge ' +
+      'on disjoint aspects; the same aspect twice (or any statement ' +
+      'beside a named expression, which touches all three) is a ' +
+      'conflict error. Unknown expression/style ids are errors listing ' +
+      "the valid ids; a bare 'face' is an error.",
+    args: [
+      { name: 'direction', kind: 'facing', optional: true },
+      { name: 'expression', kind: 'name', optional: true },
+    ],
   },
   {
     verb: 'scale',

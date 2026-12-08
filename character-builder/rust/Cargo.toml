@@ -70,3 +70,11 @@ path = "bin/dump_svg.rs"
 [[bin]]
 name = "dump_face"
 path = "bin/dump_face.rs"
+
+[[bin]]
+name = "dump_story_face"
+path = "bin/dump_story_face.rs"
+
+[[bin]]
+name = "dump_expressions"
+path = "bin/dump_expressions.rs"

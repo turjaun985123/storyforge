@@ -20,6 +20,10 @@
 //! [`sample_camera`] into a clamped frame centre + zoom, with
 //! [`stage_to_screen`] mapping stage points to screen points;
 //! only the RENDERING through that transform lives in the players.
+//! EXPRESSIONS are part of the model since Batch 18
+//! (SPEC-EXPRESSIONS): a keyframe may carry a full [`FaceSpec`]
+//! (see EXPRESSIONS below), sampled as a step track and applied
+//! over the member's character before assembly.
 //!
 //! A STORY = a scene + time: a base [`SceneSpec`] plus, per cast
 //! member, at most one keyframe track. Sampling is DETERMINISTIC:
@@ -50,7 +54,11 @@
 //! facing each carry forward from earlier keys, falling back for
 //! the first key to the scene member's authored values (its own
 //! pose — id-resolved or REST when absent — its `x`, its `scale`
-//! defaulting to 1, its `facing` defaulting to `right`). `ease`
+//! defaulting to 1, its `facing` defaulting to `right`). `face`
+//! (Batch 18) carries forward the same way, falling back to the
+//! scene character's own head face, but is APPLIED as a step:
+//! the resolved face at a key is the face in force from that
+//! key on, never blended toward the next key's. `ease`
 //! is NOT carried: it is a per-key property (default `linear`)
 //! naming the easing of the segment that STARTS at that key.
 //!
@@ -142,6 +150,19 @@
 //! edges). The camera is a VIEW: it never touches member tracks,
 //! dialogue, or sampled geometry, which stay stage-space.
 //!
+//! EXPRESSIONS (Batch 18, SPEC-EXPRESSIONS): a [`Keyframe`] may
+//! carry a full [`FaceSpec`] in its optional `face` field — the
+//! member's face from that key on. Face is a STEP track like
+//! `facing` (it is NOT interpolated and NOT eased): the active
+//! face at `t` is the latest key's `face` at or before `t`, and
+//! before any face key the member keeps its scene character's
+//! own head face. The field is OPTIONAL exactly like `camera`:
+//! absent stays absent through a serde round-trip, so stories
+//! authored before Batch 18 (and every DSL script without a
+//! `face` statement) serialize byte-identically. The named
+//! expression presets that resolve to these full faces live in
+//! the sibling `expressions` module.
+//!
 //! No crates beyond `serde`. No local builds/tests were run for
 //! this file (workspace law: CI is the only judge).
 
@@ -149,9 +170,11 @@ use std::f64::consts::TAU;
 
 use serde::{Deserialize, Serialize};
 
-use crate::character::{ArmPose, CharacterPose, LegPose};
+use crate::character::{ArmPose, CharacterPose, CharacterSpec, LegPose};
+use crate::head::FaceSpec;
 use crate::scene::{
-    assemble_scene, resolve_pose, CastMember, Facing, PoseRefOwned, SceneRig, SceneSpec,
+    assemble_scene, resolve_pose, resolve_preset, CastMember, CharacterRef, Facing, PoseRefOwned,
+    SceneRig, SceneSpec,
 };
 
 // ---------------------------------------------------------------------------
@@ -183,7 +206,10 @@ impl Ease {
 /// One keyframe (spec). Every field but `t` is optional; an absent
 /// field inherits the member's resolved value at this key by
 /// carry-forward (see RESOLUTION in the header). `ease` names the
-/// easing of the segment STARTING at this key.
+/// easing of the segment STARTING at this key. `face` (Batch 18)
+/// is the exception in kind, not in mechanics: it also carries
+/// forward, but as a STEP — the value holds whole from its key
+/// until the next face key, never interpolated.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Keyframe {
@@ -199,6 +225,15 @@ pub struct Keyframe {
     pub scale: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facing: Option<Facing>,
+    /// The member's full face from this key on (Batch 18,
+    /// SPEC-EXPRESSIONS): a STEP value like `facing`, never
+    /// interpolated. Absent = no change — resolution carries the
+    /// previously active face forward (the scene character's own
+    /// head face before the first face key). `#[serde(default)]`
+    /// + `skip_serializing_if`: pre-Batch-18 stories deserialize
+    /// with `None` AND serialize back WITHOUT the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<FaceSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ease: Option<Ease>,
 }
@@ -313,13 +348,24 @@ pub struct StorySpec {
 
 /// A member's fully resolved state at one instant: the output of
 /// track sampling before it is applied over the base scene.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// (No longer `Copy`: the EXPRESSIONS `face` field carries a
+/// [`FaceSpec`], which owns strings.)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberState {
     pub pose: CharacterPose,
     pub x: f64,
     pub scale: f64,
     pub facing: Facing,
+    /// The member's active face at the sampled time
+    /// (SPEC-EXPRESSIONS): the full [`FaceSpec`] of the latest
+    /// keyframe at or before the sample time that carries one,
+    /// as a fresh copy. ABSENT (`None`) when no key up to the
+    /// sample time carries a face — the member then keeps its
+    /// scene character's own head face, and its sampled scene
+    /// entry is exactly as before this batch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<FaceSpec>,
 }
 
 // ---------------------------------------------------------------------------
@@ -354,6 +400,10 @@ fn member_base_state(story_name: &str, member: &CastMember) -> MemberState {
         x: member.x,
         scale: member.scale.unwrap_or(1.0),
         facing: member.facing.unwrap_or_default(),
+        // No face key is in force at the base state by
+        // definition: the member keeps its scene character's
+        // own head face (SPEC-EXPRESSIONS).
+        face: None,
     }
 }
 
@@ -446,6 +496,10 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
             x: first.x as f64,
             scale: first.scale as f64,
             facing: first.facing,
+            // Face is not segment state: it is scanned from the
+            // authored keys by `active_face_at` and attached by
+            // `sample_member_state` (SPEC-EXPRESSIONS).
+            face: None,
         };
     }
     let last = keys[keys.len() - 1];
@@ -455,6 +509,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
             x: last.x as f64,
             scale: last.scale as f64,
             facing: last.facing,
+            face: None,
         };
     }
     // The segment starting at the LAST key whose time is <= t.
@@ -473,6 +528,46 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
         scale: lerp(a.scale, b.scale, eased) as f64,
         // STEP function: the starting key's facing holds.
         facing: a.facing,
+        face: None,
+    }
+}
+
+/// The active face on one member's track at time `t`
+/// (SPEC-EXPRESSIONS): the face carried by the LATEST keyframe
+/// with `t_key <= t` that carries one, or `None` when no key up
+/// to `t` carries a face — the scene character's own head face
+/// then holds. Face is a STEP: it changes exactly at a face
+/// key's `t`, never blends, and is independent of the pose / x
+/// segments (a face key may sit mid-segment). Keys are consumed
+/// in authored order (the data model requires them sorted by
+/// `t`), so the last match wins, including between keys sharing
+/// a `t`. `t` is taken as given — [`sample_member_state`]
+/// passes the CLAMPED sample time. The returned face is a fresh
+/// copy; the authored story is never mutated or aliased.
+pub fn active_face_at(track: &MemberTrack, t: f64) -> Option<FaceSpec> {
+    let mut active: Option<&FaceSpec> = None;
+    for key in &track.keys {
+        if key.t <= t {
+            if let Some(face) = &key.face {
+                active = Some(face);
+            }
+        }
+    }
+    active.cloned()
+}
+
+/// Resolve a cast member's character reference to a full spec
+/// (preset id via `scene::resolve_preset`, inline cloned) —
+/// the same resolution `scene::assemble_scene` performs per
+/// member, with the same panic on an unknown preset id. Used
+/// by [`sample_story`] to land an active face on a copy of the
+/// member's spec (SPEC-EXPRESSIONS).
+fn resolve_member_character(scene_name: &str, member: &CastMember) -> CharacterSpec {
+    match &member.character {
+        CharacterRef::Preset(id) => resolve_preset(id).unwrap_or_else(|| {
+            panic!("scene '{scene_name}': unknown character preset id '{id}'")
+        }),
+        CharacterRef::Inline(inline) => (**inline).clone(),
     }
 }
 
@@ -486,7 +581,12 @@ pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f64) -> Option
     let t = clamp_t(story, t) as f64;
     match story.tracks.iter().find(|tr| tr.member_id == member_id) {
         Some(track) if !track.keys.is_empty() => {
-            Some(sample_resolved(&resolve_track(&story.name, base, track), t))
+            let mut state = sample_resolved(&resolve_track(&story.name, base, track), t);
+            // The face step track rides on the segment state:
+            // scanned from the authored keys at the same
+            // clamped `t` (SPEC-EXPRESSIONS).
+            state.face = active_face_at(track, t);
+            Some(state)
         }
         _ => Some(base),
     }
@@ -656,6 +756,7 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
             x: Some(lerp(params.from_x as f64, params.to_x as f64, fraction)),
             scale: None,
             facing: params.facing,
+            face: None,
             ease: Some(Ease::Linear),
         });
     }
@@ -691,6 +792,19 @@ pub fn sample_story(story: &StorySpec, t: f64) -> SceneRig {
                 member.x = state.x;
                 member.scale = Some(state.scale);
                 member.facing = Some(state.facing);
+                // SPEC-EXPRESSIONS: an active face replaces the
+                // member's character with a copy of its resolved
+                // spec whose head face is the active face, so
+                // the face lands in the assembled frame exactly
+                // where the render list / SVG / players read it.
+                // No active face: the authored character
+                // reference stands untouched.
+                if let Some(face) = &state.face {
+                    let mut character =
+                        resolve_member_character(&story.scene.name, member);
+                    character.head.face = face.clone();
+                    member.character = CharacterRef::Inline(Box::new(character));
+                }
             }
         }
     }

@@ -41,6 +41,10 @@
   Preset characters carry the head registry's default face
   (dot / smile / neutral, placed from the head type's registry
   face hints); inline CharacterSpecs author their own face.
+  SPEC-EXPRESSIONS: a keyframe may carry a FULL FaceSpec; the
+  face is a step track (carry-forward, never interpolated), so
+  the drawn face at time t is the latest face key's face, or the
+  character's own face before the first face key.
   Visual review only; the parity contract lives in src/.
 -->
 <html lang="en">
@@ -920,12 +924,17 @@ const clonePose = (pose) => ({
   torsoBend: pose.torsoBend, torsoLean: pose.torsoLean,
 });
 const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref] ?? POSES.rest) : clonePose(ref));
+// SPEC-EXPRESSIONS: `face` resolves like the other fields
+// (carry-forward over the keys) but starts ABSENT (undefined):
+// before the first face key the member keeps the scene
+// character's own head face; a key's face is a FULL FaceSpec.
 function resolveTrack(track, member) {
   let state = {
     pose: resolvePoseRef(member.pose ?? 'rest'),
     x: member.x,
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
+    face: undefined,
   };
   return track.keys.map((key) => {
     state = {
@@ -933,6 +942,7 @@ function resolveTrack(track, member) {
       x: key.x !== undefined ? key.x : state.x,
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
+      face: key.face !== undefined ? key.face : state.face,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
   });
@@ -966,6 +976,7 @@ function sampleTrack(resolvedKeys, t) {
     x: lerp(a.x, b.x, e),
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
+    face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
   };
 }
 
@@ -1013,7 +1024,13 @@ function sampleStoryFrame(t) {
     const keys = RESOLVED_TRACKS.get(member.id);
     if (!keys) return member;
     const s = sampleTrack(keys, tc);
-    return { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+    const sampled = { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+    // SPEC-EXPRESSIONS: the active face rides the sampled member
+    // only once a face key has taken effect; before that the
+    // member carries no face and drawMember uses the character's
+    // own (from resolveCharacter).
+    if (s.face !== undefined) sampled.face = s.face;
+    return sampled;
   });
   const dialogue = (STORY.dialogue ?? []).filter(
     (d) => tc >= d.start && tc < d.start + d.duration);
@@ -1111,6 +1128,10 @@ function drawProp(placement) {
 function drawMember(scene, member) {
   const ch = resolveCharacter(member.character);
   if (!ch) return;
+  // SPEC-EXPRESSIONS: once a face key is in effect the sampled
+  // member carries the active face (a FULL FaceSpec), and it
+  // replaces the character's own face whole.
+  if (member.face !== undefined) ch.face = member.face;
   const pose = resolvePoseRef(member.pose ?? 'rest');
   const { shapes, groundY } = buildCharacterShapes(ch, pose);
   const s = member.scale ?? 1;

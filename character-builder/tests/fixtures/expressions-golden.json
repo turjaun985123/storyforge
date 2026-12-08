@@ -1,0 +1,808 @@
+{
+  "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. A keyframe's `face` object is part of the canonical bytes: field order in this file follows the FaceSpec type (eyes {style, openness, gazeX, gazeY, spacing, y}, mouth {style, openness, width, y}, brows {style, raise, y}) but comparison is by canonicalized bytes / deep equality after the 6dp pin, so a backend that omits a scalar, renames a field, or writes a partial face fails.",
+  "errorCases": [
+    {
+      "expectDiagnostics": [
+        {
+          "code": "dsl.unknownExpression",
+          "contains": [
+            "ecstatic",
+            "(known: neutral, happy, joyful, sad, surprised, angry, worried, sleepy, thinking)"
+          ],
+          "line": 3,
+          "message": "unknown expression 'ecstatic' for member 'kid' (known: neutral, happy, joyful, sad, surprised, angry, worried, sleepy, thinking)"
+        }
+      ],
+      "expectStory": null,
+      "id": "face-unknown-expression",
+      "name": "Unknown expression id",
+      "note": "SPEC-EXPRESSIONS: an unknown expression id is an error whose message LISTS the valid ids. WORDING PINNED by the Batch 18 coordinator from the landed compilers (src/dsl/compiler.ts rule R14 and src/wgpu/dsl.rs rule 19 produce this exact message body; the Rust dump strips its 'line N: ' prefix): code dsl.unknownExpression (TS; the Rust diagnostic carries no code). The gate now checks the exact message in both backends, not only the substrings.",
+      "script": "story bad-expr duration 6\nscene first-meeting\nat 1: kid face ecstatic\n"
+    },
+    {
+      "expectDiagnostics": [
+        {
+          "code": "dsl.unknownFaceStyle",
+          "contains": [
+            "sparkly",
+            "(known eyes styles: dot, round-open, happy-arc, tired-half, surprised-o, closed)"
+          ],
+          "line": 3,
+          "message": "unknown eyes style 'sparkly' for member 'kid' (known eyes styles: dot, round-open, happy-arc, tired-half, surprised-o, closed)"
+        }
+      ],
+      "expectStory": null,
+      "id": "face-unknown-style",
+      "name": "Unknown style id in a granular face statement",
+      "note": "SPEC-EXPRESSIONS: an unknown style id is an error whose message lists the valid styles FOR THAT ASPECT. WORDING PINNED by the Batch 18 coordinator from the landed compilers (both backends): code dsl.unknownFaceStyle (TS). The gate checks the exact message in both backends.",
+      "script": "story bad-style duration 6\nscene first-meeting\nat 1: kid face eyes sparkly\n"
+    },
+    {
+      "expectDiagnostics": [
+        {
+          "code": "dsl.parse",
+          "contains": [
+            "after 'face' but found end of line"
+          ],
+          "line": 3,
+          "message": "expected a facing direction ('left' or 'right'), an expression id, or a face aspect ('eyes', 'mouth', 'brows') after 'face' but found end of line"
+        }
+      ],
+      "expectStory": null,
+      "id": "face-empty-statement",
+      "name": "Empty face statement (no expression, no aspect)",
+      "note": "SPEC-EXPRESSIONS: an empty face statement is an error. It surfaces as a PARSER diagnostic in both backends (TS code dsl.parse, assigned when compile() wraps parser diagnostics). WORDING PINNED by the Batch 18 coordinator: the Rust parser's message was aligned to the TS parser's exact text (it previously inserted \"for member 'kid'\" — the one wording divergence between the backends, removed in dsl.rs parse_face). The gate checks the exact message in both backends.",
+      "script": "story bad-empty-face duration 6\nscene first-meeting\nat 1: kid face\n"
+    },
+    {
+      "expectDiagnostics": [
+        {
+          "code": "dsl.keyConflict",
+          "contains": [
+            "conflicting face for member 'kid' at t=1",
+            "'eyes' aspect is already set",
+            "from line 3"
+          ],
+          "line": 4,
+          "message": "conflicting face for member 'kid' at t=1: the 'eyes' aspect is already set by the face statement from line 3 at the same t — two face statements at one t may only touch different aspects (eyes / mouth / brows), and an expression touches all three; merge the two statements or move one"
+        }
+      ],
+      "expectStory": null,
+      "id": "face-aspect-conflict",
+      "name": "Same aspect set twice at the same t with different styles",
+      "note": "SPEC-EXPRESSIONS same-time law: two face statements at the same t for one member merge when they touch different aspects; the SAME aspect twice with different values is a conflict error (the compiler's key-conflict law at aspect granularity — both lines named, diagnostic reported on the second statement's line 4). Same aspect, same style would merge silently. WORDING PINNED by the Batch 18 coordinator from the landed compilers (TS insertFaceKey / Rust push_face_key produce this exact message body): code dsl.keyConflict (TS). The gate checks the exact message in both backends.",
+      "script": "story bad-face-conflict duration 6\nscene first-meeting\nat 1: kid face eyes dot\nat 1: kid face eyes closed\n"
+    }
+  ],
+  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order; (d) the diagnostic set is EXACTLY the pinned set (count equality). Both backends must satisfy the same expectations independently. (Same law as dialogue-golden.json.) COORDINATOR COMPLETION PIN (PARITY-EXPRESSIONS section 8): the 'message' fields are no longer PENDING-COORDINATOR — they pin the landed compilers' exact wording, and the gate additionally requires the matched diagnostic's message to EQUAL the pinned message in both backends, and the TS diagnostic's 'code' to equal the pinned code. No PENDING-COORDINATOR marker remains in the error cases.",
+  "expectedStory": {
+    "dialogue": [
+      {
+        "duration": 2,
+        "memberId": "adult",
+        "start": 2,
+        "text": "We won a prize!"
+      }
+    ],
+    "duration": 7,
+    "name": "the-news",
+    "scene": {
+      "background": {
+        "ground": "#8ED081",
+        "horizonY": 1500,
+        "kind": "horizon",
+        "sky": "#BFE7FF",
+        "sun": {
+          "colour": "#FFD93D",
+          "r": 90,
+          "x": 880,
+          "y": 260
+        }
+      },
+      "cast": [
+        {
+          "character": "regular-adult",
+          "id": "adult",
+          "pose": "wave-right",
+          "x": 340
+        },
+        {
+          "character": "kid",
+          "facing": "left",
+          "id": "kid",
+          "pose": "rest",
+          "x": 700
+        }
+      ],
+      "groundLineY": 1500,
+      "name": "first-meeting",
+      "stage": {
+        "height": 1920,
+        "width": 1080
+      }
+    },
+    "tracks": [
+      {
+        "keys": [
+          {
+            "t": 0
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 0.5,
+                "style": "raised",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "happy-arc",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0.5,
+                "style": "grin",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "t": 4.5,
+            "x": 340
+          }
+        ],
+        "memberId": "adult"
+      },
+      {
+        "keys": [
+          {
+            "t": 0
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 1,
+                "style": "raised",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "surprised-o",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0.8,
+                "style": "open-o",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "t": 2,
+            "x": 700
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 0.5,
+                "style": "raised",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "happy-arc",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0.5,
+                "style": "grin",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "pose": "wave-right",
+            "t": 4
+          }
+        ],
+        "memberId": "kid"
+      }
+    ]
+  },
+  "expectedStoryDerivation": [
+    "Scene: verbatim the first-meeting scene as pinned in dialogue-golden.json's expectedStory (same scene id, same cast: adult regular-adult pose wave-right x 340; kid kid pose rest x 700 facing left).",
+    "Dialogue: the single say statement compiles to {adult, 'We won a prize!', start 2, duration 2} (SPEC-DIALOGUE law); `say` never touches member tracks or tracked state.",
+    "Adult track: the ONLY key-creating adult statement is `face happy` at 4.5. R2 (first-key x-completion): that first created key, carrying no x, is completed with the tracked x at that moment = the scene x 340. R5: the earliest key is not at t=0 and the first statement is not a walk, so a plain hold key {t:0} is inserted. Adult keys: [{t:0}, {t:4.5, x:340, face:happy}]. The face value is the registry's happy combo verbatim (expressions section).",
+    "Kid track: first created key is `face surprised` at t=2 -> R2 completes x with the tracked (scene) x 700: {t:2, x:700, face:surprised}. At t=4 the `face happy` and `pose wave-right` statements create keys setting DISJOINT fields, so R6 merges them into one key {t:4, pose:'wave-right', face:happy}. R5 inserts the plain hold {t:0}. Kid keys: [{t:0}, {t:2, x:700, face:surprised}, {t:4, pose:'wave-right', face:happy}].",
+    "No key carries `face` except the three face-statement keys: the hold keys are plain {t:0} (R5), and no other statement kind writes face. Conversely each face key carries the COMPLETE registry FaceSpec — a partial face (styles only) fails deep-equal.",
+    "DERIVATION RISK (see pendingCoordinator): R2's x-completion is pinned in the compiler header as a generic rule for 'the first key created for a member', and this fixture applies it to face-created first keys. If the landed face-statement handling exempts face keys from R2, the x:340 / x:700 fields are the ONLY bytes that move — the coordinator confirms against the landed compiler and records the ruling in the batch report; the face values themselves are registry-pinned and do not move either way."
+  ],
+  "expectedTracksSummary": "adult 2 keys (inserted hold {t:0} + the face key at 4.5), kid 3 keys (inserted hold {t:0}, face key at 2, merged pose+face key at 4). No camera field (no camera statements). Any extra key, a face on the hold keys, or a missing x-completion fails this fixture by deep-equal against expectedStory.",
+  "expressionLaw": "An expression id resolves to a COMPLETE FaceSpec from the one registry (src/story/expressions.ts; the Rust mirror src/wgpu/expressions.rs embeds the same table). A keyframe's `face` is always a full resolved FaceSpec, never a partial override. Placement fields are the head registry's BASE hints in every combo (eyes spacing 0.38 / y -0.1, mouth width 0.42 / y 0.38, brows y -0.38): an expression changes how features are drawn, never where they sit. Sampling is a STEP track: the active face at t is the latest keyframe (t_key <= t) carrying `face`; before any such key, the member's scene character's own head face. For both first-meeting members (round heads) the scene face equals the registry's neutral combo exactly (createDefaultHeadSpec('round') = dot/smile/neutral with the base hints).",
+  "expressions": {
+    "angry": {
+      "brows": {
+        "raise": -0.5,
+        "style": "angry",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "happy": {
+      "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "joyful": {
+      "brows": {
+        "raise": 0.8,
+        "style": "raised",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 1,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "neutral": {
+      "brows": {
+        "raise": 0,
+        "style": "neutral",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0,
+        "style": "smile",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "sad": {
+      "brows": {
+        "raise": 0,
+        "style": "worried",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0,
+        "style": "sad",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "sleepy": {
+      "brows": {
+        "raise": -0.3,
+        "style": "neutral",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 0,
+        "spacing": 0.38,
+        "style": "closed",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "surprised": {
+      "brows": {
+        "raise": 1,
+        "style": "raised",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "surprised-o",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0.8,
+        "style": "open-o",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "thinking": {
+      "brows": {
+        "raise": 0,
+        "style": "neutral",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0.6,
+        "gazeY": -0.4,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+      }
+    },
+    "worried": {
+      "brows": {
+        "raise": 0.3,
+        "style": "worried",
+        "y": -0.38
+      },
+      "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+      },
+      "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+      }
+    }
+  },
+  "expressionsDerivation": [
+    "Copied field-for-field from src/story/expressions.ts (landed with this batch): the combo table in its header plus the PLACEMENT pins (spacing 0.38, eyes y -0.1, mouth width 0.42 / y 0.38, brows y -0.38).",
+    "joyful IS included (the spec made it optional): grinMouth's depth law (halfWidth * (0.55 + 0.45 * openness)) makes happy (openness 0.5) vs joyful (1) the same grin drawn deeper, with brow raise 0.5 vs 0.8 — no new field needed. The gate pins all nine ids; an implementation registering only eight fails §2 of PARITY-EXPRESSIONS.",
+    "neutral is exactly createDefaultHeadSpec('round').face — the registry default — so `face neutral` restores the starting face and pre-key sampling equals the neutral combo for both members of the-news."
+  ],
+  "fixtureVersion": "0.1",
+  "geometry": {
+    "members": {
+      "adult": {
+        "activeExpression": "neutral",
+        "derivation": "The registry default face, exactly as pinned by the FACES batch at REST (neutral brow = one line primitive -> 2 endpoints; dot eye = disc -> 24 points; smile = partial arc -> 17 points). The adult is the control member at t=3: its happy key (4.5) has not fired.",
+        "entries": [
+          {
+            "fill": "#1A1A1A",
+            "name": "face.browLeft",
+            "points": 2
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.browRight",
+            "points": 2
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.eyeLeft",
+            "points": 24
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.eyeRight",
+            "points": 24
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.mouth",
+            "points": 17
+          }
+        ]
+      },
+      "kid": {
+        "activeExpression": "surprised",
+        "derivation": "Raised brows are a pre-sampled path of 9 points (FACES batch conversion record); surprised-o eyes are circle primitives -> 24-point loops; the open-o mouth is a full-turn elliptical arc -> 24-point loop. Counts [9, 9, 24, 24, 24] vs the neutral adult's [2, 2, 24, 24, 17] are the observable proof the surprised face — not the default — is on the kid at t=3.",
+        "entries": [
+          {
+            "fill": "#1A1A1A",
+            "name": "face.browLeft",
+            "points": 9
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.browRight",
+            "points": 9
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.eyeLeft",
+            "points": 24
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.eyeRight",
+            "points": 24
+          },
+          {
+            "fill": "#1A1A1A",
+            "name": "face.mouth",
+            "points": 24
+          }
+        ]
+      }
+    },
+    "space": "stage",
+    "story": "the-news",
+    "t": 3
+  },
+  "geometryLaw": "scripts/dump_story_face.mjs is the TS half of this gate: it samples the story and dumps the named member's render-list face entries ({name, fill, outline}) in STAGE space at the requested times. The Rust mirror (a dump_story_face bin over src/wgpu sampling + face entries, same output shape) must produce the same dump. Gate at t=3 for the-news: entry NAMES in render-list order (face.browLeft, face.browRight, face.eyeLeft, face.eyeRight, face.mouth), FILLS exactly '#1A1A1A' (no head spec in this programme carries a face colour; SPEC-FACES fill law default), POINTS equal between backends — target exact after the canonical 6dp pin, hard bound 0.5 rig units per point (PARITY-FACES §2 law, applied to story samples). The per-entry POINT COUNTS below are the style signature: they are derived from the SPEC-FACES conversion law (circle -> 24-point loop; full-turn arc -> 24-point loop; partial arc -> 17 points over 16 segments; line -> 2 endpoints; path -> verbatim) applied to each active style's primitives, so a backend sampling the WRONG style (e.g. still neutral at t=3) fails the counts even before points are compared.",
+  "granularDerivation": [
+    "Tracked face seeds from the scene character's own face (the kid's round-head registry default = the neutral combo values). A granular statement sets ONLY the named aspects' STYLE ids on the tracked face — every scalar (openness, gaze, raise, placement) carries forward untouched (SPEC-EXPRESSIONS: the statement 'merges onto the member's TRACKED face' and writes 'the merged full face').",
+    "t=1: eyes style -> closed, mouth style -> flat; brows untouched. F1 = neutral values with eyes.style 'closed' (openness stays 1 — the 'closed' style is shut by definition; contrast the sleepy COMBO, which pins openness 0 explicitly) and mouth.style 'flat'. First created key -> R2 completes x with the scene x 700; R5 inserts the plain hold {t:0}.",
+    "t=2: brows style -> angry (raise stays 0 — again, style only; contrast the angry COMBO's raise -0.5). F2 = F1 with brows.style 'angry'. The t=1 edits persist: tracked state is cumulative.",
+    "t=3: `face neutral` is a NAMED expression — complete, merged onto nothing — so the key's face is the registry neutral combo verbatim, discarding the granular edits. This key is the reset pin: a compiler that merges named expressions onto the tracked face leaves eyes 'closed' here and fails.",
+    "DERIVATION RISK (see pendingCoordinator): the style-only reading of granular aspects is the spec's plain text, but the compiler's face handling had not landed when this was derived. If the landed compiler replaces a whole aspect object (style + that aspect's combo scalars), F1/F2 are the bytes that move; the coordinator records the ruling."
+  ],
+  "granularExpectedStory": {
+    "dialogue": [],
+    "duration": 5,
+    "name": "the-granular",
+    "scene": {
+      "background": {
+        "ground": "#8ED081",
+        "horizonY": 1500,
+        "kind": "horizon",
+        "sky": "#BFE7FF",
+        "sun": {
+          "colour": "#FFD93D",
+          "r": 90,
+          "x": 880,
+          "y": 260
+        }
+      },
+      "cast": [
+        {
+          "character": "regular-adult",
+          "id": "adult",
+          "pose": "wave-right",
+          "x": 340
+        },
+        {
+          "character": "kid",
+          "facing": "left",
+          "id": "kid",
+          "pose": "rest",
+          "x": 700
+        }
+      ],
+      "groundLineY": 1500,
+      "name": "first-meeting",
+      "stage": {
+        "height": 1920,
+        "width": 1080
+      }
+    },
+    "tracks": [
+      {
+        "keys": [
+          {
+            "t": 0
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 0,
+                "style": "neutral",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "closed",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0,
+                "style": "flat",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "t": 1,
+            "x": 700
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 0,
+                "style": "angry",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "closed",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0,
+                "style": "flat",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "t": 2
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 0,
+                "style": "neutral",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "dot",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0,
+                "style": "smile",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "t": 3
+          }
+        ],
+        "memberId": "kid"
+      }
+    ]
+  },
+  "granularScript": {
+    "file": "pinned text (fixture-only script; the coordinator materializes it for the CI job)",
+    "note": "Exercises the granular form end to end: a two-aspect merge onto the tracked face, a later one-aspect merge carrying the earlier edits forward, and a named expression REPLACING the tracked face wholesale. No member but the kid speaks; the adult gets no track (R5: members with no statements get no track).",
+    "text": "story the-granular duration 5\nscene first-meeting\n\nat 1: kid face eyes closed mouth flat\nat 2: kid face brows angry\nat 3: kid face neutral\n"
+  },
+  "pendingCoordinator": [
+    "ERROR WORDING — PINNED by the coordinator from the landed compilers (see errorCases notes and errorMatchLaw): all four messages + TS codes are pinned exactly, both backends produce the same message bodies (the Rust bare-'face' parser message was aligned to the TS text). The EXPRESSIONS CI gate verifies the pin; this item closes when that gate is green.",
+    "R2 CONFIRMATION: expectedStory applies the compiler's generic R2 first-key x-completion to face-created first keys (adult {t:4.5, x:340}, kid {t:2, x:700}). Confirm against the landed face handling; if face keys are exempt, only those two x fields move.",
+    "GRANULAR SEMANTICS CONFIRMATION: the-granular pins style-only merging onto the tracked face. Confirm against the landed compiler (see granularDerivation).",
+    "RUST DUMP MIRROR: scripts/dump_story_face.mjs is the TS half of the geometry gate; wire its Rust mirror (dump_story_face bin, same output shape) and the comparator in the EXPRESSIONS CI job.",
+    "SVG FRAME: the-news t=3 is adopted as a new render-golden frame under the PARITY-RENDER §2 protocol (see PARITY-EXPRESSIONS §7) — TS/Rust agreement first, coordinator read-through (caption 'adult: We won a prize!' present, kid face entries = the geometry section's surprised signature), then pin hash/length."
+  ],
+  "sampling": [
+    {
+      "faces": {
+        "adult": {
+          "brows": "neutral",
+          "expression": "neutral",
+          "eyes": "dot",
+          "mouth": "smile"
+        },
+        "kid": {
+          "brows": "neutral",
+          "expression": "neutral",
+          "eyes": "dot",
+          "mouth": "smile"
+        }
+      },
+      "t": 0,
+      "why": "No face key has fired for either member (earliest is kid at t=2); both show their scene faces = the neutral combo."
+    },
+    {
+      "faces": {
+        "adult": {
+          "brows": "neutral",
+          "expression": "neutral",
+          "eyes": "dot",
+          "mouth": "smile"
+        },
+        "kid": {
+          "brows": "neutral",
+          "expression": "neutral",
+          "eyes": "dot",
+          "mouth": "smile"
+        }
+      },
+      "t": 1.9,
+      "why": "Step law: the kid's surprised key at t=2 is not yet active at 1.9. A sampler that rounds, pre-fires, or blends fails here."
+    },
+    {
+      "faces": {
+        "adult": {
+          "brows": "neutral",
+          "expression": "neutral",
+          "eyes": "dot",
+          "mouth": "smile"
+        },
+        "kid": {
+          "brows": "raised",
+          "expression": "surprised",
+          "eyes": "surprised-o",
+          "mouth": "open-o"
+        }
+      },
+      "t": 2,
+      "why": "The surprised key fires exactly at its t (t_key <= t). The adult's say line at t=2 does not touch the adult's face."
+    },
+    {
+      "faces": {
+        "adult": {
+          "brows": "neutral",
+          "expression": "neutral",
+          "eyes": "dot",
+          "mouth": "smile"
+        },
+        "kid": {
+          "brows": "raised",
+          "expression": "surprised",
+          "eyes": "surprised-o",
+          "mouth": "open-o"
+        }
+      },
+      "t": 3.9,
+      "why": "Carry-forward: surprised holds until the kid's next face key at t=4."
+    },
+    {
+      "faces": {
+        "adult": {
+          "brows": "neutral",
+          "expression": "neutral",
+          "eyes": "dot",
+          "mouth": "smile"
+        },
+        "kid": {
+          "brows": "raised",
+          "expression": "happy",
+          "eyes": "happy-arc",
+          "mouth": "grin"
+        }
+      },
+      "t": 4,
+      "why": "The kid's happy key fires at t=4 (the same key that sets pose wave-right). The adult is STILL neutral: its happy key is at 4.5, not 4 — the two members' tracks are independent."
+    },
+    {
+      "faces": {
+        "adult": {
+          "brows": "raised",
+          "expression": "happy",
+          "eyes": "happy-arc",
+          "mouth": "grin"
+        },
+        "kid": {
+          "brows": "raised",
+          "expression": "happy",
+          "eyes": "happy-arc",
+          "mouth": "grin"
+        }
+      },
+      "t": 7,
+      "why": "End of story: both happy keys have fired (kid 4, adult 4.5) and carry forward to the duration."
+    }
+  ],
+  "samplingLaw": "sampleStory(story, t) resolves each member's active face by the STEP law: the face of the latest keyframe with t_key <= t that carries `face`; before any such key, the scene character's own head face (for both members here, the neutral combo). The table pins the three style ids per member per time; the full sampled FaceSpec must additionally deep-equal the named expression's registry entry (for pre-key samples, the neutral entry). Boundaries are the point: t=1.9 vs t=2 (kid's surprised starts exactly at 2) and t=4 vs t=4.5 (the adult is still neutral at t=4 — its happy key is at 4.5 — while the kid is already happy).",
+  "scope": "EXPRESSIONS batch only (SPEC-EXPRESSIONS.md, Batch 18). The expression registry table (all nine combos, every scalar), the compiled story for examples/v04/the-news.story (face keys exact), the sampled face style ids at six pinned times, the t=3 story-face-dump geometry signature, the story_check `face` checks, a granular-merge compile (the-granular), and four broken scripts. The registry values are copied from the landed src/story/expressions.ts; the script text is copied byte-for-byte from the landed examples/v04/the-news.story; the expected tracks are derived by hand from the DSL compiler's pinned rules (R2 first-key x-completion, R5 hold key, R6 merge) plus SPEC-EXPRESSIONS — NOT captured from a compiler run (the compiler's face-statement handling had not landed when this fixture was written; see pendingCoordinator).",
+  "script": {
+    "file": "examples/v04/the-news.story (landed with this batch; text below is byte-identical, including the trailing newline)",
+    "note": "Authored exactly per SPEC-EXPRESSIONS 'Example + gates': first-meeting (kid at 700 rest facing left, adult at 340), the prize line at t=2 (duration 2, so the caption window is [2, 4) and the line is active at the t=3 geometry/frame time), kid surprised at 2, kid happy + wave-right at 4, adult happy at 4.5, duration 7.",
+    "text": "story the-news duration 7\nscene first-meeting\n\nat 2: adult say \"We won a prize!\" for 2\nat 2: kid face surprised\nat 4: kid face happy\nat 4: kid pose wave-right\nat 4.5: adult face happy\n"
+  },
+  "sourceSpec": "SPEC-EXPRESSIONS.md",
+  "status": "UNVERIFIED — CI pending",
+  "storyCheckFace": [
+    {
+      "brows": "neutral",
+      "eyes": "dot",
+      "member": "kid",
+      "mouth": "smile",
+      "t": 0
+    },
+    {
+      "brows": "raised",
+      "eyes": "surprised-o",
+      "member": "kid",
+      "mouth": "open-o",
+      "t": 2
+    },
+    {
+      "brows": "raised",
+      "eyes": "surprised-o",
+      "member": "kid",
+      "mouth": "open-o",
+      "t": 3.9
+    },
+    {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "member": "kid",
+      "mouth": "grin",
+      "t": 4
+    },
+    {
+      "brows": "neutral",
+      "eyes": "dot",
+      "member": "adult",
+      "mouth": "smile",
+      "t": 4
+    },
+    {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "member": "kid",
+      "mouth": "grin",
+      "t": 7
+    },
+    {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "member": "adult",
+      "mouth": "grin",
+      "t": 7
+    }
+  ],
+  "storyCheckLaw": "story_check.mjs `face` checks ({field:'face', member, t, eyes?, mouth?, brows?} — at least one aspect) assert the SAMPLED face's style ids at t. The checks below are the face checks of the shipped examples/v04/the-news.assert.json (landed with this batch), pinned here so the assert file and the gate cannot drift apart: every one must pass against the compiled the-news in CI, and each is also implied by this fixture's sampling table (the assert file's t=0 and t=3.9 checks duplicate table rows; the table's t=1.9 boundary row is sampler-gate-only)."
+}

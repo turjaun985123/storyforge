@@ -47,6 +47,8 @@
 //! at <t>: <member> move to <x> over <dur> [smooth]
 //! at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
 //! at <t>: <member> face left|right
+//! at <t>: <member> face <expression-id>
+//! at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]
 //! at <t>: <member> scale <s>
 //! at <t>: <member> say "<text>" for <dur>
 //!
@@ -76,6 +78,13 @@
 //! additive: a script that declares an example scene compiles
 //! byte-identically to before, and its scene gains NO `props`
 //! field.
+//!
+//! The EXPRESSIONS batch (SPEC-EXPRESSIONS) adds the two new
+//! `face` statement forms — rule 19 below. They are likewise
+//! additive: the v0.1 `face left|right` verb is untouched (the
+//! parser disambiguates by the token after `face`), and a
+//! script with no expression/granular statement compiles
+//! byte-identically to before — its keys gain NO `face` field.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -354,6 +363,44 @@
 //!     semantic phase (tracked state, member lookup, sampling
 //!     seeds) then runs against the built scene exactly as it
 //!     runs against an example scene.
+//! 19. FACE STATEMENTS (EXPRESSIONS batch, SPEC-EXPRESSIONS;
+//!     the TS compiler's R14). `face <expression-id>` and
+//!     `face eyes <style> [mouth <style>] [brows <style>]`
+//!     each write ONE key at t carrying a FULL resolved
+//!     FaceSpec (`Keyframe.face`); sampling treats face as a
+//!     step track (the story model's law, not the compiler's).
+//!     The compiler keeps a TRACKED FACE per member beside
+//!     tracked pose/x/facing, seeded LAZILY — on the member's
+//!     first face statement — from the scene character's own
+//!     head face (the resolved character spec's `head.face`),
+//!     so scripts without face statements never touch it and
+//!     compile byte-identically. An expression statement
+//!     REPLACES the tracked face with the registry's complete
+//!     FaceSpec for the id (`crate::expressions` — merged onto
+//!     nothing); an unknown id is a diagnostic listing the
+//!     known ids. A granular statement merges ONLY the named
+//!     aspects' STYLE ids onto the tracked face (openness /
+//!     gaze / raise / placement carry); an unknown style is a
+//!     diagnostic listing the valid styles for that aspect,
+//!     and drops the statement (no key, no tracked change).
+//!     The parser guarantees a non-empty aspect subset (an
+//!     empty `face` statement is a parse diagnostic); the
+//!     semantic phase still guards the seam. The merge law
+//!     at a shared t works at ASPECT granularity (the spec's
+//!     pin): two face statements at the same t for one member
+//!     merge when they touch disjoint aspects — the merged
+//!     key's face is the tracked face, which already carries
+//!     the earlier statement's aspects — and touching the same
+//!     aspect twice is a conflict diagnostic naming the aspect
+//!     and both lines. An expression touches ALL aspects, so
+//!     it conflicts with any other face statement at its t.
+//!     Face keys merge with other verbs' keys at the same t
+//!     as a disjoint field, and rule 3's first-key x
+//!     completion applies to them exactly as to any key. A
+//!     face statement authors state for rule 14, like the
+//!     facing verb. On a merge conflict the tracked face
+//!     still advances (the TS compiler updates it before
+//!     inserting the key); only the key is withheld.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -367,6 +414,8 @@
 
 use std::collections::HashMap;
 
+use crate::expressions::{expression_face, EXPRESSION_IDS};
+use crate::head::FaceSpec;
 use crate::scene::{
     resolve_pose, resolve_preset, BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned,
     PropKind, PropLayer, PropPlacement, SceneSpec, StageSpec, SunSpec,
@@ -497,6 +546,22 @@ enum Action {
     },
     Face {
         facing: Facing,
+    },
+    /// EXPRESSIONS batch `face <expression-id>` (rule 19):
+    /// a face key at t carrying the named expression's
+    /// complete FaceSpec. The id is recorded verbatim; its
+    /// existence is compilation law (the semantic phase).
+    FaceExpr {
+        expression: String,
+    },
+    /// EXPRESSIONS batch granular face statement (rule 19):
+    /// `face eyes <style> [mouth <style>] [brows <style>]` —
+    /// a non-empty subset of aspects, in that fixed order,
+    /// each with its style id recorded verbatim.
+    FaceStyles {
+        eyes: Option<String>,
+        mouth: Option<String>,
+        brows: Option<String>,
     },
     Scale {
         scale: f64,
@@ -639,6 +704,26 @@ fn parse_prop_kind(id: &str) -> Option<PropKind> {
         _ => None,
     }
 }
+
+/// The head model's eye style ids, in registry order — the
+/// granular `face` statement validates eye styles against
+/// this list (rule 19), mirroring the TS `EYE_STYLE_IDS`.
+const EYE_STYLE_IDS: [&str; 6] = [
+    "dot",
+    "round-open",
+    "happy-arc",
+    "tired-half",
+    "surprised-o",
+    "closed",
+];
+
+/// The head model's mouth style ids, in registry order
+/// (rule 19), mirroring the TS `MOUTH_STYLES`.
+const MOUTH_STYLE_IDS: [&str; 6] = ["smile", "flat", "open-o", "grin", "sad", "smirk"];
+
+/// The head model's brow style ids, in registry order
+/// (rule 19), mirroring the TS `BROW_STYLES`.
+const BROW_STYLE_IDS: [&str; 5] = ["none", "neutral", "raised", "worried", "angry"];
 
 /// The six character preset ids (the scene registry's
 /// `resolve_preset` set), for the `cast` diagnostic.
@@ -1201,24 +1286,7 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
         "place" => parse_place(rest, line, &member, errors)?,
         "move" => parse_move(rest, line, &member, errors)?,
         "walk" => parse_walk(rest, line, &member, errors)?,
-        "face" => {
-            if rest.len() != 1 {
-                errors.push(format!(
-                    "line {line}: malformed 'face' for member '{member}' (expected 'face left|right')"
-                ));
-                return None;
-            }
-            match parse_facing(rest[0].text()) {
-                Some(facing) => Action::Face { facing },
-                None => {
-                    errors.push(format!(
-                        "line {line}: invalid facing '{}' (expected 'left' or 'right')",
-                        rest[0].text()
-                    ));
-                    return None;
-                }
-            }
-        }
+        "face" => parse_face(rest, line, &member, errors)?,
         "scale" => {
             if rest.len() != 1 {
                 errors.push(format!(
@@ -1250,6 +1318,110 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
         member,
         action,
     })
+}
+
+/// Parse a `face` statement's body (the tokens after
+/// `at <t>: <member> face`), EXPRESSIONS batch (rule 19).
+/// Three forms, told apart by the next token:
+/// - `left` / `right` — the v0.1 facing verb ([`Action::Face`]);
+/// - `eyes` / `mouth` / `brows` — the granular form:
+///   aspect/style pairs in the fixed order eyes, mouth, brows,
+///   each at most once ([`Action::FaceStyles`]);
+/// - any other word — a named expression
+///   ([`Action::FaceExpr`]).
+/// Nothing after `face` is a diagnostic (an empty face
+/// statement). Ids are recorded verbatim; their existence is
+/// compilation law (the semantic phase).
+fn parse_face(
+    rest: &[Tok],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    if rest.is_empty() {
+        // Wording mirrors the TS parser's bare-`face` diagnostic
+        // exactly (Batch 18 coordinator alignment — the
+        // expressions fixture pins one message for both backends;
+        // unlike this compiler's own messages it names no member,
+        // because the TS parser does not).
+        errors.push(format!(
+            "line {line}: expected a facing direction ('left' or 'right'), an expression id, or a face aspect ('eyes', 'mouth', 'brows') after 'face' but found end of line"
+        ));
+        return None;
+    }
+    match rest[0].text() {
+        "left" | "right" => {
+            if rest.len() != 1 {
+                errors.push(format!(
+                    "line {line}: malformed 'face' for member '{member}' (expected 'face left|right')"
+                ));
+                return None;
+            }
+            // The token is 'left' or 'right' by the match, so
+            // the facing parse cannot fail.
+            let facing = parse_facing(rest[0].text()).expect("token checked above");
+            Some(Action::Face { facing })
+        }
+        "eyes" | "mouth" | "brows" => {
+            let mut eyes: Option<String> = None;
+            let mut mouth: Option<String> = None;
+            let mut brows: Option<String> = None;
+            let mut next_rank = 0usize;
+            let mut i = 0;
+            while i < rest.len() {
+                let aspect = rest[i].text();
+                let rank = match aspect {
+                    "eyes" => 0,
+                    "mouth" => 1,
+                    "brows" => 2,
+                    _ => break,
+                };
+                if rank < next_rank {
+                    errors.push(format!(
+                        "line {line}: face aspects must appear in the order eyes, mouth, brows, each at most once ('{aspect}' is repeated or out of order here)"
+                    ));
+                    return None;
+                }
+                if i + 1 >= rest.len() {
+                    errors.push(format!(
+                        "line {line}: 'face' for member '{member}' is missing a style id for the '{aspect}' aspect (expected 'face {aspect} <style>')"
+                    ));
+                    return None;
+                }
+                let style = rest[i + 1].text().to_string();
+                match rank {
+                    0 => eyes = Some(style),
+                    1 => mouth = Some(style),
+                    _ => brows = Some(style),
+                }
+                next_rank = rank + 1;
+                i += 2;
+            }
+            if i < rest.len() {
+                errors.push(format!(
+                    "line {line}: unexpected token '{}' in 'face' for member '{member}' (expected an aspect: 'eyes', 'mouth', or 'brows')",
+                    rest[i].text()
+                ));
+                return None;
+            }
+            Some(Action::FaceStyles {
+                eyes,
+                mouth,
+                brows,
+            })
+        }
+        _ => {
+            if rest.len() != 1 {
+                errors.push(format!(
+                    "line {line}: malformed 'face' for member '{member}' (expected 'face <expression-id>' with nothing after the id)"
+                ));
+                return None;
+            }
+            Some(Action::FaceExpr {
+                expression: rest[0].text().to_string(),
+            })
+        }
+    }
 }
 
 /// `pose <pose-id> [in <dur>] [smooth] [facing <dir>]` —
@@ -1692,7 +1864,24 @@ struct KeyBuilder {
     /// statement (as opposed to authored directly) — a v0.2
     /// `pose ... in` transition may not start on one (rule 13).
     generated: bool,
+    /// The face aspects (rule 19) face statements have written
+    /// into this key's face, as a bitmask over
+    /// [`FACE_ASPECT_EYES`] / [`FACE_ASPECT_MOUTH`] /
+    /// [`FACE_ASPECT_BROWS`] — 0 when no face statement has
+    /// touched the key.
+    face_aspects: u8,
+    /// Line of the FIRST face statement that wrote into this
+    /// key (rule 19 conflict diagnostics name it).
+    face_line: Option<usize>,
 }
+
+/// Face aspect bits for [`KeyBuilder::face_aspects`] and
+/// [`push_face_key`] (rule 19).
+const FACE_ASPECT_EYES: u8 = 1;
+const FACE_ASPECT_MOUTH: u8 = 2;
+const FACE_ASPECT_BROWS: u8 = 4;
+/// All three aspects — what an expression statement touches.
+const FACE_ASPECT_ALL: u8 = FACE_ASPECT_EYES | FACE_ASPECT_MOUTH | FACE_ASPECT_BROWS;
 
 fn blank_key(t: f64) -> Keyframe {
     Keyframe {
@@ -1701,6 +1890,7 @@ fn blank_key(t: f64) -> Keyframe {
         x: None,
         scale: None,
         facing: None,
+        face: None,
         ease: None,
     }
 }
@@ -1728,6 +1918,8 @@ fn merge_key(
                 line,
                 implicit_pose,
                 generated,
+                face_aspects: 0,
+                face_line: None,
             });
             return;
         }
@@ -1925,6 +2117,14 @@ struct MemberWork {
     /// id), walks (the last generated key's pose), and places
     /// (the scene pose the place key carries).
     tracked_pose: Option<PoseRefOwned>,
+    /// Tracked face (EXPRESSIONS batch, rule 19): the face in
+    /// effect before the next face statement — seeded LAZILY,
+    /// on the member's first face statement, from the scene
+    /// character's own head face (see [`scene_face_of`]); an
+    /// expression statement replaces it, a granular statement
+    /// merges style ids into it. `None` until seeded (scripts
+    /// without face statements never seed it).
+    tracked_face: Option<FaceSpec>,
     /// True once the member's first key has been created (the
     /// first-created key is x-completed, rule 3).
     first_key_created: bool,
@@ -1961,6 +2161,86 @@ fn push_key(
         generated,
         errors,
     );
+}
+
+/// The scene character's own head face — the tracked face's
+/// seed (rule 19). An unknown preset id is already a
+/// diagnostic by the time a face statement can run (the cast
+/// checks / rule 18's builder) and the story is withheld, so
+/// the neutral expression's face — which IS the registry
+/// base face — stands in rather than panicking (mirrors the
+/// TS compiler's `sceneFaceOf`).
+fn scene_face_of(member: &CastMember) -> FaceSpec {
+    match &member.character {
+        CharacterRef::Preset(id) => resolve_preset(id)
+            .map(|spec| spec.head.face)
+            .unwrap_or_else(crate::expressions::base_face),
+        CharacterRef::Inline(spec) => spec.head.face.clone(),
+    }
+}
+
+/// Insert a face key (rule 19): like [`push_key`], but the
+/// merge law works at ASPECT granularity. A key landing on an
+/// existing key at the same t merges when the face statements
+/// that wrote into that key touched disjoint aspects from
+/// this statement's — the key's face is replaced by this
+/// statement's (full tracked) face, which already carries the
+/// earlier aspects — and is a conflict diagnostic, naming the
+/// aspect and both lines, when an aspect repeats. A key no
+/// face statement has touched yet (e.g. a pose key at the
+/// same t) simply gains the face as a disjoint field.
+fn push_face_key(
+    w: &mut MemberWork,
+    mut key: Keyframe,
+    aspects: u8,
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) {
+    // Rule 3: the member's first created key is completed
+    // with the tracked x, exactly as in push_key.
+    if !w.first_key_created {
+        w.first_key_created = true;
+        if key.x.is_none() {
+            key.x = Some(w.tracked_x as f64);
+        }
+    }
+    let t = key.t;
+    let existing = match w.keys.iter_mut().find(|kb| kb.key.t == t) {
+        Some(e) => e,
+        None => {
+            w.keys.push(KeyBuilder {
+                key,
+                line,
+                implicit_pose: false,
+                generated: false,
+                face_aspects: aspects,
+                face_line: Some(line),
+            });
+            return;
+        }
+    };
+    let clash = aspects & existing.face_aspects;
+    if clash != 0 {
+        let aspect = if clash & FACE_ASPECT_EYES != 0 {
+            "eyes"
+        } else if clash & FACE_ASPECT_MOUTH != 0 {
+            "mouth"
+        } else {
+            "brows"
+        };
+        errors.push(format!(
+            "line {line}: conflicting face for member '{member}' at t={}: the '{aspect}' aspect is already set by the face statement from line {} at the same t — two face statements at one t may only touch different aspects (eyes / mouth / brows), and an expression touches all three; merge the two statements or move one",
+            fmt_num(t as f64),
+            existing.face_line.unwrap_or(existing.line)
+        ));
+        return;
+    }
+    existing.key.face = key.face;
+    existing.face_aspects |= aspects;
+    if existing.face_line.is_none() {
+        existing.face_line = Some(line);
+    }
 }
 
 /// Build the [`SceneSpec`] for a `scene new` block (rule 18),
@@ -2384,6 +2664,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 facing_authored: false,
                 state_authored: false,
                 tracked_pose: member.pose.clone(),
+                tracked_face: None,
                 first_key_created: false,
                 first_walk: None,
                 keys: Vec::new(),
@@ -2798,6 +3079,92 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 w.tracked_facing = Some(facing);
                 w.facing_authored = true;
                 push_key(w, key, line, &member_id, false, false, &mut errors);
+            }
+            Action::FaceExpr { expression } => {
+                // Rule 19: the registry's complete FaceSpec
+                // replaces the tracked face (merged onto
+                // nothing) and lands on one key. An unknown id
+                // drops the statement (no key, no tracked
+                // change, no authored state).
+                let face = match expression_face(&expression) {
+                    Some(face) => face,
+                    None => {
+                        errors.push(format!(
+                            "line {line}: unknown expression '{expression}' for member '{member_id}' (known: {})",
+                            EXPRESSION_IDS.join(", ")
+                        ));
+                        continue;
+                    }
+                };
+                w.state_authored = true; // rule 14, like the facing verb
+                w.tracked_face = Some(face.clone());
+                let mut key = blank_key(t);
+                key.face = Some(face);
+                push_face_key(w, key, FACE_ASPECT_ALL, line, &member_id, &mut errors);
+            }
+            Action::FaceStyles {
+                eyes,
+                mouth,
+                brows,
+            } => {
+                // Rule 19: validate every named aspect's style
+                // first (an unknown style drops the statement
+                // — no key, no tracked change), then merge the
+                // style ids onto the tracked face.
+                if eyes.is_none() && mouth.is_none() && brows.is_none() {
+                    // The parser guarantees a non-empty aspect
+                    // subset; this guards the seam if a future
+                    // parser shape forgets.
+                    errors.push(format!(
+                        "line {line}: face statement for member '{member_id}' names no aspect — write 'face eyes <style>', 'face mouth <style>' and/or 'face brows <style>', or a named expression ('face happy')"
+                    ));
+                    continue;
+                }
+                let style_checks: [(&str, &Option<String>, &[&str]); 3] = [
+                    ("eyes", &eyes, &EYE_STYLE_IDS),
+                    ("mouth", &mouth, &MOUTH_STYLE_IDS),
+                    ("brows", &brows, &BROW_STYLE_IDS),
+                ];
+                let mut styles_ok = true;
+                for (aspect, style, valid) in &style_checks {
+                    if let Some(style) = style {
+                        if !valid.contains(&style.as_str()) {
+                            errors.push(format!(
+                                "line {line}: unknown {aspect} style '{style}' for member '{member_id}' (known {aspect} styles: {})",
+                                valid.join(", ")
+                            ));
+                            styles_ok = false;
+                        }
+                    }
+                }
+                if !styles_ok {
+                    continue;
+                }
+                w.state_authored = true; // rule 14, like the facing verb
+                if w.tracked_face.is_none() {
+                    w.tracked_face = Some(scene_face_of(&member));
+                }
+                let mut merged = w
+                    .tracked_face
+                    .clone()
+                    .expect("tracked face seeded above");
+                let mut aspects = 0u8;
+                if let Some(style) = &eyes {
+                    merged.eyes.style = style.clone();
+                    aspects |= FACE_ASPECT_EYES;
+                }
+                if let Some(style) = &mouth {
+                    merged.mouth.style = style.clone();
+                    aspects |= FACE_ASPECT_MOUTH;
+                }
+                if let Some(style) = &brows {
+                    merged.brows.style = style.clone();
+                    aspects |= FACE_ASPECT_BROWS;
+                }
+                w.tracked_face = Some(merged.clone());
+                let mut key = blank_key(t);
+                key.face = Some(merged);
+                push_face_key(w, key, aspects, line, &member_id, &mut errors);
             }
             Action::Scale { scale } => {
                 if !(0.3..=3.0).contains(&scale) {
