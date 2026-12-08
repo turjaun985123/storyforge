@@ -25,3 +25,6 @@ pub mod foot;
 
 #[path = "../src/wgpu/character.rs"]
 pub mod character;
+
+#[path = "../src/wgpu/scene.rs"]
+pub mod scene;

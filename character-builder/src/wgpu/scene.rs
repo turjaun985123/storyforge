@@ -1,0 +1,645 @@
+//! UNVERIFIED — CI pending
+//!
+//! storyforge / character-builder — SCENE (Batch 8), wgpu (Rust) mirror.
+//!
+//! This file is the Rust half of the shared scene model defined in
+//! `SPEC-SCENE.md`. It contains DATA ONLY: serde structs mirroring
+//! the TypeScript `SceneSpec` / `BackgroundSpec` / `CastMember`, and
+//! [`assemble_scene`], which turns ONE scene spec into a complete
+//! STAGE-SPACE rig — background shapes plus every cast member
+//! assembled by `character::assemble_character` and placed by the
+//! canonical placement law. There is deliberately NO wgpu device,
+//! queue, pipeline, or shader code in this batch, and NO timeline,
+//! dialogue, or camera work (out of scope for the scene batch).
+//!
+//! Charter: 2D stickman characters on a dimensional-feeling stage;
+//! 9:16 portrait first (default stage 1080 x 1920).
+//!
+//! Coordinate law (spec): STAGE space — origin TOP-LEFT, +x right,
+//! +y DOWN, units = rig units. `ground_line_y` is AUTHORED per
+//! scene; every member's own derived ground is snapped onto it
+//! EXACTLY (see PLACEMENT).
+//!
+//! PLACEMENT LAW (canonical, SPEC-SCENE.md): for a member with
+//! body-space rig `rig`, scale `s` (default 1), mirror
+//! `m = -1` when facing left else `+1`, and translate
+//! `T = (x, ground_line_y - s * rig.ground_y)`:
+//!     stagePoint = (T.x + m * s * p.x, T.y + s * p.y)
+//! applied to EVERY outline point and EVERY joint. The member's
+//! ground therefore lands exactly on `ground_line_y` at stage `x`,
+//! whatever its pose or footwear. The placed member's `ground_y`
+//! is the scene's `ground_line_y` by construction.
+//!
+//! BACKGROUND SHAPES (spec): `flat` -> one full-stage rect;
+//! `horizon` -> a sky rect (0, 0, width, horizonY), a ground rect
+//! (0, horizonY, width, height - horizonY), and the optional sun
+//! as a circle. Shapes are emitted in paint order.
+//!
+//! DRAW ORDER (spec): background first, then cast members in
+//! authored order (later members in front). [`SceneRig::draw_order`]
+//! is `"background"` followed by the member ids in authored order.
+//!
+//! ------------------------------------------------------------------
+//! PRESET RESOLUTION — LIMITS (read before relying on this file):
+//!
+//! A `CastMember.character` may be a preset-id STRING or an inline
+//! `CharacterSpec`; both are supported. Preset ids are resolved by
+//! [`resolve_preset`], a MINIMAL constructor mirroring the TS
+//! preset registry (`src/character/presets.ts`) for exactly the six
+//! built-in ids: `regular-adult`, `kid`, `elder`, `broad-worker`,
+//! `round-belly-dad`, `tall-slim`. Each preset is built from the
+//! part modules' `::new` creation defaults (the Rust registry
+//! defaults — the same construction the ASSEMBLY dumper uses), with
+//! the same ONE override the dumper documents: a kid TORSO gets
+//! `width_top = 0.40` (the TS registry value; `TorsoSpec::new`
+//! hardcodes 0.42, which is the TORSO-batch fixture's authored
+//! input, not the preset's). Limits that follow:
+//!   * NO runtime registry: presets registered on the TS side at
+//!     runtime (project-specific casts) do NOT exist here; an
+//!     unknown preset id PANICS with a named error (mirroring the
+//!     TS `getPreset`, which throws) rather than silently falling
+//!     back to another character.
+//!   * If a TS preset's part combination changes, this table must
+//!     change in the same commit or the backends fork.
+//!
+//! POSE RESOLUTION: a `CastMember.pose` may be a pose-id string or
+//! an inline `CharacterPose`; absent means REST. Ids are resolved
+//! by [`resolve_pose`] mirroring the TS pose library
+//! (`src/character/poses.ts`): `rest`, `wave-right`, `step`,
+//! `sit-prep`, `think`. The SCREAMING_SNAKE spellings used in
+//! SPEC-SCENE's prose (`WAVE_RIGHT`, `STEP`, ...) are accepted as
+//! aliases. An unknown pose id likewise panics with a named error.
+//!
+//! No crates beyond `serde`. No local builds/tests were run for
+//! this file (workspace law: CI is the only judge).
+
+use serde::{Deserialize, Serialize};
+
+use crate::arm::{ArmSide, ArmSpec, ArmType};
+use crate::character::{
+    assemble_character, rest_pose, BBox, CharacterPose, CharacterRig, CharacterSpec, Point,
+    ArmPose, LegPose,
+};
+use crate::foot::{FootSpec, FootType};
+use crate::hand::{HandSpec, HandType};
+use crate::head::{HeadSpec, HeadType};
+use crate::leg::{LegSide, LegSpec, LegType};
+use crate::torso::{TorsoSpec, TorsoType};
+
+// ---------------------------------------------------------------------------
+// Shared model (mirrors the TS interfaces in SPEC-SCENE.md)
+// ---------------------------------------------------------------------------
+
+/// Stage size in rig units. The default stage is 1080 x 1920
+/// (9:16 portrait); a scene carries its own size.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct StageSpec {
+    pub width: f32,
+    pub height: f32,
+}
+
+/// Optional sun for a horizon background (stage-space disc).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SunSpec {
+    pub x: f32,
+    pub y: f32,
+    pub r: f32,
+    pub colour: String,
+}
+
+/// BackgroundSpec (spec union, tagged by `kind`):
+/// `flat` — one colour over the whole stage;
+/// `horizon` — sky above `horizon_y`, ground below, optional sun.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum BackgroundSpec {
+    Flat {
+        colour: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Horizon {
+        sky: String,
+        ground: String,
+        horizon_y: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sun: Option<SunSpec>,
+    },
+}
+
+/// A character reference (spec union): a preset-id string resolved
+/// by [`resolve_preset`], or a full inline [`CharacterSpec`].
+/// Untagged serde: a JSON string selects the preset arm, a JSON
+/// object the inline arm.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CharacterRef {
+    Preset(String),
+    Inline(Box<CharacterSpec>),
+}
+
+/// Which way a cast member faces. `left` mirrors the whole rig in
+/// x at placement time (outlines AND joints); default `right`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Facing {
+    #[default]
+    Right,
+    Left,
+}
+
+/// One cast member (spec): who it is, how it is posed, and where
+/// its ground point stands on the stage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CastMember {
+    /// Unique within the scene, e.g. `"hero"`.
+    pub id: String,
+    pub character: CharacterRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pose: Option<PoseRefOwned>,
+    /// Stage x of the character's ground point.
+    pub x: f32,
+    /// Default 1; authored range 0.3..=3 (range is a validation
+    /// concern, not enforced here — the model stays permissive).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing: Option<Facing>,
+}
+
+/// A pose reference (spec union): a pose-id string resolved by
+/// [`resolve_pose`], or a full inline [`CharacterPose`]. The id
+/// string keeps its authored spelling through serde; resolution
+/// accepts the kebab-case library ids and the SCREAMING_SNAKE
+/// aliases from SPEC-SCENE's prose alike.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PoseRefOwned {
+    Id(String),
+    Inline(CharacterPose),
+}
+
+/// SceneSpec: ONE complete scene — stage, background, cast.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSpec {
+    pub name: String,
+    pub stage: StageSpec,
+    /// Authored stage-space ground line; every member's ground is
+    /// snapped onto it exactly (see PLACEMENT in the header).
+    pub ground_line_y: f32,
+    pub background: BackgroundSpec,
+    pub cast: Vec<CastMember>,
+}
+
+// ---------------------------------------------------------------------------
+// Scene output (canonical, per SPEC-SCENE.md)
+// ---------------------------------------------------------------------------
+
+/// One background shape in STAGE space, emitted in paint order.
+/// Mirrors the canonical TS `SceneShape` (scene/types.ts —
+/// INTEGRATION-SCENE ruling 1): rects carry `width` / `height` and
+/// a `role` (`"flat"` / `"sky"` / `"ground"`), the sun circle
+/// carries role `"sun"`, and the colour field is `fill`.
+/// `rect`: (x, y) is the top-left corner. `circle`: (cx, cy) is
+/// the centre.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum BackgroundShape {
+    #[serde(rename_all = "camelCase")]
+    Rect {
+        role: String,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        fill: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Circle {
+        role: String,
+        cx: f32,
+        cy: f32,
+        r: f32,
+        fill: String,
+    },
+}
+
+/// One cast member after placement: stage-space outlines and
+/// joints (the body-space [`CharacterRig`] fields, transformed by
+/// the placement law), the scene ground line, and the member's
+/// stage-space bbox. `character` is the RESOLVED spec the member
+/// was assembled from (INTEGRATION-SCENE ruling 2 — the TS
+/// `PlacedCharacter.character` mirror): renderers use it as the
+/// paint source; placement never writes stage coordinates into it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacedMember {
+    pub id: String,
+    pub character: CharacterSpec,
+    pub outlines: crate::character::CharacterOutlines,
+    pub joints: crate::character::CharacterJoints,
+    /// Always the scene's `ground_line_y` (placement law).
+    pub ground_y: f32,
+    pub bbox: BBox,
+}
+
+/// The assembled scene: everything a renderer needs, in stage
+/// space.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneRig {
+    pub name: String,
+    pub stage: StageSpec,
+    pub ground_line_y: f32,
+    /// Background geometry in paint order (see header).
+    pub background: Vec<BackgroundShape>,
+    /// Cast members in authored order (later = in front).
+    pub members: Vec<PlacedMember>,
+    /// `"background"` first, then member ids in authored order.
+    pub draw_order: Vec<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Preset + pose resolution (see the LIMITS section in the header)
+// ---------------------------------------------------------------------------
+
+/// Build the `CharacterSpec` for one of the six built-in preset
+/// ids, mirroring the TS preset registry's part combinations.
+/// Returns `None` for an unknown id. The kid torso's `width_top`
+/// is set to the TS registry value 0.40 (see the header).
+pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
+    fn spec(
+        name: &str,
+        head: HeadType,
+        torso: TorsoType,
+        arm: ArmType,
+        hand: HandType,
+        leg: LegType,
+        foot: Option<FootType>,
+    ) -> CharacterSpec {
+        let mut torso_spec = TorsoSpec::new(torso);
+        if torso == TorsoType::Kid {
+            // TS registry kid widthTop is 0.40; TorsoSpec::new
+            // hardcodes the TORSO-batch fixture's 0.42 (see header).
+            torso_spec.width_top = 0.40;
+        }
+        CharacterSpec {
+            name: name.to_string(),
+            head: HeadSpec::new(head),
+            torso: torso_spec,
+            arm_left: ArmSpec::new(arm, ArmSide::Left),
+            arm_right: ArmSpec::new(arm, ArmSide::Right),
+            hand_left: Some(HandSpec::new(hand)),
+            hand_right: Some(HandSpec::new(hand)),
+            leg_left: LegSpec::new(leg, LegSide::Left),
+            leg_right: LegSpec::new(leg, LegSide::Right),
+            foot_left: foot.map(FootSpec::new),
+            foot_right: foot.map(FootSpec::new),
+            palette: None,
+        }
+    }
+
+    match id {
+        "regular-adult" => Some(spec(
+            id,
+            HeadType::Round,
+            TorsoType::Regular,
+            ArmType::Regular,
+            HandType::Round,
+            LegType::Regular,
+            None,
+        )),
+        "kid" => Some(spec(
+            id,
+            HeadType::Round,
+            TorsoType::Kid,
+            ArmType::Kid,
+            HandType::KidRound,
+            LegType::Kid,
+            None,
+        )),
+        "elder" => Some(spec(
+            id,
+            HeadType::OvalTall,
+            TorsoType::Slim,
+            ArmType::ElderThin,
+            HandType::Round,
+            LegType::ElderThin,
+            None,
+        )),
+        "broad-worker" => Some(spec(
+            id,
+            HeadType::Round,
+            TorsoType::Broad,
+            ArmType::Muscular,
+            HandType::Round,
+            LegType::Muscular,
+            Some(FootType::Shoe),
+        )),
+        "round-belly-dad" => Some(spec(
+            id,
+            HeadType::Round,
+            TorsoType::RoundBelly,
+            ArmType::Regular,
+            HandType::Round,
+            LegType::Regular,
+            None,
+        )),
+        "tall-slim" => Some(spec(
+            id,
+            HeadType::Long,
+            TorsoType::Slim,
+            ArmType::Long,
+            HandType::Long,
+            LegType::Long,
+            None,
+        )),
+        _ => None,
+    }
+}
+
+/// Build the `CharacterPose` for a pose id, mirroring the TS pose
+/// library (`rest`, `wave-right`, `step`, `sit-prep`, `think`;
+/// SCREAMING_SNAKE aliases accepted). Returns `None` for an
+/// unknown id.
+pub fn resolve_pose(id: &str) -> Option<CharacterPose> {
+    fn pose(
+        arm_left: (f32, f32),
+        arm_right: (f32, f32),
+        leg_left: (f32, f32),
+        leg_right: (f32, f32),
+        torso_bend: f32,
+        torso_lean: f32,
+    ) -> CharacterPose {
+        CharacterPose {
+            arm_left: ArmPose {
+                shoulder_angle: arm_left.0,
+                elbow_bend: arm_left.1,
+            },
+            arm_right: ArmPose {
+                shoulder_angle: arm_right.0,
+                elbow_bend: arm_right.1,
+            },
+            leg_left: LegPose {
+                hip_angle: leg_left.0,
+                knee_bend: leg_left.1,
+            },
+            leg_right: LegPose {
+                hip_angle: leg_right.0,
+                knee_bend: leg_right.1,
+            },
+            torso_bend,
+            torso_lean,
+        }
+    }
+
+    match id {
+        "rest" | "REST" => Some(rest_pose()),
+        // TS poses.ts WAVE_RIGHT_POSE: right arm -150 / -15.
+        "wave-right" | "WAVE_RIGHT" => Some(pose(
+            (10.0, 8.0),
+            (-150.0, -15.0),
+            (8.0, 0.0),
+            (8.0, 0.0),
+            0.0,
+            0.0,
+        )),
+        // TS poses.ts STEP_POSE: left leg 18/25, right leg -6/10,
+        // arms counter-swung, torso bend 0.04.
+        "step" | "STEP" => Some(pose(
+            (2.0, 6.0),
+            (26.0, 14.0),
+            (18.0, 25.0),
+            (-6.0, 10.0),
+            0.04,
+            0.0,
+        )),
+        "sit-prep" | "SIT_PREP" => Some(pose(
+            (18.0, 12.0),
+            (18.0, 12.0),
+            (80.0, 85.0),
+            (80.0, 85.0),
+            0.1,
+            0.0,
+        )),
+        "think" | "THINK" => Some(pose(
+            (12.0, 30.0),
+            (40.0, 105.0),
+            (8.0, 0.0),
+            (8.0, 0.0),
+            0.05,
+            0.0,
+        )),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Assembly
+// ---------------------------------------------------------------------------
+
+/// Background shapes for a scene, in paint order (see header).
+fn background_shapes(spec: &SceneSpec) -> Vec<BackgroundShape> {
+    let w = spec.stage.width;
+    let h = spec.stage.height;
+    match &spec.background {
+        BackgroundSpec::Flat { colour } => vec![BackgroundShape::Rect {
+            role: "flat".to_string(),
+            x: 0.0,
+            y: 0.0,
+            width: w,
+            height: h,
+            fill: colour.clone(),
+        }],
+        BackgroundSpec::Horizon {
+            sky,
+            ground,
+            horizon_y,
+            sun,
+        } => {
+            let mut shapes = vec![
+                BackgroundShape::Rect {
+                    role: "sky".to_string(),
+                    x: 0.0,
+                    y: 0.0,
+                    width: w,
+                    height: *horizon_y,
+                    fill: sky.clone(),
+                },
+                BackgroundShape::Rect {
+                    role: "ground".to_string(),
+                    x: 0.0,
+                    y: *horizon_y,
+                    width: w,
+                    height: h - *horizon_y,
+                    fill: ground.clone(),
+                },
+            ];
+            if let Some(sun) = sun {
+                shapes.push(BackgroundShape::Circle {
+                    role: "sun".to_string(),
+                    cx: sun.x,
+                    cy: sun.y,
+                    r: sun.r,
+                    fill: sun.colour.clone(),
+                });
+            }
+            shapes
+        }
+    }
+}
+
+/// Place one body-space point by the placement law.
+///
+/// The translation is computed in f64 and only the RESULT is
+/// stored as f32: the ground snap is exact by construction
+/// (`ty = ground_line_y - s * rig.ground_y`, so the ground point's
+/// placed y IS `ground_line_y`), and computing `ty` in f32 would
+/// round it off the line by up to an f32 ulp at stage magnitudes
+/// (~1.2e-4 at 1500) — larger than the 1e-6 ground-contact gate
+/// (PARITY-SCENE section 4). With the f64 translation, a body point
+/// whose y equals `rig.ground_y` lands on the line exactly.
+fn place_point(p: Point, tx: f64, ty: f64, mirror: f64, scale: f64) -> Point {
+    Point::new(
+        (tx + mirror * scale * p.x as f64) as f32,
+        (ty + scale * p.y as f64) as f32,
+    )
+}
+
+fn place_outline(outline: &[Point], tx: f64, ty: f64, mirror: f64, scale: f64) -> Vec<Point> {
+    outline
+        .iter()
+        .map(|p| place_point(*p, tx, ty, mirror, scale))
+        .collect()
+}
+
+/// Resolve + assemble + place one cast member.
+fn place_member(spec: &SceneSpec, member: &CastMember) -> PlacedMember {
+    let character = match &member.character {
+        CharacterRef::Preset(id) => resolve_preset(id).unwrap_or_else(|| {
+            panic!("scene '{}': unknown character preset id '{id}'", spec.name)
+        }),
+        CharacterRef::Inline(inline) => (**inline).clone(),
+    };
+    let pose = match &member.pose {
+        None => rest_pose(),
+        Some(PoseRefOwned::Inline(inline)) => *inline,
+        Some(PoseRefOwned::Id(id)) => resolve_pose(id).unwrap_or_else(|| {
+            panic!("scene '{}': unknown pose id '{id}'", spec.name)
+        }),
+    };
+
+    let rig: CharacterRig = assemble_character(&character, &pose);
+    let scale = member.scale.unwrap_or(1.0) as f64;
+    let mirror = match member.facing.unwrap_or_default() {
+        Facing::Left => -1.0,
+        Facing::Right => 1.0,
+    };
+    // f64 translation (see place_point): the snap stays exact.
+    let tx = member.x as f64;
+    let ty = spec.ground_line_y as f64 - scale * rig.ground_y as f64;
+    let place = |outline: &[Point]| place_outline(outline, tx, ty, mirror, scale);
+    let place_opt = |outline: &Option<Vec<Point>>| {
+        outline.as_ref().map(|o| place(o))
+    };
+    let jp = |p: Point| place_point(p, tx, ty, mirror, scale);
+    let j = rig.joints;
+
+    let outlines = crate::character::CharacterOutlines {
+        torso: place(&rig.outlines.torso),
+        head: place(&rig.outlines.head),
+        arm_left: place(&rig.outlines.arm_left),
+        arm_right: place(&rig.outlines.arm_right),
+        hand_left: place(&rig.outlines.hand_left),
+        hand_right: place(&rig.outlines.hand_right),
+        leg_left: place(&rig.outlines.leg_left),
+        leg_right: place(&rig.outlines.leg_right),
+        foot_left: place_opt(&rig.outlines.foot_left),
+        foot_right: place_opt(&rig.outlines.foot_right),
+    };
+
+    // Stage-space bbox over all placed outlines.
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut absorb = |outline: &[Point]| {
+        for p in outline {
+            min_x = min_x.min(p.x);
+            min_y = min_y.min(p.y);
+            max_x = max_x.max(p.x);
+            max_y = max_y.max(p.y);
+        }
+    };
+    absorb(&outlines.torso);
+    absorb(&outlines.head);
+    absorb(&outlines.arm_left);
+    absorb(&outlines.arm_right);
+    absorb(&outlines.hand_left);
+    absorb(&outlines.hand_right);
+    absorb(&outlines.leg_left);
+    absorb(&outlines.leg_right);
+    if let Some(foot) = &outlines.foot_left {
+        absorb(foot);
+    }
+    if let Some(foot) = &outlines.foot_right {
+        absorb(foot);
+    }
+
+    PlacedMember {
+        id: member.id.clone(),
+        character,
+        outlines,
+        joints: crate::character::CharacterJoints {
+            neck: jp(j.neck),
+            shoulder_l: jp(j.shoulder_l),
+            shoulder_r: jp(j.shoulder_r),
+            elbow_l: jp(j.elbow_l),
+            elbow_r: jp(j.elbow_r),
+            wrist_l: jp(j.wrist_l),
+            wrist_r: jp(j.wrist_r),
+            hand_anchor_l: jp(j.hand_anchor_l),
+            hand_anchor_r: jp(j.hand_anchor_r),
+            hip_l: jp(j.hip_l),
+            hip_r: jp(j.hip_r),
+            knee_l: jp(j.knee_l),
+            knee_r: jp(j.knee_r),
+            ankle_l: jp(j.ankle_l),
+            ankle_r: jp(j.ankle_r),
+            foot_anchor_l: jp(j.foot_anchor_l),
+            foot_anchor_r: jp(j.foot_anchor_r),
+        },
+        ground_y: spec.ground_line_y,
+        bbox: BBox {
+            min: Point::new(min_x, min_y),
+            max: Point::new(max_x, max_y),
+        },
+    }
+}
+
+/// Assemble a complete scene rig from `spec`.
+///
+/// Pure composition: background shapes from the background spec,
+/// and each cast member resolved (preset id or inline spec; pose
+/// id or inline pose), assembled in body space by
+/// `character::assemble_character`, then placed by the canonical
+/// placement law (see the module header). Panics with a named
+/// error on an unknown preset or pose id (mirroring the TS
+/// registries, which throw).
+pub fn assemble_scene(spec: &SceneSpec) -> SceneRig {
+    let members: Vec<PlacedMember> =
+        spec.cast.iter().map(|m| place_member(spec, m)).collect();
+
+    let mut draw_order = vec!["background".to_string()];
+    draw_order.extend(spec.cast.iter().map(|m| m.id.clone()));
+
+    SceneRig {
+        name: spec.name.clone(),
+        stage: spec.stage,
+        ground_line_y: spec.ground_line_y,
+        background: background_shapes(spec),
+        members,
+        draw_order,
+    }
+}

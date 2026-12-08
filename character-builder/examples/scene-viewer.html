@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — SCENE viewer
+  UNVERIFIED — CI pending
+
+  The human visual gate for SPEC-SCENE.md (Batch 8). Renders BOTH
+  authored example scenes on the true 9:16 stage (1080 x 1920 stage
+  units, scaled to fit the viewport):
+
+    1. first-meeting — horizon bg (sky #BFE7FF, ground #8ED081,
+       horizonY = groundLineY = 1500, sun at (880, 260) r 90 #FFD93D);
+       cast: 'adult' (regular-adult) at x 340 in WAVE_RIGHT,
+       'kid' (kid) at x 700 in REST, facing LEFT.
+    2. worker-at-dawn — horizon bg (sky #FFE3B3, ground #B08968,
+       horizonY = groundLineY = 1450, no sun);
+       cast: 'worker' (broad-worker, shoe feet) at x 540 in STEP.
+
+  Scene law (SPEC-SCENE.md): stage space origin top-left, +x right,
+  +y DOWN. Placement is EXACT: for each cast member,
+  rig = assembleCharacter(character, pose), and every body point p
+  maps to stage space as
+      stage = (x + m * s * p.x,  groundLineY - s * rig.groundY + s * p.y)
+  with scale s (default 1) and mirror m = -1 when facing 'left'
+  (+1 otherwise) — so the member's own groundY lands EXACTLY on the
+  scene groundLineY at stage x, whatever its pose or footwear.
+  Facing mirrors outlines AND joints (x only). Draw order: background
+  first, then cast in authored order (later members in front).
+
+  Character assembly is the contact-sheet inline approach
+  (examples/character-contact-sheet.html): all part samplers are
+  inline copies of the canonical batch formulas (HEAD fix-round
+  factors, TORSO spine/profile rulings, ARMS/LEGS FK + taper, HANDS
+  centre law, FEET superellipse + sole clamp); parts are placed only
+  through their own anchors; draw order legs, feet, torso, arms,
+  hands, head. Visual review only — the parity contract lives in src/.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>storyforge — Scene Viewer (first-meeting / worker-at-dawn)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #14171c; color: #e8ebf0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }
+  p.sub { margin: 0 0 16px; color: #9aa3b2; font-size: 13px; text-align: center; max-width: 640px; }
+  .switcher { display: flex; gap: 8px; margin-bottom: 16px; }
+  .switcher button {
+    padding: 8px 18px; font-size: 14px; font-weight: 600;
+    background: #20242c; color: #e8ebf0;
+    border: 1px solid #333a46; border-radius: 8px; cursor: pointer;
+  }
+  .switcher button.active { background: #3f5a80; border-color: #5b8c5a; }
+  .stage-wrap {
+    position: relative;
+    height: min(92vh, 960px);
+    aspect-ratio: 9 / 16;
+    border: 1px solid #333a46; border-radius: 10px; overflow: hidden;
+    background: #20242c;
+  }
+  .stage-wrap canvas { width: 100%; height: 100%; display: block; }
+  .cast-label {
+    position: absolute; transform: translate(-50%, -100%);
+    padding: 2px 10px; border-radius: 999px;
+    background: rgba(20, 23, 28, 0.78); color: #e8ebf0;
+    font-size: 13px; font-weight: 600; white-space: nowrap;
+    pointer-events: none;
+  }
+  p.caption { margin: 12px 0 0; color: #9aa3b2; font-size: 13px; text-align: center; max-width: 640px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<h1>Scene viewer — SPEC-SCENE example scenes</h1>
+<p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · green line = scene groundLineY, every character ground-snapped onto it exactly · UNVERIFIED — CI pending</p>
+<div class="switcher">
+  <button id="btn-first-meeting" class="active" type="button">First Meeting</button>
+  <button id="btn-worker-at-dawn" type="button">Worker at Dawn</button>
+</div>
+<div class="stage-wrap" id="stageWrap">
+  <canvas id="stageCanvas"></canvas>
+</div>
+<p class="caption" id="sceneCaption"></p>
+
+<script type="module">
+import * as THREE from 'three';
+
+const INK = '#1a1d24';
+const GROUND = '#8be08b';
+const SKIN = '#d9a066';
+const rad = (deg) => (deg * Math.PI) / 180;
+const dirFromDown = (deg) => ({ x: Math.sin(rad(deg)), y: Math.cos(rad(deg)) });
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// =====================================================================
+// Part type tables (EFFECTIVE values — registry defaults, consumed
+// directly by the samplers; multipliers were applied at creation).
+// Inline copies of the canonical formulas, as in the contact sheets.
+// =====================================================================
+
+// HEAD (SPEC-HEAD, fix-round canonical factors; radius 60 default).
+const HEAD_BASE = {
+  'round':        (c, s) => [c, s],
+  'oval-tall':    (c, s) => [c * 0.85, s * 1.20],
+  'wide-flat':    (c, s) => [c * 1.20, s * 0.80],
+  'round-square': (c, s) => {
+    const e = 2 / 3.5;
+    return [Math.sign(c) * Math.pow(Math.abs(c), e), Math.sign(s) * Math.pow(Math.abs(s), e)];
+  },
+  'pear':         (c, s) => [c * 0.95 * (1 + 0.22 * s), s * 1.10],
+  'long':         (c, s) => [c * 0.70, s * 1.35],
+};
+function sampleHeadOutline(typeId, radius = 60, segments = 64) {
+  const base = HEAD_BASE[typeId];
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const [bx, by] = base(Math.cos(a), Math.sin(a));
+    pts.push({ x: bx * radius, y: by * radius });
+  }
+  return pts;
+}
+
+// TORSO (SPEC-TORSO + INTEGRATION-TORSO rulings): spine is the
+// quadratic Bezier P0 (0,0), P1 (bend*L + lean*L/2, L/2), P2 (lean*L, L);
+// halfWidth(t) = L/2 * lerp(widthTop, widthBottom, t) * m(t), m piecewise
+// top -> waist (t=0.55) -> bottom; round-belly adds its gaussian.
+const TORSO_TYPES = {
+  'slim':        { length: 135, widthTop: 0.38, widthBottom: 0.30, mult: [0.85, 0.80, 0.85] },
+  'regular':     { length: 130, widthTop: 0.42, widthBottom: 0.34, mult: [1.00, 0.92, 0.95] },
+  'broad':       { length: 132, widthTop: 0.52, widthBottom: 0.40, mult: [1.25, 1.05, 1.05] },
+  'round-belly': { length: 130, widthTop: 0.40, widthBottom: 0.36, mult: [0.95, 1.35, 1.00], belly: true },
+  'athletic':    { length: 138, widthTop: 0.50, widthBottom: 0.32, mult: [1.20, 0.78, 0.90] },
+  'kid':         { length: 85,  widthTop: 0.40, widthBottom: 0.34, mult: [0.95, 0.95, 0.95] },
+};
+function spinePoint(torso, bend, lean, t) {
+  const L = torso.length;
+  const cx = bend * L + (lean * L) / 2, cy = L / 2, u = 1 - t;
+  return { x: 2 * u * t * cx + t * t * lean * L, y: 2 * u * t * cy + t * t * L };
+}
+function profileMult(torso, t) {
+  const [top, waist, bottom] = torso.mult;
+  if (torso.belly) {
+    const base = lerp(top, bottom, t);
+    const amplitude = 1.35 - lerp(top, bottom, 0.62);
+    return base + amplitude * Math.exp(-(((t - 0.62) ** 2) / (2 * 0.13 ** 2)));
+  }
+  return t <= 0.55 ? lerp(top, waist, t / 0.55) : lerp(waist, bottom, (t - 0.55) / 0.45);
+}
+function torsoHalfWidth(torso, t) {
+  return (lerp(torso.widthTop, torso.widthBottom, t) * profileMult(torso, t) * torso.length) / 2;
+}
+function sampleTorsoOutline(torso, bend, lean, segments = 64) {
+  const half = segments / 2, pts = [];
+  for (let i = 0; i < half; i++) {
+    const t = i / (half - 1), s = spinePoint(torso, bend, lean, t);
+    pts.push({ x: s.x - torsoHalfWidth(torso, t), y: s.y });
+  }
+  for (let i = 0; i < half; i++) {
+    const t = 1 - i / (half - 1), s = spinePoint(torso, bend, lean, t);
+    pts.push({ x: s.x + torsoHalfWidth(torso, t), y: s.y });
+  }
+  return pts;
+}
+function torsoAnchors(torso, bend, lean) {
+  const top = spinePoint(torso, bend, lean, 0);
+  const bot = spinePoint(torso, bend, lean, 1);
+  return {
+    neck: top,
+    shoulderL: { x: top.x - torsoHalfWidth(torso, 0), y: top.y },
+    shoulderR: { x: top.x + torsoHalfWidth(torso, 0), y: top.y },
+    hipL: { x: bot.x - torsoHalfWidth(torso, 1), y: bot.y },
+    hipR: { x: bot.x + torsoHalfWidth(torso, 1), y: bot.y },
+  };
+}
+
+// ARM (SPEC-ARMS): FK dirUpper = angle A, dirFore = A + B (both from
+// +y down); taper 1.0 -> 0.88 (elbow) -> 0.62 (wrist); outline =
+// segments + 2 points with wrist/shoulder caps; handAnchor = wrist +
+// dirFore * 6. Local +x outward; the LEFT arm mirrors at attach.
+const ARM_TYPES = {
+  'slim':       { upper: 78,    fore: 70,   thickness: 6.75 },
+  'regular':    { upper: 78,    fore: 70,   thickness: 9 },
+  'long':       { upper: 92.04, fore: 80.5, thickness: 8.1 },
+  'muscular':   { upper: 76.44, fore: 66.5, thickness: 13.05 },
+  'kid':        { upper: 54,    fore: 46,   thickness: 7.65 },
+  'elder-thin': { upper: 75.66, fore: 66.5, thickness: 5.85 },
+};
+function armJoints(type, pose) {
+  const dirUpper = dirFromDown(pose.shoulderAngle);
+  const dirFore = dirFromDown(pose.shoulderAngle + pose.elbowBend);
+  const shoulder = { x: 0, y: 0 };
+  const elbow = { x: dirUpper.x * type.upper, y: dirUpper.y * type.upper };
+  const wrist = { x: elbow.x + dirFore.x * type.fore, y: elbow.y + dirFore.y * type.fore };
+  const handAnchor = { x: wrist.x + dirFore.x * 6, y: wrist.y + dirFore.y * 6 };
+  return { shoulder, elbow, wrist, handAnchor, dirUpper, dirFore };
+}
+function sampleArmOutline(type, pose, segments = 64) {
+  const j = armJoints(type, pose);
+  const Lt = type.upper + type.fore, n = segments / 2, left = [], right = [];
+  const sElbow = type.upper / Lt;
+  const taper = (s) => (s <= sElbow ? lerp(1, 0.88, s / sElbow) : lerp(0.88, 0.62, (s - sElbow) / (1 - sElbow)));
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt;
+    let p, dir;
+    if (d <= type.upper) { p = { x: j.dirUpper.x * d, y: j.dirUpper.y * d }; dir = j.dirUpper; }
+    else { const r = d - type.upper; p = { x: j.elbow.x + j.dirFore.x * r, y: j.elbow.y + j.dirFore.y * r }; dir = j.dirFore; }
+    const hw = type.thickness * taper(s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwW = type.thickness * 0.62;
+  const wristCap = { x: j.wrist.x + j.dirFore.x * hwW, y: j.wrist.y + j.dirFore.y * hwW };
+  const shoulderCap = { x: -j.dirUpper.x * type.thickness, y: -j.dirUpper.y * type.thickness };
+  return { outline: [...left, wristCap, ...right.reverse(), shoulderCap], joints: j };
+}
+
+// HAND (SPEC-HANDS): grown along the forearm — hand-local origin at
+// the hand anchor, +y along dirFore, centre (0, size * 0.72) so the
+// hand overlaps the wrist; outline point mapped into arm space as
+// anchor + perpLeft(dirFore) * p.x + dirFore * p.y.
+const HAND_TYPES = {
+  'round':     { size: 13, fx: 1.00, fy: 1.00 },
+  'kid-round': { size: 10, fx: 1.00, fy: 1.00 },
+  'long':      { size: 13, fx: 0.80, fy: 1.30 },
+};
+function sampleHandOutline(type, segments = 48) {
+  const pts = [], centre = { x: 0, y: type.size * 0.72 };
+  for (let i = 0; i < segments; i++) {
+    const a = (2 * Math.PI * i) / segments;
+    pts.push({ x: centre.x + Math.cos(a) * type.size * type.fx, y: centre.y + Math.sin(a) * type.size * type.fy });
+  }
+  return pts;
+}
+
+// LEG (SPEC-LEGS): FK dirThigh = hipAngle, dirShin = hipAngle -
+// kneeBend (SIGN LAW); taper 1.0 -> 0.85 (knee) -> 0.60 (ankle);
+// outline = segments + 2 with ankle/hip caps; footAnchor = ankle +
+// dirShin * 6. Characters are FOOTLESS by default (SPEC-LEGS law).
+const LEG_TYPES = {
+  'slim':       { thigh: 85,    shin: 82,    thickness: 7.8 },
+  'regular':    { thigh: 85,    shin: 82,    thickness: 10 },
+  'long':       { thigh: 98.6,  shin: 96.76, thickness: 9.2 },
+  'muscular':   { thigh: 83.3,  shin: 78.72, thickness: 14.2 },
+  'kid':        { thigh: 56,    shin: 52,    thickness: 8.5 },
+  'elder-thin': { thigh: 82.45, shin: 78.72, thickness: 6.8 },
+};
+function legJoints(type, pose) {
+  const dirThigh = dirFromDown(pose.hipAngle);
+  const dirShin = dirFromDown(pose.hipAngle - pose.kneeBend); // sign law
+  const hip = { x: 0, y: 0 };
+  const knee = { x: dirThigh.x * type.thigh, y: dirThigh.y * type.thigh };
+  const ankle = { x: knee.x + dirShin.x * type.shin, y: knee.y + dirShin.y * type.shin };
+  const footAnchor = { x: ankle.x + dirShin.x * 6, y: ankle.y + dirShin.y * 6 };
+  return { hip, knee, ankle, footAnchor, dirThigh, dirShin };
+}
+function sampleLegOutline(type, pose, segments = 64) {
+  const j = legJoints(type, pose);
+  const Lt = type.thigh + type.shin, n = segments / 2, left = [], right = [];
+  const sKnee = type.thigh / Lt;
+  const taper = (s) => (s <= sKnee ? lerp(1, 0.85, s / sKnee) : lerp(0.85, 0.60, (s - sKnee) / (1 - sKnee)));
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt;
+    let p, dir;
+    if (d <= type.thigh) { p = { x: j.dirThigh.x * d, y: j.dirThigh.y * d }; dir = j.dirThigh; }
+    else { const r = d - type.thigh; p = { x: j.knee.x + j.dirShin.x * r, y: j.knee.y + j.dirShin.y * r }; dir = j.dirShin; }
+    const hw = type.thickness * taper(s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwA = type.thickness * 0.60;
+  const ankleCap = { x: j.ankle.x + j.dirShin.x * hwA, y: j.ankle.y + j.dirShin.y * hwA };
+  const hipCap = { x: -j.dirThigh.x * type.thickness, y: -j.dirThigh.y * type.thickness };
+  return { outline: [...left, ankleCap, ...right.reverse(), hipCap], joints: j };
+}
+
+// FOOT (SPEC-FEET): superellipse blob clamped at the sole;
+// soleY = height - 4; centre (0.16 * length, soleY - height/2 + 4);
+// rx = 0.60 * length, ry = height * ryFactor. Ground-aligned attach.
+const FOOT_TYPES = {
+  'shoe': { length: 27, height: 12, n: 3.0, ryFactor: 0.55 },
+};
+const ANKLE_DROP = 4;
+function sampleFootOutline(type, segments = 48) {
+  const soleY = type.height - ANKLE_DROP;
+  const cx = 0.16 * type.length, cy = soleY - type.height / 2 + ANKLE_DROP;
+  const rx = 0.60 * type.length, ry = type.height * type.ryFactor;
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const th = (2 * Math.PI * i) / segments;
+    const c = Math.cos(th), s = Math.sin(th);
+    const x = cx + rx * Math.sign(c) * Math.pow(Math.abs(c), 2 / type.n);
+    let y = cy + ry * Math.sign(s) * Math.pow(Math.abs(s), 2 / type.n);
+    if (y > soleY) y = soleY;
+    pts.push({ x, y });
+  }
+  return { pts, soleY };
+}
+
+// =====================================================================
+// Presets (SPEC-ASSEMBLY registry — full CharacterSpecs from the part
+// registries; feet absent = footless, the default law).
+// =====================================================================
+const PRESETS = {
+  'regular-adult': {
+    head: 'round', torso: 'regular', arm: 'regular', hand: 'round', leg: 'regular', foot: null,
+    fills: { torso: '#5b8c5a', arm: '#7a9e46', leg: '#3f5a80' } },
+  'kid': {
+    head: 'round', torso: 'kid', arm: 'kid', hand: 'kid-round', leg: 'kid', foot: null,
+    fills: { torso: '#4ab5a5', arm: '#4ab5a5', leg: '#3f6a80' } },
+  'broad-worker': {
+    head: 'round', torso: 'broad', arm: 'muscular', hand: 'round', leg: 'muscular', foot: 'shoe',
+    fills: { torso: '#8c5a4a', arm: '#b5894a', leg: '#4a4a55' } },
+};
+
+// Poses (SPEC-ASSEMBLY CharacterPose; degrees).
+const POSES = {
+  'REST': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: 10, elbowBend: 8 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'WAVE_RIGHT': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: -150, elbowBend: -15 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'STEP': {
+    armLeft: { shoulderAngle: 2, elbowBend: 6 }, armRight: { shoulderAngle: 26, elbowBend: 14 },
+    legLeft: { hipAngle: 18, kneeBend: 25 }, legRight: { hipAngle: -6, kneeBend: 10 },
+    torsoBend: 0.04, torsoLean: 0,
+  },
+};
+
+// =====================================================================
+// Rendering helpers. SINGLE y-flip boundary: rig/stage space is +y
+// DOWN; v3() is the only place y is negated into Three space.
+// =====================================================================
+const v3 = (x, yDown, z = 0) => new THREE.Vector3(x, -yDown, z);
+
+function shapeFromOutline(outline, fill, outlineColour, map = (p) => p) {
+  const group = new THREE.Group();
+  const shape = new THREE.Shape();
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y);
+    if (i === 0) shape.moveTo(v.x, v.y); else shape.lineTo(v.x, v.y);
+  });
+  shape.closePath();
+  group.add(new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(fill), side: THREE.DoubleSide }),
+  ));
+  const pos = new Float32Array(outline.length * 3);
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y, 0.2);
+    pos.set([v.x, v.y, v.z], i * 3);
+  });
+  const loopGeo = new THREE.BufferGeometry();
+  loopGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  group.add(new THREE.LineLoop(loopGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(outlineColour) })));
+  return group;
+}
+function line(points, colour, z = 0.4) {
+  const geo = new THREE.BufferGeometry().setFromPoints(points.map((p) => v3(p.x, p.y, z)));
+  return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(colour) }));
+}
+function rectOutline(x0, y0, x1, y1) {
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
+
+// Default face (SPEC-HEAD fractions of radius, +y down), scaled by the
+// head outline's own half-extents so it sits on every head type.
+const FACE = { eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11, mouthY: 0.34, mouthHalfW: 0.21, browY: -0.36, browLen: 0.30 };
+function buildHeadGroup(preset, anchors) {
+  const outline = sampleHeadOutline(preset.head, 60);
+  const maxY = Math.max(...outline.map((p) => p.y));
+  const rx = Math.max(...outline.map((p) => Math.abs(p.x)));
+  // Head attach convention: the head's neck anchor (bottom centre of
+  // the outline) lands on the torso neck anchor.
+  const centre = { x: anchors.neck.x, y: anchors.neck.y - maxY };
+  const group = shapeFromOutline(outline, '#FFFFFF', INK, (p) => ({ x: centre.x + p.x, y: centre.y + p.y }));
+  const F = FACE, face = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(rx * F.eyeR, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }));
+    eye.position.copy(v3(centre.x + (side * F.eyeSpacing * rx) / 2, centre.y + F.eyeY * maxY, 0.4));
+    face.add(eye);
+    face.add(line([
+      { x: centre.x + (side * F.eyeSpacing * rx) / 2 - (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
+      { x: centre.x + (side * F.eyeSpacing * rx) / 2 + (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
+    ], INK));
+  }
+  const arcPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = rad(30 + (120 * i) / 16);
+    arcPts.push({
+      x: centre.x + Math.cos(a) * F.mouthHalfW * rx,
+      y: centre.y + F.mouthY * maxY - F.mouthHalfW * rx * 0.35 + Math.sin(a) * F.mouthHalfW * rx,
+    });
+  }
+  face.add(line(arcPts, INK));
+  group.add(face);
+  return group;
+}
+
+// =====================================================================
+// Assembly (SPEC-ASSEMBLY): one preset + one pose -> body-space rig.
+// Body space = torso local space (origin at the neck, +y down).
+// Draw order: legs, feet, torso, arms, hands, head. Returns the group
+// plus the rig's DERIVED groundY (drawn sole line when shod, else the
+// lower ankle) — the scene placement law snaps exactly this onto the
+// scene groundLineY. No ground line is drawn here; the scene owns it.
+// =====================================================================
+function buildCharacterRig(preset, pose) {
+  const body = new THREE.Group();
+  const torso = TORSO_TYPES[preset.torso];
+  const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
+  const legType = LEG_TYPES[preset.leg];
+  const armType = ARM_TYPES[preset.arm];
+  const handType = HAND_TYPES[preset.hand];
+  const footType = preset.foot ? FOOT_TYPES[preset.foot] : null;
+
+  const legBody = {}; // side -> body-space joints (for feet + ground)
+  // Legs first (behind the torso hem), on the hip anchors; left leg
+  // mirrors so local +x stays outward.
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const hip = side === 'left' ? anchors.hipL : anchors.hipR;
+    const legPose = side === 'left' ? pose.legLeft : pose.legRight;
+    const { outline, joints } = sampleLegOutline(legType, legPose);
+    body.add(shapeFromOutline(outline, preset.fills.leg, INK,
+      (p) => ({ x: hip.x + sign * p.x, y: hip.y + p.y })));
+    legBody[side] = {
+      ankle: { x: hip.x + sign * joints.ankle.x, y: hip.y + joints.ankle.y },
+      footAnchor: { x: hip.x + sign * joints.footAnchor.x, y: hip.y + joints.footAnchor.y },
+    };
+  }
+
+  // Feet (opt-in only): ground-aligned at the foot anchor, mirrored
+  // with the leg so the toes point outward; never rotated to the shin.
+  let soleGroundY = -Infinity;
+  if (footType) {
+    const foot = sampleFootOutline(footType);
+    for (const side of ['left', 'right']) {
+      const sign = side === 'left' ? -1 : 1;
+      const fa = legBody[side].footAnchor;
+      body.add(shapeFromOutline(foot.pts, '#7a4a3a', INK,
+        (p) => ({ x: fa.x + sign * p.x, y: fa.y + p.y })));
+      soleGroundY = Math.max(soleGroundY, fa.y + foot.soleY);
+    }
+  }
+
+  // Torso.
+  body.add(shapeFromOutline(
+    sampleTorsoOutline(torso, pose.torsoBend, pose.torsoLean), preset.fills.torso, INK));
+
+  // Arms on the shoulder anchors + hands grown along each forearm.
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const shoulder = side === 'left' ? anchors.shoulderL : anchors.shoulderR;
+    const armPose = side === 'left' ? pose.armLeft : pose.armRight;
+    const { outline, joints } = sampleArmOutline(armType, armPose);
+    const toBody = (p) => ({ x: shoulder.x + sign * p.x, y: shoulder.y + p.y });
+    body.add(shapeFromOutline(outline, preset.fills.arm, INK, toBody));
+    const perp = { x: joints.dirFore.y, y: -joints.dirFore.x }; // perpLeft(dirFore)
+    const handArmSpace = sampleHandOutline(handType).map((p) => ({
+      x: joints.handAnchor.x + perp.x * p.x + joints.dirFore.x * p.y,
+      y: joints.handAnchor.y + perp.y * p.x + joints.dirFore.y * p.y,
+    }));
+    body.add(shapeFromOutline(handArmSpace, SKIN, INK, toBody));
+  }
+
+  // Head last (on top), on the neck anchor.
+  body.add(buildHeadGroup(preset, anchors));
+
+  // Derived ground (SPEC-ASSEMBLY): drawn sole line when shod, else
+  // the lower of the two ankles.
+  const groundY = footType
+    ? soleGroundY
+    : Math.max(legBody.left.ankle.y, legBody.right.ankle.y);
+  return { group: body, groundY };
+}
+
+// =====================================================================
+// Example scenes (SPEC-SCENE.md — authored data, exactly these).
+// =====================================================================
+const SCENES = {
+  'first-meeting': {
+    name: 'first-meeting',
+    stage: { width: 1080, height: 1920 },
+    groundLineY: 1500,
+    background: { kind: 'horizon', sky: '#BFE7FF', ground: '#8ED081', horizonY: 1500,
+      sun: { x: 880, y: 260, r: 90, colour: '#FFD93D' } },
+    cast: [
+      { id: 'adult', character: 'regular-adult', pose: 'WAVE_RIGHT', x: 340 },
+      { id: 'kid', character: 'kid', pose: 'REST', x: 700, facing: 'left' },
+    ],
+    caption: "first-meeting — 'adult' (regular-adult) waves at x 340 · 'kid' at x 700 faces LEFT (whole rig mirrored, toes/face flipped) · both ground-snapped onto groundLineY 1500 · sun at (880, 260) r 90",
+  },
+  'worker-at-dawn': {
+    name: 'worker-at-dawn',
+    stage: { width: 1080, height: 1920 },
+    groundLineY: 1450,
+    background: { kind: 'horizon', sky: '#FFE3B3', ground: '#B08968', horizonY: 1450 },
+    cast: [
+      { id: 'worker', character: 'broad-worker', pose: 'STEP', x: 540 },
+    ],
+    caption: "worker-at-dawn — 'worker' (broad-worker, the one shod preset) mid-STEP at x 540 · drawn sole line snapped onto groundLineY 1450 · dawn horizon, no sun",
+  },
+};
+
+// =====================================================================
+// Scene assembly (SPEC-SCENE placement law).
+// The character group is built in body space through v3(), so its
+// Three-space coords are (p.x, -p.y). Wrapping it in a member group
+// with scale (m*s, s, 1) and position (x, s*rig.groundY - groundLineY)
+// applies the law exactly:
+//   three-x = x + m*s*p.x
+//   three-y = (s*rig.groundY - groundLineY) + s*(-p.y)
+//           = -(groundLineY - s*rig.groundY + s*p.y)  = -stageY  ✓
+// and the ground point (0, rig.groundY) lands on (x, groundLineY).
+// =====================================================================
+function buildScene(spec) {
+  const root = new THREE.Group();
+  const { width: W, height: H } = spec.stage;
+  const bg = spec.background;
+
+  // Background first (draw order): flat = one rect; horizon = sky
+  // rect + ground rect + optional sun circle.
+  const bgGroup = new THREE.Group();
+  bgGroup.position.z = -10;
+  if (bg.kind === 'flat') {
+    bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, H), bg.colour, bg.colour));
+  } else {
+    bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.sky, bg.sky));
+    bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.ground, bg.ground));
+    if (bg.sun) {
+      const sun = new THREE.Mesh(
+        new THREE.CircleGeometry(bg.sun.r, 48),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(bg.sun.colour), side: THREE.DoubleSide }));
+      sun.position.copy(v3(bg.sun.x, bg.sun.y, 1));
+      bgGroup.add(sun);
+    }
+  }
+  root.add(bgGroup);
+
+  // Scene ground line, across the full stage width at groundLineY.
+  const groundLine = line([{ x: 0, y: spec.groundLineY }, { x: W, y: spec.groundLineY }], GROUND, 0.5);
+  root.add(groundLine);
+
+  // Cast in authored order — later members in front (stepped +z).
+  const members = [];
+  spec.cast.forEach((member, i) => {
+    const preset = PRESETS[member.character];
+    const pose = POSES[member.pose ?? 'REST'];
+    const rig = buildCharacterRig(preset, pose);
+    const s = member.scale ?? 1;
+    const m = member.facing === 'left' ? -1 : 1;
+    const holder = new THREE.Group();
+    holder.scale.set(m * s, s, 1);
+    holder.position.set(member.x, s * rig.groundY - spec.groundLineY, (i + 1) * 2);
+    holder.add(rig.group);
+    root.add(holder);
+    members.push({ id: member.id, holder });
+  });
+  return { root, members };
+}
+
+// =====================================================================
+// Stage rendering: ONE renderer on the true 1080 x 1920 stage. The
+// ortho camera frames stage space exactly (centre (540, -960) in
+// Three space after the v3 flip); the canvas backing store is
+// 540 x 960 and CSS scales it to fit — 9:16 at every size.
+// =====================================================================
+const wrap = document.getElementById('stageWrap');
+const canvas = document.getElementById('stageCanvas');
+const caption = document.getElementById('sceneCaption');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(540, 960, false);
+renderer.setPixelRatio(1);
+const camera = new THREE.OrthographicCamera(-540, 540, 960, -960, 0.1, 1000);
+camera.position.set(540, -960, 100);
+camera.lookAt(540, -960, 0);
+
+let currentScene = null;
+function showScene(sceneId) {
+  const spec = SCENES[sceneId];
+  if (currentScene) {
+    currentScene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
+  }
+  wrap.querySelectorAll('.cast-label').forEach((el) => el.remove());
+  const { root, members } = buildScene(spec);
+  currentScene = new THREE.Scene();
+  currentScene.add(root);
+  renderer.render(currentScene, camera);
+
+  // Cast id labels: HTML overlays above each member's head, placed
+  // from the member's placed bounding box (stage coords -> % of the
+  // stage box, which the canvas fills exactly).
+  root.updateMatrixWorld(true);
+  for (const { id, holder } of members) {
+    const box = new THREE.Box3().setFromObject(holder);
+    const centreX = (box.min.x + box.max.x) / 2;
+    const topStageY = -box.max.y; // Three y back to stage y (down)
+    const el = document.createElement('div');
+    el.className = 'cast-label';
+    el.textContent = id;
+    el.style.left = `${(centreX / spec.stage.width) * 100}%`;
+    el.style.top = `${(topStageY / spec.stage.height) * 100}%`;
+    wrap.append(el);
+  }
+  caption.textContent = spec.caption;
+  document.getElementById('btn-first-meeting').classList.toggle('active', sceneId === 'first-meeting');
+  document.getElementById('btn-worker-at-dawn').classList.toggle('active', sceneId === 'worker-at-dawn');
+}
+document.getElementById('btn-first-meeting').addEventListener('click', () => showScene('first-meeting'));
+document.getElementById('btn-worker-at-dawn').addEventListener('click', () => showScene('worker-at-dawn'));
+showScene('first-meeting');
+</script>
+</body>
+</html>

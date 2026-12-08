@@ -365,3 +365,57 @@ jobs:
             character-builder/ts-assembly.json
             character-builder/rust-assembly.json
           if-no-files-found: ignore
+
+  scene-parity:
+    name: SCENE — typecheck, cargo check, joint/bbox parity + exact ground contact + serialize round-trip
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS scene rigs (both example scenes, registry-resolved)
+        run: node scripts/dump_scene.mjs > ts-scene.json
+
+      - name: Cargo check (Rust scene mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust scene rigs
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_scene > ../rust-scene.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixture + exact ground-contact + worker cross-backend gates)
+        run: python3 scripts/compare_scene.py --fixtures tests/fixtures/scene-golden.json --ts ts-scene.json --rust rust-scene.json
+
+      - name: Serialize round-trip gate (both example scenes, TS)
+        run: node scripts/check_scene_roundtrip.mjs
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scene-parity
+          path: |
+            character-builder/ts-scene.json
+            character-builder/rust-scene.json
+          if-no-files-found: ignore
