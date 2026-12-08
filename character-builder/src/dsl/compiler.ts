@@ -1633,10 +1633,15 @@ function insertCameraKey(
 }
 
 /**
- * The prop kinds of SPEC-PROPS + SPEC-PROPS-PLUS (Batch 23),
- * mirroring the props registry (kind -> primitives). The compiler
- * validates `prop` lines against this list; the registry itself
- * is the geometry source of truth.
+ * The prop kinds of SPEC-PROPS + SPEC-PROPS-PLUS (Batch 23) +
+ * SPEC-INTERIORS (Batch 27), mirroring the props registry
+ * (kind -> primitives). The compiler validates `prop` lines
+ * against this list; the registry itself is the geometry
+ * source of truth. (Batch 27 fix round: this hand-kept list
+ * lagged the registry at 15 kinds — the Batch 23 first-run
+ * defect class — and the TS compiler rejected window/rug
+ * placements the registry, the Rust compiler, and every page
+ * table already knew.)
  */
 export const PROP_KINDS = [
   'tree',
@@ -1654,6 +1659,9 @@ export const PROP_KINDS = [
   'flower',
   'umbrella',
   'watering-can',
+  'window',
+  'door',
+  'rug',
 ] as const;
 
 /**
