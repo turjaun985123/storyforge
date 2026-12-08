@@ -1397,7 +1397,7 @@ jobs:
       - name: Generate INLINE gate inputs (4 canonical scripts + 5 episode scripts + 2 error scripts, verbatim from fixtures)
         run: python3 scripts/compare_inline.py --gen inline-inputs
 
-      - name: Parity comparator (extraction harnesses — 2 pages x 9 stories: 4 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
+      - name: Parity comparator (extraction harnesses — 2 pages x 9 stories; 4 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
         # The comparator output is captured to a file for the artifact
         # WITHOUT a pipe: a `| tee` here masked the comparator's exit
         # code in the batch's first run (failures printed, step green).
