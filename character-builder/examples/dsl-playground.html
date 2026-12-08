@@ -29,6 +29,7 @@
     at <t>: <member> place <x> [facing left|right]
     at <t>: <member> move to <x> over <dur> [smooth]
     at <t>: <member> walk to <x> over <dur> cycles <n> [facing left|right]
+    at <t>: <member> jump for <dur> [height <n>]
     at <t>: <member> face left|right
     at <t>: <member> scale <s>
     at <t>: <member> say "<text>" for <dur>
@@ -245,7 +246,7 @@ at 10: kid pose rest in 0.5
       <button class="compile" id="compileBtn" type="button">Compile &amp; Play</button>
       <button class="compile" id="waveBtn" type="button">Load ‘the-wave’</button>
       <button class="compile" id="homeBtn" type="button">Load ‘homecoming’</button>
-      <span class="compile-note">verbs: pose · hold · place · move · walk · face · scale · say · camera set/move/reset — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/prop/cast build a custom scene with props (SPEC-PROPS.md)</span>
+      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/prop/cast build a custom scene with props (SPEC-PROPS.md)</span>
     </div>
     <label>Diagnostics</label>
     <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
@@ -536,6 +537,38 @@ const POSES = {
     legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
     torsoBend: 0.05, torsoLean: 0,
   },
+  // SPEC-POSES-PLUS (Batch 19): six more poses, same values in
+  // every surface's table.
+  'sit': {
+    armLeft: { shoulderAngle: 20, elbowBend: 15 }, armRight: { shoulderAngle: 20, elbowBend: 15 },
+    legLeft: { hipAngle: 85, kneeBend: 90 }, legRight: { hipAngle: 85, kneeBend: 90 },
+    torsoBend: 0.02, torsoLean: 0,
+  },
+  'kneel': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: 10, elbowBend: 8 },
+    legLeft: { hipAngle: 10, kneeBend: 100 }, legRight: { hipAngle: 10, kneeBend: 100 },
+    torsoBend: 0.05, torsoLean: 0,
+  },
+  'crouch': {
+    armLeft: { shoulderAngle: 30, elbowBend: 20 }, armRight: { shoulderAngle: 30, elbowBend: 20 },
+    legLeft: { hipAngle: 55, kneeBend: 75 }, legRight: { hipAngle: 55, kneeBend: 75 },
+    torsoBend: 0.18, torsoLean: 0,
+  },
+  'point-right': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: -90, elbowBend: 0 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'run': {
+    armLeft: { shoulderAngle: -25, elbowBend: 40 }, armRight: { shoulderAngle: 30, elbowBend: 35 },
+    legLeft: { hipAngle: 35, kneeBend: 10 }, legRight: { hipAngle: -30, kneeBend: 60 },
+    torsoBend: 0.12, torsoLean: 0,
+  },
+  'jump': {
+    armLeft: { shoulderAngle: -140, elbowBend: -10 }, armRight: { shoulderAngle: -140, elbowBend: -10 },
+    legLeft: { hipAngle: -15, kneeBend: 35 }, legRight: { hipAngle: -5, kneeBend: 50 },
+    torsoBend: -0.02, torsoLean: 0,
+  },
 };
 
 // =====================================================================
@@ -627,6 +660,7 @@ function resolveTrack(track, member) {
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
     face: undefined,
+    yOff: 0, // SPEC-POSES-PLUS: a key without yOff contributes 0
   };
   return track.keys.map((key) => {
     state = {
@@ -635,6 +669,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
+      yOff: key.yOff !== undefined ? key.yOff : state.yOff,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
   });
@@ -674,6 +709,7 @@ function sampleTrack(resolvedKeys, t) {
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
     face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
+    yOff: lerp(a.yOff, b.yOff, e), // SPEC-POSES-PLUS: lerps exactly like x
   };
 }
 
@@ -684,7 +720,7 @@ function sampleTrack(resolvedKeys, t) {
 // never a stack trace); story is null whenever errors is non-empty
 // (no partial StorySpec). See the header comment for the full law.
 // =====================================================================
-const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'];
+const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease', 'yOff'];
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 
 // '#' starts a comment — except inside a `say` string, where it is
@@ -1336,6 +1372,44 @@ function compileStoryScript(text) {
         return;
       }
 
+      if (verb === 'jump') {
+        // SPEC-POSES-PLUS: at <t>: <member> jump for <dur>
+        // [height <n>] — sugar writing three ordinary yOff keys:
+        // launch {yOff 0, ease 'smooth'} at t, apex {yOff -height,
+        // ease 'smooth'} at t + dur/2, landing {yOff 0} at
+        // t + dur. Default height 90. The keys merge/conflict on
+        // the yOff field like any other field (addKeyFields law);
+        // marked generated like the move/walk expansions.
+        if (args[0] !== 'for') {
+          err(line, `malformed 'jump' — expected: jump for <dur> [height <n>]`);
+          return;
+        }
+        const dur = parseNum(args[1], line, 'jump duration');
+        if (dur === null) return;
+        let height = 90;
+        let rest = args.slice(2);
+        if (rest[0] === 'height') {
+          const h = parseNum(rest[1], line, 'jump height');
+          if (h === null) return;
+          height = h;
+          rest = rest.slice(2);
+        }
+        if (rest.length && rest[0] !== 'smooth') {
+          err(line, `unexpected token(s) after jump statement: ${rest.join(' ')}`);
+          return;
+        }
+        if (dur <= 0) { err(line, `'jump' duration must be > 0, got ${dur}`); return; }
+        if (height <= 0) { err(line, `'jump' height must be > 0, got ${height}`); return; }
+        if (duration !== null && t + dur > duration + 1e-9) {
+          err(line, `'jump' ends at t=${t + dur}, past the story duration ${duration}`);
+          return;
+        }
+        addKeyFields(memberId, t, { yOff: 0, ease: 'smooth' }, line, true);
+        addKeyFields(memberId, t + dur / 2, { yOff: -height, ease: 'smooth' }, line, true);
+        addKeyFields(memberId, t + dur, { yOff: 0 }, line, true);
+        return;
+      }
+
       if (verb === 'face') {
         const f = parseFacing(args[0], line);
         if (f === null) return;
@@ -1355,8 +1429,8 @@ function compileStoryScript(text) {
       }
 
       err(line, verb === undefined
-        ? `missing verb after member '${memberId}' (verbs: pose, hold, place, move, walk, face, scale, say)`
-        : `unknown verb '${verb}' (verbs: pose, hold, place, move, walk, face, scale, say)`);
+        ? `missing verb after member '${memberId}' (verbs: pose, hold, place, move, walk, jump, face, scale, say)`
+        : `unknown verb '${verb}' (verbs: pose, hold, place, move, walk, jump, face, scale, say)`);
       return;
     }
 
@@ -1469,7 +1543,7 @@ function makeSampler(story) {
       const keys = resolved.get(member.id);
       if (!keys) return member;
       const s = sampleTrack(keys, tc);
-      const sampled = { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+      const sampled = { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing, yOff: s.yOff };
       // SPEC-EXPRESSIONS: the active face rides the sampled member
       // only once a face key has taken effect; before that the
       // member carries no face and the renderer uses the
@@ -2027,7 +2101,10 @@ function buildScene(spec) {
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();
     holder.scale.set(m * s, s, 1);
-    holder.position.set(member.x, s * rig.groundY - spec.groundLineY, (i + 1) * 2);
+    // SPEC-POSES-PLUS: the ground point lands at groundLineY +
+    // yOff (stage px, unscaled); yOff < 0 is airborne. Three space
+    // negates y, hence the subtraction here.
+    holder.position.set(member.x, s * rig.groundY - spec.groundLineY - (member.yOff ?? 0), (i + 1) * 2);
     holder.add(rig.group);
     root.add(holder);
     members.push({ id: member.id, holder });

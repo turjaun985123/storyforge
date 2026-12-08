@@ -562,7 +562,9 @@ const PRESETS = {
 };
 
 // Poses (SPEC-ASSEMBLY CharacterPose; degrees). Kebab-case ids are
-// the pose library's canonical ids.
+// the pose library's canonical ids. Batch 19 (SPEC-POSES-PLUS)
+// appended six more — pose lists are append-only, existing values
+// never move: sit, kneel, crouch, point-right, run, jump.
 const POSES = {
   'rest': {
     armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: 10, elbowBend: 8 },
@@ -588,6 +590,40 @@ const POSES = {
     armLeft: { shoulderAngle: 12, elbowBend: 30 }, armRight: { shoulderAngle: 40, elbowBend: 105 },
     legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
     torsoBend: 0.05, torsoLean: 0,
+  },
+  // Batch 19 (SPEC-POSES-PLUS) additions — values identical in both
+  // backends' pose libraries.
+  'sit': {
+    armLeft: { shoulderAngle: 20, elbowBend: 15 }, armRight: { shoulderAngle: 20, elbowBend: 15 },
+    legLeft: { hipAngle: 85, kneeBend: 90 }, legRight: { hipAngle: 85, kneeBend: 90 },
+    torsoBend: 0.02, torsoLean: 0,
+  },
+  'kneel': {
+    // Thigh near-vertical, shin folded back along the ground:
+    // ankle y == knee y, so the derived ground law still holds.
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: 10, elbowBend: 8 },
+    legLeft: { hipAngle: 10, kneeBend: 100 }, legRight: { hipAngle: 10, kneeBend: 100 },
+    torsoBend: 0.05, torsoLean: 0,
+  },
+  'crouch': {
+    armLeft: { shoulderAngle: 30, elbowBend: 20 }, armRight: { shoulderAngle: 30, elbowBend: 20 },
+    legLeft: { hipAngle: 55, kneeBend: 75 }, legRight: { hipAngle: 55, kneeBend: 75 },
+    torsoBend: 0.18, torsoLean: 0,
+  },
+  'point-right': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: -90, elbowBend: 0 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'run': {
+    armLeft: { shoulderAngle: -25, elbowBend: 40 }, armRight: { shoulderAngle: 30, elbowBend: 35 },
+    legLeft: { hipAngle: 35, kneeBend: 10 }, legRight: { hipAngle: -30, kneeBend: 60 },
+    torsoBend: 0.12, torsoLean: 0,
+  },
+  'jump': {
+    armLeft: { shoulderAngle: -140, elbowBend: -10 }, armRight: { shoulderAngle: -140, elbowBend: -10 },
+    legLeft: { hipAngle: -15, kneeBend: 35 }, legRight: { hipAngle: -5, kneeBend: 50 },
+    torsoBend: -0.02, torsoLean: 0,
   },
 };
 
@@ -669,6 +705,11 @@ const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref])
 // Resolve a track's keys to FULL states against the scene member's
 // authored state: missing fields carry forward; the first key falls
 // back to the member's scene state. Ease stays on its own key.
+// EXCEPTION (Batch 19, SPEC-POSES-PLUS): yOff is NOT carried
+// forward — a key without yOff contributes 0, so each resolved key's
+// yOff is exactly its authored yOff ?? 0. (The jump sugar writes
+// explicit 0s on its launch/landing keys; a pose key landing
+// mid-jump therefore grounds the member, by design.)
 function resolveTrack(track, member) {
   let state = {
     pose: resolvePoseRef(member.pose ?? 'rest'),
@@ -683,7 +724,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
     };
-    return { t: key.t, ease: key.ease ?? 'linear', ...state };
+    return { t: key.t, ease: key.ease ?? 'linear', ...state, yOff: key.yOff ?? 0 };
   });
 }
 
@@ -718,6 +759,9 @@ function sampleTrack(resolvedKeys, t) {
     t,
     pose: lerpPose(a.pose, b.pose, e),
     x: lerp(a.x, b.x, e),
+    // yOff lerps exactly like x (SPEC-POSES-PLUS): stage px,
+    // negative = up, with the starting key's ease.
+    yOff: lerp(a.yOff, b.yOff, e),
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
   };
@@ -764,7 +808,7 @@ function sampleTrack(resolvedKeys, t) {
 //     'at' are an error, as are unknown kinds/presets/poses,
 //     duplicate ids, a missing ground, and using both scene forms.
 // =====================================================================
-const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'];
+const KEY_FIELDS = ['pose', 'x', 'yOff', 'scale', 'facing', 'ease'];
 const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 
 // '#' starts a comment — except inside a `say` string, where it is
@@ -1551,7 +1595,7 @@ function makeSampler(story) {
       const keys = resolved.get(member.id);
       if (!keys) return member;
       const s = sampleTrack(keys, tc);
-      return { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+      return { ...member, pose: s.pose, x: s.x, yOff: s.yOff, scale: s.scale, facing: s.facing };
     });
     // Active dialogue at t (SPEC-DIALOGUE): start <= t < start +
     // duration, in story order. Rendering only — geometry untouched.
@@ -1986,7 +2030,10 @@ function buildCharacterRig(preset, pose) {
 // The character group is built in body space through v3(), so its
 // Three-space coords are (p.x, -p.y). Wrapping it in a member group
 // with scale (m*s, s, 1) and position (x, s*rig.groundY -
-// groundLineY) applies the law exactly.
+// groundLineY) applies the law exactly. Batch 19 (SPEC-POSES-PLUS):
+// the sampled member's yOff shifts the ground point to
+// groundLineY + yOff in stage space — Three-space y is negated, so
+// the holder's y subtracts yOff (yOff < 0 lifts the member).
 // =====================================================================
 function buildScene(spec) {
   const root = new THREE.Group();
@@ -2036,7 +2083,7 @@ function buildScene(spec) {
     const m = member.facing === 'left' ? -1 : 1;
     const holder = new THREE.Group();
     holder.scale.set(m * s, s, 1);
-    holder.position.set(member.x, s * rig.groundY - spec.groundLineY, (i + 1) * 2);
+    holder.position.set(member.x, s * rig.groundY - spec.groundLineY - (member.yOff ?? 0), (i + 1) * 2);
     holder.add(rig.group);
     root.add(holder);
     members.push({ id: member.id, holder });

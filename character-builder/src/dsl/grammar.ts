@@ -5,8 +5,9 @@
  *
  * Source of truth: SPEC-DSL.md (v0.1 grammar + compilation law),
  * SPEC-DSL-V02.md (v0.2 additive syntax), SPEC-DIALOGUE.md (Batch 13:
- * the `say` verb), SPEC-CAMERA.md (Batch 14: camera statements) and
- * SPEC-PROPS.md (Batch 15: props + the custom-scene block),
+ * the `say` verb), SPEC-CAMERA.md (Batch 14: camera statements),
+ * SPEC-PROPS.md (Batch 15: props + the custom-scene block) and
+ * SPEC-POSES-PLUS.md (Batch 19: the `jump` verb),
  * with ONE pinned
  * resolution where the spec text and the canonical fixture disagree — see
  * "Ease semantics" below. This module is the SINGLE SOURCE for verb shapes:
@@ -43,6 +44,7 @@
  *   at <t>: <member> place <x> [facing <dir>]
  *   at <t>: <member> hold <dur>
  *   at <t>: <member> say "<text>" for <dur>
+ *   at <t>: <member> jump for <dur> [height <n>]
  *   at <t>: camera set <x> <y> zoom <z>
  *   at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
  *   at <t>: camera reset
@@ -59,6 +61,15 @@
  * horizon / sun are at most one each; prop / cast lines repeat freely.
  * Colours are `#RRGGBB` COLOR tokens — the lexer's colour-vs-comment
  * rule is pinned in lexer.ts.
+ *
+ * Batch 19 additions (SPEC-POSES-PLUS, additive): the `jump` verb —
+ * `jump for <dur> [height <n>]` is compiler sugar (compiler.ts R15)
+ * writing three ordinary yOff keys: launch { yOff: 0, ease: 'smooth' }
+ * at t, apex { yOff: -height, ease: 'smooth' } at t + dur/2, landing
+ * { yOff: 0 } at t + dur. Height defaults to 90 stage pixels; duration
+ * and height must both be positive (the authored values appear in the
+ * error messages). yOff is the story model's vertical-offset field
+ * (negative = up); it merges/conflicts like any other key field.
  *
  * Batch 14 additions (SPEC-CAMERA, additive): camera statements have NO
  * member — the literal word `camera` sits in the member position as the
@@ -446,6 +457,26 @@ export const DSL_VERBS: readonly DslVerbPattern[] = [
       { name: 'text', kind: 'string' },
       { name: 'for', kind: 'keyword', literal: 'for' },
       { name: 'seconds', kind: 'number' },
+    ],
+  },
+  {
+    verb: 'jump',
+    syntax: 'jump for <dur> [height <n>]',
+    summary:
+      'Vertical motion (Batch 19, SPEC-POSES-PLUS): sugar writing three ' +
+      'ordinary yOff keys — launch { yOff: 0, ease: \'smooth\' } at t, ' +
+      'apex { yOff: -height, ease: \'smooth\' } at t + dur/2, landing ' +
+      '{ yOff: 0 } at t + dur (yOff is down-positive stage space, so ' +
+      'the peak is negative). Height defaults to 90 stage pixels; ' +
+      'duration and height must be positive, with the authored values ' +
+      'in the error messages. The keys merge/conflict on yOff (and ' +
+      'ease) exactly like any other key fields. Pairs with `pose jump` ' +
+      'authored separately — the verb itself sets no pose.',
+    args: [
+      { name: 'for', kind: 'keyword', literal: 'for' },
+      { name: 'seconds', kind: 'number' },
+      { name: 'height', kind: 'keyword', literal: 'height', optional: true },
+      { name: 'heightPx', kind: 'number', optional: true },
     ],
   },
 ];

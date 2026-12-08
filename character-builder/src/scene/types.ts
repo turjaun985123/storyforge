@@ -149,6 +149,15 @@ export interface CastMember {
   pose?: PoseRef;
   /** Stage-space x of the character's ground point, rig units. */
   x: number;
+  /**
+   * Vertical offset of the character's ground point, stage units
+   * (SPEC-POSES-PLUS): the ground point lands at
+   * scene.groundLineY + yOff instead of scene.groundLineY.
+   * Negative = up (airborne), positive = below the line.
+   * Default 0. Still scenes never author it — the story sampler
+   * sets it on its scene copy from the member's keyframe track.
+   */
+  yOff?: number;
   /** Uniform scale about the ground point; default 1, range 0.3..3. */
   scale?: number;
   /** Default 'right'; 'left' mirrors the whole rig in x. */
@@ -248,6 +257,12 @@ export type SceneShape =
  * (x, groundLineY), and this member's `groundY` IS the scene's
  * groundLineY — by construction, not by rounding. The mirror applies
  * to outlines AND joints (x only; y is never mirrored).
+ *
+ * With a member `yOff` (SPEC-POSES-PLUS — set by story sampling,
+ * never in a still scene) the translate's y gains the offset
+ * unscaled: T = (x, groundLineY + yOff - s * rig.groundY), the
+ * ground point lands on (x, groundLineY + yOff), and this member's
+ * `groundY` reports groundLineY + yOff.
  */
 export interface PlacedCharacter {
   /** The cast member's id, copied from CastMember.id. */
@@ -266,7 +281,7 @@ export interface PlacedCharacter {
   outlines: CharacterOutlines;
   /** Stage-space joints / anchors (the rig's CharacterJoints, placed). */
   joints: CharacterJoints;
-  /** Always the scene's groundLineY — see the placement law above. */
+  /** The scene's groundLineY plus the member's yOff (0 in still scenes) — see the placement law above. */
   groundY: number;
   /** Bounding box over this member's placed outlines, stage space. */
   bbox: CharacterBBox;

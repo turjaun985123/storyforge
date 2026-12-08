@@ -304,6 +304,39 @@
  *     verb is untouched: the parser disambiguates by the token
  *     after `face` — left/right = facing, eyes/mouth/brows =
  *     granular, any other word = an expression id.)
+ *
+ * Poses+ & vertical motion (Batch 19, SPEC-POSES-PLUS — additive;
+ * R1–R14 unchanged):
+ *
+ * R15. JUMP — `jump for <dur> [height <n>]` is sugar writing THREE
+ *     ordinary keys (never marked generated, so a transition `in`
+ *     may land on them and the plain R6 merge law governs them):
+ *       t            { yOff: 0,        ease: 'smooth' }   (launch)
+ *       t + dur / 2  { yOff: -height,  ease: 'smooth' }   (apex)
+ *       t + dur      { yOff: 0 }                          (landing)
+ *     `height` defaults to 90 stage pixels and is written NEGATED
+ *     on the apex key (yOff is down-positive stage space; negative
+ *     is up). The launch and landing keys carry EXPLICIT yOff 0 —
+ *     canonical JSON emits yOff whenever a key carries it, 0
+ *     included, so the arc's endpoints are pinned in the compiled
+ *     story, not left to carry-forward. Both arc segments ease
+ *     smooth (the launch key's ease governs launch→apex, the apex
+ *     key's ease governs apex→landing — the spec's symmetric-arc
+ *     pin); the landing key carries no ease. `yOff` joins
+ *     KEY_FIELDS, so a jump key landing on an existing key at the
+ *     same t merges when disjoint and is a `dsl.keyConflict` error
+ *     (both lines named) when the other key already sets a
+ *     different yOff (or a different ease) — and vice versa: a
+ *     later statement setting yOff's neighbours on a jump key is
+ *     governed by the same law. Errors: a non-positive duration
+ *     or height is `dsl.badJump`, the authored value in the
+ *     message (the parser diagnoses the same values first for
+ *     scripts that come through it; this check covers hand-built
+ *     ASTs), and an errored jump writes NO keys. A jump authors
+ *     state for R9. It touches no tracked x/facing/pose — `pose
+ *     jump` is a separate, ordinary pose statement the author
+ *     pairs with it explicitly. Scripts without jump statements
+ *     compile byte-identically (no key gains a yOff field).
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -396,6 +429,12 @@ export type DslStatement =
   | (DslStatementBase & { verb: 'hold'; duration: number })
   /** Batch 13: `say "<text>" for <dur>` — one dialogue line (R11). */
   | (DslStatementBase & { verb: 'say'; text: string; duration: number })
+  /**
+   * Batch 19: `jump for <dur> [height <n>]` — three yOff keys
+   * (R15). `height` is the peak height in stage pixels (positive);
+   * absent = the default 90, applied at the compile step.
+   */
+  | (DslStatementBase & { verb: 'jump'; duration: number; height?: number })
   /**
    * Batch 14: camera statements (R12). These are NOT member
    * statements — `member` carries the sentinel 'camera' and the
@@ -528,6 +567,9 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     text?: string;
     forDuration?: number;
     sayDuration?: number;
+    /** Batch 19: the parser's jump height spelling (peak height in
+     * stage pixels; the duration rides the shared `duration` field). */
+    height?: number;
     /** Batch 18: the parser's expression id + granular style spellings. */
     expression?: string;
     eyes?: string;
@@ -608,6 +650,14 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       ...base,
       verb: 'hold',
       duration: raw.duration ?? raw.holdDuration ?? Number.NaN,
+    };
+  }
+  if (raw.kind === 'jump') {
+    return {
+      ...base,
+      verb: 'jump',
+      duration: raw.duration ?? Number.NaN,
+      ...(raw.height !== undefined ? { height: raw.height } : {}),
     };
   }
   if (raw.kind === 'expression') {
@@ -693,6 +743,16 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
         verb: 'say',
         text: raw.text ?? '',
         duration: raw.duration ?? raw.forDuration ?? raw.sayDuration ?? Number.NaN,
+      };
+    case 'jump':
+      // Unreachable in practice (the widened early return above
+      // handles 'jump' first); present so the switch stays
+      // exhaustive over the parser's Batch-19 statement union.
+      return {
+        ...base,
+        verb: 'jump',
+        duration: stmt.duration,
+        ...(stmt.height !== undefined ? { height: stmt.height } : {}),
       };
   }
   // Unreachable for the parser unions this adapter is written
@@ -922,7 +982,7 @@ interface MemberState {
   firstWalk?: { fromX: number; facing?: Facing; startT: number };
 }
 
-const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'] as const;
+const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease', 'yOff'] as const;
 
 /** Field equality for the merge rule: poses may be inline objects. */
 function fieldValuesEqual(a: unknown, b: unknown): boolean {
@@ -1867,6 +1927,56 @@ export function compile(source: string): CompileResult {
           stmt.line,
           diagnostics,
         );
+        break;
+      }
+      case 'jump': {
+        // R15: sugar — three ordinary yOff keys (launch / apex /
+        // landing). Check order: duration, then height; an errored
+        // jump writes no keys and changes no tracked state.
+        const height = stmt.height ?? 90;
+        if (!(stmt.duration > 0)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badJump',
+            message:
+              `jump duration for member '${member.id}' must be positive, ` +
+              `got ${stmt.duration}`,
+          });
+        } else if (!(height > 0)) {
+          diagnostics.push({
+            line: stmt.line,
+            severity: 'error',
+            code: 'dsl.badJump',
+            message:
+              `jump height for member '${member.id}' must be positive, ` +
+              `got ${height}`,
+          });
+        } else {
+          state.stateAuthored = true; // R9
+          // Launch: explicit yOff 0, ease smooth (governs launch→apex).
+          insertKey(
+            state,
+            { t: stmt.t, yOff: 0, ease: 'smooth' },
+            stmt.line,
+            diagnostics,
+          );
+          // Apex: yOff is down-positive, so the peak is -height;
+          // its ease smooth governs apex→landing (symmetric arc).
+          insertKey(
+            state,
+            { t: stmt.t + stmt.duration / 2, yOff: -height, ease: 'smooth' },
+            stmt.line,
+            diagnostics,
+          );
+          // Landing: explicit yOff 0, no ease.
+          insertKey(
+            state,
+            { t: stmt.t + stmt.duration, yOff: 0 },
+            stmt.line,
+            diagnostics,
+          );
+        }
         break;
       }
       case 'scale': {

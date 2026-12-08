@@ -27,6 +27,10 @@
  *           authored scale, default 1.
  *   facing  missing -> previous key's facing; first key: the member's
  *           authored facing, default 'right'.
+ *   yOff    NOT carried (SPEC-POSES-PLUS): a key without yOff
+ *           contributes 0 — "Absent = 0". yOff is a transient offset,
+ *           not a state: an airborne member returns to the ground at
+ *           its next key unless that key authors its own offset.
  *   ease    NOT carried: ease belongs to its own key and governs the
  *           segment STARTING at that key; absent = 'linear'.
  *
@@ -35,8 +39,8 @@
  * last key, the end state holds). Progress
  * u = (t - k_i.t) / (k_{i+1}.t - k_i.t), eased by the STARTING key's
  * ease: 'linear' -> u, 'smooth' -> u*u*(3-2u). Pose fields and the
- * numeric fields x / scale lerp with the SAME eased u'; facing is a
- * STEP function — the starting key's facing holds for the whole
+ * numeric fields x / scale / yOff lerp with the SAME eased u'; facing
+ * is a STEP function — the starting key's facing holds for the whole
  * segment. Pose angles lerp plainly, in degrees, with NO
  * shortest-path wrapping (poses are authored within sane ranges).
  *
@@ -165,7 +169,7 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
   let facing = sceneMember.facing ?? 'right';
 
   if (track.keys.length === 0) {
-    return [{ t: 0, pose: clonePose(pose), x, scale, facing, ease: 'linear' }];
+    return [{ t: 0, pose: clonePose(pose), x, yOff: 0, scale, facing, ease: 'linear' }];
   }
 
   const resolved: ResolvedKey[] = [];
@@ -186,6 +190,9 @@ export function resolveTrack(track: MemberTrack, sceneMember: CastMember): Resol
       t: key.t,
       pose: clonePose(pose),
       x,
+      // yOff is per-key, never carried: absent authors 0
+      // (SPEC-POSES-PLUS "Absent = 0").
+      yOff: key.yOff ?? 0,
       scale,
       facing,
       ease: key.ease ?? 'linear',
@@ -225,10 +232,10 @@ export function sampleTrack(
   const first = resolvedKeys[0];
   const last = resolvedKeys[resolvedKeys.length - 1];
   if (t <= first.t) {
-    return { memberId, pose: clonePose(first.pose), x: first.x, scale: first.scale, facing: first.facing };
+    return { memberId, pose: clonePose(first.pose), x: first.x, yOff: first.yOff, scale: first.scale, facing: first.facing };
   }
   if (t >= last.t) {
-    return { memberId, pose: clonePose(last.pose), x: last.x, scale: last.scale, facing: last.facing };
+    return { memberId, pose: clonePose(last.pose), x: last.x, yOff: last.yOff, scale: last.scale, facing: last.facing };
   }
 
   // Find the segment [a, b] with a.t <= t < b.t: the last key at or
@@ -250,6 +257,7 @@ export function sampleTrack(
     memberId,
     pose: lerpPose(a.pose, b.pose, eased),
     x: lerp(a.x, b.x, eased),
+    yOff: lerp(a.yOff, b.yOff, eased),
     scale: lerp(a.scale, b.scale, eased),
     facing: a.facing,
   };

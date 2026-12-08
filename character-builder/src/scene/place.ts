@@ -24,6 +24,14 @@
  * Facing mirrors x ONLY (outlines and joints alike); y is never
  * mirrored — stage space is +x right, +y DOWN, origin top-left.
  *
+ * Vertical offset (SPEC-POSES-PLUS, Batch 19): a member may carry
+ * `yOff` (stage pixels, negative = up; the story sampler sets it from
+ * the member's track, still scenes never author it). The ground line
+ * the member snaps to becomes groundLineY + yOff: ty gains the offset
+ * UNSCALED (it is already in stage pixels), and the placed member's
+ * groundY reports groundLineY + yOff. yOff absent or 0 reproduces the
+ * SPEC-SCENE law exactly, byte for byte.
+ *
  * This module derives NO character geometry: outlines and joints are
  * copied point-for-point through the transform, the input rig is
  * never mutated, and point counts / draw order survive unchanged.
@@ -53,6 +61,14 @@ export interface PlaceableMember {
   id: string;
   /** Stage x of the character's ground point, in stage units. */
   x: number;
+  /**
+   * Vertical offset of the ground point, in stage units
+   * (SPEC-POSES-PLUS): the ground point lands at
+   * groundLineY + yOff instead of groundLineY. Negative = up.
+   * Default 0. Set by the story sampler from a member's track;
+   * still scenes leave it absent.
+   */
+  yOff?: number;
   /** Uniform scale, default 1 (SPEC-SCENE range 0.3..3, enforced by scene validation). */
   scale?: number;
   /** Default 'right'; 'left' mirrors the whole rig in x. */
@@ -73,14 +89,15 @@ export interface PlacementTransform {
   mirrorX: 1 | -1;
   /** Stage x the rig's ground point lands on (member.x). */
   tx: number;
-  /** Stage y offset: groundLineY - scale * rig.groundY. */
+  /** Stage y offset: groundLineY + (member.yOff ?? 0) - scale * rig.groundY. */
   ty: number;
 }
 
 /**
  * One cast member placed in stage space — the per-member entry of
- * SceneRig (SPEC-SCENE). `groundY` is the SCENE's groundLineY (the
- * member stands on it by construction), not the rig's body-space
+ * SceneRig (SPEC-SCENE). `groundY` is the ground line the member
+ * stands on by construction — the scene's groundLineY plus the
+ * member's yOff (SPEC-POSES-PLUS) — not the rig's body-space
  * groundY. `bbox` is recomputed over the transformed outlines, so it
  * already accounts for scale and mirroring.
  */
@@ -98,7 +115,7 @@ export interface PlacedCharacter {
   outlines: CharacterOutlines;
   /** Stage-space joints / anchors, mirrored with the outlines. */
   joints: CharacterJoints;
-  /** The scene groundLineY this member was snapped onto. */
+  /** The ground line this member was snapped onto: the scene groundLineY plus the member's yOff (SPEC-POSES-PLUS). */
   groundY: number;
   /** Axis-aligned bounding box over the stage-space outlines. */
   bbox: CharacterBBox;
@@ -123,7 +140,7 @@ export function placementTransform(
     scale,
     mirrorX,
     tx: member.x,
-    ty: groundLineY - scale * rig.groundY,
+    ty: groundLineY + (member.yOff ?? 0) - scale * rig.groundY,
   };
 }
 
@@ -186,9 +203,10 @@ function boundsOf(outlines: CharacterOutlines): CharacterBBox {
 /**
  * Place one assembled rig into stage space for one cast member:
  * scale, facing mirror, and the ground snap, per the canonical law.
- * The returned member's `groundY` IS the scene's groundLineY — the
- * snap is exact by construction (ty is computed from rig.groundY),
- * not approximated. The input rig is never mutated.
+ * The returned member's `groundY` is the line it snapped to — the
+ * scene's groundLineY plus the member's yOff (0 in still scenes) —
+ * and the snap is exact by construction (ty is computed from
+ * rig.groundY), not approximated. The input rig is never mutated.
  */
 export function placeCharacter(
   rig: AssembledCharacter,
@@ -203,7 +221,7 @@ export function placeCharacter(
     character,
     outlines,
     joints: placeJoints(rig.joints, t),
-    groundY: groundLineY,
+    groundY: groundLineY + (member.yOff ?? 0),
     bbox: boundsOf(outlines),
   };
 }

@@ -23,7 +23,11 @@
 //! EXPRESSIONS are part of the model since Batch 18
 //! (SPEC-EXPRESSIONS): a keyframe may carry a full [`FaceSpec`]
 //! (see EXPRESSIONS below), sampled as a step track and applied
-//! over the member's character before assembly.
+//! over the member's character before assembly. VERTICAL MOTION
+//! is part of the model since Batch 19 (SPEC-POSES-PLUS): a
+//! keyframe may carry a `yOff` — a vertical offset in stage
+//! pixels (see VERTICAL MOTION below) — so a member can leave
+//! the ground (the DSL's `jump` sugar authors it).
 //!
 //! A STORY = a scene + time: a base [`SceneSpec`] plus, per cast
 //! member, at most one keyframe track. Sampling is DETERMINISTIC:
@@ -42,6 +46,9 @@
 //!     pose lerps with the same `u'` (angles in degrees, plain
 //!     lerp — NO shortest-path wrapping; poses are authored
 //!     within sane ranges).
+//!   * `yOff` lerps with the same `u'` between the segment
+//!     endpoints' RESOLVED offsets (see RESOLUTION: an unauthored
+//!     `yOff` resolves to 0, never to the previous key's value).
 //!   * `facing` is a STEP function: the starting key's facing
 //!     holds for the whole segment.
 //!   * The sampled states override pose / x / scale / facing on a
@@ -61,6 +68,12 @@
 //! key on, never blended toward the next key's. `ease`
 //! is NOT carried: it is a per-key property (default `linear`)
 //! naming the easing of the segment that STARTS at that key.
+//! `yOff` (Batch 19) is NOT carried either — and unlike the
+//! other fields it does not fall back to the scene state: a key
+//! that omits it resolves to 0 ("absent = 0"). It is a transient
+//! offset, not a state: an airborne member returns to the
+//! ground at its next key unless that key authors its own
+//! `yOff`.
 //!
 //! WALK HELPER (canonical formula, SPEC-STORY.md): [`walk_pose`]
 //! maps a phase in cycles (any real number, `p = phase mod 1`)
@@ -163,6 +176,28 @@
 //! expression presets that resolve to these full faces live in
 //! the sibling `expressions` module.
 //!
+//! VERTICAL MOTION (Batch 19, SPEC-POSES-PLUS): a [`Keyframe`]
+//! may carry `yOff` — the vertical offset of the member's
+//! ground point in stage pixels: negative lifts the member UP
+//! off the ground line, positive sinks it below. Sampling
+//! resolves each key's offset as its authored value or 0 (it
+//! NEVER carries forward — see RESOLUTION), lerps it across
+//! each segment with the starting key's ease exactly like `x`,
+//! and applies it at placement: the member's ground point lands
+//! at `(x, ground_line_y + yOff)`. The field is OPTIONAL
+//! exactly like `face`: absent stays absent through a serde
+//! round-trip (an authored 0, which the DSL `jump` sugar writes
+//! on its launch and landing keys, round-trips as present), so
+//! stories authored before Batch 19 serialize byte-identically.
+//! Ground CONTACT is the author's business whenever the sampled
+//! offset is non-zero — airborne frames are the point. In this
+//! backend the offset is applied over the assembled rig: scene
+//! placement is a pure y-translation (`ty = ground_line_y -
+//! s * rig.ground_y`), so shifting a placed member's outlines,
+//! joints, and bbox by the sampled offset is exactly `ty +=
+//! yOff`, and its placed `ground_y` becomes `ground_line_y +
+//! yOff` — where its ground point actually landed.
+//!
 //! No crates beyond `serde`. No local builds/tests were run for
 //! this file (workspace law: CI is the only judge).
 
@@ -173,8 +208,8 @@ use serde::{Deserialize, Serialize};
 use crate::character::{ArmPose, CharacterPose, CharacterSpec, LegPose};
 use crate::head::FaceSpec;
 use crate::scene::{
-    assemble_scene, resolve_pose, resolve_preset, CastMember, CharacterRef, Facing, PoseRefOwned,
-    SceneRig, SceneSpec,
+    assemble_scene, resolve_pose, resolve_preset, CastMember, CharacterRef, Facing, PlacedMember,
+    PoseRefOwned, SceneRig, SceneSpec,
 };
 
 // ---------------------------------------------------------------------------
@@ -221,6 +256,18 @@ pub struct Keyframe {
     pub pose: Option<PoseRefOwned>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<f64>,
+    /// Vertical offset of the member's ground point, in stage
+    /// pixels (Batch 19, SPEC-POSES-PLUS): negative lifts the
+    /// member UP off the ground line, positive sinks it below.
+    /// Absent = 0 — `yOff` does NOT carry forward (a key without
+    /// it contributes 0, so an airborne member returns to the
+    /// ground at its next key unless that key authors its own).
+    /// `#[serde(default)]` + `skip_serializing_if`: pre-Batch-19
+    /// stories deserialize with `None` AND serialize back
+    /// WITHOUT the field; an authored 0 (the DSL `jump` sugar's
+    /// launch/landing keys) serializes as present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y_off: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -355,6 +402,15 @@ pub struct StorySpec {
 pub struct MemberState {
     pub pose: CharacterPose,
     pub x: f64,
+    /// Vertical offset at the sampled time, stage pixels
+    /// (Batch 19, SPEC-POSES-PLUS): the eased lerp of the
+    /// segment endpoints' resolved `yOff` (0 for members with
+    /// no track, and everywhere in stories that never author
+    /// `yOff`). Always present — the TS `FullMemberState.yOff`
+    /// mirror. [`sample_story`] applies it over the assembled
+    /// member so its ground point lands at `ground_line_y +
+    /// y_off`; checkers read it here.
+    pub y_off: f64,
     pub scale: f64,
     pub facing: Facing,
     /// The member's active face at the sampled time
@@ -378,6 +434,10 @@ struct ResolvedKey {
     t: f64,
     pose: CharacterPose,
     x: f64,
+    /// The key's authored `yOff`, or 0 when it authors none —
+    /// always present after resolution, NEVER carried forward
+    /// (SPEC-POSES-PLUS; see RESOLUTION in the header).
+    y_off: f64,
     scale: f64,
     facing: Facing,
     ease: Ease,
@@ -398,6 +458,10 @@ fn member_base_state(story_name: &str, member: &CastMember) -> MemberState {
     MemberState {
         pose,
         x: member.x,
+        // The scene state carries no vertical offset: a member
+        // with no track (or before resolution) stands on the
+        // ground line (SPEC-POSES-PLUS).
+        y_off: 0.0,
         scale: member.scale.unwrap_or(1.0),
         facing: member.facing.unwrap_or_default(),
         // No face key is in force at the base state by
@@ -447,6 +511,10 @@ fn resolve_track(story_name: &str, base: MemberState, track: &MemberTrack) -> Ve
                 t: key.t,
                 pose,
                 x,
+                // NOT carried forward and NOT seeded from the
+                // base state: the key's own authored offset, or
+                // 0 (SPEC-POSES-PLUS — "absent = 0").
+                y_off: key.y_off.unwrap_or(0.0),
                 scale,
                 facing,
                 // Per-key property, NOT carried forward.
@@ -494,6 +562,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
         return MemberState {
             pose: first.pose,
             x: first.x as f64,
+            y_off: first.y_off,
             scale: first.scale as f64,
             facing: first.facing,
             // Face is not segment state: it is scanned from the
@@ -507,6 +576,7 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
         return MemberState {
             pose: last.pose,
             x: last.x as f64,
+            y_off: last.y_off,
             scale: last.scale as f64,
             facing: last.facing,
             face: None,
@@ -525,6 +595,9 @@ fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
     MemberState {
         pose: lerp_pose(&a.pose, &b.pose, eased as f64),
         x: lerp(a.x, b.x, eased) as f64,
+        // yOff lerps with the same eased progress as x, between
+        // the endpoints' RESOLVED offsets (authored or 0).
+        y_off: lerp(a.y_off, b.y_off, eased),
         scale: lerp(a.scale, b.scale, eased) as f64,
         // STEP function: the starting key's facing holds.
         facing: a.facing,
@@ -754,6 +827,7 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
             t: params.start_t as f64 + params.duration as f64 * fraction,
             pose: Some(PoseRefOwned::Inline(walk_pose(phase as f64))),
             x: Some(lerp(params.from_x as f64, params.to_x as f64, fraction)),
+            y_off: None,
             scale: None,
             facing: params.facing,
             face: None,
@@ -780,14 +854,80 @@ pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack
 /// mutated. Panics with a named error on an unknown pose id
 /// (member or keyframe) or character preset id (via the scene
 /// module's resolution).
+/// Shift one placed member vertically by `dy` stage pixels
+/// (Batch 19, SPEC-POSES-PLUS): every placed outline point,
+/// every joint, and the bbox move by exactly `dy`, and the
+/// member's placed `ground_y` — where its ground point landed —
+/// moves with them. Scene placement is a pure y-translation
+/// (`ty = ground_line_y - s * rig.ground_y`, see scene.rs), so
+/// this post-assembly shift is exactly `ty += dy`: the ground
+/// point lands at `ground_line_y + dy`. Only called with a
+/// non-zero sampled `y_off`; a zero offset leaves the rig
+/// untouched, so pre-Batch-19 stories sample byte-identically.
+fn shift_placed_member_y(member: &mut PlacedMember, dy: f64) {
+    fn shift_outline(outline: &mut [crate::character::Point], dy: f64) {
+        for p in outline.iter_mut() {
+            p.y += dy;
+        }
+    }
+    fn shift_opt_outline(outline: &mut Option<Vec<crate::character::Point>>, dy: f64) {
+        if let Some(points) = outline.as_mut() {
+            shift_outline(points, dy);
+        }
+    }
+    let o = &mut member.outlines;
+    shift_outline(&mut o.torso, dy);
+    shift_outline(&mut o.head, dy);
+    shift_outline(&mut o.arm_left, dy);
+    shift_outline(&mut o.arm_right, dy);
+    shift_outline(&mut o.hand_left, dy);
+    shift_outline(&mut o.hand_right, dy);
+    shift_outline(&mut o.leg_left, dy);
+    shift_outline(&mut o.leg_right, dy);
+    shift_opt_outline(&mut o.foot_left, dy);
+    shift_opt_outline(&mut o.foot_right, dy);
+    let j = &mut member.joints;
+    for p in [
+        &mut j.neck,
+        &mut j.shoulder_l,
+        &mut j.shoulder_r,
+        &mut j.elbow_l,
+        &mut j.elbow_r,
+        &mut j.wrist_l,
+        &mut j.wrist_r,
+        &mut j.hand_anchor_l,
+        &mut j.hand_anchor_r,
+        &mut j.hip_l,
+        &mut j.hip_r,
+        &mut j.knee_l,
+        &mut j.knee_r,
+        &mut j.ankle_l,
+        &mut j.ankle_r,
+        &mut j.foot_anchor_l,
+        &mut j.foot_anchor_r,
+    ] {
+        p.y += dy;
+    }
+    member.bbox.min.y += dy;
+    member.bbox.max.y += dy;
+    member.ground_y += dy;
+}
+
 pub fn sample_story(story: &StorySpec, t: f64) -> SceneRig {
     let t = clamp_t(story, t);
     let mut scene: SceneSpec = story.scene.clone();
+    // Sampled vertical offsets of tracked members (Batch 19),
+    // applied over the assembled rig below — placement itself
+    // lives in the scene module and knows nothing of stories.
+    let mut y_offs: Vec<(String, f64)> = Vec::new();
     for member in scene.cast.iter_mut() {
         if let Some(state) = sample_member_state(story, &member.id, t) {
             // Only tracked members override; untracked members
             // hold their authored scene state verbatim.
             if story.tracks.iter().any(|tr| tr.member_id == member.id) {
+                if state.y_off != 0.0 {
+                    y_offs.push((member.id.clone(), state.y_off));
+                }
                 member.pose = Some(PoseRefOwned::Inline(state.pose));
                 member.x = state.x;
                 member.scale = Some(state.scale);
@@ -808,7 +948,15 @@ pub fn sample_story(story: &StorySpec, t: f64) -> SceneRig {
             }
         }
     }
-    assemble_scene(&scene)
+    let mut rig = assemble_scene(&scene);
+    // SPEC-POSES-PLUS: land each airborne member's ground point
+    // at ground_line_y + y_off (see shift_placed_member_y).
+    for (member_id, y_off) in &y_offs {
+        if let Some(placed) = rig.members.iter_mut().find(|m| &m.id == member_id) {
+            shift_placed_member_y(placed, *y_off);
+        }
+    }
+    rig
 }
 
 // ---------------------------------------------------------------------------

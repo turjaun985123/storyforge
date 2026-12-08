@@ -51,6 +51,7 @@
 //! at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]
 //! at <t>: <member> scale <s>
 //! at <t>: <member> say "<text>" for <dur>
+//! at <t>: <member> jump for <dur> [height <n>]
 //!
 //! at <t>: camera set <x> <y> zoom <z>
 //! at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
@@ -85,6 +86,11 @@
 //! parser disambiguates by the token after `face`), and a
 //! script with no expression/granular statement compiles
 //! byte-identically to before — its keys gain NO `face` field.
+//!
+//! The POSES+ batch (SPEC-POSES-PLUS) adds the `jump` verb —
+//! rule 20 below. It is likewise additive: a script with no
+//! `jump` statement compiles byte-identically to before — its
+//! keys gain NO `yOff` field.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -401,6 +407,37 @@
 //!     facing verb. On a merge conflict the tracked face
 //!     still advances (the TS compiler updates it before
 //!     inserting the key); only the key is withheld.
+//! 20. JUMP (POSES+ batch, SPEC-POSES-PLUS; the TS compiler's
+//!     R15). `jump for <dur> [height <n>]` is sugar over the
+//!     story model's `yOff` field: the member leaves the
+//!     ground at t, peaks at t + dur/2, and lands at t + dur.
+//!     Compilation authors THREE ordinary keys: a launch key
+//!     at t carrying `yOff: 0` and `ease: smooth`, an apex key
+//!     at t + dur/2 carrying `yOff: -height` and `ease:
+//!     smooth` (the arc is symmetric-smooth — the descent
+//!     segment starting at the apex eases too), and a landing
+//!     key at t + dur carrying `yOff: 0` and NO ease. `height`
+//!     is the peak height in stage pixels (positive = up,
+//!     against the down-positive stage y), defaulting to 90
+//!     when unauthored. The keys are GENERATED (like move /
+//!     walk keys, rule 13's protection applies) and merge
+//!     under the ordinary rule 9 law — the merge compares the
+//!     `yOff` field like any other, so a second jump (or any
+//!     yOff-carrying key) at a shared t must agree on the
+//!     offset or it is the usual conflict diagnostic. Rule 3's
+//!     first-key x completion applies to the launch key
+//!     exactly as to any first created key. A jump authors
+//!     state for rule 14, like move / walk. The parser
+//!     rejects a non-positive duration or height with the
+//!     authored value in the message (mirroring the TS
+//!     parser's wording verbatim); the span check (rule 12,
+//!     via check_span) rejects a jump ending past the story
+//!     duration. A jump changes NO tracked state: the tracked
+//!     x, facing, pose, and face all stand — the member lands
+//!     where it launched. `pose jump` is unrelated: an
+//!     ordinary pose statement naming the pose library's
+//!     `jump` pose, with no `yOff` — authors pair them
+//!     explicitly when they want the tucked silhouette.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -565,6 +602,14 @@ enum Action {
     },
     Scale {
         scale: f64,
+    },
+    /// POSES+ batch `jump for <dur> [height <n>]` (rule 20):
+    /// the jump's duration and its authored peak height in
+    /// stage pixels (`None` = the compiler's default 90). The
+    /// three `yOff` keys it compiles to are compilation law.
+    Jump {
+        dur: f64,
+        height: Option<f64>,
     },
     /// DIALOGUE batch `say "<text>" for <dur>` (rule 16): the
     /// decoded string contents and the line's duration.
@@ -1283,6 +1328,7 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
             }
         }
         "say" => parse_say(rest, line, &member, errors)?,
+        "jump" => parse_jump(rest, line, &member, errors)?,
         "place" => parse_place(rest, line, &member, errors)?,
         "move" => parse_move(rest, line, &member, errors)?,
         "walk" => parse_walk(rest, line, &member, errors)?,
@@ -1307,7 +1353,7 @@ fn parse_at(toks: &[Tok], line: usize, errors: &mut Vec<String>) -> Option<Stmt>
         }
         other => {
             errors.push(format!(
-                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, hold, place, move, walk, face, scale, or say)"
+                "line {line}: unknown verb '{other}' for member '{member}' (expected pose, hold, place, move, walk, face, scale, say, or jump)"
             ));
             return None;
         }
@@ -1846,6 +1892,73 @@ fn parse_walk(
     })
 }
 
+/// `jump for <dur> [height <n>]` (rule 20): the literal `for`,
+/// a finite duration, and an optional `height <n>` suffix —
+/// nothing else. A non-positive duration or height is a parse
+/// diagnostic whose wording mirrors the TS parser verbatim
+/// (the values quoted are the authored token text, as the TS
+/// parser quotes them); the span check against the story
+/// duration is semantic and lives in the compilation phase.
+fn parse_jump(
+    rest: &[Tok],
+    line: usize,
+    member: &str,
+    errors: &mut Vec<String>,
+) -> Option<Action> {
+    let malformed = |errors: &mut Vec<String>| {
+        errors.push(format!(
+            "line {line}: malformed 'jump' for member '{member}' (expected 'jump for <dur> [height <n>]')"
+        ));
+    };
+    if rest.len() < 2 || rest[0].text() != "for" {
+        malformed(errors);
+        return None;
+    }
+    let dur = match parse_num(rest[1].text()) {
+        Some(dur) => dur,
+        None => {
+            errors.push(format!(
+                "line {line}: invalid jump duration '{}' (expected a finite number)",
+                rest[1].text()
+            ));
+            return None;
+        }
+    };
+    if dur <= 0.0 {
+        errors.push(format!(
+            "line {line}: jump duration must be positive (got {})",
+            rest[1].text()
+        ));
+        return None;
+    }
+    let mut height: Option<f64> = None;
+    if rest.len() > 2 {
+        if rest.len() != 4 || rest[2].text() != "height" {
+            malformed(errors);
+            return None;
+        }
+        let h = match parse_num(rest[3].text()) {
+            Some(h) => h,
+            None => {
+                errors.push(format!(
+                    "line {line}: invalid jump height '{}' (expected a finite number)",
+                    rest[3].text()
+                ));
+                return None;
+            }
+        };
+        if h <= 0.0 {
+            errors.push(format!(
+                "line {line}: jump height must be positive (got {})",
+                rest[3].text()
+            ));
+            return None;
+        }
+        height = Some(h);
+    }
+    Some(Action::Jump { dur, height })
+}
+
 // ---------------------------------------------------------------------------
 // Compilation (statements -> StorySpec)
 // ---------------------------------------------------------------------------
@@ -1888,6 +2001,7 @@ fn blank_key(t: f64) -> Keyframe {
         t: t as f64,
         pose: None,
         x: None,
+        y_off: None,
         scale: None,
         facing: None,
         face: None,
@@ -1970,6 +2084,16 @@ fn merge_key(
             Some(ex) if ex != x => conflict("x", errors),
             Some(_) => {}
             None => ek.x = Some(x),
+        }
+    }
+    // The `yOff` field (rule 20) merges under the same law:
+    // only jump keys carry it, so this branch is inert for
+    // every other verb's keys.
+    if let Some(y_off) = new_key.y_off {
+        match ek.y_off {
+            Some(eo) if eo != y_off => conflict("yOff", errors),
+            Some(_) => {}
+            None => ek.y_off = Some(y_off),
         }
     }
     if let Some(scale) = new_key.scale {
@@ -2988,6 +3112,34 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 end.x = Some(to_x as f64);
                 push_key(w, end, line, &member_id, false, true, &mut errors);
                 w.tracked_x = to_x;
+            }
+            Action::Jump { dur, height } => {
+                // Rule 20 (POSES+ batch): three ordinary keys —
+                // launch {yOff 0, ease smooth}, apex at t+dur/2
+                // {yOff -height, ease smooth}, landing at t+dur
+                // {yOff 0, no ease} — pushed as ORDINARY keys
+                // (never marked generated, mirroring TS R15)
+                // under the ordinary merge law. The parser has
+                // already rejected non-positive dur/height;
+                // check_span adds the story-end bound. No
+                // tracked state changes: the member lands where
+                // it launched.
+                if !check_span(line, t, dur, duration, "jump", &mut errors) {
+                    continue;
+                }
+                w.state_authored = true; // rule 14, like move/walk
+                let height = height.unwrap_or(90.0);
+                let mut launch = blank_key(t);
+                launch.y_off = Some(0.0);
+                launch.ease = Some(Ease::Smooth);
+                push_key(w, launch, line, &member_id, false, false, &mut errors);
+                let mut apex = blank_key(t + dur / 2.0);
+                apex.y_off = Some(-height);
+                apex.ease = Some(Ease::Smooth);
+                push_key(w, apex, line, &member_id, false, false, &mut errors);
+                let mut landing = blank_key(t + dur);
+                landing.y_off = Some(0.0);
+                push_key(w, landing, line, &member_id, false, false, &mut errors);
             }
             Action::Walk {
                 to_x,

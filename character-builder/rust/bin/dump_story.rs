@@ -95,6 +95,7 @@ fn key(
         t,
         pose: pose.map(|id| PoseRefOwned::Id(id.to_string())),
         x,
+        y_off: None,
         scale: None,
         facing,
         face: None,

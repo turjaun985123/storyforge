@@ -485,6 +485,38 @@ const POSES = {
     legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
     torsoBend: 0.05, torsoLean: 0,
   },
+  // SPEC-POSES-PLUS (Batch 19): six more poses, same values in
+  // every surface's table.
+  'sit': {
+    armLeft: { shoulderAngle: 20, elbowBend: 15 }, armRight: { shoulderAngle: 20, elbowBend: 15 },
+    legLeft: { hipAngle: 85, kneeBend: 90 }, legRight: { hipAngle: 85, kneeBend: 90 },
+    torsoBend: 0.02, torsoLean: 0,
+  },
+  'kneel': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: 10, elbowBend: 8 },
+    legLeft: { hipAngle: 10, kneeBend: 100 }, legRight: { hipAngle: 10, kneeBend: 100 },
+    torsoBend: 0.05, torsoLean: 0,
+  },
+  'crouch': {
+    armLeft: { shoulderAngle: 30, elbowBend: 20 }, armRight: { shoulderAngle: 30, elbowBend: 20 },
+    legLeft: { hipAngle: 55, kneeBend: 75 }, legRight: { hipAngle: 55, kneeBend: 75 },
+    torsoBend: 0.18, torsoLean: 0,
+  },
+  'point-right': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: -90, elbowBend: 0 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'run': {
+    armLeft: { shoulderAngle: -25, elbowBend: 40 }, armRight: { shoulderAngle: 30, elbowBend: 35 },
+    legLeft: { hipAngle: 35, kneeBend: 10 }, legRight: { hipAngle: -30, kneeBend: 60 },
+    torsoBend: 0.12, torsoLean: 0,
+  },
+  'jump': {
+    armLeft: { shoulderAngle: -140, elbowBend: -10 }, armRight: { shoulderAngle: -140, elbowBend: -10 },
+    legLeft: { hipAngle: -15, kneeBend: 35 }, legRight: { hipAngle: -5, kneeBend: 50 },
+    torsoBend: -0.02, torsoLean: 0,
+  },
 };
 
 // =====================================================================
@@ -935,6 +967,7 @@ function resolveTrack(track, member) {
     scale: member.scale ?? 1,
     facing: member.facing ?? 'right',
     face: undefined,
+    yOff: 0, // SPEC-POSES-PLUS: a key without yOff contributes 0
   };
   return track.keys.map((key) => {
     state = {
@@ -943,6 +976,7 @@ function resolveTrack(track, member) {
       scale: key.scale !== undefined ? key.scale : state.scale,
       facing: key.facing !== undefined ? key.facing : state.facing,
       face: key.face !== undefined ? key.face : state.face,
+      yOff: key.yOff !== undefined ? key.yOff : state.yOff,
     };
     return { t: key.t, ease: key.ease ?? 'linear', ...state };
   });
@@ -977,6 +1011,7 @@ function sampleTrack(resolvedKeys, t) {
     scale: lerp(a.scale, b.scale, e),
     facing: a.facing, // STEP function: starting key holds the segment
     face: a.face, // STEP too (SPEC-EXPRESSIONS): faces never interpolate
+    yOff: lerp(a.yOff, b.yOff, e), // SPEC-POSES-PLUS: lerps exactly like x
   };
 }
 
@@ -1024,7 +1059,7 @@ function sampleStoryFrame(t) {
     const keys = RESOLVED_TRACKS.get(member.id);
     if (!keys) return member;
     const s = sampleTrack(keys, tc);
-    const sampled = { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+    const sampled = { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing, yOff: s.yOff };
     // SPEC-EXPRESSIONS: the active face rides the sampled member
     // only once a face key has taken effect; before that the
     // member carries no face and drawMember uses the character's
@@ -1125,6 +1160,8 @@ function drawProp(placement) {
 // Scene placement law (SPEC-SCENE): stagePoint = (member.x +
 // m*s*p.x, (groundLineY - s*rig.groundY) + s*p.y), m = -1 when
 // facing left (x mirrored only), s = member scale.
+// SPEC-POSES-PLUS: the ground point lands at groundLineY + yOff
+// (stage px, unscaled; yOff < 0 is airborne), so ty gains yOff.
 function drawMember(scene, member) {
   const ch = resolveCharacter(member.character);
   if (!ch) return;
@@ -1136,7 +1173,7 @@ function drawMember(scene, member) {
   const { shapes, groundY } = buildCharacterShapes(ch, pose);
   const s = member.scale ?? 1;
   const m = member.facing === 'left' ? -1 : 1;
-  const ty = scene.groundLineY - s * groundY;
+  const ty = scene.groundLineY - s * groundY + (member.yOff ?? 0);
   const mapPt = (p) => ({ x: member.x + m * s * p.x, y: ty + s * p.y });
   for (const shape of shapes) {
     if (shape.kind === 'poly') {

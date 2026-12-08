@@ -78,3 +78,11 @@ path = "bin/dump_story_face.rs"
 [[bin]]
 name = "dump_expressions"
 path = "bin/dump_expressions.rs"
+
+[[bin]]
+name = "dump_pose"
+path = "bin/dump_pose.rs"
+
+[[bin]]
+name = "dump_poses_plus"
+path = "bin/dump_poses_plus.rs"

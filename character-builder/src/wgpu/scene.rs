@@ -89,7 +89,9 @@
 //! an inline `CharacterPose`; absent means REST. Ids are resolved
 //! by [`resolve_pose`] mirroring the TS pose library
 //! (`src/character/poses.ts`): `rest`, `wave-right`, `step`,
-//! `sit-prep`, `think`. The SCREAMING_SNAKE spellings used in
+//! `sit-prep`, `think`, and Batch 19's `sit`, `kneel`,
+//! `crouch`, `point-right`, `run`, `jump`. The SCREAMING_SNAKE
+//! spellings used in
 //! SPEC-SCENE's prose (`WAVE_RIGHT`, `STEP`, ...) are accepted as
 //! aliases. An unknown pose id likewise panics with a named error.
 //!
@@ -644,9 +646,10 @@ pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
 }
 
 /// Build the `CharacterPose` for a pose id, mirroring the TS pose
-/// library (`rest`, `wave-right`, `step`, `sit-prep`, `think`;
-/// SCREAMING_SNAKE aliases accepted). Returns `None` for an
-/// unknown id.
+/// library (`rest`, `wave-right`, `step`, `sit-prep`, `think`,
+/// plus Batch 19's `sit`, `kneel`, `crouch`, `point-right`,
+/// `run`, `jump`; SCREAMING_SNAKE aliases accepted). Returns
+/// `None` for an unknown id.
 pub fn resolve_pose(id: &str) -> Option<CharacterPose> {
     fn pose(
         arm_left: (f64, f64),
@@ -713,6 +716,75 @@ pub fn resolve_pose(id: &str) -> Option<CharacterPose> {
             (8.0, 0.0),
             (8.0, 0.0),
             0.05,
+            0.0,
+        )),
+        // Batch 19 (SPEC-POSES-PLUS): six poses appended; the
+        // existing five above do not move. Values are the spec
+        // table verbatim (the TS poses.ts additions land with the
+        // same numbers).
+        // sit: thighs near-horizontal (85), shins straight down
+        // (kneeBend 90 -> shin angle -5 by the sign law), arms
+        // resting forward (20/15), torso bend 0.02.
+        "sit" | "SIT" => Some(pose(
+            (20.0, 15.0),
+            (20.0, 15.0),
+            (85.0, 90.0),
+            (85.0, 90.0),
+            0.02,
+            0.0,
+        )),
+        // kneel: thighs near-vertical (10), shins folded back
+        // along the ground (kneeBend 100 -> shin angle -90, so
+        // ankle y == knee y and the ground law holds), arms at
+        // rest hang (10/8), torso bend 0.05.
+        "kneel" | "KNEEL" => Some(pose(
+            (10.0, 8.0),
+            (10.0, 8.0),
+            (10.0, 100.0),
+            (10.0, 100.0),
+            0.05,
+            0.0,
+        )),
+        // crouch: legs folded (55/75), arms reaching down-forward
+        // (30/20), torso hunched (bend 0.18).
+        "crouch" | "CROUCH" => Some(pose(
+            (30.0, 20.0),
+            (30.0, 20.0),
+            (55.0, 75.0),
+            (55.0, 75.0),
+            0.18,
+            0.0,
+        )),
+        // point-right: right arm horizontal, pointing forward
+        // (-90/0); left arm and legs at rest, torso upright.
+        "point-right" | "POINT_RIGHT" => Some(pose(
+            (10.0, 8.0),
+            (-90.0, 0.0),
+            (8.0, 0.0),
+            (8.0, 0.0),
+            0.0,
+            0.0,
+        )),
+        // run: legs split (35/10 fwd, -30/60 back), arms
+        // counter-swung (-25/40, 30/35), torso leaning in
+        // (bend 0.12).
+        "run" | "RUN" => Some(pose(
+            (-25.0, 40.0),
+            (30.0, 35.0),
+            (35.0, 10.0),
+            (-30.0, 60.0),
+            0.12,
+            0.0,
+        )),
+        // jump: legs tucked (-15/35, -5/50), both arms thrown up
+        // (-140/-10), torso bend -0.02. The pose alone carries no
+        // vertical offset — yOff is a separate keyframe field.
+        "jump" | "JUMP" => Some(pose(
+            (-140.0, -10.0),
+            (-140.0, -10.0),
+            (-15.0, 35.0),
+            (-5.0, 50.0),
+            -0.02,
             0.0,
         )),
         _ => None,

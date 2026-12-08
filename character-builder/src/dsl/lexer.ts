@@ -155,6 +155,8 @@ export const DSL_KEYWORDS: readonly string[] = [
   'in',
   'say',
   'for',
+  'jump',
+  'height',
 ];
 
 function isDigit(ch: string): boolean {

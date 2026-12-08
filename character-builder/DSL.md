@@ -1,13 +1,15 @@
 # StoryForge `.story` DSL — Agent Authoring Guide
 
 Status: v0.3, plus dialogue (Batch 13), camera (Batch 14), props +
-custom scenes (Batch 15) and expressions (Batch 18). Normative
+custom scenes (Batch 15), expressions (Batch 18) and poses +
+vertical motion (Batch 19). Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
 (the `say` verb, §3.9), `SPEC-CAMERA.md` (the `camera` verbs, §3.10),
 `SPEC-PROPS.md` (the scene block and props, §6.3),
-`SPEC-RENDER.md` (rendering and exporting, §11) and
-`SPEC-EXPRESSIONS.md` (the expression `face` verb, §3.11).
+`SPEC-RENDER.md` (rendering and exporting, §11),
+`SPEC-EXPRESSIONS.md` (the expression `face` verb, §3.11) and
+`SPEC-POSES-PLUS.md` (six new poses, §7.2, and the `jump` verb, §3.12).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -123,7 +125,7 @@ at 1.5: adult pose wave-right
 Creates a key at time `t` carrying that pose. Between this key and the
 member's previous key, the pose is interpolated numerically (every
 joint angle lerps); after the last key, the pose holds. `<pose-id>`
-must be one of the five library poses (§7). Write the suffixes in
+must be one of the eleven library poses (§7.2). Write the suffixes in
 the order shown — `smooth`, then `facing`. The optional `facing`
 suffix sets facing on the same key:
 
@@ -595,6 +597,89 @@ at 4: kid pose wave-right
 at 4.5: adult face happy
 ```
 
+### 3.12 `jump` — leave the ground (Batch 19)
+
+```
+at <t>: <member> jump for <dur> [height <n>]
+```
+
+Example:
+
+```
+at 2: kid jump for 1 height 90
+```
+
+Every other verb keeps a member on the ground line (§5.4). `jump`
+is the one exception: it lifts the member into the air and lands
+it again. `jump` is sugar — it writes three ordinary keys on the
+member's track, each carrying only a **vertical offset** (`yOff`,
+in stage pixels; negative is up, because stage y grows downward):
+
+- a **launch** key at `t` carrying `yOff 0` and `ease: 'smooth'`;
+- a **peak** key at `t + dur/2` carrying `yOff −height` and
+  `ease: 'smooth'`;
+- a **landing** key at `t + dur` carrying `yOff 0` and no ease.
+
+`height` defaults to 90. Both `dur` and `height` must be > 0; a
+non-positive value is an error naming the value you wrote.
+
+**How `yOff` samples.** Between keys, `yOff` interpolates exactly
+like `x`: a plain lerp shaped by the ease of the key that *starts*
+the segment (§4). A key that carries no `yOff` contributes 0, so
+outside a jump every member's `yOff` is 0. Placement then puts the
+member's ground point at `(x, groundLineY + yOff)` instead of on
+the ground line — at the peak of the example above, the kid's
+ground point rides 90 pixels *above* the line. The two `smooth`
+eases (launch and peak) make the arc rise and fall symmetrically:
+fast in the middle of each half, soft at the top and at touchdown.
+Facing, scale and pose are untouched by `yOff`.
+
+**The keys are ordinary keys.** They merge and conflict under the
+same-time law (§5.1) on the `yOff` field: a `pose` or `place`
+statement at the launch, peak or landing time merges freely
+(different field), while another statement setting `yOff` to a
+different value at one of those times conflicts. In particular,
+pairing the airborne pose with the jump is two statements at the
+same `t`:
+
+```
+at 2: kid pose jump
+at 2: kid jump for 1
+```
+
+`pose jump` (§7.2) is just a pose — tucked legs, arms thrown up —
+and carries **no** `yOff`: written alone, the member strikes the
+leap pose standing on the ground. The `jump` verb alone, with no
+pose statement, jumps in whatever pose the member already wears.
+
+> **Airborne warning — ground contact is the author's business.**
+> The ground law (§5.4) holds only while `yOff` is 0. While a
+> member's `yOff` is non-zero it is off the ground by exactly
+> `−yOff` pixels, and nothing lands it for you except the keys on
+> its own track. The sugar's landing key restores `yOff 0` at
+> `t + dur` — but if you overwrite or outlast it (a later key that
+> carries a non-zero `yOff`, a story that ends mid-jump), the
+> member stays airborne, and that is your doing, not a bug. Do
+> not use `jump` to fake standing on furniture or a raised
+> platform: it always comes back down at `t + dur` unless you
+> write more `yOff` keys by hand — and there is no hand-written
+> `yOff` syntax; `jump` is the only way to author one.
+
+The Batch 19 example, `examples/v05/the-jump.story`, on
+`first-meeting` (duration 6): the adult points, the kid leaps:
+
+```
+at 1: adult pose point-right
+at 2: kid pose jump
+at 2: kid jump for 1
+at 3.5: kid pose rest
+at 4: adult pose rest
+```
+
+At t = 2.5 the kid is exactly at the peak (`yOff −90`, jump
+pose); by t = 3 it has landed, still in the jump pose until the
+`pose rest` at 3.5.
+
 ## 4. The ease rule (`smooth`) — two patterns
 
 There are two ways to shape a transition, and they suit different
@@ -678,7 +763,9 @@ cannot inherit a smooth from the walk itself. Two ways to smooth it:
   (its scene pose, x, scale 1, scene facing). Omitting a field never
   resets it.
 - Pose and x and scale **lerp** between keys. Facing **steps** (the
-  starting key's facing holds for the whole segment).
+  starting key's facing holds for the whole segment). A key's `yOff`
+  (written only by `jump`, §3.12) **lerps** like x; a key without
+  one contributes 0.
 - Statements may be written out of time order; the compiler sorts
   each member's keys by `t`.
 - Two statements for the same member at the same `t` **merge** into
@@ -776,6 +863,10 @@ frame-identical to a programmatic one.
 You never manage the ground. Every character is ground-snapped onto
 the scene's ground line at every instant, whatever its pose, scale, or
 footwear. Do not try to raise or lower a member — the DSL has no y verb.
+The one exception is `jump` (§3.12): while a jump's `yOff` is non-zero
+the member is airborne by design, its ground point riding at
+`groundLineY + yOff`, and landing is the jump sugar's — and the
+author's — business (see the airborne warning in §3.12).
 A member's `x` is its **ground point** — the point between its feet —
 so a distance between two members is the distance between their
 ground points, and scaling is about that same point.
@@ -913,17 +1004,25 @@ the ids other layers of the library use.
 A preset is an identity: the same preset always builds the same
 character. Never expect two different characters from one preset id.
 
-### 7.2 The five poses
+### 7.2 The eleven poses
 
-These are the only legal `<pose-id>` values.
+These are the only legal `<pose-id>` values. The first five are
+the original library (v0.1); Batch 19 appended six more — the list
+is append-only, and the original five's values never move.
 
-| Pose id | What it reads as |
-|---|---|
-| `rest` | Canonical standing pose: arms hanging slightly out (10°/8°), legs in the standing stance (8°/0°), torso upright. |
-| `wave-right` | Right arm raised up-inward over the head, waving; everything else at rest. |
-| `step` | Mid-stride: left leg stepping, right leg trailing, arms counter-swung, torso tipped slightly forward. A single frozen stride, not a walk — use `walk` for locomotion. Under a `move`, `step` glides with legs frozen; for stepping legs you must use `walk`. |
-| `sit-prep` | Perched / sitting down: thighs near-horizontal, shins hanging down, torso tipped forward. The scene must supply a seat at the right height; the pose does not lift the body. Neither built-in scene contains a seat — in v0.1 this pose reads as a perch/crouch at ground level. Use with care. |
-| `think` | Right hand raised beside the head (the closest chin-ward think this rig can express); left arm loose, torso tipped slightly. |
+| Pose id | What it reads as | Use it for |
+|---|---|---|
+| `rest` | Canonical standing pose: arms hanging slightly out (10°/8°), legs in the standing stance (8°/0°), torso upright. | Standing, listening, waiting — the neutral default between actions. |
+| `wave-right` | Right arm raised up-inward over the head, waving; everything else at rest. | Greetings, farewells, catching someone's attention. |
+| `step` | Mid-stride: left leg stepping, right leg trailing, arms counter-swung, torso tipped slightly forward. A single frozen stride, not a walk — use `walk` for locomotion. Under a `move`, `step` glides with legs frozen; for stepping legs you must use `walk`. | A frozen moment mid-stride; a dramatic entrance frame. |
+| `sit-prep` | Perched / sitting down: thighs near-horizontal, shins hanging down, torso tipped forward. The scene must supply a seat at the right height; the pose does not lift the body. Neither built-in scene contains a seat — in v0.1 this pose reads as a perch/crouch at ground level. Use with care. | The moment of sitting down, or perching on a low edge. |
+| `think` | Right hand raised beside the head (the closest chin-ward think this rig can express); left arm loose, torso tipped slightly. | Pondering, deciding, remembering. |
+| `sit` | Settled sitting: thighs near-horizontal (85°), shins hanging straight down (90°), arms resting low (20°/15°), torso nearly upright. More relaxed than `sit-prep`'s forward perch. The scene must still supply a seat at the right height; the pose does not lift the body. | Sitting on a chair, bench or step for a conversation. |
+| `kneel` | Kneeling on both knees: thighs near-vertical, shins folded back along the ground (ankle level with knee, so the ground law still holds), arms hanging, torso tipped very slightly forward. | Praying, pleading, proposing, tending something low. |
+| `crouch` | A low crouch: legs folded (55°/75°), torso tipped well forward (0.18), arms reaching down-forward. | Hiding, sneaking, examining something on the ground, coiling to spring. |
+| `point-right` | Right arm horizontal at shoulder height (−90°), pointing straight forward; left arm and legs at rest. | Showing someone something, accusing, giving directions. |
+| `run` | A frozen running stride: legs split fore and aft (35°/10° and −30°/60°), arms counter-pumped, torso leaning in (0.12). Like `step`, a single frozen stride — it does not travel by itself. | Running in place, or under a fast `move` for a chase; use `walk` for walking. |
+| `jump` | Airborne tuck: legs tucked (−15°/35° and −5°/50°), both arms thrown up (−140°), torso tipped very slightly back. Carries **no** vertical offset by itself — pair it with the `jump` verb (§3.12) to actually leave the ground. | The peak of a leap, a startled hop, celebrating mid-air. |
 
 Poses are whole-body: a `pose` key replaces **all** joint angles at
 once. There is no per-limb authoring in v0.1.
@@ -1074,7 +1173,7 @@ not assume the first error caused the rest.
 Diagnostics have the form:
 
 ```
-line 4: unknown pose 'wav' for member 'adult' (known: rest, wave-right, step, sit-prep, think)
+line 4: unknown pose 'wav' for member 'adult' (known: rest, wave-right, step, sit-prep, think, sit, kneel, crouch, point-right, run, jump)
 ```
 
 (The exact wording comes from the compiler; the line number and the
@@ -1095,7 +1194,9 @@ the compiler prints, not the table below.)
 | Unknown scene id | `scene park` | the `scene` line: unknown scene (only `first-meeting`, `worker-at-dawn` exist) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
-| Unknown verb | `at 1: adult jump` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`) |
+| Unknown verb | `at 1: adult dance` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`, `jump`) |
+| Bad jump parameters | `jump for 0`, `jump for 1 height 0`, `jump for -1` | the statement's line: duration / height must be > 0, naming the value written (§3.12) |
+| Jump runs past the end | `at 5.5: kid jump for 1` in a 6-second story | the statement's line: the landing key (t + dur) lies outside `[0, duration]` (§3.12) |
 | Overlapping speech | two `say` lines for the same member whose intervals intersect | the second statement's line: dialogue overlap, naming both lines (§3.9) |
 | Speech past the end | `at 5: adult say "Too late" for 2` in a 6-second story | the statement's line: the line ends after the story duration (§3.9) |
 | Empty speech | `say ""` (or only spaces) | the statement's line: dialogue text is empty |
@@ -1162,8 +1263,9 @@ does something you probably did not intend:
    you cast; (b) positions and facings match the script; (c) timing —
    poses arrive when the script says; (d) walks start where you
    placed the member and end at the target x; (e) characters stay
-   grounded (they always do — if one appears to float, the script's
-   scale/pose is misleading your eye, not the ground law).
+   grounded (they always do, except mid-`jump` — if one appears to
+   float outside a jump, the script's scale/pose is misleading
+   your eye, not the ground law).
 5. **Iterate on the script only.** Never hand-edit compiled output:
    the next compile would discard it, and the two compilers would no
    longer agree with your edit. The `.story` file is the source of
@@ -1280,6 +1382,7 @@ at <t>: <member> face left|right
 at <t>: <member> scale <s>
 at <t>: <member> place <x> [facing left|right]
 at <t>: <member> hold <dur>                                             (v0.2)
+at <t>: <member> jump for <dur> [height <n>]                            (Batch 19: sugar for three yOff keys — launch/peak/landing, §3.12)
 at <t>: <member> say "<text>" for <dur>                                 (dialogue)
 at <t>: camera set <x> <y> zoom <z>                                     (camera)
 at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
@@ -1295,7 +1398,8 @@ node scripts/export_html.mjs <story.story> <out.html>
 node scripts/export_frames.mjs <story.story> <outDir> [fps]
 ```
 
-Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`.
+Poses: `rest`, `wave-right`, `step`, `sit-prep`, `think`,
+`sit`, `kneel`, `crouch`, `point-right`, `run`, `jump`.
 Expressions: `neutral`, `happy`, `joyful`, `sad`, `surprised`,
 `angry`, `worried`, `sleepy`, `thinking`. Face styles —
 eyes: `dot`, `round-open`, `happy-arc`, `tired-half`,

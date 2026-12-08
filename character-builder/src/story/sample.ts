@@ -18,6 +18,20 @@
 // joint, no dialogue — players use it only for the stage → screen
 // transform, and captions stay screen-space. Pure addition again.
 //
+// POSES+ batch addition (SPEC-POSES-PLUS): a keyframe may carry
+// `yOff`, a vertical offset in stage pixels (negative = up). yOff
+// resolution + interpolation live in story/interpolate.ts with the
+// rest of the per-track law (per-key, never carried: absent = 0;
+// lerped with the segment's eased progress exactly like x). This
+// module only APPLIES the sampled value: it is written over the
+// scene copy's member (only when non-zero, so a no-yOff story's
+// scene copy is exactly as before) and scene placement lands the
+// member's ground point at groundLineY + yOff — an airborne member
+// genuinely leaves the ground line. The sampled value is also
+// exposed on SampledMemberState (and on interpolate's
+// FullMemberState) for the story checker. Pure addition: a story
+// whose keys carry no yOff samples byte-identically to before.
+//
 // EXPRESSIONS batch addition (SPEC-EXPRESSIONS): a keyframe may
 // carry a full `face` (Keyframe.face, a FaceSpec). Face is a STEP
 // track like facing, but it steps at its OWN keys, independent of
@@ -57,7 +71,9 @@
 //     is the STARTING key's (default 'linear').
 //   - Pose: every numeric field of the two resolved CharacterPoses
 //     lerps with the same u' — angles in degrees, plain lerp, no
-//     shortest-path wrapping. x and scale lerp with u' too.
+//     shortest-path wrapping. x and scale lerp with u' too, and so
+//     does yOff (SPEC-POSES-PLUS) — except that yOff resolves
+//     per-key (absent = 0) instead of carrying forward.
 //   - facing is a STEP function: the starting key's resolved facing
 //     holds for the whole segment.
 //   - After the last key, the member holds the last key's state.
@@ -85,6 +101,15 @@ import type { DialogueLine, MemberTrack, StorySpec } from './types';
 export interface SampledMemberState {
   pose: CharacterPose;
   x: number;
+  /**
+   * The member's vertical offset at the sample time, in stage
+   * pixels (SPEC-POSES-PLUS): the eased lerp of the segment
+   * endpoints' resolved yOff values. 0 for members with no track
+   * and everywhere in stories that never author yOff. Exposed for
+   * the story checker (the `yoff` check kind); placement consumes
+   * it via the scene member it is applied over.
+   */
+  yOff: number;
   scale: number;
   facing: 'left' | 'right';
   /**
@@ -215,7 +240,7 @@ function characterWithFace(member: CastMember, face: FaceSpec): CharacterSpec {
  * StoryFrame.camera / camera.ts sampleCamera).
  *
  * t is clamped into [0, duration]. Each tracked member's state at t
- * (pose, x, scale, facing) overrides the base scene's member; the
+ * (pose, x, yOff, scale, facing) overrides the base scene's member; the
  * overridden scene — a copy; the story is never mutated — is then
  * assembled by scene/assembleScene, so a frame is realised by
  * exactly the still-scene pipeline. A member with an active face
@@ -256,6 +281,7 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
     sampledById.set(track.memberId, {
       pose: sampled.pose,
       x: sampled.x,
+      yOff: sampled.yOff,
       scale: sampled.scale,
       facing: sampled.facing,
       ...(face !== undefined ? { face } : {}),
@@ -285,6 +311,10 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
           : {}),
         pose: sampled.pose,
         x: sampled.x,
+        // yOff is applied only when non-zero: a member at offset 0
+        // keeps the exact scene entry (and placement) it had before
+        // SPEC-POSES-PLUS, so no-yOff stories are byte-identical.
+        ...(sampled.yOff !== 0 ? { yOff: sampled.yOff } : {}),
         scale: sampled.scale,
         facing: sampled.facing,
       };

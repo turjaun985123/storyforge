@@ -58,6 +58,15 @@
 //       ids are compared exactly (dot, happy-arc, surprised-o,
 //       closed, ... / smile, grin, open-o, sad, flat, smirk /
 //       none, neutral, raised, worried, angry).
+//   { "t": <s>, "member": "<id>", "field": "yoff", "value": <n>, "tol": <n> }
+//       (Batch 19, SPEC-POSES-PLUS) the member's sampled
+//       vertical offset at t is within tol of value (tol
+//       defaults to 1 when the check omits it). yOff is stage
+//       pixels, negative = up, absent = 0; it interpolates
+//       exactly like x (lerp between the surrounding keys with
+//       the STARTING key's ease, a key without yOff
+//       contributing 0), so a member mid-jump reads its
+//       airborne offset and a grounded member reads 0.
 //
 // Active dialogue is read from sampleStory's output when it
 // carries a dialogue array (the SPEC-DIALOGUE sampling law);
@@ -88,6 +97,16 @@
 // before t carrying a face wins; no such key means the
 // character's own head face, read from the sampled rig), so the
 // check means the same thing against either shape.
+//
+// The sampled yOff (Batch 19) is read with the same prefer-
+// the-sampler, derive-if-absent pattern: sampleTrack's sampled
+// state when it carries a numeric yOff, otherwise derived from
+// the compiled story's own track keys under SPEC-POSES-PLUS'
+// interpolation law (keys sorted by t, hold before the first /
+// after the last, lerp between the surrounding keys with the
+// starting key's ease, a key without yOff contributing 0).
+// Untracked members and members whose keys never carry yOff
+// read 0.
 //
 // One PASS/FAIL line is printed per check, then a summary. The
 // exit code is 0 only when compilation is clean and every check
@@ -396,6 +415,35 @@ function sampledFaceAt(member, t) {
   return faceStyleIds(placed?.character?.head?.face);
 }
 
+// The member's sampled yOff at t (SPEC-POSES-PLUS): stage
+// pixels, negative = up, absent = 0. Prefer the sampler's
+// member state when it carries a numeric yOff; otherwise
+// derive from the compiled story's track keys under the
+// interpolation law (see the header note).
+function sampledYOffAt(member, t) {
+  const fromState = memberStateAt(member, t).yOff;
+  if (typeof fromState === 'number') return fromState;
+
+  const track = story.tracks.find((tr) => tr.memberId === member.id);
+  if (!track || !Array.isArray(track.keys) || track.keys.length === 0) return 0;
+  const keys = [...track.keys].sort((a, b) => a.t - b.t);
+  const time = clampTime(t);
+  const yOffOf = (key) => (typeof key.yOff === 'number' ? key.yOff : 0);
+  if (time <= keys[0].t) return yOffOf(keys[0]);
+  const last = keys[keys.length - 1];
+  if (time >= last.t) return yOffOf(last);
+  for (let i = 0; i + 1 < keys.length; i += 1) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (time >= a.t && time < b.t) {
+      let u = (time - a.t) / (b.t - a.t);
+      if (a.ease === 'smooth') u = u * u * (3 - 2 * u);
+      return yOffOf(a) + (yOffOf(b) - yOffOf(a)) * u;
+    }
+  }
+  return yOffOf(last);
+}
+
 function describeActiveLines(active) {
   if (active.length === 0) return 'no active line';
   return (
@@ -573,10 +621,22 @@ checks.forEach((check, index) => {
               .map((aspect) => `${aspect}: expected '${check[aspect]}'`)
               .join(', ')}`,
       );
+    } else if (check.field === 'yoff') {
+      if (typeof check.value !== 'number') {
+        report(false, 'malformed yoff check (needs a numeric "value")');
+        return;
+      }
+      const tol = typeof check.tol === 'number' ? check.tol : 1;
+      const actual = sampledYOffAt(member, check.t);
+      const diff = Math.abs(actual - check.value);
+      report(
+        diff <= tol,
+        `sampled yOff = ${actual}, expected ${check.value} ± ${tol} (diff ${diff})`,
+      );
     } else {
       report(
         false,
-        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face)`,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff)`,
       );
     }
   } catch (err) {

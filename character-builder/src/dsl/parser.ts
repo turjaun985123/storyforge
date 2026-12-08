@@ -10,8 +10,8 @@
  *   DslAst --compiler.ts--> StorySpec
  *
  * The parser is purely SYNTACTIC. It knows the grammar (headers, the
- * `at <t>:` statement forms, the eight verbs pose / move / walk / face /
- * scale / place / hold / say, and the `smooth` / `facing <dir>` suffixes) but
+ * `at <t>:` statement forms, the verbs pose / move / walk / face /
+ * scale / place / hold / say / jump, and the `smooth` / `facing <dir>` suffixes) but
  * nothing about scenes, members, poses, or key compilation — name
  * resolution and all compilation law live in compiler.ts, semantic range
  * checks in validateStory. A script that parses clean can still fail
@@ -61,6 +61,17 @@
  *   colour-vs-comment rule); a malformed colour (`#FFF`, `#GGGGGG`)
  *   lexes as a comment, so the line simply ends early and the colour
  *   expectation reports end-of-line.
+ *
+ * Batch 19 addition (SPEC-POSES-PLUS, additive):
+ * - `jump for <dur> [height <n>]`: a new JumpStatement (kind 'jump')
+ *   carrying the duration and the optional height (absent = the
+ *   compiler's default 90 stage pixels). What a jump compiles to
+ *   (three yOff keys — launch / apex / landing) is compilation law
+ *   in compiler.ts (R15), not the parser's business. Non-positive
+ *   duration / height are diagnosed HERE, with the authored values
+ *   in the message — the same parser-side treatment as `hold` /
+ *   `say` durations — and the compiler re-checks them (R15) for
+ *   ASTs that did not come through this parser.
  *
  * Batch 18 addition (SPEC-EXPRESSIONS, additive):
  * - The `face` verb gains two forms beside the v0.1 facing form
@@ -349,6 +360,23 @@ export interface SayStatement extends StatementBase {
   duration: number;
 }
 
+/**
+ * `at <t>: <member> jump for <dur> [height <n>]` (Batch 19,
+ * SPEC-POSES-PLUS)
+ * Jump sugar: the member leaves the ground at t, peaks at
+ * t + duration / 2 and lands at t + duration. `height` is the peak
+ * height in stage pixels (positive = up, against the down-positive
+ * stage y); absent = the default 90, applied by the compiler. The
+ * three yOff keys this compiles to are compilation law (compiler.ts
+ * R15); the parser records only duration and height.
+ */
+export interface JumpStatement extends StatementBase {
+  kind: 'jump';
+  duration: number;
+  /** Peak height in stage pixels, when authored (default 90). */
+  height?: number;
+}
+
 /** `at <t>: <member> face left|right` — a facing key at t. */
 export interface FaceStatement extends StatementBase {
   kind: 'face';
@@ -455,6 +483,7 @@ export type DslStatement =
   | PlaceStatement
   | HoldStatement
   | SayStatement
+  | JumpStatement
   | CameraSetStatement
   | CameraMoveStatement;
 
@@ -482,7 +511,7 @@ export interface ParseResult {
 // Per-line cursor
 // ---------------------------------------------------------------------------
 
-const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold', 'say'] as const;
+const VERBS = ['pose', 'move', 'walk', 'face', 'scale', 'place', 'hold', 'say', 'jump'] as const;
 
 /** The actions of a camera statement: `at <t>: camera <action> ...`. */
 const CAMERA_ACTIONS = ['set', 'move', 'reset'] as const;
@@ -1066,7 +1095,7 @@ function parseStatement(cur: LineCursor): DslStatement | null {
     return parseCameraStatement(cur, t, line);
   }
   const verbTok = cur.peek();
-  const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold, say)');
+  const verb = cur.word('a verb (pose, move, walk, face, scale, place, hold, say, jump)');
 
   if (verb === null || t === null || member === null) return null;
   const base: StatementBase = { t, member, line };
@@ -1140,6 +1169,30 @@ function parseStatement(cur: LineCursor): DslStatement | null {
       cur.endOfLine('the say statement');
       if (!cur.ok || text === null || duration === null) return null;
       return { ...base, kind: 'say', text, duration };
+    }
+    case 'jump': {
+      cur.keyword('for', `'for'`);
+      const durTok = cur.peek();
+      const duration = cur.number('a jump duration in seconds');
+      if (duration !== null && duration <= 0) {
+        cur.fail(`jump duration must be positive (got ${durTok?.text ?? '?'})`, durTok);
+      }
+      // Optional suffix: `height <n>` (peak height in stage pixels).
+      let height: number | undefined;
+      if (!cur.done && cur.peek()?.text === 'height') {
+        cur.keyword('height', `'height'`);
+        const heightTok = cur.peek();
+        const h = cur.number('a jump height in stage pixels');
+        if (h !== null && h <= 0) {
+          cur.fail(`jump height must be positive (got ${heightTok?.text ?? '?'})`, heightTok);
+        }
+        if (h !== null) height = h;
+      }
+      cur.endOfLine('the jump statement');
+      if (!cur.ok || duration === null) return null;
+      return height === undefined
+        ? { ...base, kind: 'jump', duration }
+        : { ...base, kind: 'jump', duration, height };
     }
     case 'face': {
       // v0.1 facing, Batch-18 expression, or Batch-18 granular —

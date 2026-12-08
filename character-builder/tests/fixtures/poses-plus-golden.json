@@ -1,0 +1,981 @@
+{
+ "fixtureVersion": "0.1",
+ "status": "UNVERIFIED — CI pending. The jump error-case messages are PENDING-COORDINATOR (see errorCases and pendingCoordinator); everything else in this fixture is fully derived and pinned.",
+ "scope": "POSES+ batch only (SPEC-POSES-PLUS.md, Batch 19): the six new library poses (sit, kneel, crouch, point-right, run, jump) assembled on regular-adult; Keyframe.yOff and its sampling/placement law; the DSL `jump` sugar; the example story the-jump; the story_check `yoff` kind. Layered on Batches 1-18 — no earlier fixture's bytes are re-pinned here.",
+ "sourceSpec": "SPEC-POSES-PLUS.md",
+ "toleranceRigUnits": 0.5,
+ "coordinateLaw": "Body space = torso local space: origin = torso neck point (0,0), +x right (screen), +y DOWN, rig units (assembly-golden.json coordinateLaw, by reference). Pose FK is computed in each limb's LOCAL space (+x outward for both sides) and the attach step mirrors the left side (body x = anchor.x - local.x on the left, anchor.x + local.x on the right).",
+ "fkLaw": "Arms (SPEC-ARMS canonical FK): dirUpper = (sin a, cos a); elbow = upperLength * dirUpper; dirFore at angle a + elbowBend; wrist = elbow + foreLength * dirFore; handAnchor = wrist + 6 * dirFore. Legs (SPEC-LEGS canonical FK + SIGN LAW): dirThigh = (sin h, cos h); knee = thighLength * dirThigh; shin angle = hipAngle - kneeBend; ankle = knee + shinLength * dirShin; footAnchor = ankle + 6 * dirShin. regular-adult lengths: upper 78, fore 70, thigh 85, shin 82 (assembly-golden input). Cross-check of this derivation against assembly-golden.json: kneel's arms are the REST angles (10/8) and reproduce the REST elbow/wrist/handAnchor joints EXACTLY; point-right's legs are the REST angles (8/0) and reproduce the REST knee/ankle/footAnchor joints EXACTLY.",
+ "anchorLaw": "Shoulder/hip/neck anchors do NOT move with torsoBend: assembly calls computeTorsoAnchors FORMULA-ONLY, whose anchors sit at spine t=0 (neck, shoulders) and t=1 (hips) — spine(0) = (0,0) and spine(1) = (lean * L, L) = (0, 130) at lean 0 — and the half-widths at t=0/1 are bend-independent. So all six poses share the REST anchors (shoulderL/R (-/+27.3, 0), hipL/R (-/+20.995, 130)) and headCentre (0, -52.8), even crouch at bend 0.18 and jump at bend -0.02. Bend moves the torso OUTLINE's middle, never an anchor in v0.1. A backend that shifts anchors with bend fails every pose in this fixture at once.",
+ "groundLaw": "Footless regular-adult: groundY = max(ankleL.y, ankleR.y) in body space (assembly groundLaw). kneel is the stress case: its shin is exactly horizontal (shin angle -90), so ankle.y == knee.y == groundY on both sides — pinned as an equality, not just a value.",
+ "inputLaw": "Every pose fixture assembles the regular-adult CharacterSpec EXACTLY as input in assembly-golden.json (same part specs, registry fills #FFFFFF, footless) with the pose below applied to copies (pose application overwrites the pose fields; authored specs are never mutated). The input character is not repeated here — assembly-golden.json fixtures[0].input.character is the input, by reference.",
+ "poseFixtures": [
+  {
+   "id": "sit",
+   "preset": "regular-adult",
+   "poseId": "sit",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 20,
+     "elbowBend": 15
+    },
+    "armRight": {
+     "shoulderAngle": 20,
+     "elbowBend": 15
+    },
+    "legLeft": {
+     "hipAngle": 85,
+     "kneeBend": 90
+    },
+    "legRight": {
+     "hipAngle": 85,
+     "kneeBend": 90
+    },
+    "torsoBend": 0.02,
+    "torsoLean": 0
+   },
+   "derivation": "Thighs near-horizontal (hip 85), shins hanging straight down off the knees (kneeBend 90 -> shin angle 85-90 = -5 by the sign law); arms reach forward-down (20/15); torso bend 0.02.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": -53.977571,
+      "y": 73.296024
+     },
+     "wristL": {
+      "x": -94.127922,
+      "y": 130.636668
+     },
+     "handAnchorL": {
+      "x": -97.56938,
+      "y": 135.55158
+     },
+     "elbowR": {
+      "x": 53.977571,
+      "y": 73.296024
+     },
+     "wristR": {
+      "x": 94.127922,
+      "y": 130.636668
+     },
+     "handAnchorR": {
+      "x": 97.56938,
+      "y": 135.55158
+     },
+     "kneeL": {
+      "x": -105.671549,
+      "y": 137.408238
+     },
+     "ankleL": {
+      "x": -98.524778,
+      "y": 219.096203
+     },
+     "footAnchorL": {
+      "x": -98.001844,
+      "y": 225.073372
+     },
+     "kneeR": {
+      "x": 105.671549,
+      "y": 137.408238
+     },
+     "ankleR": {
+      "x": 98.524778,
+      "y": 219.096203
+     },
+     "footAnchorR": {
+      "x": 98.001844,
+      "y": 225.073372
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 219.096203,
+    "height": 331.896203,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb of this pose rises above the head (every wrist/handAnchor y is far below -112.8's counterpart — all are >= 0), so the head top remains the outline minimum, as in both assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "kneel",
+   "preset": "regular-adult",
+   "poseId": "kneel",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 10,
+     "elbowBend": 8
+    },
+    "armRight": {
+     "shoulderAngle": 10,
+     "elbowBend": 8
+    },
+    "legLeft": {
+     "hipAngle": 10,
+     "kneeBend": 100
+    },
+    "legRight": {
+     "hipAngle": 10,
+     "kneeBend": 100
+    },
+    "torsoBend": 0.05,
+    "torsoLean": 0
+   },
+   "derivation": "Thigh near-vertical (hip 10), shin folded back along the ground (kneeBend 100 -> shin angle -90, purely horizontal): ankle.y == knee.y EXACTLY on both sides, so the footless ground law (max ankle y) still holds. Arms at rest angles (10/8); bend 0.05.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": -40.844558,
+      "y": 76.815005
+     },
+     "wristL": {
+      "x": -62.475747,
+      "y": 143.388961
+     },
+     "handAnchorL": {
+      "x": -64.329849,
+      "y": 149.0953
+     },
+     "elbowR": {
+      "x": 40.844558,
+      "y": 76.815005
+     },
+     "wristR": {
+      "x": 62.475747,
+      "y": 143.388961
+     },
+     "handAnchorR": {
+      "x": 64.329849,
+      "y": 149.0953
+     },
+     "kneeL": {
+      "x": -35.755095,
+      "y": 213.708659
+     },
+     "ankleL": {
+      "x": 46.244905,
+      "y": 213.708659
+     },
+     "footAnchorL": {
+      "x": 52.244905,
+      "y": 213.708659
+     },
+     "kneeR": {
+      "x": 35.755095,
+      "y": 213.708659
+     },
+     "ankleR": {
+      "x": -46.244905,
+      "y": 213.708659
+     },
+     "footAnchorR": {
+      "x": -52.244905,
+      "y": 213.708659
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 213.708659,
+    "height": 326.508659,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb of this pose rises above the head (every wrist/handAnchor y is far below -112.8's counterpart — all are >= 0), so the head top remains the outline minimum, as in both assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "crouch",
+   "preset": "regular-adult",
+   "poseId": "crouch",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 30,
+     "elbowBend": 20
+    },
+    "armRight": {
+     "shoulderAngle": 30,
+     "elbowBend": 20
+    },
+    "legLeft": {
+     "hipAngle": 55,
+     "kneeBend": 75
+    },
+    "legRight": {
+     "hipAngle": 55,
+     "kneeBend": 75
+    },
+    "torsoBend": 0.18,
+    "torsoLean": 0
+   },
+   "derivation": "Deep crouch: hip 55, kneeBend 75 -> shin angle -20; arms forward-down (30/20); torso hunched at bend 0.18 (the largest bend in the library).",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": -66.3,
+      "y": 67.549981
+     },
+     "wristL": {
+      "x": -119.923111,
+      "y": 112.545114
+     },
+     "handAnchorL": {
+      "x": -124.519378,
+      "y": 116.40184
+     },
+     "elbowR": {
+      "x": 66.3,
+      "y": 67.549981
+     },
+     "wristR": {
+      "x": 119.923111,
+      "y": 112.545114
+     },
+     "handAnchorR": {
+      "x": 124.519378,
+      "y": 116.40184
+     },
+     "kneeL": {
+      "x": -90.622924,
+      "y": 178.753997
+     },
+     "ankleL": {
+      "x": -62.577272,
+      "y": 255.808792
+     },
+     "footAnchorL": {
+      "x": -60.525151,
+      "y": 261.446948
+     },
+     "kneeR": {
+      "x": 90.622924,
+      "y": 178.753997
+     },
+     "ankleR": {
+      "x": 62.577272,
+      "y": 255.808792
+     },
+     "footAnchorR": {
+      "x": 60.525151,
+      "y": 261.446948
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 255.808792,
+    "height": 368.608792,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb of this pose rises above the head (every wrist/handAnchor y is far below -112.8's counterpart — all are >= 0), so the head top remains the outline minimum, as in both assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "point-right",
+   "preset": "regular-adult",
+   "poseId": "point-right",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": 10,
+     "elbowBend": 8
+    },
+    "armRight": {
+     "shoulderAngle": -90,
+     "elbowBend": 0
+    },
+    "legLeft": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "legRight": {
+     "hipAngle": 8,
+     "kneeBend": 0
+    },
+    "torsoBend": 0,
+    "torsoLean": 0
+   },
+   "derivation": "Right arm horizontal across the body: shoulderAngle -90 in arm-local space rotates the upper arm from straight-down to pointing along local -x (inward/forward in the authored reading of SPEC-POSES-PLUS); elbow straight (0), so wrist and handAnchor continue the same line at y = 0. Left arm and both legs at REST values, so every left/leg joint must equal the assembly-golden REST joints exactly.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": -40.844558,
+      "y": 76.815005
+     },
+     "wristL": {
+      "x": -62.475747,
+      "y": 143.388961
+     },
+     "handAnchorL": {
+      "x": -64.329849,
+      "y": 149.0953
+     },
+     "elbowR": {
+      "x": -50.7,
+      "y": 0.0
+     },
+     "wristR": {
+      "x": -120.7,
+      "y": 0.0
+     },
+     "handAnchorR": {
+      "x": -126.7,
+      "y": 0.0
+     },
+     "kneeL": {
+      "x": -32.824714,
+      "y": 214.172786
+     },
+     "ankleL": {
+      "x": -44.236908,
+      "y": 295.374767
+     },
+     "footAnchorL": {
+      "x": -45.071946,
+      "y": 301.316376
+     },
+     "kneeR": {
+      "x": 32.824714,
+      "y": 214.172786
+     },
+     "ankleR": {
+      "x": 44.236908,
+      "y": 295.374767
+     },
+     "footAnchorR": {
+      "x": 45.071946,
+      "y": 301.316376
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 295.374767,
+    "height": 408.174767,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb of this pose rises above the head (every wrist/handAnchor y is far below -112.8's counterpart — all are >= 0), so the head top remains the outline minimum, as in both assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "run",
+   "preset": "regular-adult",
+   "poseId": "run",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -25,
+     "elbowBend": 40
+    },
+    "armRight": {
+     "shoulderAngle": 30,
+     "elbowBend": 35
+    },
+    "legLeft": {
+     "hipAngle": 35,
+     "kneeBend": 10
+    },
+    "legRight": {
+     "hipAngle": -30,
+     "kneeBend": 60
+    },
+    "torsoBend": 0.12,
+    "torsoLean": 0
+   },
+   "derivation": "Mid-stride run: left leg forward (35/10 -> shin 25), right leg trailing with folded shin (-30/60 -> shin angle -90, foot kicked back horizontally); arms counter-swing (left back -25/40, right forward 30/35); bend 0.12. Ground is the LEFT ankle (273.945162 > right 203.612159).",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": 5.664224,
+      "y": 70.692007
+     },
+     "wristL": {
+      "x": -12.453109,
+      "y": 138.306815
+     },
+     "handAnchorL": {
+      "x": -14.006023,
+      "y": 144.10237
+     },
+     "elbowR": {
+      "x": 66.3,
+      "y": 67.549981
+     },
+     "wristR": {
+      "x": 129.741545,
+      "y": 97.13326
+     },
+     "handAnchorR": {
+      "x": 135.179392,
+      "y": 99.668969
+     },
+     "kneeL": {
+      "x": -69.748997,
+      "y": 199.627924
+     },
+     "ankleL": {
+      "x": -104.403695,
+      "y": 273.945162
+     },
+     "footAnchorL": {
+      "x": -106.939404,
+      "y": 279.383009
+     },
+     "kneeR": {
+      "x": -21.505,
+      "y": 203.612159
+     },
+     "ankleR": {
+      "x": -103.505,
+      "y": 203.612159
+     },
+     "footAnchorR": {
+      "x": -109.505,
+      "y": 203.612159
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 273.945162,
+    "height": 386.745162,
+    "heightNote": "height = groundY - minY with minY = the head top (-112.8): no limb of this pose rises above the head (every wrist/handAnchor y is far below -112.8's counterpart — all are >= 0), so the head top remains the outline minimum, as in both assembly-golden fixtures."
+   }
+  },
+  {
+   "id": "jump",
+   "preset": "regular-adult",
+   "poseId": "jump",
+   "pose": {
+    "armLeft": {
+     "shoulderAngle": -140,
+     "elbowBend": -10
+    },
+    "armRight": {
+     "shoulderAngle": -140,
+     "elbowBend": -10
+    },
+    "legLeft": {
+     "hipAngle": -15,
+     "kneeBend": 35
+    },
+    "legRight": {
+     "hipAngle": -5,
+     "kneeBend": 50
+    },
+    "torsoBend": -0.02,
+    "torsoLean": 0
+   },
+   "derivation": "Airborne tuck: both arms thrown up (shoulder -140 -> up-inward, elbow -10 -> forearm at -150); legs tucked (left -15/35 -> shin -50, right -5/50 -> shin -55); bend -0.02 (slight back-bow). The hands rise ABOVE the head top (handAnchor y -125.569397 < -112.8), so height/bbox are NOT pinned for this pose — see heightPending.",
+   "expected": {
+    "joints": {
+     "neck": {
+      "x": 0.0,
+      "y": 0
+     },
+     "shoulderL": {
+      "x": -27.3,
+      "y": 0.0
+     },
+     "shoulderR": {
+      "x": 27.3,
+      "y": 0.0
+     },
+     "hipL": {
+      "x": -20.995,
+      "y": 130.0
+     },
+     "hipR": {
+      "x": 20.995,
+      "y": 130.0
+     },
+     "elbowL": {
+      "x": 22.837434,
+      "y": -59.751467
+     },
+     "wristL": {
+      "x": 57.837434,
+      "y": -120.373245
+     },
+     "handAnchorL": {
+      "x": 60.837434,
+      "y": -125.569397
+     },
+     "elbowR": {
+      "x": -22.837434,
+      "y": -59.751467
+     },
+     "wristR": {
+      "x": -57.837434,
+      "y": -120.373245
+     },
+     "handAnchorR": {
+      "x": -60.837434,
+      "y": -125.569397
+     },
+     "kneeL": {
+      "x": 1.004619,
+      "y": 212.103695
+     },
+     "ankleL": {
+      "x": 63.820263,
+      "y": 264.812279
+     },
+     "footAnchorL": {
+      "x": 68.41653,
+      "y": 268.669005
+     },
+     "kneeR": {
+      "x": 13.586762,
+      "y": 214.676549
+     },
+     "ankleR": {
+      "x": -53.583706,
+      "y": 261.709817
+     },
+     "footAnchorR": {
+      "x": -58.498618,
+      "y": 265.151276
+     }
+    },
+    "headCentre": {
+     "x": 0.0,
+     "y": -52.8
+    },
+    "groundY": 264.812279,
+    "height": null,
+    "heightPending": "PENDING-COORDINATOR (derivation limit, not a compiler item): with both arms up, the hand outlines pass above the head top (handAnchor y = -125.569397 vs head top -112.8), so the assembled minY — and therefore height and bbox — is set by the hand/arm OUTLINE samplers, not by any joint. Hand-deriving 66-point arm outlines + 48-point hand outlines through two attach transforms is impractical and error-prone; the coordinator either pins height/bbox from a verified derivation or leaves them unpinned. groundY and every joint ARE pinned: groundY is ankle-derived and exact."
+   }
+  }
+ ],
+ "script": {
+  "file": "examples/v05/the-jump.story (landed with this batch; text below is byte-identical, including the trailing newline)",
+  "note": "Authored exactly per SPEC-POSES-PLUS 'Example + gates': first-meeting, duration 6; adult pose point-right at 1; kid pose jump at 2; kid jump for 1 height 90 at 2 (the height is written explicitly in the landed script); kid pose rest at 3.5; adult pose rest at 4.",
+  "text": "story the-jump duration 6\nscene first-meeting\n\nat 1: adult pose point-right\nat 2: kid pose jump\nat 2: kid jump for 1 height 90\nat 3.5: kid pose rest\nat 4: adult pose rest\n"
+ },
+ "expectedStory": {
+  "dialogue": [],
+  "duration": 6,
+  "name": "the-jump",
+  "scene": {
+   "background": {
+    "ground": "#8ED081",
+    "horizonY": 1500,
+    "kind": "horizon",
+    "sky": "#BFE7FF",
+    "sun": {
+     "colour": "#FFD93D",
+     "r": 90,
+     "x": 880,
+     "y": 260
+    }
+   },
+   "cast": [
+    {
+     "character": "regular-adult",
+     "id": "adult",
+     "pose": "wave-right",
+     "x": 340
+    },
+    {
+     "character": "kid",
+     "facing": "left",
+     "id": "kid",
+     "pose": "rest",
+     "x": 700
+    }
+   ],
+   "groundLineY": 1500,
+   "name": "first-meeting",
+   "stage": {
+    "height": 1920,
+    "width": 1080
+   }
+  },
+  "tracks": [
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "t": 1,
+      "pose": "point-right",
+      "x": 340
+     },
+     {
+      "t": 4,
+      "pose": "rest"
+     }
+    ],
+    "memberId": "adult"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "ease": "smooth",
+      "pose": "jump",
+      "t": 2,
+      "x": 700,
+      "yOff": 0
+     },
+     {
+      "ease": "smooth",
+      "t": 2.5,
+      "yOff": -90
+     },
+     {
+      "t": 3,
+      "yOff": 0
+     },
+     {
+      "t": 3.5,
+      "pose": "rest"
+     }
+    ],
+    "memberId": "kid"
+   }
+  ]
+ },
+ "expectedStoryDerivation": "Scene copied verbatim from expressions-golden.json expectedStory.scene (the canonical first-meeting: ground 1500, adult regular-adult wave-right at 340, kid kid-preset rest at 700 facing left, horizon + sun). dialogue is [] (required field, no say statements) and camera is ABSENT (no camera statement). Tracks sorted by member order of the cast (adult, kid); keys sorted by t. Adult: the compiler inserts the bare t=0 hold key {t:0}; the pose statement at t=1 creates {t:1, pose, x} — x appears because of the first-key x-completion (the same rule the expressions fixture pins on face-created keys: the first key a statement creates for a member carries the member's tracked x); the t=4 pose key carries pose only. Kid: bare {t:0}; at t=2 the pose statement and the jump launch MERGE into one key (disjoint fields under the same-time law): pose jump + yOff 0 + ease smooth (the ease is the jump sugar's launch ease — the pose statement alone would write no ease) + x 700 (first created key). The sugar then writes the peak key {t:2.5, yOff:-90, ease:'smooth'} (mid key ALSO smooth, per SPEC-POSES-PLUS's pinned choice) and the landing key {t:3, yOff:0} (no ease). The pose-rest statement at 3.5 writes {t:3.5, pose:'rest'} — no yOff field: yOff is emitted only when a key carries it, and the sugar's explicit 0s at t=2 and t=3 ARE carried, so they appear.",
+ "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. Keyframe field order in this fixture's rendering is alphabetical (ease, pose, t, x, yOff) for readability; the gate compares canonical forms, not this file's raw bytes.",
+ "samplingLaw": "sampleStory(story, t): pose/x/scale lerp between the surrounding RESOLVED keys with the STARTING key's ease (SPEC-STORY, via interpolate.ts); facing steps. yOff (SPEC-POSES-PLUS): resolves per key as the authored yOff or 0 when the key carries none (it is NOT carried forward — a key without yOff contributes 0), then lerps exactly like x with the starting key's ease. Placement: the member's ground point lands at (x, groundLineY + yOff); groundLineY is 1500 here. Pose ids in the table are pinned only where the sampled pose IS exactly that library pose (at a key, or across a segment whose resolved poses agree); mid-transition samples pin the exact lerped angles instead. Boundaries are the point: t=2 vs t=2.5 vs t=3 (launch 0, peak -90, landing 0 — each exactly at its key).",
+ "sampling": [
+  {
+   "t": 0,
+   "members": {
+    "adult": {
+     "poseId": "wave-right",
+     "x": 340,
+     "yOff": 0,
+     "groundPointY": 1500
+    },
+    "kid": {
+     "poseId": "rest",
+     "x": 700,
+     "yOff": 0,
+     "groundPointY": 1500
+    }
+   },
+   "why": "No key has fired; both members hold their scene state (adult wave-right per first-meeting, kid rest at 700 facing left). yOff resolves to 0 for both (no key carries it)."
+  },
+  {
+   "t": 1,
+   "members": {
+    "adult": {
+     "poseId": "point-right",
+     "x": 340,
+     "yOff": 0,
+     "groundPointY": 1500
+    },
+    "kid": {
+     "poseAngles": {
+      "armLeft": {
+       "shoulderAngle": -65,
+       "elbowBend": -1
+      },
+      "armRight": {
+       "shoulderAngle": -65,
+       "elbowBend": -1
+      },
+      "legLeft": {
+       "hipAngle": -3.5,
+       "kneeBend": 17.5
+      },
+      "legRight": {
+       "hipAngle": 1.5,
+       "kneeBend": 25
+      },
+      "torsoBend": -0.01,
+      "torsoLean": 0
+     },
+     "x": 700,
+     "yOff": 0,
+     "groundPointY": 1500
+    }
+   },
+   "why": "Adult: the point-right key fires exactly at its t. Kid: mid-segment [0, 2] at u = 0.5 with the t=0 hold key's linear ease (no statement wrote smooth), so the sampled pose is the exact midpoint lerp rest->jump on every field — a sampler that steps poses, or eases this segment, fails here."
+  },
+  {
+   "t": 2,
+   "members": {
+    "adult": {
+     "armRight": {
+      "shoulderAngle": -56.666667,
+      "elbowBend": 2.666667
+     },
+     "x": 340,
+     "yOff": 0,
+     "groundPointY": 1500
+    },
+    "kid": {
+     "poseId": "jump",
+     "x": 700,
+     "yOff": 0,
+     "groundPointY": 1500
+    }
+   },
+   "why": "Kid: the merged launch key fires — pose jump, yOff 0 (the arc starts AT ground level; a sampler pre-firing the peak fails). Adult: mid-segment [1, 4] at u = 1/3 linear, point-right -> rest; only armRight moves between those poses, so only its two angles are pinned."
+  },
+  {
+   "t": 2.5,
+   "members": {
+    "adult": {
+     "armRight": {
+      "shoulderAngle": -40,
+      "elbowBend": 4
+     },
+     "x": 340,
+     "yOff": 0,
+     "groundPointY": 1500
+    },
+    "kid": {
+     "poseId": "jump",
+     "x": 700,
+     "yOff": -90,
+     "groundPointY": 1410
+    }
+   },
+   "why": "The peak key itself: kid yOff is exactly -90 and placement puts the kid's ground point at 1500 + (-90) = 1410 — 90 stage px above the ground line, in the jump pose (resolved pose carries from the launch key). This is the t=2.5 SVG adoption frame's story state. Adult at u = 0.5 of [1, 4]."
+  },
+  {
+   "t": 3,
+   "members": {
+    "adult": {
+     "armRight": {
+      "shoulderAngle": -23.333333,
+      "elbowBend": 5.333333
+     },
+     "x": 340,
+     "yOff": 0,
+     "groundPointY": 1500
+    },
+    "kid": {
+     "poseId": "jump",
+     "x": 700,
+     "yOff": 0,
+     "groundPointY": 1500
+    }
+   },
+   "why": "The landing key fires exactly at its t: yOff back to the authored 0 (not an interpolated approach value), pose still jump (the rest key is at 3.5). Adult at u = 2/3 of [1, 4]."
+  },
+  {
+   "t": 3.5,
+   "members": {
+    "adult": {
+     "armRight": {
+      "shoulderAngle": -6.666667,
+      "elbowBend": 6.666667
+     },
+     "x": 340,
+     "yOff": 0,
+     "groundPointY": 1500
+    },
+    "kid": {
+     "poseId": "rest",
+     "x": 700,
+     "yOff": 0,
+     "groundPointY": 1500
+    }
+   },
+   "why": "Kid: the pose-rest key fires; yOff stays 0 (the 3.5 key carries no yOff and contributes 0; the segment from the landing key lerps 0 -> 0). Adult at u = 5/6 of [1, 4], nearly back at rest (its rest key is at t=4)."
+  }
+ ],
+ "storyCheckYoff": {
+  "law": "scripts/story_check.mjs `yoff` kind: {t, member, field:'yoff', value, tol} asserts the member's sampled yOff at t. The shipped examples/v05/the-jump.assert.json carries these checks (plus x/pose checks); the gate runs the shipped file and additionally the fixture's sampling table.",
+  "assertFile": "examples/v05/the-jump.assert.json",
+  "yoffChecks": [
+   {
+    "t": 0,
+    "member": "kid",
+    "value": 0
+   },
+   {
+    "t": 1,
+    "member": "kid",
+    "value": 0
+   },
+   {
+    "t": 2,
+    "member": "kid",
+    "value": 0
+   },
+   {
+    "t": 2.5,
+    "member": "kid",
+    "value": -90
+   },
+   {
+    "t": 2.5,
+    "member": "adult",
+    "value": 0
+   },
+   {
+    "t": 3,
+    "member": "kid",
+    "value": 0
+   },
+   {
+    "t": 3.5,
+    "member": "kid",
+    "value": 0
+   }
+  ],
+  "tol": 0.001
+ },
+ "errorCases": [
+  {
+   "id": "jump-zero-duration",
+   "name": "Jump with zero duration",
+   "script": "story bad-jump-duration duration 6\nscene first-meeting\nat 2: kid jump for 0\n",
+   "expectStory": null,
+   "expectDiagnostics": [
+    {
+     "line": 3,
+     "code": "PENDING-COORDINATOR",
+     "message": "PENDING-COORDINATOR",
+     "contains": [
+      "0"
+     ]
+    }
+   ],
+   "note": "SPEC-POSES-PLUS: dur must be > 0 and the error names the value written. The DSL compiler's jump handling had NOT landed when this fixture was authored, so the exact code/message are PENDING-COORDINATOR: the coordinator pins the landed compilers' exact wording here (the PARITY-EXPRESSIONS section 8 pattern) before the error gate may be called complete. Until then the gate checks: no story, a diagnostic on line 3, and the message naming the offending value 0."
+  },
+  {
+   "id": "jump-zero-height",
+   "name": "Jump with zero height",
+   "script": "story bad-jump-height duration 6\nscene first-meeting\nat 2: kid jump for 1 height 0\n",
+   "expectStory": null,
+   "expectDiagnostics": [
+    {
+     "line": 3,
+     "code": "PENDING-COORDINATOR",
+     "message": "PENDING-COORDINATOR",
+     "contains": [
+      "0"
+     ]
+    }
+   ],
+   "note": "SPEC-POSES-PLUS: height must be > 0, value named in the message. Wording PENDING-COORDINATOR as in jump-zero-duration."
+  },
+  {
+   "id": "jump-negative-height",
+   "name": "Jump with negative height",
+   "script": "story bad-jump-negative duration 6\nscene first-meeting\nat 2: kid jump for 1 height -30\n",
+   "expectStory": null,
+   "expectDiagnostics": [
+    {
+     "line": 3,
+     "code": "PENDING-COORDINATOR",
+     "message": "PENDING-COORDINATOR",
+     "contains": [
+      "-30"
+     ]
+    }
+   ],
+   "note": "A negative height may fail even earlier (the DSL number lexer reads plain decimals; '-30' may be a parse-level rejection rather than the jump validator's). Either way: no story, a diagnostic on line 3 naming -30. Which layer rejects it, and the exact wording, are PENDING-COORDINATOR."
+  }
+ ],
+ "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive); (c) diagnostics are reported in ascending line order; (d) the diagnostic set is EXACTLY the pinned set (count equality). Both backends must satisfy the same expectations independently. (Same law as dialogue-golden.json.) COORDINATOR COMPLETION PIN (to be applied per PARITY-POSES-PLUS section 8): once both compilers' jump wording has landed and agrees, replace each PENDING-COORDINATOR code/message with the exact pinned wording and extend this law to require message EQUALITY (and TS code equality), as the expressions batch did. Until that pin lands, the error gate is PARTIAL and must be reported as such.",
+ "pendingCoordinator": [
+  "Error-case diagnostic codes/messages for all three jump error cases (compiler wording had not landed at fixture authoring).",
+  "jump pose height/bbox (outline-derived; joints and groundY are pinned — see poseFixtures[jump].expected.heightPending).",
+  "The the-jump t=2.5 SVG frame adoption (render-golden.json gains the frame under the PARITY-RENDER adoption protocol; its story state is pinned in this fixture's sampling table at t=2.5)."
+ ]
+}

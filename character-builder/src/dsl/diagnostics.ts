@@ -43,7 +43,7 @@ export interface Diagnostic {
 /**
  * The verbs a member statement may use (SPEC-DSL.md for v0.1;
  * SPEC-DSL-V02.md adds 'hold' in v0.2; SPEC-DIALOGUE.md adds 'say'
- * in Batch 13).
+ * in Batch 13; SPEC-POSES-PLUS.md adds 'jump' in Batch 19).
  */
 export const DSL_VERBS = [
   'pose',
@@ -54,6 +54,7 @@ export const DSL_VERBS = [
   'place',
   'hold',
   'say',
+  'jump',
 ] as const;
 
 /**

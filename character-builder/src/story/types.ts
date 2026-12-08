@@ -59,6 +59,14 @@
  *   head face. A key's `face` is a FULL resolved FaceSpec, never a
  *   partial override — partial edits are merged by the authoring
  *   layer (the DSL compiler) before the key is written.
+ * - yOff (SPEC-POSES-PLUS, Batch 19) is a key's VERTICAL OFFSET in
+ *   stage pixels (negative = up). Unlike x it does NOT carry
+ *   forward: a key without yOff contributes 0 (SPEC-POSES-PLUS pins
+ *   "Absent = 0"), so resolution is per-key, and the resolved values
+ *   lerp with the segment's eased u' exactly like x. Placement adds
+ *   the sampled yOff to the ground line: the member's ground point
+ *   lands at (x, groundLineY + yOff). A story whose keys carry no
+ *   yOff samples byte-identically to before this batch.
  * - The sampled member states override the base scene's members
  *   (pose / x / scale / facing) and the modified scene is assembled via
  *   assembleScene. Sampling NEVER mutates the story.
@@ -105,6 +113,17 @@ export interface Keyframe {
    * Omitted = carries forward (first key: the scene member's x).
    */
   x?: number;
+  /**
+   * Vertical offset of the member's ground point, in stage pixels
+   * (SPEC-POSES-PLUS): negative lifts the member UP off the ground
+   * line, positive sinks it below. Omitted = 0 — yOff does NOT
+   * carry forward (a key without yOff contributes 0, so an airborne
+   * member returns to the ground at its next key unless that key
+   * authors its own yOff). The DSL `jump` sugar writes explicit
+   * yOff 0 on its launch and landing keys. Serialised only when a
+   * key carries it (an authored 0 included).
+   */
+  yOff?: number;
   /**
    * Uniform scale about the ground point. Omitted = carries forward
    * (first key: the scene member's scale, default 1).
@@ -251,6 +270,12 @@ export interface ResolvedKey {
   pose: CharacterPose;
   /** Stage-space x of the member's ground point at this key. */
   x: number;
+  /**
+   * Vertical offset at this key, stage pixels (SPEC-POSES-PLUS).
+   * Always present after resolution: the key's authored yOff, or 0
+   * when the key authors none — yOff never carries forward.
+   */
+  yOff: number;
   /** Uniform scale about the ground point at this key. */
   scale: number;
   /** Facing at this key (holds, stepped, across the following segment). */
@@ -276,6 +301,15 @@ export interface FullMemberState {
   pose: CharacterPose;
   /** Stage-space x of the member's ground point at the sampled time. */
   x: number;
+  /**
+   * Vertical offset at the sampled time, stage pixels
+   * (SPEC-POSES-PLUS): the eased lerp of the segment endpoints'
+   * resolved yOff (0 for members with no track, and everywhere in
+   * stories that never author yOff). The sampler applies it over
+   * the scene member so placement lands the ground point at
+   * groundLineY + yOff; it is also exposed here for checkers.
+   */
+  yOff: number;
   /** Uniform scale about the ground point at the sampled time. */
   scale: number;
   /** Facing at the sampled time (step function — never blended). */

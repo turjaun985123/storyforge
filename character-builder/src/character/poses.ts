@@ -153,8 +153,123 @@ export const THINK_POSE: CharacterPose = frozen({
   torsoLean: 0,
 });
 
+/**
+ * SIT — fully seated (Batch 19, SPEC-POSES-PLUS): both thighs at 85
+ * (near-horizontal, forward) with kneeBend 90, so by the sign law the
+ * shins sit at 85 - 90 = -5 degrees — hanging straight down off the
+ * knees, feet toward the floor. Deeper than SIT_PREP (80 / 85): this is
+ * the settled sit, not the perch. Arms rest down-forward toward the
+ * thighs (20 / 15), torso nearly upright (bend 0.02 ratio).
+ * NOTE: like SIT_PREP, assembly does not lift the body — scene staging
+ * positions the character so the seat meets the thighs.
+ */
+export const SIT_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: 20, elbowBend: 15 },
+  armRight: { shoulderAngle: 20, elbowBend: 15 },
+  legLeft: { hipAngle: 85, kneeBend: 90 },
+  legRight: { hipAngle: 85, kneeBend: 90 },
+  torsoBend: 0.02,
+  torsoLean: 0,
+});
+
+/**
+ * KNEEL — both knees down (Batch 19): thighs near-vertical (hipAngle
+ * 10) with kneeBend 100, so the shin angle is 10 - 100 = -90 degrees:
+ * the shins fold straight back along the ground, (sin, cos) = (-1, 0).
+ * Because cos(-90) = 0, each ankle sits at exactly knee height — the
+ * existing ground law (lowest ankle/sole) therefore still holds with
+ * no special case. Arms hang quiet (10 / 8), torso tips a touch
+ * forward in supplication/effort (bend 0.05 ratio).
+ */
+export const KNEEL_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: 10, elbowBend: 8 },
+  armRight: { shoulderAngle: 10, elbowBend: 8 },
+  legLeft: { hipAngle: 10, kneeBend: 100 },
+  legRight: { hipAngle: 10, kneeBend: 100 },
+  torsoBend: 0.05,
+  torsoLean: 0,
+});
+
+/**
+ * CROUCH — low squat (Batch 19): thighs swung forward (55) with deep
+ * knee bend (75), putting the shins at 55 - 75 = -20 degrees — tucked
+ * back under the body. Arms reach forward-down for balance (30 / 20),
+ * torso hunched well forward (bend 0.18 ratio).
+ */
+export const CROUCH_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: 30, elbowBend: 20 },
+  armRight: { shoulderAngle: 30, elbowBend: 20 },
+  legLeft: { hipAngle: 55, kneeBend: 75 },
+  legRight: { hipAngle: 55, kneeBend: 75 },
+  torsoBend: 0.18,
+  torsoLean: 0,
+});
+
+/**
+ * POINT_RIGHT — right arm extended in a point (Batch 19): right
+ * shoulderAngle -90 rotates the upper arm from straight-down to
+ * horizontal on the inward side (dir (sin, cos) = (-1, 0) in arm-local
+ * space), elbow straight (0) — the arm held out level, pointing across
+ * the front of the body. Left arm at rest (10 / 8), legs at the rest
+ * stance (8 / 0), torso upright.
+ */
+export const POINT_RIGHT_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: 10, elbowBend: 8 },
+  armRight: { shoulderAngle: -90, elbowBend: 0 },
+  legLeft: { hipAngle: 8, kneeBend: 0 },
+  legRight: { hipAngle: 8, kneeBend: 0 },
+  torsoBend: 0,
+  torsoLean: 0,
+});
+
+/**
+ * RUN — mid-stride at speed (Batch 19): left leg driving forward
+ * (35 / 10, shin at 25), right leg trailing back with a kicked heel
+ * (-30 / 60, shin at -90 — folded flat behind). Arms pump in
+ * counter-swing, elbows well bent: left arm back (-25 / 40), right arm
+ * forward (30 / 35). Torso leans into the run (bend 0.12 ratio).
+ */
+export const RUN_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: -25, elbowBend: 40 },
+  armRight: { shoulderAngle: 30, elbowBend: 35 },
+  legLeft: { hipAngle: 35, kneeBend: 10 },
+  legRight: { hipAngle: -30, kneeBend: 60 },
+  torsoBend: 0.12,
+  torsoLean: 0,
+});
+
+/**
+ * JUMP — airborne tuck (Batch 19): both legs tucked — thighs slightly
+ * back (-15 / -5) with knees bent (35 / 50), shins at -50 / -55. Both
+ * arms thrown up (-140 / -10): like WAVE_RIGHT these sit outside the
+ * authored ArmSpec ranges on purpose — the FK handles them exactly;
+ * do not "fix" the numbers to fit the range. Torso tips a hair back
+ * (bend -0.02 ratio).
+ * NOTE: the pose alone keeps the feet on the ground line — pair it
+ * with the DSL `jump` verb (Keyframe.yOff) for actual air.
+ */
+export const JUMP_POSE: CharacterPose = frozen({
+  armLeft: { shoulderAngle: -140, elbowBend: -10 },
+  armRight: { shoulderAngle: -140, elbowBend: -10 },
+  legLeft: { hipAngle: -15, kneeBend: 35 },
+  legRight: { hipAngle: -5, kneeBend: 50 },
+  torsoBend: -0.02,
+  torsoLean: 0,
+});
+
 /** Ids of every pose in the library. */
-export type PoseId = 'rest' | 'wave-right' | 'step' | 'sit-prep' | 'think';
+export type PoseId =
+  | 'rest'
+  | 'wave-right'
+  | 'step'
+  | 'sit-prep'
+  | 'think'
+  | 'sit'
+  | 'kneel'
+  | 'crouch'
+  | 'point-right'
+  | 'run'
+  | 'jump';
 
 /** One library entry: the pose plus human-facing metadata. */
 export interface PoseDescriptor {
@@ -203,6 +318,48 @@ export const POSE_LIBRARY: Readonly<Record<PoseId, PoseDescriptor>> = Object.fre
     description:
       'Right hand raised beside the head (40/105) — the closest chin-ward think this rig can express; left arm loose, torso tipped 0.05.',
     pose: THINK_POSE,
+  },
+  sit: {
+    id: 'sit',
+    label: 'Sit',
+    description:
+      'Fully seated (Batch 19): thighs at 85, shins hanging straight down (kneeBend 90), arms resting 20/15, torso tipped 0.02. Scene staging must supply the seat height.',
+    pose: SIT_POSE,
+  },
+  kneel: {
+    id: 'kneel',
+    label: 'Kneel',
+    description:
+      'Both knees down (Batch 19): thighs at 10, shins folded back along the ground (kneeBend 100, ankle at knee height — ground law holds), torso tipped 0.05.',
+    pose: KNEEL_POSE,
+  },
+  crouch: {
+    id: 'crouch',
+    label: 'Crouch',
+    description:
+      'Low squat (Batch 19): legs 55/75, arms reaching forward-down 30/20, torso hunched 0.18.',
+    pose: CROUCH_POSE,
+  },
+  'point-right': {
+    id: 'point-right',
+    label: 'Point (right)',
+    description:
+      'Right arm held out level in a point (Batch 19): shoulder -90, elbow straight; left arm and legs at rest.',
+    pose: POINT_RIGHT_POSE,
+  },
+  run: {
+    id: 'run',
+    label: 'Run',
+    description:
+      'Mid-stride at speed (Batch 19): left leg driving (35/10), right leg trailing with kicked heel (-30/60), arms pumping, torso leaning in 0.12.',
+    pose: RUN_POSE,
+  },
+  jump: {
+    id: 'jump',
+    label: 'Jump',
+    description:
+      'Airborne tuck (Batch 19): legs tucked (-15/35, -5/50), both arms thrown up (-140/-10, exceeds authored ArmSpec ranges by design), torso -0.02. Pair with the DSL jump verb (yOff) for actual air.',
+    pose: JUMP_POSE,
   },
 });
 
