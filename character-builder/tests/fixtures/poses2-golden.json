@@ -1,6 +1,6 @@
 {
  "fixtureVersion": "0.1",
- "status": "UNVERIFIED — Batch 28 fixture authored by Agent 9 (poses/gate/frame prep). All joint values are HAND-DERIVED from the canonical FK laws and marked DERIVE — the coordinator cross-checks every joint against the TS + Rust assembly dumpers in CI and only then flips this fixture to CI-GREEN. No local builds/tests were run.",
+ "status": "CI-GREEN — Batch 28 closed 2026-12-08: runs 48014388500 + the close-out run SUCCESS, 27/27 jobs step-verified. The DERIVE cross-check DISCHARGED in the fixture's favour: the TS + Rust assembly dumpers agree with every hand-derived joint (assembled-joints worst distance 0.000000 across all 12 fixtures), the expectedStory is byte-identical across TS + Rust + CLI + both inline pages, and the sampling angle pins' worst diff is 0. One derivation correction was needed — the t=8.5 sampling row (the resolved face key anchors the pose track; see that row's why and the t=8.75 row added with it) — recorded in the row itself; no code moved for it.",
  "scope": "POSES-2 batch only (SPEC-POSES2.md, Batch 28): the six new library poses (bow, clap, shrug, wave-left, dance-a, dance-b) assembled on regular-adult + kid; the example story the-talent-show; the registry-derivation tripwire + census live in PARITY-POSES2.md, not in this fixture's data. Layered on Batches 1-27 — the existing 11 poses and every earlier fixture are byte-untouched.",
  "sourceSpec": "SPEC-POSES2.md",
  "toleranceRigUnits": 0.5,
@@ -1541,8 +1541,8 @@
   "assertFile": "examples/v12/the-talent-show.assert.json (landed with this batch by Agent 8 — 18 checks: scene, x x2, ground x2, nosay, pose x11 covering every dance step + clap + bow + wave-left, say, face joyful styles at t=10, ground at t=12)"
  },
  "pendingCoordinator": [
-  "DERIVE cross-check: every joint in poseFixtures (hand-derived above) must be verified against the TS + Rust assembly dumpers in CI before this fixture flips to CI-GREEN; any disagreement is resolved in favour of the dumpers ONLY where the derivation is shown wrong — the FK/anchor laws above are the arbiter, fixtures elsewhere are canonical.",
-  "height/bbox for wave-left (adult), dance-a and dance-b (both presets) — outline-derived; joints and groundY are pinned (see each fixture's heightPending).",
-  "expectedStory byte cross-check against the five compilers (PARITY-POSES2.md section 3)."
+  "DISCHARGED (Batch 28 close-out): the DERIVE cross-check — every joint in poseFixtures verified against the TS + Rust assembly dumpers in CI (worst distance 0.000000); no joint moved.",
+  "DISCHARGED (Batch 28 close-out): expectedStory byte cross-check against the five compilers (TS + Rust + CLI + both inline pages) — byte-identical.",
+  "REMAINS OPEN (recorded non-coverage, PARITY-POSES2.md section 12): height/bbox for wave-left (adult), dance-a and dance-b (both presets) — outline-derived; joints and groundY are pinned (see each fixture's heightPending)."
  ]
 }

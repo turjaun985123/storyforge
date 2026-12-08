@@ -1,9 +1,12 @@
 # Poses-2 Parity — How the Six New Poses and the Registry Derivation Are Checked in CI
 
-Status: **UNVERIFIED — Batch 28 gate authored by Agent 9.** The coordinator
-wires the POSES2 job (extending the existing poses gate surface), discharges
-the DERIVE cross-checks in `poses2-golden.json`, and flips this doc and the
-fixture to CI-GREEN only on a step-verified green run.
+Status: **CI-GREEN — Batch 28 closed 2026-12-08** (runs `48014388500` +
+the close-out run, 27/27 jobs step-verified both times). The coordinator
+wired the POSES2 job as the 27th job, discharged the DERIVE cross-checks
+in `poses2-golden.json` (assembled-joints worst distance 0.000000; one
+sampling-row derivation correction at t=8.5, recorded in the fixture),
+wired the §7 tripwire into the PROPS job, and adopted
+`the-talent-show-t4.5.svg` under §6 (28,404 B, sha256 `e5340990…`).
 
 Batch 28 (SPEC-POSES2.md) does three things: (1) appends six poses —
 `bow`, `clap`, `shrug`, `wave-left`, `dance-a`, `dance-b` — to the pose
