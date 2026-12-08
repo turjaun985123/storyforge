@@ -28,7 +28,11 @@ closing O1's table gaps; F2 prop-duplicate fix), Batch 25
 (weather + fade-cuts rows — PARITY-WEATHER §9), and Batch 26
 (held-props row — PARITY-HELD §12; stale duplicate prop-kind
 blocks removed from the playground and the export template —
-the final census is 15 unique kinds on all four surfaces).
+the final census is 15 unique kinds on all four surfaces),
+and Batch 27 (props registry 15 → 18 kinds — window, door,
+rug; room-backgrounds row — PARITY-INTERIORS §8; the census
+now stands at 18 unique kinds on all four surfaces, gated
+by the INTERIORS job).
 
 ## Coverage table
 
@@ -43,7 +47,8 @@ the final census is 15 unique kinds on all four surfaces).
 | Dialogue captions | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Camera (incl. sample-time clamp) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Camera follow (Batch 24) | Implemented (playback — function-evaluation law; no compiler on this surface) | Implemented + compile **gated** (Batch 24: verb port + follow sampler; `the-follow` is a pinned INLINE corpus story) | Implemented + compile **gated** (Batch 24: verb port + follow sampler; `the-follow` is a pinned INLINE corpus story) | Implemented (playback — function-evaluation law) |
-| Props (15 kinds, back + front layers) | Implemented (15/15 — registry completed in Batch 23; duplicate-key drift removed in Batch 24, see F2) | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Props (18 kinds, back + front layers) | Implemented (18/18 — registry completed in Batch 23 at 15, extended in Batch 27 with window/door/rug; duplicate-key drift removed in Batch 24, see F2) | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Room backgrounds (Batch 27 — `wall` line, wall/floor bands, no sun) | Implemented (playback — two bands, no sun drawn for a room scene) | Implemented + compile **gated** (Batch 27: `wall` line port; `the-visit` is a pinned INLINE corpus story) + playback (bands) | Implemented + compile **gated** (Batch 27: `wall` line port; pinned corpus) + playback (bands) | Implemented (playback — two bands, no sun) |
 | Scenes / cuts (multi-scene stories) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Weather (Batch 25 — `weather rain\|snow`, deterministic screen-space field) | Implemented (playback — `weatherElements` formulas + active-scene rule; no compiler on this surface) | Implemented + compile **gated** (Batch 25: `weather` block line port; `the-storm` + `snow-day` are pinned INLINE corpus stories) + playback (field drawn after the world group, before the fade overlay) | Implemented + compile **gated** (Batch 25: `weather` block line port; pinned INLINE corpus stories) + playback (same draw order) | Implemented (playback — same formulas, screen space after the world, before the fade overlay) |
 | Fade cuts (Batch 25 — `cut … fade <dur>`, fade-through-black) | Implemented (playback — `fadeAlphaAt` triangle law, black rect after weather, under captions) | Implemented + compile **gated** (Batch 25: fade suffix port; the-storm's `fade: 1.2` is byte-pinned by the INLINE corpus) + playback (same overlay law) | Implemented + compile **gated** (Batch 25: fade suffix port; pinned corpus) + playback (same overlay law) | Implemented (playback — same overlay law) |

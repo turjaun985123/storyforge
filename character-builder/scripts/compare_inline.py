@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """storyforge / character-builder — INLINE COMPILER parity comparator (CI gate).
-UNVERIFIED — CI pending (Batch 26: HELD corpus extension)
+UNVERIFIED — CI pending (Batch 27: INTERIORS corpus extension)
 
 Implements the gate in SPEC-INLINE.md ("The gate (new)"), extended
 by SPEC-EPISODE.md (Batch 22): the two inline DSL compilers — the
@@ -33,6 +33,13 @@ expectedStory):
     PINNED-expectation script — each page's compiled keyframe
     `hold` values (string, present null, and absence) must
     byte-equal the fixture's expectedStory.)
+  the-visit  -> tests/fixtures/interiors-golden.json
+    (Batch 27: the interiors story joins the corpus as a
+    PINNED-expectation script — each page's compiled room
+    background ({kind: 'room', wall, floor, horizonY}, the
+    indoor floor default, no sun field) and the three new
+    prop kinds' placements must byte-equal the fixture's
+    expectedStory.)
 
 EPISODE CORPUS (Batch 22 — expectations from
 tests/fixtures/episode-golden.json):
@@ -177,6 +184,7 @@ CANONICAL = [
     ("the-storm", "weather-golden.json"),
     ("snow-day", "weather-golden.json"),
     ("the-gift", "held-golden.json"),
+    ("the-visit", "interiors-golden.json"),
 ]
 
 # Batch 22: the episode corpus' expectations live here.
@@ -401,7 +409,7 @@ def load_kite_day_entry(fixtures_dir, fail):
 
 
 def gen_inputs(fixtures, episode_entries, outdir):
-    """Write the gated input scripts: the eight canonical scripts
+    """Write the gated input scripts: the nine canonical scripts
     (fixture script.text, verbatim), the five episode scripts
     (episode-golden.json, verbatim), the kite-day example, plus
     the two error scripts."""
@@ -792,7 +800,7 @@ def main():
     print(
         "PARITY OK — INLINE: playground + agent-stories compile the-wave / "
         "the-news / the-jump / the-outing / the-follow / the-storm / snow-day / "
-        "the-gift "
+        "the-gift / the-visit "
         "to the fixture expectedStory "
         "(canonical JSON) and reject both expression error cases; "
         f"episode corpus ({episode_stems}): showcase pinned to "

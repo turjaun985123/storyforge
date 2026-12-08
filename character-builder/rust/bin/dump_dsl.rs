@@ -134,6 +134,16 @@ fn background_json(b: &BackgroundSpec) -> String {
                 sun_json
             )
         }
+        BackgroundSpec::Room {
+            wall,
+            floor,
+            horizon_y,
+        } => format!(
+            "{{\"floor\":{},\"horizonY\":{},\"kind\":\"room\",\"wall\":{}}}",
+            esc(floor),
+            num(*horizon_y),
+            esc(wall)
+        ),
     }
 }
 

@@ -395,7 +395,7 @@ fn active_hold(story: &StorySpec, member_id: &str, t: f64) -> Option<String> {
 /// [`PropKind`], or `None` when the id names no kind (the
 /// renderer then paints nothing — see the header).
 fn prop_kind_from_id(id: &str) -> Option<PropKind> {
-    const ALL: [PropKind; 15] = [
+    const ALL: [PropKind; 18] = [
         PropKind::Tree,
         PropKind::House,
         PropKind::Rock,
@@ -411,6 +411,9 @@ fn prop_kind_from_id(id: &str) -> Option<PropKind> {
         PropKind::Flower,
         PropKind::Umbrella,
         PropKind::WateringCan,
+        PropKind::Window,
+        PropKind::Door,
+        PropKind::Rug,
     ];
     ALL.into_iter().find(|kind| kind.id() == id)
 }

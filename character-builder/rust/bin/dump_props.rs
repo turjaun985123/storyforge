@@ -277,6 +277,9 @@ fn main() {
         scene::PropKind::Flower,
         scene::PropKind::Umbrella,
         scene::PropKind::WateringCan,
+        scene::PropKind::Window,
+        scene::PropKind::Door,
+        scene::PropKind::Rug,
     ];
     let mut from_scene = String::from("{\"kindOrder\":[");
     let mut kinds_scene = String::new();

@@ -19,6 +19,11 @@
 //            y = horizonY to y = stage.height, and — only when the
 //            spec authors one — a sun circle at (sun.x, sun.y) with
 //            radius sun.r, filled with sun.colour.
+//   room:    (SPEC-INTERIORS §1) a wall rect from y = 0 to
+//            y = horizonY and a floor rect from y = horizonY to
+//            y = stage.height — the same two-band geometry as
+//            horizon, with roles 'wall' / 'floor', and NEVER a sun
+//            (the room variant carries no sun field).
 // Shapes are returned in painter's order (back to front): sky, ground,
 // sun — the sun is drawn last so nothing in the background covers it.
 // buildBackground derives geometry ONLY: horizonY is used exactly as
@@ -46,6 +51,8 @@ export type StageSize = SceneSpec['stage'];
  * - `flat`: a single rect covering the whole stage.
  * - `horizon`: sky rect (0 .. horizonY), ground rect
  *   (horizonY .. stage.height), plus the sun circle when authored.
+ * - `room`: wall rect (0 .. horizonY), floor rect
+ *   (horizonY .. stage.height). Never a sun.
  *
  * Pure: the inputs are never mutated and no state is kept.
  */
@@ -63,6 +70,32 @@ export function buildBackground(
         width: stage.width,
         height: stage.height,
         fill: spec.colour,
+      },
+    ];
+  }
+
+  if (spec.kind === 'room') {
+    // Interior (SPEC-INTERIORS §1): the same two-band split as
+    // horizon — wall above horizonY, floor below — and no sun
+    // branch at all: a room never has a sun.
+    return [
+      {
+        kind: 'rect',
+        role: 'wall',
+        x: 0,
+        y: 0,
+        width: stage.width,
+        height: spec.horizonY,
+        fill: spec.wall,
+      },
+      {
+        kind: 'rect',
+        role: 'floor',
+        x: 0,
+        y: spec.horizonY,
+        width: stage.width,
+        height: stage.height - spec.horizonY,
+        fill: spec.floor,
       },
     ];
   }

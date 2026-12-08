@@ -477,6 +477,31 @@
  *     giver's `hold none`, the receiver's `hold <kind>`) — each
  *     member's track merges independently, so the exchange needs
  *     no special law.
+ *
+ * Interiors (Batch 27, SPEC-INTERIORS — additive; R1–R19
+ * unchanged, and blocks with no `wall` line compile
+ * byte-identically):
+ *
+ * R20. WALL / ROOM BACKGROUND — a scene block may carry ONE
+ *     `wall <#hex>` line (a block scalar, like ground/sky/
+ *     horizon; the parser records the colour verbatim and the
+ *     at-most-one law is its duplicate diagnostic). Its presence
+ *     AMENDS R13's background decision for that block: instead of
+ *     'horizon', buildCustomScene emits a 'room' background
+ *     { kind: 'room', wall, floor, horizonY } — wall is the
+ *     authored colour; floor is the block's `groundcolor`, with
+ *     an INDOOR default of #C89B6D when no groundcolor line was
+ *     authored (not the horizon ground default #8ED081);
+ *     horizonY follows the horizon law (the `horizon` line, else
+ *     the ground line). A `sky` line in a wall block is simply
+ *     unused (the room has no sky field). A room NEVER has a sun:
+ *     a block carrying BOTH `wall` and `sun` is an error,
+ *     `dsl.sunIndoors`, reported at the block's line (the
+ *     block-scalar diagnostics' convention, as for R18's weather),
+ *     and the best-effort scene is still built as a room WITHOUT
+ *     the sun (the story is withheld anyway). Blocks without a
+ *     `wall` line take the R13 horizon path untouched — same
+ *     fields, same defaults, same bytes.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -488,7 +513,14 @@ import type { BrowStyleId, EyeStyleId, FaceSpec, MouthStyleId } from '../parts/h
 import { resolveCharacter } from '../scene/assembleScene';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
 import type { PropKind } from '../props/types';
-import type { CastMember, Facing, PoseRef, SceneSpec, WeatherKind } from '../scene/types';
+import type {
+  BackgroundSpec,
+  CastMember,
+  Facing,
+  PoseRef,
+  SceneSpec,
+  WeatherKind,
+} from '../scene/types';
 import { getExpression, hasExpression, listExpressionIds } from '../story/expressions';
 import type { ExpressionId } from '../story/expressions';
 import type {
@@ -686,6 +718,12 @@ export interface DslSceneBlock {
   sky?: string;
   /** `groundcolor <#hex>`; absent = #8ED081. */
   groundColour?: string;
+  /**
+   * `wall <#hex>` (Batch 27, R20): the room's wall colour exactly
+   * as authored; absent = the block is not a room and compiles to
+   * a horizon background (R13).
+   */
+  wall?: string;
   /** `horizon <y>`; absent = the ground line. */
   horizonY?: number;
   /** `sun <x> <y> <r> <#hex>`; absent = no sun. */
@@ -1068,6 +1106,10 @@ function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean }
     groundColour?: string;
     groundColor?: string;
     groundcolor?: string;
+    /** Batch 27: the block's `wall <#hex>` colour, verbatim. */
+    wall?: string;
+    wallColour?: string;
+    wallColor?: string;
     horizonY?: number;
     horizon?: number;
     /** Batch 25: the block's `weather <kind>` word, verbatim. */
@@ -1118,6 +1160,9 @@ function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean }
       : {}),
     ...((raw.groundColour ?? raw.groundColor ?? raw.groundcolor) !== undefined
       ? { groundColour: raw.groundColour ?? raw.groundColor ?? raw.groundcolor }
+      : {}),
+    ...((raw.wall ?? raw.wallColour ?? raw.wallColor) !== undefined
+      ? { wall: raw.wall ?? raw.wallColour ?? raw.wallColor }
       : {}),
     ...((raw.horizonY ?? raw.horizon) !== undefined
       ? { horizonY: raw.horizonY ?? raw.horizon }
@@ -1631,7 +1676,8 @@ export interface PropPlacement {
  * errors are pushed onto `diagnostics` (the caller withholds the
  * story when any error exists, so this builder always returns a
  * best-effort scene). See the header for the background decision
- * (always 'horizon') and the cast/prop emission law.
+ * ('horizon', or 'room' when the block authors a `wall` line —
+ * R20) and the cast/prop emission law.
  */
 function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): SceneSpec {
   if (block.groundLineY === undefined) {
@@ -1764,17 +1810,46 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
     }
   }
 
-  const scene: SceneSpec = {
-    name: block.name,
-    stage: { width: 1080, height: 1920 },
-    groundLineY,
-    background: {
+  // -- Background (R13, amended by Batch 27 R20): a block with a
+  // `wall` line builds a ROOM — wall colour as authored, floor
+  // from the block's groundcolor (indoor default #C89B6D),
+  // horizonY as for horizon — and a room never has a sun: a `sun`
+  // line beside the `wall` line is an error, and the best-effort
+  // scene drops the sun. Without `wall`, the R13 horizon shape is
+  // emitted exactly as before.
+  let background: BackgroundSpec;
+  if (block.wall !== undefined) {
+    if (block.sun) {
+      diagnostics.push({
+        line: block.line,
+        severity: 'error',
+        code: 'dsl.sunIndoors',
+        message:
+          `scene '${block.name}' has both a 'wall' line and a 'sun' line — ` +
+          `a room has no sun; remove the 'sun' line (or the 'wall' line for an outdoor scene)`,
+      });
+    }
+    background = {
+      kind: 'room',
+      wall: block.wall,
+      floor: block.groundColour ?? '#C89B6D',
+      horizonY: block.horizonY ?? groundLineY,
+    };
+  } else {
+    background = {
       kind: 'horizon',
       sky: block.sky ?? '#BFE7FF',
       ground: block.groundColour ?? '#8ED081',
       horizonY: block.horizonY ?? groundLineY,
       ...(block.sun ? { sun: block.sun } : {}),
-    },
+    };
+  }
+
+  const scene: SceneSpec = {
+    name: block.name,
+    stage: { width: 1080, height: 1920 },
+    groundLineY,
+    background,
     cast,
     ...(weather !== undefined ? { weather } : {}),
   };

@@ -45,7 +45,9 @@
  *   landing in DslAst.scene, and the two forms are mutually
  *   exclusive (mixing the forms in one script is diagnosed as such;
  *   the parser never lets both forms into the AST, so the
- *   compiler's own both-forms check stays silent). Batch 20 note:
+ *   compiler's own both-forms check stays silent). Batch 27 note:
+ *   the block also accepts a `wall <#hex>` line (see the Batch 27
+ *   paragraph below). Batch 20 note:
  *   a second `scene` line of the SAME form is no longer an error —
  *   it opens a further scene selection (see the Batch 20 paragraph
  *   above); only mixing forms stays an error. A scene-block line after the first `at`
@@ -54,8 +56,8 @@
  *   COMPILER (`dsl.missingGround`, R13), not here: the compiler
  *   folds parse diagnostics in and keeps compiling, so a
  *   parser-side diagnostic would duplicate it. Scalar block lines
- *   (ground / sky / groundcolor /
- *   horizon / sun) are at most one each; a duplicate is a diagnostic
+ *   (ground / sky / groundcolor / wall /
+ *   horizon / sun / weather) are at most one each; a duplicate is a diagnostic
  *   and the FIRST value stands. Everything semantic — defaults,
  *   known kind/preset/pose ids, duplicate prop/member ids, scale
  *   range — is compilation law, not the parser's business. Colours
@@ -136,6 +138,16 @@
  *   (compiler.ts R19, `dsl.unknownPropKind`), exactly like prop
  *   kinds in scene blocks. `hold <dur>` scripts parse exactly as
  *   before.
+ *
+ * Batch 27 addition (SPEC-INTERIORS, additive):
+ * - A scene-block scalar line `wall <#hex>` (at most one per
+ *   block, like the other scalars; the FIRST value stands on a
+ *   duplicate). The colour is recorded verbatim on
+ *   SceneBlock.wallColor — that the line switches the scene's
+ *   background to a room, where its floor comes from, and that a
+ *   `sun` line in the same block is an error are compilation law
+ *   (compiler.ts R20), not the parser's business. Blocks without
+ *   a wall line parse exactly as before.
  *
  * Batch 25 additions (SPEC-WEATHER, additive):
  * - A scene-block scalar line `weather <kind>` (at most one per
@@ -346,6 +358,13 @@ export interface SceneBlock {
   groundLine?: number;
   skyColor?: string;
   groundColor?: string;
+  /**
+   * `wall <#hex>` (Batch 27, SPEC-INTERIORS): the wall colour of
+   * a room background, exactly as authored (case preserved). Its
+   * presence switches the built scene's background to a room —
+   * compilation law (compiler.ts R20), not the parser's business.
+   */
+  wallColor?: string;
   horizonY?: number;
   sun?: SceneSunLine;
   /**
@@ -875,6 +894,7 @@ const SCENE_BLOCK_KEYWORDS = [
   'ground',
   'sky',
   'groundcolor',
+  'wall',
   'horizon',
   'sun',
   'weather',
@@ -899,8 +919,8 @@ function parseSceneNewHeader(cur: LineCursor): SceneBlock | null {
 
 /**
  * Parse ONE scene-block line into `block`. `seenScalars` tracks the
- * at-most-one scalar keywords (ground / sky / groundcolor / horizon
- * / sun / weather) across the block: a repeat is a diagnostic and
+ * at-most-one scalar keywords (ground / sky / groundcolor / wall /
+ * horizon / sun / weather) across the block: a repeat is a diagnostic and
  * the FIRST value stands. prop / cast lines append in authored
  * order. All semantic checks (known ids, duplicate ids, ranges,
  * defaults) are compilation law and deliberately absent here.
@@ -947,6 +967,18 @@ function parseSceneBlockLine(
       if (!cur.ok || color === null || duplicateScalar('groundcolor')) return;
       seenScalars.add('groundcolor');
       block.groundColor = color;
+      return;
+    }
+    case 'wall': {
+      // Batch 27 (SPEC-INTERIORS): the colour is recorded
+      // verbatim; that its presence makes the scene a room, and
+      // that a `sun` line in the same block then errors, is
+      // compilation law (compiler.ts R20).
+      const color = cur.color('a wall colour');
+      cur.endOfLine('the wall line');
+      if (!cur.ok || color === null || duplicateScalar('wall')) return;
+      seenScalars.add('wall');
+      block.wallColor = color;
       return;
     }
     case 'horizon': {

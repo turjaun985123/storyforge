@@ -29,9 +29,10 @@
  *     ground <groundLineY>                     example headers OR custom-
  *     sky <#hex>                               scene BLOCKS (Batch 15,
  *     groundcolor <#hex>                       DSL_SCENE_BLOCK_LINES
- *     horizon <y>                              below) — mixing forms is
- *     sun <x> <y> <r> <#hex>                   an error; the first
- *     weather <kind>                           selection opens the story
+ *     wall <#hex>                              below) — mixing forms is
+ *     horizon <y>                              an error; the first
+ *     sun <x> <y> <r> <#hex>                   selection opens the story
+ *     weather <kind>
  *     prop <kind> as <id> at <x> <y> [scale <s>] [front]
  *     cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
  *   at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
@@ -68,12 +69,12 @@
  * EITHER with the v0.1 `scene <example-scene-id>` line OR with a
  * custom-scene BLOCK introduced by `scene new <scene-name>` and
  * continued by the scene-block lines in DSL_SCENE_BLOCK_LINES (ground /
- * sky / groundcolor / horizon / sun / prop / cast). The block ends at
+ * sky / groundcolor / wall / horizon / sun / weather / prop / cast). The block ends at
  * the first `at` statement; a scene-block line after any `at` statement
  * is a parse error. `ground` is required exactly once (its absence
  * is the compiler's `dsl.missingGround`, not a parse diagnostic);
- * sky / groundcolor /
- * horizon / sun are at most one each; prop / cast lines repeat freely.
+ * sky / groundcolor / wall /
+ * horizon / sun / weather are at most one each; prop / cast lines repeat freely.
  * Colours are `#RRGGBB` COLOR tokens — the lexer's colour-vs-comment
  * rule is pinned in lexer.ts.
  *
@@ -121,6 +122,18 @@
  * 0 < fade <= 4, diagnosed by the parser with the authored value
  * and re-checked by the compiler (R18). Scripts without either
  * addition compile byte-identically.
+ *
+ * Batch 27 additions (SPEC-INTERIORS, additive): a scene-block scalar
+ * line `wall <#hex>` (at most one per block) switches the block's
+ * background from 'horizon' to a 'room': the compiled background is
+ * { kind: 'room', wall, floor, horizonY } — the wall colour as
+ * authored, the floor from the block's `groundcolor` (default
+ * #C89B6D indoors, NOT the horizon ground default), and horizonY as
+ * for horizon (the `horizon` line, else the ground line). A room
+ * never has a sun: a `sun` line in a block that also has `wall` is
+ * the compiler's `dsl.sunIndoors` (compilation law in compiler.ts
+ * R20, which amends R13's "always horizon" decision for wall blocks
+ * only). Blocks without a `wall` line compile byte-identically.
  *
  * Batch 14 additions (SPEC-CAMERA, additive): camera statements have NO
  * member — the literal word `camera` sits in the member position as the
@@ -321,7 +334,24 @@ export const DSL_SCENE_BLOCK_LINES: readonly DslSceneLinePattern[] = [
     keyword: 'groundcolor',
     occurrence: 'at-most-one',
     syntax: 'groundcolor <#hex>',
-    summary: "The horizon background's ground colour (default #8ED081).",
+    summary:
+      "The horizon background's ground colour (default #8ED081). " +
+      "In a block that also has a `wall` line it is instead the " +
+      "room's floor colour (indoor default #C89B6D).",
+    args: [{ name: 'colour', kind: 'color' }],
+  },
+  {
+    keyword: 'wall',
+    occurrence: 'at-most-one',
+    syntax: 'wall <#hex>',
+    summary:
+      'Interiors (Batch 27, SPEC-INTERIORS): switches the scene ' +
+      "background to a room — { kind: 'room', wall: <this colour>, " +
+      "floor: the block's groundcolor (default #C89B6D), horizonY } " +
+      '— rendered as wall/floor bands like the horizon bands, but ' +
+      'a room never has a sun: a `sun` line in the same block is a ' +
+      'compile error (`dsl.sunIndoors`, compiler.ts R20). Without ' +
+      'this line the background stays a horizon.',
     args: [{ name: 'colour', kind: 'color' }],
   },
   {

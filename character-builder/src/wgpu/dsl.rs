@@ -39,6 +39,7 @@
 //! ground <groundLineY>                required, exactly one
 //! sky <#hex>                          default #BFE7FF
 //! groundcolor <#hex>                  default #8ED081
+//! wall <#hex>                         at most one; makes the scene a room
 //! horizon <y>                         default: the ground line
 //! sun <x> <y> <r> <#hex>              at most one
 //! weather rain|snow                   at most one
@@ -137,6 +138,13 @@
 //! other word is a prop kind or `none`), and a script with no
 //! prop-hold statement compiles byte-identically to before —
 //! its keys gain NO `hold` field.
+//!
+//! The INTERIORS batch (SPEC-INTERIORS, Batch 27) adds the
+//! `wall` scene-block line — rule 25 below. It is likewise
+//! additive: a scene block with no `wall` line builds a
+//! horizon background exactly as before, and only a block
+//! carrying BOTH `wall` and `sun` gains a new diagnostic
+//! (a room has no sun).
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -367,6 +375,7 @@
 //!     <name>` opens a scene block instead of naming an example
 //!     scene: the lines `ground`, `sky`, `groundcolor`,
 //!     `horizon`, `sun`, `weather` (Batch 25, rule 23),
+//!     `wall` (Batch 27, rule 25),
 //!     `prop`, and `cast` — in any order —
 //!     build the [`SceneSpec`] directly, and every one of them
 //!     must precede the first `at` (a block line after an `at`,
@@ -381,8 +390,10 @@
 //!     blocks share the first block's form family. The stage
 //!     is always 1080x1920 in v0.3. `ground <y>` is REQUIRED
 //!     (missing = a diagnostic on the `scene new` line) and
-//!     sets `ground_line_y`; the background is always a horizon
-//!     background built from `sky` (default #BFE7FF),
+//!     sets `ground_line_y`; the background is a horizon
+//!     background built from `sky` (default #BFE7FF) — or,
+//!     when the block carries a `wall` line, a room (rule
+//!     25) —
 //!     `groundcolor` (default #8ED081), `horizon` (default:
 //!     the ground line), and at most one `sun` — each of
 //!     ground/sky/groundcolor/horizon/sun may appear at most
@@ -650,6 +661,34 @@
 //!     "give" is two statements at the same t — the giver's
 //!     `hold none` and the receiver's `hold <kind>` — on two
 //!     different members' tracks, so they never conflict.
+//! 25. ROOMS (INTERIORS batch, SPEC-INTERIORS). `wall
+//!     <#hex>` is a scene-block line (the ninth, beside rule
+//!     18's seven, rule 23's `weather`, and this one): at
+//!     most one per block — a second is a duplicate
+//!     diagnostic naming the first line, and the first wins,
+//!     exactly like the other block slots (it parses through
+//!     the same one-colour path as `sky` / `groundcolor`).
+//!     A block WITH a `wall` line builds a ROOM background
+//!     (`scene::BackgroundSpec::Room`): `wall` is the
+//!     authored colour, `floor` is the block's `groundcolor`
+//!     (default #C89B6D when no `groundcolor` line was
+//!     authored — NOT the horizon ground default #8ED081),
+//!     and `horizon_y` is the block's `horizon` (default:
+//!     the ground line), exactly as for horizon. A `sky`
+//!     line in a room block is simply unused (the room
+//!     variant has no sky field). A block with BOTH `wall`
+//!     and `sun` is an error — a room NEVER has a sun (the
+//!     Room variant carries no sun field, so the combination
+//!     cannot be built): the diagnostic is the TS compiler's
+//!     `dsl.sunIndoors`, reported on the `scene new` line
+//!     with the TS message verbatim, like rule 23's
+//!     unknown-weather completion pin.
+//!     The built scene is still returned best-effort (as a
+//!     room, the sun dropped) so further diagnostics can
+//!     collect — the compile withholds the story on any
+//!     diagnostic, as always. A block with NO `wall` line
+//!     builds the rule-18 horizon background byte-identically
+//!     to before this batch.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -906,6 +945,9 @@ enum Stmt {
     /// the value is recorded verbatim; its existence is
     /// compilation law (the semantic phase, like prop kinds).
     BlockWeather { line: usize, kind: String },
+    /// Scene-block lines (rule 25): `wall <#hex>` — its
+    /// presence switches the built background to a room.
+    BlockWall { line: usize, colour: String },
     /// Scene-block lines (rule 18):
     /// `prop <kind> as <id> at <x> <y> [scale <s>] [front]`.
     BlockProp {
@@ -943,13 +985,14 @@ fn stmt_line(stmt: &Stmt) -> usize {
         | Stmt::BlockHorizon { line, .. }
         | Stmt::BlockSun { line, .. }
         | Stmt::BlockWeather { line, .. }
+        | Stmt::BlockWall { line, .. }
         | Stmt::BlockProp { line, .. }
         | Stmt::BlockCast { line, .. }
         | Stmt::At { line, .. } => *line,
     }
 }
 
-/// True for the eight scene-block line kinds (rules 18 + 23).
+/// True for the nine scene-block line kinds (rules 18 + 23 + 25).
 fn is_block_stmt(stmt: &Stmt) -> bool {
     matches!(
         stmt,
@@ -959,6 +1002,7 @@ fn is_block_stmt(stmt: &Stmt) -> bool {
             | Stmt::BlockHorizon { .. }
             | Stmt::BlockSun { .. }
             | Stmt::BlockWeather { .. }
+            | Stmt::BlockWall { .. }
             | Stmt::BlockProp { .. }
             | Stmt::BlockCast { .. }
     )
@@ -973,19 +1017,21 @@ fn block_stmt_keyword(stmt: &Stmt) -> &'static str {
         Stmt::BlockHorizon { .. } => "horizon",
         Stmt::BlockSun { .. } => "sun",
         Stmt::BlockWeather { .. } => "weather",
+        Stmt::BlockWall { .. } => "wall",
         Stmt::BlockProp { .. } => "prop",
         Stmt::BlockCast { .. } => "cast",
         _ => "statement",
     }
 }
 
-/// The fifteen prop registry ids (SPEC-PROPS + SPEC-PROPS-PLUS),
+/// The eighteen prop registry ids (SPEC-PROPS + SPEC-PROPS-PLUS
+/// + SPEC-INTERIORS),
 /// in registry order — the DSL compiler validates `prop` kinds
 /// against this list, mirroring how it validates scene ids
 /// against [`example_scene_ids`].
-const PROP_KINDS: [&str; 15] = [
+const PROP_KINDS: [&str; 18] = [
     "tree", "house", "rock", "bush", "table", "chair", "lamp", "box", "fence", "kite", "ball",
-    "book", "flower", "umbrella", "watering-can",
+    "book", "flower", "umbrella", "watering-can", "window", "door", "rug",
 ];
 
 /// Resolve a `prop` kind id to the scene model's
@@ -1007,6 +1053,9 @@ fn parse_prop_kind(id: &str) -> Option<PropKind> {
         "flower" => Some(PropKind::Flower),
         "umbrella" => Some(PropKind::Umbrella),
         "watering-can" => Some(PropKind::WateringCan),
+        "window" => Some(PropKind::Window),
+        "door" => Some(PropKind::Door),
+        "rug" => Some(PropKind::Rug),
         _ => None,
     }
 }
@@ -1291,6 +1340,10 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
                     None => continue,
                 }
             }
+            "wall" => match parse_colour_stmt(&toks, line, "wall", &mut errors) {
+                Some(colour) => stmts.push(Stmt::BlockWall { line, colour }),
+                None => continue,
+            },
             "horizon" => {
                 if toks.len() != 2 {
                     errors.push(format!(
@@ -1382,7 +1435,7 @@ fn colour_arg(tok: &Tok) -> Option<String> {
 }
 
 /// Parse a one-colour scene-block line (`sky <#hex>` /
-/// `groundcolor <#hex>`).
+/// `groundcolor <#hex>` / `wall <#hex>`).
 fn parse_colour_stmt(
     toks: &[Tok],
     line: usize,
@@ -2890,6 +2943,7 @@ fn build_custom_scene(
     let mut horizon: Option<(usize, f64)> = None;
     let mut sun: Option<(usize, SunSpec)> = None;
     let mut weather: Option<(usize, WeatherKind)> = None;
+    let mut wall: Option<(usize, String)> = None;
     let mut props: Vec<PropPlacement> = Vec::new();
     let mut cast: Vec<CastMember> = Vec::new();
 
@@ -2989,6 +3043,15 @@ fn build_custom_scene(
                             "line {scene_line}: unknown weather '{kind}' in scene '{name}' (known: rain, snow)"
                         )),
                     }
+                }
+            }
+            Stmt::BlockWall { colour, .. } => {
+                if let Some((first, _)) = wall {
+                    errors.push(format!(
+                        "line {line}: duplicate 'wall' statement (already set on line {first})"
+                    ));
+                } else {
+                    wall = Some((line, colour.clone()));
                 }
             }
             Stmt::BlockProp {
@@ -3122,6 +3185,46 @@ fn build_custom_scene(
         }
     };
 
+    // Background (rules 18 + 25): a `wall` line makes the
+    // scene a ROOM — wall colour above the horizon line, the
+    // block's groundcolor (default #C89B6D) as the floor
+    // below — and a room NEVER has a sun: `wall` + `sun` is
+    // the sun-indoors diagnostic, reported on the `scene new`
+    // line in the build-phase style of rule 23's
+    // unknown-weather pin, and the best-effort scene is built
+    // as a room with the sun dropped. No `wall` line: the
+    // rule-18 horizon background, byte-identical to before
+    // Batch 27.
+    let horizon_y = horizon.map(|(_, y)| y).unwrap_or(ground_y);
+    let background = match wall {
+        Some((_, wall_colour)) => {
+            if sun.is_some() {
+                // `dsl.sunIndoors` (the TS compiler's R20):
+                // reported at the block's line with the TS
+                // message verbatim, like rule 23's
+                // unknown-weather completion pin.
+                errors.push(format!(
+                    "line {scene_line}: scene '{name}' has both a 'wall' line and a 'sun' line — a room has no sun; remove the 'sun' line (or the 'wall' line for an outdoor scene)"
+                ));
+            }
+            BackgroundSpec::Room {
+                wall: wall_colour,
+                floor: ground_colour
+                    .map(|(_, c)| c)
+                    .unwrap_or_else(|| "#C89B6D".to_string()),
+                horizon_y,
+            }
+        }
+        None => BackgroundSpec::Horizon {
+            sky: sky.map(|(_, c)| c).unwrap_or_else(|| "#BFE7FF".to_string()),
+            ground: ground_colour
+                .map(|(_, c)| c)
+                .unwrap_or_else(|| "#8ED081".to_string()),
+            horizon_y,
+            sun: sun.map(|(_, s)| s),
+        },
+    };
+
     SceneSpec {
         name: name.to_string(),
         stage: StageSpec {
@@ -3129,14 +3232,7 @@ fn build_custom_scene(
             height: 1920.0,
         },
         ground_line_y: ground_y,
-        background: BackgroundSpec::Horizon {
-            sky: sky.map(|(_, c)| c).unwrap_or_else(|| "#BFE7FF".to_string()),
-            ground: ground_colour
-                .map(|(_, c)| c)
-                .unwrap_or_else(|| "#8ED081".to_string()),
-            horizon_y: horizon.map(|(_, y)| y).unwrap_or(ground_y),
-            sun: sun.map(|(_, s)| s),
-        },
+        background,
         cast,
         props: if props.is_empty() {
             None

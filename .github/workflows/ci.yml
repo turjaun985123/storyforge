@@ -962,7 +962,10 @@ jobs:
       - name: Dump TS frames — the-gift (export_frames, for the the-gift-t6.5 frame, Batch 26)
         run: node scripts/export_frames.mjs examples/v10/the-gift.story frames-gift
 
-      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8 + the-lost-kite gust t = 12.5 / sad t = 23 / final t = 43 + kite-day t = 10.5 + the-follow t = 3 + the-storm t = 2 + the-gift t = 6.5, from the fps-8 grids)
+      - name: Dump TS frames — the-visit (export_frames, for the the-visit-t8.5 frame, Batch 27)
+        run: node scripts/export_frames.mjs examples/v11/the-visit.story frames-visit
+
+      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8 + the-lost-kite gust t = 12.5 / sad t = 23 / final t = 43 + kite-day t = 10.5 + the-follow t = 3 + the-storm t = 2 + the-gift t = 6.5 + the-visit t = 8.5, from the fps-8 grids)
         run: |
           mkdir -p ts-svg
           cp frames-a/frame-0000.svg ts-svg/homecoming-t0.svg
@@ -980,6 +983,7 @@ jobs:
           cp frames-follow/frame-0024.svg ts-svg/the-follow-t3.svg
           cp frames-storm/frame-0016.svg ts-svg/the-storm-t2.svg
           cp frames-gift/frame-0052.svg ts-svg/the-gift-t6.5.svg
+          cp frames-visit/frame-0068.svg ts-svg/the-visit-t8.5.svg
 
       - name: Cargo check (Rust render mirror)
         working-directory: character-builder/rust
@@ -1011,6 +1015,8 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v09/the-storm.story ../render-times-storm.txt '../rust-svg-a/the-storm-t{t}.svg'
           printf '6.5' > ../render-times-gift.txt
           cargo run --quiet --bin dump_svg -- ../examples/v10/the-gift.story ../render-times-gift.txt '../rust-svg-a/the-gift-t{t}.svg'
+          printf '8.5' > ../render-times-visit.txt
+          cargo run --quiet --bin dump_svg -- ../examples/v11/the-visit.story ../render-times-visit.txt '../rust-svg-a/the-visit-t{t}.svg'
 
       - name: Dump Rust frames (run 2 — determinism)
         working-directory: character-builder/rust
@@ -1028,6 +1034,7 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v08/the-follow.story ../render-times-follow.txt '../rust-svg-b/the-follow-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v09/the-storm.story ../render-times-storm.txt '../rust-svg-b/the-storm-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v10/the-gift.story ../render-times-gift.txt '../rust-svg-b/the-gift-t{t}.svg'
+          cargo run --quiet --bin dump_svg -- ../examples/v11/the-visit.story ../render-times-visit.txt '../rust-svg-b/the-visit-t{t}.svg'
           diff -r ../rust-svg-a ../rust-svg-b
           echo 'render: Rust renderer determinism OK (two runs byte-identical)'
 
@@ -1101,6 +1108,7 @@ jobs:
             character-builder/frames-follow/manifest.json
             character-builder/frames-storm/manifest.json
             character-builder/frames-gift/manifest.json
+            character-builder/frames-visit/manifest.json
             character-builder/cli-render.json
           if-no-files-found: ignore
 
@@ -1429,10 +1437,10 @@ jobs:
       - name: Build TS modules for the canonical harness (Batch 22 — the episode corpus's DERIVE-IN-CI cells resolve their canonical expectation through scripts/compile_story.mjs, which needs .build)
         run: npx tsc -p tsconfig.build.json
 
-      - name: Generate INLINE gate inputs (8 canonical scripts + 5 episode scripts + kite-day + 2 error scripts, verbatim from fixtures)
+      - name: Generate INLINE gate inputs (9 canonical scripts + 5 episode scripts + kite-day + 2 error scripts, verbatim from fixtures)
         run: python3 scripts/compare_inline.py --gen inline-inputs
 
-      - name: Parity comparator (extraction harnesses — 2 pages x 14 stories; 8 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories + kite-day DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
+      - name: Parity comparator (extraction harnesses — 2 pages x 15 stories; 9 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories + kite-day DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
         # The comparator output is captured to a file for the artifact
         # WITHOUT a pipe: a `| tee` here masked the comparator's exit
         # code in the batch's first run (failures printed, step green).
@@ -1795,4 +1803,90 @@ jobs:
             character-builder/cli-held.json
             character-builder/ts-held.json
             character-builder/rust-held.json
+          if-no-files-found: ignore
+
+  interiors-parity:
+    name: INTERIORS — room compile + sampling + placed props + census + story_check + error cases (TS vs Rust vs golden)
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate INTERIORS gate inputs (the-visit, 2 error cases, sampling times)
+        run: python3 scripts/compare_interiors.py --fixtures tests/fixtures/interiors-golden.json --gen interiors-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs interiors-inputs > ts-interiors-compile.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../interiors-inputs > ../rust-interiors-compile.json
+
+      - name: CLI gate — happy path (the-visit)
+        run: node scripts/compile_story.mjs interiors-inputs/canonical.story > cli-interiors.json
+
+      - name: Dump TS interiors (sampling + placed props, run 1)
+        run: node scripts/dump_interiors.mjs interiors-inputs/canonical.story interiors-inputs/times.txt > ts-interiors.json
+
+      - name: Dump TS interiors (run 2 — determinism)
+        run: |
+          node scripts/dump_interiors.mjs interiors-inputs/canonical.story interiors-inputs/times.txt > ts-interiors-2.json
+          cmp ts-interiors.json ts-interiors-2.json
+          echo 'interiors: TS sampling + placed-prop determinism OK (two runs byte-identical)'
+
+      - name: Dump Rust interiors (sampling + placed props, run 1)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_interiors -- ../interiors-inputs/canonical.story ../interiors-inputs/times.txt > ../rust-interiors.json
+
+      - name: Dump Rust interiors (run 2 — determinism)
+        working-directory: character-builder/rust
+        run: |
+          cargo run --quiet --bin dump_interiors -- ../interiors-inputs/canonical.story ../interiors-inputs/times.txt > ../rust-interiors-2.json
+          cmp ../rust-interiors.json ../rust-interiors-2.json
+          echo 'interiors: Rust sampling + placed-prop determinism OK (two runs byte-identical)'
+
+      - name: Round-trip + validation gate (the-visit validates + round-trips as a room; wall-less homecoming stays horizon)
+        run: node scripts/check_interiors_roundtrip.mjs
+
+      - name: story_check gate (the-visit, 14 checks incl. scene + hold)
+        run: node scripts/story_check.mjs examples/v11/the-visit.story examples/v11/the-visit.assert.json
+
+      - name: Parity comparator (compile + sampling + placed props + draw order + page census + error cases, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_interiors.py --fixtures tests/fixtures/interiors-golden.json --ts ts-interiors-compile.json --rust rust-interiors-compile.json --cli-out cli-interiors.json --ts-interiors ts-interiors.json --rust-interiors rust-interiors.json
+
+      - name: Upload interiors artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interiors-parity
+          path: |
+            character-builder/ts-interiors-compile.json
+            character-builder/rust-interiors-compile.json
+            character-builder/cli-interiors.json
+            character-builder/ts-interiors.json
+            character-builder/rust-interiors.json
           if-no-files-found: ignore

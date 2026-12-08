@@ -9,10 +9,12 @@
 //   - groundLineY must be finite and inside the stage (error) — every
 //     cast member's ground snaps onto it exactly, so a line outside the
 //     stage puts every character off-stage;
-//   - background: kind must be 'flat' or 'horizon' (error); colours must
-//     be hex (error); for horizon backgrounds horizonY must be finite
-//     and inside the stage (error); a sun, when present, needs finite
-//     x / y and a positive finite radius (error);
+//   - background: kind must be 'flat', 'horizon' or 'room' (error);
+//     colours must be hex (error); for horizon and room backgrounds
+//     horizonY must be finite and inside the stage (error); a sun,
+//     when present on a horizon, needs finite x / y and a positive
+//     finite radius (error); a room background must NOT carry a sun
+//     (error — SPEC-INTERIORS §1: no sun indoors);
 //   - props, when present, must be an array (error); per placement
 //     (SPEC-PROPS):
 //       * id present, non-empty (error) and unique among the scene's
@@ -182,6 +184,28 @@ export function validateScene(spec: SceneSpec): ValidationIssue[] {
       if (!isHexColour(bg.colour)) {
         error('background.colourInvalid', 'background.colour', 'Flat background colour must be a hex colour (#RGB or #RRGGBB).');
       }
+    } else if (bg.kind === 'room') {
+      if (!isHexColour(bg.wall)) {
+        error('background.wallInvalid', 'background.wall', 'Room wall colour must be a hex colour (#RGB or #RRGGBB).');
+      }
+      if (!isHexColour(bg.floor)) {
+        error('background.floorInvalid', 'background.floor', 'Room floor colour must be a hex colour (#RGB or #RRGGBB).');
+      }
+      if (!isFiniteNumber(bg.horizonY)) {
+        error('background.horizonYInvalid', 'background.horizonY', 'horizonY must be a finite number.');
+      } else if (stageHeight !== null && (bg.horizonY < 0 || bg.horizonY > stageHeight)) {
+        error(
+          'background.horizonYOutsideStage',
+          'background.horizonY',
+          `horizonY ${bg.horizonY} is outside the stage (0..${stageHeight}) — the wall/floor split would not be visible.`,
+        );
+      }
+      // A room never has a sun (SPEC-INTERIORS §1): the room
+      // variant carries no sun field, so a smuggled one is an
+      // error, not a silently dropped extra.
+      if (bg.sun !== undefined) {
+        error('background.sunIndoors', 'background.sun', 'A room background has no sun — the sun belongs to horizon backgrounds.');
+      }
     } else if (bg.kind === 'horizon') {
       if (!isHexColour(bg.sky)) {
         error('background.skyInvalid', 'background.sky', 'Horizon sky colour must be a hex colour (#RGB or #RRGGBB).');
@@ -221,7 +245,7 @@ export function validateScene(spec: SceneSpec): ValidationIssue[] {
       error(
         'background.kindInvalid',
         'background.kind',
-        `Background kind must be 'flat' or 'horizon', got ${typeof bg.kind === 'string' ? `'${bg.kind}'` : typeof bg.kind}.`,
+        `Background kind must be 'flat', 'horizon' or 'room', got ${typeof bg.kind === 'string' ? `'${bg.kind}'` : typeof bg.kind}.`,
       );
     }
 

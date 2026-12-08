@@ -25,6 +25,7 @@
     horizon <y>                         (block; default = ground line)
     sun <x> <y> <r> <#hex>              (block; at most one)
     weather rain|snow                   (block; at most one, Batch 25)
+    wall <#hex>                         (block; at most one, Batch 27)
     prop <kind> as <id> at <x> <y> [scale <s>] [front]
     cast <preset-id> as <member> at <x> [pose <pose-id>] [facing left|right]
     at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing left|right]
@@ -133,9 +134,9 @@
       never both. Block lines come before the first 'at' (a block
       line after it is an error); 'ground' is required, sky /
       groundcolor / horizon default as listed, 'sun' is optional.
-      'prop' places one of the 15 prop kinds (tree, house, rock,
+      'prop' places one of the 18 prop kinds (tree, house, rock,
       bush, table, chair, lamp, box, fence, kite, ball, book,
-      flower, umbrella, watering-can) by its ground contact
+      flower, umbrella, watering-can, window, door, rug) by its ground contact
       point (x, y) with an optional scale (0.25..4); props draw in
       two layers — back (default: behind the cast) and front
       ('front': in front of the cast) — in authored order within
@@ -241,6 +242,17 @@
       RIGHT hand anchor, mirrored with the member's facing
       around that anchor. A 'give' is two statements at one t:
       the giver 'hold none', the receiver 'hold <kind>'.
+    - Batch 27 interiors (SPEC-INTERIORS): a 'wall <#hex>' line
+      in a custom scene block makes the scene a ROOM — the
+      compiled background is { kind: 'room', wall: <hex>, floor:
+      the block's groundcolor (default #C89B6D), horizonY: the
+      block's horizon (default = the ground line) } instead of
+      a horizon. Without a 'wall' line the background stays a
+      horizon exactly as before. 'wall' is at most once per
+      block, and a room never has a sun: a 'sun' line in a block
+      that also has a 'wall' line is an error (whichever comes
+      second). At playback a room draws as two bands — wall
+      above the horizon line, floor below — and no sun.
     - Compilation collects ALL errors as line-numbered diagnostics
       and returns NO story when any exist (no partial output).
 
@@ -371,7 +383,7 @@ at 10: kid pose rest in 0.5
       <button class="compile" id="waveBtn" type="button">Load ‘the-wave’</button>
       <button class="compile" id="homeBtn" type="button">Load ‘homecoming’</button>
       <button class="compile" id="outingBtn" type="button">Load ‘the-outing’</button>
-      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset/follow · cut to [fade] — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/weather/prop/cast build a custom scene with props (SPEC-PROPS.md) and weather (SPEC-WEATHER.md); several scene blocks + ‘cut to &lt;scene&gt;’ make a multi-scene story (SPEC-SCENES.md), with ‘fade &lt;dur&gt;’ for a fade-through-black cut (SPEC-WEATHER.md); ‘face &lt;expression&gt;’ and ‘face eyes|mouth|brows &lt;style&gt;’ add expression keys (SPEC-EXPRESSIONS.md); ‘hold &lt;prop-kind&gt;’ / ‘hold none’ put a prop in (or out of) the member’s right hand (SPEC-HELD.md)</span>
+      <span class="compile-note">verbs: pose · hold · place · move · walk · jump · face · scale · say · camera set/move/reset/follow · cut to [fade] — v0.2 adds ‘pose … in &lt;dur&gt;’, ‘hold’ and walk auto-facing (SPEC-DSL-V02.md); ‘say’ adds dialogue captions (SPEC-DIALOGUE.md); ‘camera’ adds a keyframed camera (SPEC-CAMERA.md); ‘scene new’ + ground/sky/groundcolor/horizon/sun/weather/wall/prop/cast build a custom scene with props (SPEC-PROPS.md), weather (SPEC-WEATHER.md) and rooms (SPEC-INTERIORS.md); several scene blocks + ‘cut to &lt;scene&gt;’ make a multi-scene story (SPEC-SCENES.md), with ‘fade &lt;dur&gt;’ for a fade-through-black cut (SPEC-WEATHER.md); ‘face &lt;expression&gt;’ and ‘face eyes|mouth|brows &lt;style&gt;’ add expression keys (SPEC-EXPRESSIONS.md); ‘hold &lt;prop-kind&gt;’ / ‘hold none’ put a prop in (or out of) the member’s right hand (SPEC-HELD.md)</span>
     </div>
     <label>Diagnostics</label>
     <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
@@ -929,8 +941,8 @@ function stripComment(raw) {
 // lines a '#' that starts a hex colour (3/4/6/8 hex digits) is a
 // colour token, not a comment; any other '#' still starts a
 // comment, and quoted strings are honoured as in stripComment.
-const SCENE_LINE_HEADS = new Set(['scene', 'ground', 'sky', 'groundcolor', 'horizon', 'sun', 'weather', 'prop', 'cast']);
-const BLOCK_HEADS = ['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'weather', 'prop', 'cast'];
+const SCENE_LINE_HEADS = new Set(['scene', 'ground', 'sky', 'groundcolor', 'horizon', 'sun', 'weather', 'wall', 'prop', 'cast']);
+const BLOCK_HEADS = ['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'weather', 'wall', 'prop', 'cast'];
 function stripSceneLine(raw) {
   let inStr = false;
   for (let i = 0; i < raw.length; i++) {
@@ -973,7 +985,7 @@ function compileStoryScript(text) {
   // custom block owns its bg accumulator. cuts collects the
   // 'cut to' statements ({ t, name, _line }).
   let sceneBlock = false, sawAt = false;
-  let blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined, weather: undefined };
+  let blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined, weather: undefined, wall: undefined };
   const sceneDefs = [];
   const cuts = [];
   // Dialogue lines (SPEC-DIALOGUE): collected in file order with
@@ -1242,7 +1254,7 @@ function compileStoryScript(text) {
         };
         sceneLine = line;
         sceneBlock = true;
-        blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined, weather: undefined };
+        blockBg = { sky: undefined, ground: undefined, horizon: undefined, sun: undefined, weather: undefined, wall: undefined };
         sceneDefs.push({ scene, line, block: true, bg: blockBg, dup: dupOf !== undefined });
         return;
       }
@@ -1306,6 +1318,9 @@ function compileStoryScript(text) {
         const colour = parseColour(tokens[4], line, 'sun colour');
         if (x === null || y === null || r === null || colour === null) return;
         if (blockBg.sun !== undefined) { err(line, `duplicate 'sun' line — a custom scene has at most one sun`); return; }
+        // Batch 27 (SPEC-INTERIORS): a room never has a sun — a
+        // 'wall' line already in this block makes it an interior.
+        if (blockBg.wall !== undefined) { err(line, `sun indoors — this scene block has a 'wall' line, so it is a room, and a room has no sun`); return; }
         blockBg.sun = { x, y, r, colour };
         return;
       }
@@ -1320,6 +1335,20 @@ function compileStoryScript(text) {
         }
         if (blockBg.weather !== undefined) { err(line, `duplicate 'weather' line`); return; }
         blockBg.weather = tokens[1];
+        return;
+      }
+      if (head === 'wall') {
+        // Batch 27 (SPEC-INTERIORS): 'wall <#hex>' switches the
+        // block's background to a room (finalise builds it); at
+        // most one per block, and a room never has a sun — a
+        // 'sun' line already in this block is an error here (the
+        // sun branch errors the other way round).
+        if (tokens.length !== 2) { err(line, `malformed 'wall' — expected: wall <#hex>`); return; }
+        const colour = parseColour(tokens[1], line, 'wall');
+        if (colour === null) return;
+        if (blockBg.wall !== undefined) { err(line, `duplicate 'wall' line`); return; }
+        if (blockBg.sun !== undefined) { err(line, `sun indoors — this scene block has a 'sun' line, and a room (a block with a 'wall' line) has no sun`); return; }
+        blockBg.wall = colour;
         return;
       }
       if (head === 'prop') {
@@ -2004,7 +2033,11 @@ function compileStoryScript(text) {
   // Finalise EVERY custom scene block (SPEC-PROPS; SPEC-SCENES
   // allows several): 'ground' is required; the background is a
   // horizon with the authored or default colours, the horizon
-  // defaulting to the ground line, and the optional sun attached.
+  // defaulting to the ground line, and the optional sun attached
+  // — or, when a 'wall' line was authored (SPEC-INTERIORS,
+  // Batch 27), a room: wall colour as given, floor from the
+  // block's groundcolor (default #C89B6D), same horizon rule,
+  // and never a sun (the sun/wall conflict already errored).
   // 'props' stays on the scene only when at least one prop was
   // placed (absent = none).
   for (const def of sceneDefs) {
@@ -2012,6 +2045,13 @@ function compileStoryScript(text) {
     const sc = def.scene, bg = def.bg;
     if (sc.groundLineY === null) {
       err(def.line, `custom scene '${sc.name}' is missing the required 'ground <groundLineY>' line`);
+    } else if (bg.wall !== undefined) {
+      sc.background = {
+        kind: 'room',
+        wall: bg.wall,
+        floor: bg.ground ?? '#C89B6D',
+        horizonY: bg.horizon ?? sc.groundLineY,
+      };
     } else {
       sc.background = {
         kind: 'horizon',
@@ -2793,6 +2833,23 @@ const PROP_KINDS = {
     { type: 'poly', points: [[-22, 34], [-42, 16], [-42, 6], [-34, 6], [-34, 12], [-14, 24]], color: '#5B8DB8' },
     { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
   ],
+  // Batch 27 (SPEC-INTERIORS §2): three indoor kinds, same local box.
+  'window': [
+    { type: 'rect', x: -34, y: 18, w: 68, h: 78, color: '#8A5A2B' },
+    { type: 'rect', x: -28, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+    { type: 'rect', x: 3, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+    { type: 'rect', x: -3, y: 18, w: 6, h: 78, color: '#8A5A2B' },
+    { type: 'rect', x: -34, y: 54, w: 68, h: 6, color: '#8A5A2B' },
+  ],
+  'door': [
+    { type: 'rect', x: -26, y: 0, w: 52, h: 92, color: '#A0522D' },
+    { type: 'rect', x: -18, y: 12, w: 36, h: 68, color: '#7C3A1D' },
+    { type: 'circle', cx: 17, cy: 46, r: 3.5, color: '#FFD43B' },
+  ],
+  'rug': [
+    { type: 'poly', points: [[46, 9], [42.5, 12.44], [32.53, 15.36], [17.6, 17.31], [0, 18], [-17.6, 17.31], [-32.53, 15.36], [-42.5, 12.44], [-46, 9], [-42.5, 5.56], [-32.53, 2.64], [-17.6, 0.69], [0, 0], [17.6, 0.69], [32.53, 2.64], [42.5, 5.56]], color: '#A93226' },
+    { type: 'poly', points: [[28.52, 9], [26.35, 11.14], [20.17, 12.95], [10.91, 14.16], [0, 14.58], [-10.91, 14.16], [-20.17, 12.95], [-26.35, 11.14], [-28.52, 9], [-26.35, 6.86], [-20.17, 5.05], [-10.91, 3.84], [0, 3.42], [10.91, 3.84], [20.17, 5.05], [26.35, 6.86]], color: '#F0D9A8' },
+  ],
 };
 function buildPropGroup(placement) {
   const prims = PROP_KINDS[placement.kind] ?? [];
@@ -2848,6 +2905,12 @@ function buildScene(spec) {
   bgGroup.position.z = -10;
   if (bg.kind === 'flat') {
     bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, H), bg.colour, bg.colour));
+  } else if (bg.kind === 'room') {
+    // SPEC-INTERIORS (Batch 27): a room is two bands like a
+    // horizon — wall above the horizon line, floor below — and
+    // never a sun.
+    bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.wall, bg.wall));
+    bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.floor, bg.floor));
   } else {
     bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.sky, bg.sky));
     bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.ground, bg.ground));

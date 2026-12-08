@@ -1,0 +1,995 @@
+{
+  "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. The room background is part of the canonical bytes: a block with a `wall` line compiles its background as exactly {floor, horizonY, kind: 'room', wall} — no 'sky', no 'ground', and NO 'sun' field (the room variant carries none, so an indoor sun is unrepresentable in the model, not merely unchecked). A backend that emits a horizon background for a wall block, adds a sun, or drops the floor default fails byte equality.",
+  "errorCases": [
+    {
+      "expectDiagnostics": [
+        {
+          "code": "dsl.sunIndoors",
+          "contains": [
+            "has both a 'wall' line and a 'sun' line",
+            "a room has no sun"
+          ],
+          "line": 2
+        }
+      ],
+      "expectStory": null,
+      "id": "sun-indoors",
+      "name": "a scene block carrying both a wall line and a sun line",
+      "note": "SPEC-INTERIORS section 1 + compiler rule R20: the error is dsl.sunIndoors, reported at the BLOCK's line (line 2, the `scene new` line — the block-scalar diagnostics' convention, as for unknown weather in Batch 25), and the story is withheld. The exact TS message is: \"scene 'room' has both a 'wall' line and a 'sun' line — a room has no sun; remove the 'sun' line (or the 'wall' line for an outdoor scene)\". The code and message are pinned for the canonical backends (TS + Rust) per the Batch 25 completion-pin precedent; the page compilers are verdict-only (Batch 21 INLINE law).",
+      "script": "story bad-sun-room duration 4\nscene new room\nground 1500\nwall #F3E5CF\nsun 880 260 90 #FFD93D\ncast kid as kid at 500\n"
+    },
+    {
+      "expectDiagnostics": [
+        {
+          "contains": [
+            "duplicate 'wall' line in the scene block"
+          ],
+          "line": 5
+        }
+      ],
+      "expectStory": null,
+      "id": "duplicate-wall",
+      "name": "two wall lines in one scene block",
+      "note": "`wall` is a block scalar like ground/sky/horizon (SPEC-INTERIORS section 1: at most one per block): the parser's duplicate-scalar diagnostic fires at the SECOND wall line (line 5), message \"duplicate 'wall' line in the scene block (at most one is allowed)\", and the story is withheld. Pinned at (line, contains) level; the first wall value stands in the parser's best-effort block, which is never emitted.",
+      "script": "story bad-two-walls duration 4\nscene new room\nground 1500\nwall #F3E5CF\nwall #FFFFFF\ncast kid as kid at 500\n"
+    }
+  ],
+  "errorMatchLaw": "An error case passes when: (a) compilation returns NO StorySpec; (b) every pinned diagnostic in expectDiagnostics is matched by at least one actual diagnostic with the same 1-based line number whose message contains every substring in 'contains' (case-sensitive) — and, where a 'code' is pinned, with that diagnostic code; (c) diagnostics are reported in ascending line order. Extra diagnostics beyond the pinned ones are tolerated ONLY where the case note says so. (Same law as held-golden.json.)",
+  "expectedStory": {
+    "dialogue": [
+      {
+        "duration": 3,
+        "memberId": "elder",
+        "start": 8,
+        "text": "It is growing nicely."
+      }
+    ],
+    "duration": 14,
+    "name": "the-visit",
+    "scene": {
+      "background": {
+        "floor": "#C89B6D",
+        "horizonY": 1560,
+        "kind": "room",
+        "wall": "#F3E5CF"
+      },
+      "cast": [
+        {
+          "character": "elder",
+          "id": "elder",
+          "pose": "rest",
+          "x": 330
+        },
+        {
+          "character": "kid",
+          "id": "kid",
+          "pose": "rest",
+          "x": 450
+        }
+      ],
+      "groundLineY": 1560,
+      "name": "room",
+      "props": [
+        {
+          "id": "window",
+          "kind": "window",
+          "layer": "back",
+          "scale": 1.6,
+          "x": 280,
+          "y": 1200
+        },
+        {
+          "id": "flower",
+          "kind": "flower",
+          "layer": "back",
+          "x": 760,
+          "y": 1560
+        },
+        {
+          "id": "rug",
+          "kind": "rug",
+          "layer": "front",
+          "scale": 1.5,
+          "x": 540,
+          "y": 1560
+        }
+      ],
+      "stage": {
+        "height": 1920,
+        "width": 1080
+      }
+    },
+    "tracks": [
+      {
+        "keys": [
+          {
+            "t": 0
+          },
+          {
+            "hold": "watering-can",
+            "t": 1,
+            "x": 450
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 2.0,
+            "x": 450
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": -2
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 22
+              },
+              "legLeft": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 2.25,
+            "x": 470
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 2.5,
+            "x": 490
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 22
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": -2
+              },
+              "legLeft": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "legRight": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 2.75,
+            "x": 510
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 3.0,
+            "x": 530
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": -2
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 22
+              },
+              "legLeft": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 3.25,
+            "x": 550
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 3.5,
+            "x": 570
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 22
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": -2
+              },
+              "legLeft": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "legRight": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 3.75,
+            "x": 590
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 4.0,
+            "x": 610
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": -2
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 22
+              },
+              "legLeft": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 4.25,
+            "x": 630
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 4.5,
+            "x": 650
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 22
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": -2
+              },
+              "legLeft": {
+                "hipAngle": -20,
+                "kneeBend": 30
+              },
+              "legRight": {
+                "hipAngle": 20,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 4.75,
+            "x": 670
+          },
+          {
+            "ease": "linear",
+            "pose": {
+              "armLeft": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "armRight": {
+                "elbowBend": 8,
+                "shoulderAngle": 10
+              },
+              "legLeft": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "legRight": {
+                "hipAngle": 0,
+                "kneeBend": 0
+              },
+              "torsoBend": 0.04,
+              "torsoLean": 0
+            },
+            "t": 5.0,
+            "x": 690
+          },
+          {
+            "pose": "crouch",
+            "t": 5.5
+          },
+          {
+            "pose": "rest",
+            "t": 9
+          },
+          {
+            "face": {
+              "brows": {
+                "raise": 0.5,
+                "style": "raised",
+                "y": -0.38
+              },
+              "eyes": {
+                "gazeX": 0,
+                "gazeY": 0,
+                "openness": 1,
+                "spacing": 0.38,
+                "style": "happy-arc",
+                "y": -0.1
+              },
+              "mouth": {
+                "openness": 0.5,
+                "style": "grin",
+                "width": 0.42,
+                "y": 0.38
+              }
+            },
+            "t": 9.5
+          }
+        ],
+        "memberId": "kid"
+      }
+    ]
+  },
+  "expectedStoryDerivation": [
+    "Scene: ONE built block (`scene new room`), so the compiled story embeds the built SceneSpec and carries NO 'scenes' list and NO 'camera' field (no camera statements). Stage is always {width: 1080, height: 1920}; groundLineY is the block's `ground 1560`.",
+    "Background (R20, SPEC-INTERIORS section 1): the block's `wall #F3E5CF` line switches the background from the R13 horizon path to {kind: 'room', wall: '#F3E5CF', floor, horizonY}. Floor is the block's groundcolor — the block authors NO groundcolor line, so the INDOOR default #C89B6D applies (not the horizon ground default #8ED081). horizonY follows the horizon law: no `horizon` line, so it is the ground line, 1560. A `sky` line would be unused in a wall block (none is authored); no sun field exists on the room variant.",
+    "Props, in authored order: window {id 'window', kind 'window', x 280, y 1200, scale 1.6, layer 'back'} — placed RAISED on the wall (its local frame spans y 18..96, so at scale 1.6 the frame occupies stage y 1046.4..1171.2, inside the wall band 0..1560); scale is emitted because it was authored. flower {x 760, y 1560, layer 'back'} — on the ground line; NO scale field (not authored). rug {x 540, y 1560, scale 1.5, layer 'front'} — the `front` suffix sets the layer; the rug draws after the cast. Layer is always emitted; scale only when authored (props-golden law).",
+    "Cast, in authored order: elder {character 'elder', pose 'rest', x 330} and kid {character 'kid', pose 'rest', x 450} — pose is always emitted (authored or 'rest'); facing only when authored (neither line authors it — compiler.ts scene-cast emission law).",
+    "Tracks: ONLY the kid has a track. The elder's single statement is a `say` (t=8), which writes NO key (R11) — a member with no key-writing statement gets no track (the-storm precedent: its say-only adult has no track; weather-golden's tracks are ['kid']).",
+    "Kid key t=0 {t: 0}: the bare seed key. The kid's first AUTHORED statement is at t=1, so the compiler inserts the empty t=0 key, exactly as in the-gift — it carries no fields at all.",
+    "Kid key t=1 {hold: 'watering-can', x: 450}: the hold statement is the kid's FIRST authored key, so the first-key funnel completes it with the tracked x (the scene x 450) — the R2 x-completion law, pinned for hold-created first keys by the-gift (Batch 26, discharged at its compile gate). No pose: first keys never complete pose.",
+    "Kid walk keys t=2..5 (13 keys): `walk to 690 over 3 cycles 3` expands via generateWalkKeys into 4*3+1 = 13 keys at 0.25 spacing, x stepping (690-450)/12 = 20 per key (450, 470, ..., 690), each carrying ease 'linear' and the walkPose(phase) OBJECT for phase = k/4 cycles (s pattern 0, 1, 0, -1 repeating): legL hip 20*s / knee 30*max(0,-s), legR hip -20*s / knee 30*max(0,s), armL shoulder 10-12*s, armR shoulder 10+12*s, elbows 8, torsoBend 0.04, torsoLean 0 — the values pinned by story-golden's the-wave and camera-follow-golden at the same phases. NO key carries facing: no facing was ever authored for the kid (cast line, place, face — none), the walk statement has no facing suffix, and travel (right) AGREES with the tracked facing (right, the scene default), so neither R4's authored-facing path nor R10's opposition-only auto-facing stamps one (the showcase walks in episode-golden are the agreeing-walk precedent; the-follow's keys carry facing only because its place authored one).",
+    "Kid key t=5.5 {pose: 'crouch'}: the plain pose statement (R1) writes the pose id only — the watering beat: the kid is beside the flower (x 690; the flower stands at 760) holding the can, which the hold step track still resolves to 'watering-can'.",
+    "Kid key t=9 {pose: 'rest'}: the kid stands back up (R1, pose id only).",
+    "Kid key t=9.5 {face: <happy>}: the expression statement (R14) writes the registry's full resolved happy FaceSpec (eyes happy-arc openness 1, mouth grin openness 0.5, brows raised raise 0.5, placement pins spacing 0.38 / eyes y -0.10 / mouth width 0.42 y 0.38 / brows y -0.38), copied from expressions-golden.json (and held-golden's kid key). No x: not a first key.",
+    "Dialogue: the elder's say at t=8 for 3 produces the single line {memberId: 'elder', start: 8, duration: 3, text: 'It is growing nicely.'} (R11) and writes NO key."
+  ],
+  "fixtureVersion": "0.1",
+  "interiorsLaw": [
+    "Room background: a scene block with a `wall <#hex>` line compiles its background as {kind: 'room', wall, floor, horizonY} (compiler rule R20). wall is the authored colour; floor is the block's `groundcolor`, defaulting to the INDOOR default #C89B6D when no groundcolor line was authored (NOT the horizon ground default #8ED081); horizonY is the block's `horizon` line, else the ground line. A `sky` line in a wall block is unused (the room has no sky field).",
+    "No sun indoors: a block carrying BOTH `wall` and `sun` is a compile error (dsl.sunIndoors, reported at the block's `scene new` line) and the story is withheld. In the model the room variant carries no sun field at all, so an indoor sun is unrepresentable, not merely unchecked. `wall` is a block scalar: at most one per block (parser duplicate diagnostic at the second line).",
+    "Regression: a block WITHOUT a `wall` line takes the horizon path untouched — same fields, same defaults (#BFE7FF sky / #8ED081 ground), same bytes. Every pre-Batch-27 block compiles byte-identically.",
+    "Rendering: a room draws as two bands exactly like horizon — a wall rect from y 0 to horizonY (role 'wall') and a floor rect from horizonY to the stage bottom (role 'floor') — and never a sun. Players draw the same two bands and skip any sun for room scenes.",
+    "Registry: the prop registry grows append-only from 15 to 18 kinds (58 primitives total). window (5 primitives), door (3) and rug (2) are appended after watering-can in registry order; the 15 prior kinds' primitives are byte-identical to props-golden.json's registry. The new kinds are ordinary kinds for every consumer: placeable in scene blocks (back/front layers, scale) and holdable via `hold <kind>` (section 3 of SPEC-INTERIORS does not need it, but the-gift's law covers any kind).",
+    "Window placement note: a prop's `at <x> <y>` is its local box's bottom-centre contact point; nothing in scene validation ties a prop's y to the ground line (validation pins only finite x/y). A window is therefore authored RAISED — the-visit places it at y 1200 so its frame hangs on the wall band — while doors, rugs and furniture stand on the ground line as usual."
+  ],
+  "kindOrder": [
+    "tree",
+    "house",
+    "rock",
+    "bush",
+    "table",
+    "chair",
+    "lamp",
+    "box",
+    "fence",
+    "kite",
+    "ball",
+    "book",
+    "flower",
+    "umbrella",
+    "watering-can",
+    "window",
+    "door",
+    "rug"
+  ],
+  "newKinds": {
+    "door": {
+      "description": "A panelled door with a brass knob; rooms and house fronts.",
+      "id": "door",
+      "label": "Door",
+      "primitives": [
+        {
+          "color": "#A0522D",
+          "h": 92,
+          "type": "rect",
+          "w": 52,
+          "x": -26,
+          "y": 0
+        },
+        {
+          "color": "#7C3A1D",
+          "h": 68,
+          "type": "rect",
+          "w": 36,
+          "x": -18,
+          "y": 12
+        },
+        {
+          "color": "#FFD43B",
+          "cx": 17,
+          "cy": 46,
+          "r": 3.5,
+          "type": "circle"
+        }
+      ]
+    },
+    "registrySource": "Verbatim from the LANDED TS registry, src/props/registry.ts (Batch 27): window 5 primitives, door 3, rug 2 — 10 new primitives; registry total 18 kinds / 58 primitives. The entries below are the registry descriptors (id/label/description/primitives) in the props-golden.json registry shape. NOT derived: the TS registry had landed before this fixture was written, and these bytes were copied from it. The Rust mirror registry and all four page/template tables must hold identical lists (PARITY-INTERIORS section 5).",
+    "rug": {
+      "description": "A flat two-tone oval rug; room floors.",
+      "id": "rug",
+      "label": "Rug",
+      "primitives": [
+        {
+          "color": "#A93226",
+          "points": [
+            [
+              46,
+              9
+            ],
+            [
+              42.5,
+              12.44
+            ],
+            [
+              32.53,
+              15.36
+            ],
+            [
+              17.6,
+              17.31
+            ],
+            [
+              0,
+              18
+            ],
+            [
+              -17.6,
+              17.31
+            ],
+            [
+              -32.53,
+              15.36
+            ],
+            [
+              -42.5,
+              12.44
+            ],
+            [
+              -46,
+              9
+            ],
+            [
+              -42.5,
+              5.56
+            ],
+            [
+              -32.53,
+              2.64
+            ],
+            [
+              -17.6,
+              0.69
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              17.6,
+              0.69
+            ],
+            [
+              32.53,
+              2.64
+            ],
+            [
+              42.5,
+              5.56
+            ]
+          ],
+          "type": "poly"
+        },
+        {
+          "color": "#F0D9A8",
+          "points": [
+            [
+              28.52,
+              9
+            ],
+            [
+              26.35,
+              11.14
+            ],
+            [
+              20.17,
+              12.95
+            ],
+            [
+              10.91,
+              14.16
+            ],
+            [
+              0,
+              14.58
+            ],
+            [
+              -10.91,
+              14.16
+            ],
+            [
+              -20.17,
+              12.95
+            ],
+            [
+              -26.35,
+              11.14
+            ],
+            [
+              -28.52,
+              9
+            ],
+            [
+              -26.35,
+              6.86
+            ],
+            [
+              -20.17,
+              5.05
+            ],
+            [
+              -10.91,
+              3.84
+            ],
+            [
+              0,
+              3.42
+            ],
+            [
+              10.91,
+              3.84
+            ],
+            [
+              20.17,
+              5.05
+            ],
+            [
+              26.35,
+              6.86
+            ]
+          ],
+          "type": "poly"
+        }
+      ]
+    },
+    "window": {
+      "description": "A framed window with two glass panes and cross muntins; room walls and house fronts.",
+      "id": "window",
+      "label": "Window",
+      "primitives": [
+        {
+          "color": "#8A5A2B",
+          "h": 78,
+          "type": "rect",
+          "w": 68,
+          "x": -34,
+          "y": 18
+        },
+        {
+          "color": "#BFE7FF",
+          "h": 66,
+          "type": "rect",
+          "w": 25,
+          "x": -28,
+          "y": 24
+        },
+        {
+          "color": "#BFE7FF",
+          "h": 66,
+          "type": "rect",
+          "w": 25,
+          "x": 3,
+          "y": 24
+        },
+        {
+          "color": "#8A5A2B",
+          "h": 78,
+          "type": "rect",
+          "w": 6,
+          "x": -3,
+          "y": 18
+        },
+        {
+          "color": "#8A5A2B",
+          "h": 6,
+          "type": "rect",
+          "w": 68,
+          "x": -34,
+          "y": 54
+        }
+      ]
+    }
+  },
+  "openDerivationRisks": [
+    {
+      "id": 1,
+      "item": "Window placed off the ground line (y 1200, scale 1.6). Scene validation pins only finite prop x/y (src/scene/validate.ts), and no compiler rule re-seats a prop onto the ground line — but if a landed backend nonetheless rejects or re-seats the raised window, all backends will agree with each other and disagree with this fixture at the window placement only. Discharge per PARITY-INTERIORS section 3.1: resolve in the open, spec -> fixture -> implementation, in that order.",
+      "status": "OPEN — coordinator cross-check at the compile gate's first run"
+    },
+    {
+      "id": 2,
+      "item": "Walk keys carry NO facing. This follows R4 (facing reaches generateWalkKeys only when explicitly authored earlier in the file, or via the walk's own suffix) + R10 (opposition-only auto-facing): the kid authors no facing anywhere, travel agrees with the tracked facing. If the landed compilers stamp facing on the 13 walk keys anyway, they will agree with each other and disagree with this fixture at exactly those keys. Discharge per PARITY-INTERIORS section 3.1.",
+      "status": "OPEN — coordinator cross-check at the compile gate's first run"
+    },
+    {
+      "id": 3,
+      "item": "Room background field composition: {floor, horizonY, kind, wall} — the field SET is pinned by the landed model (src/scene/types.ts BackgroundSpec room variant) and R20's emission text, so this is a confirmation item, not a guess: the gate verifies no extra field (sky / ground / sun) rides along and none is missing.",
+      "status": "OPEN — confirmation at the compile gate's first run"
+    }
+  ],
+  "pendingCoordinator": [
+    "Wire the INTERIORS gate into CI (a dedicated 26th job, or an extension of the PROPS / SCENES jobs — the coordinator's wiring choice, recorded in the batch report): five-compiler compile agreement on the-visit + the 2 error cases, the sampling rows, the registry agreement for window/door/rug (TS registry vs Rust mirror vs the four page/template tables vs this fixture's newKinds), and the story_check run of examples/v11/the-visit.assert.json (14 checks).",
+    "Discharge openDerivationRisks 1-3 in the open at the gate's first run (see their status fields).",
+    "Adopt the-visit-t8.5.svg under the PARITY-RENDER section 2 protocol (entry prepared in render-golden.json with null sha256/byteLength); fill the hashes and flip that fixture's statusNoteBatch27.",
+    "Update tests/PLAYER-COVERAGE.md with the interiors rows (room background + window/door/rug per surface).",
+    "At CI green: flip this fixture's status and PARITY-INTERIORS.md's status; write INTEGRATION-INTERIORS.md."
+  ],
+  "roomBackground": {
+    "background": {
+      "floor": "#C89B6D",
+      "horizonY": 1560,
+      "kind": "room",
+      "wall": "#F3E5CF"
+    },
+    "derivation": "wall: the authored `wall #F3E5CF`. floor: no `groundcolor` line in the block, so the indoor default #C89B6D (R20) — NOT #8ED081, which is the horizon path's ground default; a backend that reuses the horizon default indoors fails here. horizonY: no `horizon` line, so the ground line 1560 (the horizon law). kind: 'room'. No other fields exist on the variant."
+  },
+  "sampling": [
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": null,
+        "holdFieldPresent": false,
+        "pose": "rest",
+        "x": 450
+      },
+      "t": 0,
+      "why": "Opening instant: both members at their cast placements in rest. The kid's bare seed key carries no hold, so its sampled member has NO hold field."
+    },
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": "watering-can",
+        "holdFieldPresent": true,
+        "pose": "rest",
+        "x": 450
+      },
+      "t": 1,
+      "why": "The hold key switches AT its key time (step law): from t=1 the kid holds the watering-can."
+    },
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": "watering-can",
+        "holdFieldPresent": true,
+        "x": 570
+      },
+      "t": 3.5,
+      "why": "Mid-walk, exactly on generated key k=6 (t=3.5, x=570, walkPose(0)): the hold step is untouched by the walk segment."
+    },
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": "watering-can",
+        "holdFieldPresent": true,
+        "pose": {
+          "armLeft": {
+            "elbowBend": 8,
+            "shoulderAngle": 10
+          },
+          "armRight": {
+            "elbowBend": 8,
+            "shoulderAngle": 10
+          },
+          "legLeft": {
+            "hipAngle": 0,
+            "kneeBend": 0
+          },
+          "legRight": {
+            "hipAngle": 0,
+            "kneeBend": 0
+          },
+          "torsoBend": 0.04,
+          "torsoLean": 0
+        },
+        "x": 690,
+        "note": "Walk end (the last walk key, t=5.0): x 690 reached, beside the flower (760). Pose pinned as the walkPose(0) OBJECT (copied from this fixture's own t=2.0 walk key): the sampled pose at the exact key is that object; it is NOT the pose library's 'rest' (legs 0/0 + torsoBend 0.04 vs rest legs 8/0 + bend 0)."
+      },
+      "t": 5,
+      "why": "The walk's last generated key: the kid has arrived at x 690, beside the flower (760), still holding the can. (Sampled pose at the exact key is walkPose(0), which equals the rest joint angles; the row pins x and hold, not the pose representation.)"
+    },
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": "watering-can",
+        "holdFieldPresent": true,
+        "pose": {
+          "armLeft": {
+            "elbowBend": 14.857142857142858,
+            "shoulderAngle": 21.428571428571427
+          },
+          "armRight": {
+            "elbowBend": 14.857142857142858,
+            "shoulderAngle": 21.428571428571427
+          },
+          "legLeft": {
+            "hipAngle": 34.857142857142854,
+            "kneeBend": 42.857142857142854
+          },
+          "legRight": {
+            "hipAngle": 34.857142857142854,
+            "kneeBend": 42.857142857142854
+          },
+          "torsoBend": 0.10285714285714286,
+          "torsoLean": 0.0
+        },
+        "x": 690,
+        "note": "Mid watering beat. COORDINATOR CORRECTION (Batch 27 integration): the original row pinned the label 'crouch', treating pose as a step; the sampling law (SPEC-STORY) LERPS pose across the segment with the starting key's eased progress — here segment [5.5 crouch, 9 rest], linear, u = (7-5.5)/3.5 = 3/7 — so the pinned pose is the exact lerped object lerp(crouch, rest, 3/7), hand-derived from the poses-plus crouch fixture and the story-golden rest pin (Batch 20 derivation-correction precedent; no code moved). Hold steps from the starting key: still the can."
+      },
+      "t": 7,
+      "why": "The watering beat: crouch pose (the t=5.5 key) at the flower, can in hand — the held:watering-can entry hangs at the crouched right hand."
+    },
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": "watering-can",
+        "holdFieldPresent": true,
+        "pose": {
+          "armLeft": {
+            "elbowBend": 9.714285714285714,
+            "shoulderAngle": 12.857142857142858
+          },
+          "armRight": {
+            "elbowBend": 9.714285714285714,
+            "shoulderAngle": 12.857142857142858
+          },
+          "legLeft": {
+            "hipAngle": 14.714285714285714,
+            "kneeBend": 10.714285714285714
+          },
+          "legRight": {
+            "hipAngle": 14.714285714285714,
+            "kneeBend": 10.714285714285714
+          },
+          "torsoBend": 0.025714285714285714,
+          "torsoLean": 0.0
+        },
+        "x": 690,
+        "note": "The adoption instant (frame the-visit-t8.5). COORDINATOR CORRECTION (as t=7): pose pinned as lerp(crouch, rest, 6/7) — u = (8.5-5.5)/3.5 = 6/7 — the kid is most of the way back to standing with a residual bend; the elder's line is active ([8, 11))."
+      },
+      "t": 8.5,
+      "why": "The adoption instant (render-golden the-visit-t8.5): still crouched (the rest key is at t=9), can in hand, and the elder's line is active ([8, 11)) — caption 'elder: It is growing nicely.'. The elder samples from its scene state (it has no track): rest at x 330, no hold field."
+    },
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": "watering-can",
+        "holdFieldPresent": true,
+        "pose": "rest",
+        "x": 690
+      },
+      "t": 10,
+      "why": "Stood back up (rest key at t=9) and wearing the happy face (key at t=9.5); the can is still held — nothing ever empties the hand."
+    },
+    {
+      "elder": {
+        "holdFieldPresent": false,
+        "x": 330
+      },
+      "kid": {
+        "hold": "watering-can",
+        "holdFieldPresent": true,
+        "pose": "rest",
+        "x": 690
+      },
+      "t": 14,
+      "why": "Final instant (sampling clamps to duration): the last keys still rule."
+    }
+  ],
+  "samplingLaw": "Sample the compiled story in both backends and compare the kid's sampled x / pose / hold (and the elder's trackless scene-state sample) at each row of sampling[]: hold follows the Batch-26 step law (present iff a hold key exists at or before t, with its resolved value); pose and x follow the story sampling law (walk keys lerp linearly between generated keys; pose ids step at their keys). Numbers compare under the canonical 6dp pinning.",
+  "scope": "INTERIORS batch only (SPEC-INTERIORS.md, Batch 27). One story ('the-visit', one built room scene, duration 14): the kid picks up a watering-can, walks across the room to a flower, crouches to water it, and stands up happy while the elder delivers the closing line. The batch's whole surface in one small story: the `wall` block line and room background (R20) in both compilers, the three new registry kinds (window/door/rug) across TS + Rust + the four page/template tables, the room render (two bands, no sun), and ONE adopted SVG frame (t=8.5, in render-golden.json). Expected values were derived by hand from SPEC-INTERIORS.md and the pinned laws of the earlier batches (R1/R2/R4/R10/R11/R13/R14/R20 key + scene law, the walkPose law, the Batch-26 hold law) — never captured from a compiler, sampler, checker or renderer run. The newKinds entries are the one exception to hand derivation: they are copied verbatim from the already-landed TS registry, which IS the canonical source for registry data (the Batch 15/23 law: the registry author's lists are the fixture's source).",
+  "script": {
+    "file": "examples/v11/the-visit.story (identical text; the gate also exercises the text from this fixture)",
+    "note": "Nine block lines and six statements. The block exercises every interiors surface at once: `wall` (room background with the indoor floor default — no groundcolor line is authored, on purpose), a RAISED window (y 1200, scale 1.6 — its frame hangs on the wall band), a flower on the ground line, and a FRONT-layer rug at the room's centre. The kid's hold at t=1 precedes its walk, so the can is in hand for the whole crossing; the walk (450 -> 690, cycles 3) stops beside the flower at 760; the crouch at 5.5 is the watering; the elder never moves and never holds — its only statement is the closing say, so it has no track. The script text below is byte-identical to the example file.",
+    "text": "story the-visit duration 14\nscene new room\nground 1560\nwall #F3E5CF\nprop window as window at 280 1200 scale 1.6\nprop flower as flower at 760 1560\nprop rug as rug at 540 1560 scale 1.5 front\ncast elder as elder at 330\ncast kid as kid at 450\n\nat 1: kid hold watering-can\nat 2: kid walk to 690 over 3 cycles 3\nat 5.5: kid pose crouch\nat 8: elder say \"It is growing nicely.\" for 3\nat 9: kid pose rest\nat 9.5: kid face happy\n"
+  },
+  "sourceSpec": "SPEC-INTERIORS.md",
+  "status": "UNVERIFIED — CI pending (Batch 27). Hand-derived per SPEC-INTERIORS.md; registry entries copied verbatim from the landed TS registry (src/props/registry.ts). No CI run has seen this fixture yet.",
+  "storyCheck": {
+    "checks": 14,
+    "file": "examples/v11/the-visit.assert.json",
+    "holdChecks": [
+      {
+        "kind": "watering-can",
+        "member": "kid",
+        "t": 1
+      },
+      {
+        "kind": "watering-can",
+        "member": "kid",
+        "t": 8.5
+      },
+      {
+        "kind": "none",
+        "member": "elder",
+        "t": 9
+      }
+    ],
+    "note": "14 checks: 3 hold, 2 x (kid) + 1 x (elder), 2 ground, 2 pose, 1 scene, 1 face, 1 say, 1 nosay. The scene check {t: 0, field: 'scene', value: 'room'} pins the active scene's name at the opening instant — the batch's first story_check run against a room scene. The elder 'none' hold check exercises the absent-field case (the elder has no track at all; 'none' means empty hand — null or absent, per PARITY-HELD section 6).",
+    "sceneCheck": {
+      "field": "scene",
+      "t": 0,
+      "value": "room"
+    }
+  },
+  "coordinatorCorrections": [
+    {
+      "id": "pose-lerp-sampling-rows",
+      "batch": 27,
+      "what": "Sampling rows t=7 and t=8.5 originally pinned kid pose as the label 'crouch', and the story_check assert pinned a deep-equal crouch pose check at t=7. Pose is NOT a step track: SPEC-STORY sampling lerps pose joints across the segment [5.5, 9] with the starting key's eased (linear) progress, so the sampled poses are lerp(crouch, rest, 3/7) at t=7 and lerp(crouch, rest, 6/7) at t=8.5. The fixture rows now pin those exact objects (hand-derived from the poses-plus-golden crouch fixture and story-golden's resolved rest pin); the assert's crouch pose check moved from t=7 to t=5.5, the exact crouch key time, where the sampled pose IS the library crouch (check count unchanged: 14, of which 2 pose). Row t=5's pose is pinned as the walkPose(0) object for the same reason (its note always sanctioned that reading). Precedent: Batch 20's scenes fixture derivation correction (pose lerps across a segment, not pure rest) and Batch 25's the-storm row correction — fixture corrected with the governing law cited, no implementation moved.",
+      "governingLaw": "SPEC-STORY sampling law (pose/x/scale lerp with the starting key's eased progress; facing/face/hold step)"
+    }
+  ]
+}

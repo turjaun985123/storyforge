@@ -15,8 +15,10 @@
 //              law: T = (x, groundLineY - s * rig.groundY), mirror x
 //              only for facing 'left'; the ground point lands EXACTLY
 //              on (member.x, scene groundLineY)
-//   background buildBackground (scene/background) — flat / horizon
-//              shapes in stage space, painter's order
+//   background buildBackground (scene/background) — flat / horizon /
+//              room shapes in stage space, painter's order (a room
+//              threads through exactly like a horizon: two band
+//              rects from buildBackground, never a sun)
 // What lives here is only RESOLUTION and ORCHESTRATION: turning a
 // cast member's preset-id / pose-id references into the specs and
 // poses the assembly consumes, checking cast-id uniqueness, and

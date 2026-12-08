@@ -20,7 +20,10 @@
     "book",
     "flower",
     "umbrella",
-    "watering-can"
+    "watering-can",
+    "window",
+    "door",
+    "rug"
   ],
   "registry": {
     "tree": {
@@ -752,6 +755,230 @@
           "color": "#3D6A8F"
         }
       ]
+    },
+    "window": {
+      "description": "A framed window with two glass panes and cross muntins; room walls and house fronts.",
+      "id": "window",
+      "label": "Window",
+      "primitives": [
+        {
+          "color": "#8A5A2B",
+          "h": 78,
+          "type": "rect",
+          "w": 68,
+          "x": -34,
+          "y": 18
+        },
+        {
+          "color": "#BFE7FF",
+          "h": 66,
+          "type": "rect",
+          "w": 25,
+          "x": -28,
+          "y": 24
+        },
+        {
+          "color": "#BFE7FF",
+          "h": 66,
+          "type": "rect",
+          "w": 25,
+          "x": 3,
+          "y": 24
+        },
+        {
+          "color": "#8A5A2B",
+          "h": 78,
+          "type": "rect",
+          "w": 6,
+          "x": -3,
+          "y": 18
+        },
+        {
+          "color": "#8A5A2B",
+          "h": 6,
+          "type": "rect",
+          "w": 68,
+          "x": -34,
+          "y": 54
+        }
+      ]
+    },
+    "door": {
+      "description": "A panelled door with a brass knob; rooms and house fronts.",
+      "id": "door",
+      "label": "Door",
+      "primitives": [
+        {
+          "color": "#A0522D",
+          "h": 92,
+          "type": "rect",
+          "w": 52,
+          "x": -26,
+          "y": 0
+        },
+        {
+          "color": "#7C3A1D",
+          "h": 68,
+          "type": "rect",
+          "w": 36,
+          "x": -18,
+          "y": 12
+        },
+        {
+          "color": "#FFD43B",
+          "cx": 17,
+          "cy": 46,
+          "r": 3.5,
+          "type": "circle"
+        }
+      ]
+    },
+    "rug": {
+      "description": "A flat two-tone oval rug; room floors.",
+      "id": "rug",
+      "label": "Rug",
+      "primitives": [
+        {
+          "color": "#A93226",
+          "points": [
+            [
+              46,
+              9
+            ],
+            [
+              42.5,
+              12.44
+            ],
+            [
+              32.53,
+              15.36
+            ],
+            [
+              17.6,
+              17.31
+            ],
+            [
+              0,
+              18
+            ],
+            [
+              -17.6,
+              17.31
+            ],
+            [
+              -32.53,
+              15.36
+            ],
+            [
+              -42.5,
+              12.44
+            ],
+            [
+              -46,
+              9
+            ],
+            [
+              -42.5,
+              5.56
+            ],
+            [
+              -32.53,
+              2.64
+            ],
+            [
+              -17.6,
+              0.69
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              17.6,
+              0.69
+            ],
+            [
+              32.53,
+              2.64
+            ],
+            [
+              42.5,
+              5.56
+            ]
+          ],
+          "type": "poly"
+        },
+        {
+          "color": "#F0D9A8",
+          "points": [
+            [
+              28.52,
+              9
+            ],
+            [
+              26.35,
+              11.14
+            ],
+            [
+              20.17,
+              12.95
+            ],
+            [
+              10.91,
+              14.16
+            ],
+            [
+              0,
+              14.58
+            ],
+            [
+              -10.91,
+              14.16
+            ],
+            [
+              -20.17,
+              12.95
+            ],
+            [
+              -26.35,
+              11.14
+            ],
+            [
+              -28.52,
+              9
+            ],
+            [
+              -26.35,
+              6.86
+            ],
+            [
+              -20.17,
+              5.05
+            ],
+            [
+              -10.91,
+              3.84
+            ],
+            [
+              0,
+              3.42
+            ],
+            [
+              10.91,
+              3.84
+            ],
+            [
+              20.17,
+              5.05
+            ],
+            [
+              26.35,
+              6.86
+            ]
+          ],
+          "type": "poly"
+        }
+      ]
     }
   },
   "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. The registry dump, the compiled story, and the placed-primitive dump are all compared under this law: a backend that reorders primitives, renames a field, or emits 216.39999999999998 for 216.4 fails byte equality.",
@@ -1171,7 +1398,10 @@
       "umbrella": 3,
       "watering-can": 4,
       "newTotal": 22,
-      "registryTotal": 48
+      "registryTotal": 58,
+      "window": 5,
+      "door": 3,
+      "rug": 2
     },
     "kindDerivations": [
       "kite: transcribed from src/props/registry.ts — spec-exact diamond [(0,100),(38,62),(0,14),(-38,62)] in #E03131 plus three stacked tail triangles down the centre line (y 14->2) in darker #9B2226. The kite rests at its anchor; no string/held-height is modelled (spec honesty clause).",
@@ -1273,5 +1503,21 @@
     "placedPropsPlusDerivation": [
       "kite1 (kite, (620, 1500), effective scale 1, back): every local vertex (lx, ly) -> stage (620 + lx, 1500 - ly). Diamond (0,100) (38,62) (0,14) (-38,62) -> (620,1400) (658,1438) (620,1486) (582,1438). Tail triangles (registry values): [(0,14),(-8,10),(8,10)] -> (620,1486) (612,1490) (628,1490); [(0,10),(-8,6),(8,6)] -> (620,1490) (612,1494) (628,1494); [(0,6),(-8,2),(8,2)] -> (620,1494) (612,1498) (628,1498). The kite's lowest point is the tail's bottom edge at local y 2, which lands at stage y 1498 — two units above the ground line, because the local box bottom maps to the ground line and the tail ends at local y 2. (Recomputed in the Batch-23 coordinator reconciliation from the landed TS registry tail; the blind derivation's y-1 tail and its 1499 figure are superseded.)"
     ]
+  },
+  "interiorsExtension": {
+    "sourceSpec": "SPEC-INTERIORS.md",
+    "status": "Batch 27 extension: the registry grows append-only from 15 to 18 kinds (58 primitives). The three entries were copied verbatim from the landed TS registry (src/props/registry.ts) — the same bytes interiors-golden.json's newKinds pins — so this fixture's registry, the TS dump, both Rust surfaces and the four page/template tables all gate against one list (PARITY-INTERIORS section 5).",
+    "newKindOrder": [
+      "window",
+      "door",
+      "rug"
+    ],
+    "primitiveCounts": {
+      "window": 5,
+      "door": 3,
+      "rug": 2,
+      "newTotal": 10,
+      "registryTotal": 58
+    }
   }
 }

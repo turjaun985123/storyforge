@@ -110,3 +110,7 @@ path = "bin/dump_weather.rs"
 [[bin]]
 name = "dump_held"
 path = "bin/dump_held.rs"
+
+[[bin]]
+name = "dump_interiors"
+path = "bin/dump_interiors.rs"

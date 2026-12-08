@@ -35,13 +35,25 @@
 //! (0, horizonY, width, height - horizonY), and the optional sun
 //! as a circle. Shapes are emitted in paint order.
 //!
+//! INTERIORS (Batch 27, SPEC-INTERIORS.md §1): `horizon` gains a
+//! sibling kind, `room` — a wall rect (0, 0, width, horizonY,
+//! role "wall") and a floor rect (0, horizonY, width,
+//! height - horizonY, role "floor"), the same two-band geometry
+//! as horizon but a room NEVER carries a sun (the variant has no
+//! sun field at all, so an indoor sun is unrepresentable in the
+//! model; the DSL layer rejects a `sun` line beside a `wall`
+//! line). Renderers emit the two bands exactly like horizon's —
+//! the SVG element writer ignores `role`, so room frames are
+//! byte-identical in form to horizon frames.
+//!
 //! DRAW ORDER (spec): background first, then cast members in
 //! authored order (later members in front). [`SceneRig::draw_order`]
 //! is `"background"` followed by the member ids in authored order.
 //!
-//! PROPS (Batch 15, SPEC-PROPS.md; Batch 23, SPEC-PROPS-PLUS.md):
+//! PROPS (Batch 15, SPEC-PROPS.md; Batch 23, SPEC-PROPS-PLUS.md;
+//! Batch 27, SPEC-INTERIORS.md):
 //! a scene may carry
-//! [`PropPlacement`]s — instances of the fifteen canonical prop kinds
+//! [`PropPlacement`]s — instances of the eighteen canonical prop kinds
 //! ([`PropKind`]) placed by their ground contact point. Each kind
 //! is a list of LOCAL primitives ([`PropPrimitive`]) in a box with
 //! origin at bottom-centre, x in [-50, 50], y in [0, 100] pointing
@@ -149,7 +161,10 @@ pub struct SunSpec {
 
 /// BackgroundSpec (spec union, tagged by `kind`):
 /// `flat` — one colour over the whole stage;
-/// `horizon` — sky above `horizon_y`, ground below, optional sun.
+/// `horizon` — sky above `horizon_y`, ground below, optional sun;
+/// `room` — wall above `horizon_y`, floor below, NO sun ever
+/// (SPEC-INTERIORS §1: the field is absent from the variant, so
+/// an indoor sun cannot be authored in the model).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum BackgroundSpec {
@@ -163,6 +178,12 @@ pub enum BackgroundSpec {
         horizon_y: f64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sun: Option<SunSpec>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Room {
+        wall: String,
+        floor: String,
+        horizon_y: f64,
     },
 }
 
@@ -230,8 +251,9 @@ pub enum PropLayer {
     Front,
 }
 
-/// The fifteen canonical prop kinds (SPEC-PROPS.md; the last six
-/// added in Batch 23, SPEC-PROPS-PLUS.md). Serde names are
+/// The eighteen canonical prop kinds (SPEC-PROPS.md; six added
+/// in Batch 23, SPEC-PROPS-PLUS.md; the last three in Batch 27,
+/// SPEC-INTERIORS.md). Serde names are
 /// the authored ids; an unknown kind id fails deserialisation,
 /// which is the Rust form of the "kind known" validation rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +274,9 @@ pub enum PropKind {
     Flower,
     Umbrella,
     WateringCan,
+    Window,
+    Door,
+    Rug,
 }
 
 impl PropKind {
@@ -273,6 +298,9 @@ impl PropKind {
             PropKind::Flower => "flower",
             PropKind::Umbrella => "umbrella",
             PropKind::WateringCan => "watering-can",
+            PropKind::Window => "window",
+            PropKind::Door => "door",
+            PropKind::Rug => "rug",
         }
     }
 }
@@ -383,8 +411,10 @@ pub struct SceneSpec {
 /// One background shape in STAGE space, emitted in paint order.
 /// Mirrors the canonical TS `SceneShape` (scene/types.ts —
 /// INTEGRATION-SCENE ruling 1): rects carry `width` / `height` and
-/// a `role` (`"flat"` / `"sky"` / `"ground"`), the sun circle
-/// carries role `"sun"`, and the colour field is `fill`.
+/// a `role` (`"flat"` / `"sky"` / `"ground"`; a room background's
+/// two bands carry `"wall"` / `"floor"` — SPEC-INTERIORS §1), the
+/// sun circle carries role `"sun"`, and the colour field is
+/// `fill`.
 /// `rect`: (x, y) is the top-left corner. `circle`: (cx, cy) is
 /// the centre.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -925,11 +955,37 @@ fn background_shapes(spec: &SceneSpec) -> Vec<BackgroundShape> {
             }
             shapes
         }
+        // Room (SPEC-INTERIORS §1): the same two bands as horizon
+        // — wall above the horizon line, floor below — and no sun,
+        // ever: the variant carries no sun field.
+        BackgroundSpec::Room {
+            wall,
+            floor,
+            horizon_y,
+        } => vec![
+            BackgroundShape::Rect {
+                role: "wall".to_string(),
+                x: 0.0,
+                y: 0.0,
+                width: w,
+                height: *horizon_y,
+                fill: wall.clone(),
+            },
+            BackgroundShape::Rect {
+                role: "floor".to_string(),
+                x: 0.0,
+                y: *horizon_y,
+                width: w,
+                height: h - *horizon_y,
+                fill: floor.clone(),
+            },
+        ],
     }
 }
 
 /// The canonical prop registry (SPEC-PROPS.md; Batch 23 kinds
-/// from SPEC-PROPS-PLUS.md): each kind's
+/// from SPEC-PROPS-PLUS.md; Batch 27 kinds from
+/// SPEC-INTERIORS.md): each kind's
 /// LOCAL primitives, in authored order. This table must stay
 /// identical to the TS registry — the props fixture is a dump of
 /// it, compared canonically.
@@ -1129,6 +1185,71 @@ pub fn prop_primitives(kind: PropKind) -> Vec<PropPrimitive> {
                 "#5B8DB8",
             ),
             rect(-47.0, 1.0, 14.0, 6.0, "#3D6A8F"),
+        ],
+        // Batch 27 (SPEC-INTERIORS.md §2): frame + two panes +
+        // vertical and horizontal muntin bars (aligned
+        // point-for-point to the TS registry, the canonical
+        // source).
+        PropKind::Window => vec![
+            rect(-34.0, 18.0, 68.0, 78.0, "#8A5A2B"),
+            rect(-28.0, 24.0, 25.0, 66.0, "#BFE7FF"),
+            rect(3.0, 24.0, 25.0, 66.0, "#BFE7FF"),
+            rect(-3.0, 18.0, 6.0, 78.0, "#8A5A2B"),
+            rect(-34.0, 54.0, 68.0, 6.0, "#8A5A2B"),
+        ],
+        // Batch 27: slab + darker inset panel + knob (aligned
+        // point-for-point to the TS registry).
+        PropKind::Door => vec![
+            rect(-26.0, 0.0, 52.0, 92.0, "#A0522D"),
+            rect(-18.0, 12.0, 36.0, 68.0, "#7C3A1D"),
+            circle(17.0, 46.0, 3.5, "#FFD43B"),
+        ],
+        // Batch 27: flat 16-point ellipse (rx 46, ry 9, centre
+        // (0, 9)) + inner ellipse scaled 0.62 about the centre
+        // (aligned point-for-point to the TS registry).
+        PropKind::Rug => vec![
+            poly(
+                &[
+                    (46.0, 9.0),
+                    (42.5, 12.44),
+                    (32.53, 15.36),
+                    (17.6, 17.31),
+                    (0.0, 18.0),
+                    (-17.6, 17.31),
+                    (-32.53, 15.36),
+                    (-42.5, 12.44),
+                    (-46.0, 9.0),
+                    (-42.5, 5.56),
+                    (-32.53, 2.64),
+                    (-17.6, 0.69),
+                    (0.0, 0.0),
+                    (17.6, 0.69),
+                    (32.53, 2.64),
+                    (42.5, 5.56),
+                ],
+                "#A93226",
+            ),
+            poly(
+                &[
+                    (28.52, 9.0),
+                    (26.35, 11.14),
+                    (20.17, 12.95),
+                    (10.91, 14.16),
+                    (0.0, 14.58),
+                    (-10.91, 14.16),
+                    (-20.17, 12.95),
+                    (-26.35, 11.14),
+                    (-28.52, 9.0),
+                    (-26.35, 6.86),
+                    (-20.17, 5.05),
+                    (-10.91, 3.84),
+                    (0.0, 3.42),
+                    (10.91, 3.84),
+                    (20.17, 5.05),
+                    (26.35, 6.86),
+                ],
+                "#F0D9A8",
+            ),
         ],
     }
 }

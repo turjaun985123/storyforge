@@ -7,8 +7,10 @@ props + / casting + (Batch 23: six new prop kinds, the
 `youngster` preset, the `bored` expression), camera follow
 (Batch 24: the `camera follow` verb), weather + fade cuts
 (Batch 25: the `weather` scene-block line and the `fade`
-suffix on `cut`) and held props (Batch 26: the
-`hold <kind>` / `hold none` statements).
+suffix on `cut`), held props (Batch 26: the
+`hold <kind>` / `hold none` statements) and interiors
+(Batch 27: the `wall` scene-block line, room backgrounds,
+and the `window` / `door` / `rug` prop kinds).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -23,8 +25,11 @@ kinds, the `youngster` preset and the `bored` expression,
 Batch 23), `SPEC-CAMERA-FOLLOW.md` (the `camera follow`
 verb, §3.10, Batch 24), `SPEC-WEATHER.md` (the `weather`
 scene-block line, §6.3, and the `fade` suffix on `cut`,
-§3.13, Batch 25) and `SPEC-HELD.md` (the `hold <kind>` /
-`hold none` statements, §3.14, Batch 26).
+§3.13, Batch 25), `SPEC-HELD.md` (the `hold <kind>` /
+`hold none` statements, §3.14, Batch 26) and
+`SPEC-INTERIORS.md` (the `wall` scene-block line and room
+backgrounds, §6.3, and the `window` / `door` / `rug` prop
+kinds, Batch 27).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -124,6 +129,22 @@ example is `examples/v10/the-gift.story`: the adult carries
 a book to the kid and hands it over. Every script that
 compiled before compiles identically now — a story with no
 `hold <kind>` statement has no hold state anywhere.
+
+**Version note (Batch 27):** **additive** — a scene block
+can now be a room. One `wall <#hex>` line (§6.3) switches
+the block's background from the horizon to a room: a wall
+band above the horizon line and a floor band below it,
+and never a sun — a block carrying both `wall` and `sun`
+is an error. The floor takes the block's `groundcolor`,
+with an indoor default of `#C89B6D` when none is authored
+(not the outdoor ground default). The prop registry grows
+from 15 to 18 kinds with three indoor kinds (§6.3):
+`window`, `door`, `rug`. The worked example is
+`examples/v11/the-visit.story`: a room where the kid
+carries a watering-can to a flower while the elder watches.
+Every script that compiled before compiles identically
+now — a block with no `wall` line is the same horizon
+scene as always.
 
 ## 1. What this language is
 
@@ -952,7 +973,7 @@ at 5: adult hold none
 at 5: kid hold book
 ```
 
-`hold <kind>` puts one of the fifteen registry props (§6.3)
+`hold <kind>` puts one of the eighteen registry props (§6.3)
 in the member's **right hand**; `hold none` empties the hand.
 The rules:
 
@@ -1292,15 +1313,18 @@ statement.
 | `scene new <name>` | Opens the block and names the scene. | Required to open a block. |
 | `ground <y>` | The ground line: every cast member stands exactly on this y. | **REQUIRED** — a block without it is an error. |
 | `sky <#hex>` | Sky colour (above the horizon). | `#BFE7FF` |
-| `groundcolor <#hex>` | Ground colour (below the horizon). | `#8ED081` |
-| `horizon <y>` | Where sky meets ground in the backdrop. Independent of `ground` — the horizon is where the colour changes, the ground line is where feet rest. | The ground line. |
+| `groundcolor <#hex>` | Ground colour (below the horizon). In a `wall` block this becomes the room's FLOOR colour instead. | `#8ED081` (outdoors); `#C89B6D` (in a `wall` block) |
+| `wall <#hex>` | Makes the block a ROOM (Batch 27, see below): the background becomes a wall band of this colour above the horizon and a floor band below it, and the scene can have no sun. | None; at most one. Without it the block is an outdoor horizon scene. |
+| `horizon <y>` | Where sky meets ground in the backdrop (in a room: where wall meets floor). Independent of `ground` — the horizon is where the colour changes, the ground line is where feet rest. | The ground line. |
 | `sun <x> <y> <r> <#hex>` | A sun disc in the sky. | None; at most one. |
 | `weather rain\|snow` | Weather over the scene (Batch 25, see below). | None; at most one. |
 | `prop <kind> as <id> at <x> <y> [scale <s>] [front]` | Places one prop (see below). | Scale 1; layer back. |
 | `cast <preset> as <member> at <x> [pose <id>] [facing left\|right]` | Adds one cast member from a preset (§7.1). | Pose `rest`; facing right. |
 
-A custom scene's background is always the horizon kind (sky band +
-ground band + optional sun) — there is no flat-background line.
+A custom scene's background is the horizon kind (sky band +
+ground band + optional sun) — or, with a `wall` line, the room
+kind (wall band + floor band, never a sun; see Interiors
+below). There is no flat-background line.
 
 **Weather (Batch 25).** One `weather rain` or `weather snow`
 line gives the scene weather. The weather is a **deterministic
@@ -1321,6 +1345,33 @@ block's `scene new` line. To have characters react to weather,
 use the ordinary beats: a `worried` face, a `run` pose dash, a
 `say` line about the storm — the weather itself never touches
 a member.
+
+**Interiors (Batch 27).** One `wall <#hex>` line makes the
+block a room. The background is then two bands exactly like
+the horizon's — a **wall** band of the authored colour above
+the horizon line and a **floor** band below it — with three
+differences that matter. First, the floor colour is the
+block's `groundcolor`, and its default indoors is `#C89B6D`
+(a wooden floor), NOT the outdoor ground default `#8ED081`.
+(The wall colour itself has no default to fall back on —
+the `wall` line IS the colour.) Second, a `sky` line in a wall block is simply
+unused — a room has no sky. Third, **a room never has a
+sun**: a block carrying both `wall` and `sun` is an error
+(`dsl.sunIndoors`, reported at the block's `scene new`
+line) and the story is withheld — if you want sunlight in
+a room, hang a `window` prop on the wall. `wall` is a block
+scalar like `ground`: at most one per block. Everything
+else about the block is unchanged — `ground` is still
+required, `horizon` still defaults to the ground line,
+weather (above) is not forbidden by the letter of the law
+in a room but no fixture pins rain indoors; do not rely on
+it. Dress a room with the indoor kinds below: a `window`
+placed RAISED (its `at` y is the bottom of its local box,
+so `prop window as window at 280 1200 scale 1.6` hangs the
+frame on the wall band, well above the floor), a `door`
+standing on the ground line, a `rug` laid at the ground
+line — usually `front`, so it draws over the floor in
+front of the cast's feet.
 
 **Props.** A prop is a flat shape from the registry, placed by its
 ground contact point: `at <x> <y>` is where the prop's bottom-centre
@@ -1352,6 +1403,9 @@ may share an id).
 | `flower` | Thin stem topped by a centre circle ringed with five petals | Gardens, pots, gifts |
 | `umbrella` | Arc canopy on a shaft with a hooked handle | Rain, shade, market stalls |
 | `watering-can` | Rectangular body with a spout and a handle | Gardens, planting scenes |
+| `window` | Brown frame, two light panes, cross muntin bars | Room walls (place it raised, §6.3 Interiors), house fronts |
+| `door` | Panelled slab with a brass knob | Rooms, house fronts — scenery: it does not open |
+| `rug` | Flat two-tone oval, 16-point polygons | Room floors, usually `front` |
 
 **Props are fixed at block time.** A prop exists exactly as its
 `prop` line placed it — position, scale and layer — for the
@@ -1362,7 +1416,7 @@ member can hold a registry prop in the right hand with the
 `hold` statement, §3.14 — the held copy is drawn at the hand
 and has nothing to do with any placed prop of the same kind.)
 A story object that is
-none of the fifteen kinds (a letter, a bicycle, a phone) cannot be
+none of the eighteen kinds (a letter, a bicycle, a phone) cannot be
 drawn as a prop at all; carry it with dialogue and body beats
 (a `jump`, a `point-right`, a reach in the pose) instead. The
 `kite` kind (Batch 23) is the sharp edge of this law: the placed
@@ -1752,6 +1806,8 @@ the compiler prints, not the table below.)
 | Two cuts at the same t | `at 6: cut to park` and `at 6: cut to home` | the second statement's line: two cuts at t = 6 (§3.13) |
 | Fade out of range | `at 6: cut to home fade 5`, `fade 0` | the statement's line: fade duration must be more than 0 and at most 4 seconds, naming the value written (§3.13) |
 | Unknown weather kind | `weather hail` in a scene block | the block's `scene new` line: unknown weather, listing the known kinds (`rain`, `snow`) (§6.3) |
+| Sun indoors | a scene block with both `wall` and `sun` lines | the block's `scene new` line: the scene has both a 'wall' line and a 'sun' line — a room has no sun; remove one of them (§6.3) |
+| Duplicate `wall` line | two `wall` lines in one scene block | the second `wall` line: duplicate 'wall' line in the scene block (at most one is allowed) (§6.3) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
 | Unknown verb | `at 1: adult dance` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`, `jump`, `cut`) |
@@ -2001,7 +2057,8 @@ scene <first-meeting|worker-at-dawn>
 scene new <scene-name>
 ground <groundLineY>                                                    (required in a block)
 sky <#hex>                          (default #BFE7FF)
-groundcolor <#hex>                  (default #8ED081)
+groundcolor <#hex>                  (default #8ED081; in a wall block: the floor, default #C89B6D)
+wall <#hex>                         (optional, at most one; Batch 27, §6.3: makes the block a room — no sun allowed)
 horizon <y>                         (default: the ground line)
 sun <x> <y> <r> <#hex>              (optional, at most one)
 weather rain|snow                   (optional, at most one; Batch 25, §6.3)
@@ -2052,6 +2109,7 @@ addressable members are the union of all its blocks' casts, and
 Prop kinds (scene blocks, and the `hold` statement §3.14):
 `tree`, `house`, `rock`, `bush`,
 `table`, `chair`, `lamp`, `box`, `fence`, `kite`, `ball`,
-`book`, `flower`, `umbrella`, `watering-can`.
+`book`, `flower`, `umbrella`, `watering-can`, `window`,
+`door`, `rug`.
 Presets: `regular-adult`, `kid`, `youngster`, `elder`,
 `broad-worker`, `round-belly-dad`, `tall-slim`.

@@ -36,7 +36,8 @@
 //! REGISTRY PARITY: the fixture for this batch is the registry dump
 //! itself, compared canonically against the TS registry. The kind
 //! order below (tree, house, rock, bush, table, chair, lamp, box,
-//! fence, kite, ball, book, flower, umbrella, watering-can) and
+//! fence, kite, ball, book, flower, umbrella, watering-can,
+//! window, door, rug) and
 //! every number in every primitive are part of that canonical
 //! surface.
 //!
@@ -62,7 +63,8 @@ use serde::{Deserialize, Serialize};
 // Shared model (mirrors the TS interfaces in SPEC-PROPS.md)
 // ---------------------------------------------------------------------------
 
-/// The fifteen prop kinds (Batch 15's nine + Batch 23's six).
+/// The eighteen prop kinds (Batch 15's nine + Batch 23's six +
+/// Batch 27's three).
 /// Serde spellings are the authored ids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -82,11 +84,14 @@ pub enum PropKind {
     Flower,
     Umbrella,
     WateringCan,
+    Window,
+    Door,
+    Rug,
 }
 
 impl PropKind {
     /// All kinds, in canonical registry order (the fixture dump order).
-    pub const ALL: [PropKind; 15] = [
+    pub const ALL: [PropKind; 18] = [
         PropKind::Tree,
         PropKind::House,
         PropKind::Rock,
@@ -102,6 +107,9 @@ impl PropKind {
         PropKind::Flower,
         PropKind::Umbrella,
         PropKind::WateringCan,
+        PropKind::Window,
+        PropKind::Door,
+        PropKind::Rug,
     ];
 
     /// The authored id string, e.g. `"tree"`.
@@ -122,6 +130,9 @@ impl PropKind {
             PropKind::Flower => "flower",
             PropKind::Umbrella => "umbrella",
             PropKind::WateringCan => "watering-can",
+            PropKind::Window => "window",
+            PropKind::Door => "door",
+            PropKind::Rug => "rug",
         }
     }
 }
@@ -202,7 +213,7 @@ impl PropPlacement {
 // ---------------------------------------------------------------------------
 
 /// The scene module's kind id for one of this module's kinds (the
-/// two enums carry the same nine ids; the mapping is by name).
+/// two enums carry the same eighteen ids; the mapping is by name).
 fn scene_kind(kind: PropKind) -> crate::scene::PropKind {
     match kind {
         PropKind::Tree => crate::scene::PropKind::Tree,
@@ -220,6 +231,9 @@ fn scene_kind(kind: PropKind) -> crate::scene::PropKind {
         PropKind::Flower => crate::scene::PropKind::Flower,
         PropKind::Umbrella => crate::scene::PropKind::Umbrella,
         PropKind::WateringCan => crate::scene::PropKind::WateringCan,
+        PropKind::Window => crate::scene::PropKind::Window,
+        PropKind::Door => crate::scene::PropKind::Door,
+        PropKind::Rug => crate::scene::PropKind::Rug,
     }
 }
 

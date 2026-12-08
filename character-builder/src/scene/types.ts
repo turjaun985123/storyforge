@@ -80,7 +80,7 @@ export interface SunSpec {
 }
 
 /**
- * What fills the stage behind the cast. Two kinds in v0.1:
+ * What fills the stage behind the cast. Three kinds:
  *
  * - 'flat': one solid colour over the whole stage.
  * - 'horizon': a sky band above `horizonY` and a ground band below
@@ -89,6 +89,13 @@ export interface SunSpec {
  *   the scene's groundLineY, but the two are authored independently:
  *   the horizon is where the backdrop changes colour, the ground
  *   line is where feet rest.
+ * - 'room' (SPEC-INTERIORS §1): an interior — a wall band above
+ *   `horizonY` and a floor band below it, rendered as two bands
+ *   exactly like horizon, but a room NEVER has a sun (the variant
+ *   carries no sun field at all, so a sun indoors is
+ *   unrepresentable, not merely unchecked). `horizonY` is the
+ *   wall/floor split, authored independently of groundLineY just
+ *   as for horizon.
  *
  * Colours are hex strings, as everywhere in the builder.
  */
@@ -100,7 +107,8 @@ export type BackgroundSpec =
       ground: string;
       horizonY: number;
       sun?: SunSpec;
-    };
+    }
+  | { kind: 'room'; wall: string; floor: string; horizonY: number };
 
 /**
  * A character reference in a cast member: either a preset id from
@@ -235,6 +243,9 @@ export interface SceneSpec {
  *   (role 'sky'), a ground rect from horizonY to the stage bottom
  *   (role 'ground'), and, when a sun is authored, one circle
  *   (role 'sun') after the rects, so the disc paints over the sky.
+ * - 'room' background -> a wall rect from y 0 to horizonY
+ *   (role 'wall') and a floor rect from horizonY to the stage
+ *   bottom (role 'floor'). Never a sun circle.
  *
  * Rects are axis-aligned, given by their top-left corner and size;
  * circles by centre and radius. All values in stage-space rig units.
@@ -242,7 +253,7 @@ export interface SceneSpec {
 export type SceneShape =
   | {
       kind: 'rect';
-      role: 'flat' | 'sky' | 'ground';
+      role: 'flat' | 'sky' | 'ground' | 'wall' | 'floor';
       x: number;
       y: number;
       width: number;

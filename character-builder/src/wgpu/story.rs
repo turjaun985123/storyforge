@@ -279,7 +279,7 @@
 //! held prop (at the member's right hand anchor, scale 0.55)
 //! lives in the renderers. [`validate_holds`] mirrors the
 //! validation rule: a present hold value must be one of the
-//! fifteen canonical prop kind ids.
+//! eighteen canonical prop kind ids.
 //!
 //! FADE CUTS (Batch 25, SPEC-WEATHER): a [`SceneCut`] may carry
 //! a `fade` — the duration in seconds of a fade-through-black
@@ -404,7 +404,7 @@ pub struct Keyframe {
     ///     hold forward, and before the first hold key the
     ///     member holds nothing);
     ///   * `Some(Some(kind))` — holding the prop kind `kind`
-    ///     (one of the fifteen canonical prop kind ids, checked
+    ///     (one of the eighteen canonical prop kind ids, checked
     ///     by [`validate_holds`]);
     ///   * `Some(None)` — explicitly empty-handed (the DSL
     ///     `hold none` statement; serializes as `"hold": null`).
@@ -1700,10 +1700,11 @@ pub fn validate_camera(story: &StorySpec) -> Vec<String> {
     issues
 }
 
-/// The fifteen canonical prop kind ids (SPEC-PROPS /
-/// SPEC-PROPS-PLUS), via [`PropKind::id`] — the membership
+/// The eighteen canonical prop kind ids (SPEC-PROPS /
+/// SPEC-PROPS-PLUS / SPEC-INTERIORS), via [`PropKind::id`] —
+/// the membership
 /// list [`validate_holds`] checks hold values against.
-const PROP_KINDS: [PropKind; 15] = [
+const PROP_KINDS: [PropKind; 18] = [
     PropKind::Tree,
     PropKind::House,
     PropKind::Rock,
@@ -1719,11 +1720,14 @@ const PROP_KINDS: [PropKind; 15] = [
     PropKind::Flower,
     PropKind::Umbrella,
     PropKind::WateringCan,
+    PropKind::Window,
+    PropKind::Door,
+    PropKind::Rug,
 ];
 
 /// Validate a story's hold keys against the SPEC-HELD rule: a
 /// key that carries a hold VALUE (the `Some(Some(kind))` state)
-/// must name one of the fifteen canonical prop kind ids. The
+/// must name one of the eighteen canonical prop kind ids. The
 /// other two states need no check — an absent field is no
 /// change, and an authored `null` (`hold none`) is empty hands,
 /// always legal. Returns one human-readable message per problem

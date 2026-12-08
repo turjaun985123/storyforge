@@ -69,6 +69,15 @@
   PROP_REGISTRY — five Batch-23 draft entries that shadowed
   the canonical kinds under JS object semantics; the
   canonical first block now governs, as in the playground.)
+  Batch 27 (INTERIORS), Agent 8/10: the inline compiler
+  gained the `wall <#hex>` scene-block line (SPEC-INTERIORS
+  §1) — a block with `wall` compiles to a room background
+  {kind: 'room', wall, floor, horizonY} (floor = the block's
+  groundcolor, or #C89B6D when none was authored), a `sun`
+  line in the same block (either order) is an error, and
+  the player draws room backgrounds as two bands with no
+  sun. The prop table was NOT touched in this batch (the
+  window/door/rug kinds are another agent's deliverable).
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -285,7 +294,7 @@
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. A custom scene may carry <em>weather</em> (<em>weather rain</em> or <em>weather snow</em> in its block), drawn over the world in screen space, and a cut may fade through black (<em>cut to &lt;scene-name&gt; fade &lt;dur&gt;</em>). If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. A custom scene may carry <em>weather</em> (<em>weather rain</em> or <em>weather snow</em> in its block), drawn over the world in screen space, and a cut may fade through black (<em>cut to &lt;scene-name&gt; fade &lt;dur&gt;</em>). A scene block with a <em>wall</em> line (<em>wall #F3E5CF</em>) is a room instead of an outdoor horizon: the wall colour fills the band above the horizon line, the floor colour (the block's <em>groundcolor</em>, or a warm default) fills below it, and a room never has a sun — a <em>sun</em> line in a walled block is an error. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -597,6 +606,23 @@ const PROP_REGISTRY = {
     { type: 'rect', x: -22, y: 0, w: 40, h: 40, color: '#5B8DB8' },
     { type: 'poly', points: [[-22, 34], [-42, 16], [-42, 6], [-34, 6], [-34, 12], [-14, 24]], color: '#5B8DB8' },
     { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
+  ],
+  // Batch 27 (SPEC-INTERIORS §2): three indoor kinds, same local box.
+  'window': [
+    { type: 'rect', x: -34, y: 18, w: 68, h: 78, color: '#8A5A2B' },
+    { type: 'rect', x: -28, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+    { type: 'rect', x: 3, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+    { type: 'rect', x: -3, y: 18, w: 6, h: 78, color: '#8A5A2B' },
+    { type: 'rect', x: -34, y: 54, w: 68, h: 6, color: '#8A5A2B' },
+  ],
+  'door': [
+    { type: 'rect', x: -26, y: 0, w: 52, h: 92, color: '#A0522D' },
+    { type: 'rect', x: -18, y: 12, w: 36, h: 68, color: '#7C3A1D' },
+    { type: 'circle', cx: 17, cy: 46, r: 3.5, color: '#FFD43B' },
+  ],
+  'rug': [
+    { type: 'poly', points: [[46, 9], [42.5, 12.44], [32.53, 15.36], [17.6, 17.31], [0, 18], [-17.6, 17.31], [-32.53, 15.36], [-42.5, 12.44], [-46, 9], [-42.5, 5.56], [-32.53, 2.64], [-17.6, 0.69], [0, 0], [17.6, 0.69], [32.53, 2.64], [42.5, 5.56]], color: '#A93226' },
+    { type: 'poly', points: [[28.52, 9], [26.35, 11.14], [20.17, 12.95], [10.91, 14.16], [0, 14.58], [-10.91, 14.16], [-20.17, 12.95], [-26.35, 11.14], [-28.52, 9], [-26.35, 6.86], [-20.17, 5.05], [-10.91, 3.84], [0, 3.42], [10.91, 3.84], [20.17, 5.05], [26.35, 6.86]], color: '#F0D9A8' },
   ],
 };
 
@@ -1007,6 +1033,19 @@ function sampleTrack(resolvedKeys, t) {
 //     1 exactly at the cut instant and clear again dur/2 later.
 //     Cuts without the suffix compile exactly as before (no
 //     `fade` field, alpha 0 everywhere).
+// Batch 27 (SPEC-INTERIORS) addition:
+//   * wall — a scene-block line `wall <#hex>` switches the
+//     block's background from horizon to a ROOM: the compiled
+//     background is {kind: 'room', wall, floor, horizonY},
+//     where floor is the block's groundcolor (default #C89B6D
+//     when no groundcolor line was authored) and horizonY is
+//     the block's horizon (default the ground line). At most
+//     one wall line per block, and a room never has a sun: a
+//     `sun` line in a block that also has `wall` (in either
+//     order) is an error. Blocks without `wall` compile
+//     byte-identically to before. The player draws a room as
+//     two bands (wall above the horizon line, floor below)
+//     and skips any sun.
 // Batch 19 (SPEC-POSES-PLUS) verb, ported to this page in Batch 21
 // (SPEC-INLINE):
 //   * jump — `at <t>: <member> jump for <dur> [height <n>]` is
@@ -1241,20 +1280,36 @@ function compileStoryScript(text) {
   // statement opens another block, at the first 'at' statement,
   // or at end of script (Batch 20: several blocks per story).
   let sceneDraft = null;
-  const SCENE_BLOCK_HEADS = new Set(['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'weather', 'prop', 'cast']);
+  const SCENE_BLOCK_HEADS = new Set(['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'weather', 'wall', 'prop', 'cast']);
   const HEX_RE = /^#[0-9a-fA-F]{6}$/;
   function finalizeSceneDraft() {
     if (sceneDraft === null) return;
     if (sceneDraft.groundLineY === null) {
       err(sceneDraft.line, `custom scene '${sceneDraft.name}' is missing its required 'ground <y>' line`);
     }
-    const background = {
-      kind: 'horizon',
-      sky: sceneDraft.sky,
-      ground: sceneDraft.groundcolor,
-      horizonY: sceneDraft.horizonY ?? sceneDraft.groundLineY ?? 0,
-    };
-    if (sceneDraft.sun) background.sun = sceneDraft.sun;
+    // Batch 27 (SPEC-INTERIORS): a block with a `wall` line
+    // compiles to a ROOM background — wall colour above the
+    // horizon line, floor below it (the block's groundcolor,
+    // or the room default #C89B6D when no groundcolor line was
+    // authored) — and never a sun. Without `wall`, the block
+    // stays a horizon background exactly as before.
+    let background;
+    if (sceneDraft.wall !== null) {
+      background = {
+        kind: 'room',
+        wall: sceneDraft.wall,
+        floor: sceneDraft.groundcolorSet ? sceneDraft.groundcolor : '#C89B6D',
+        horizonY: sceneDraft.horizonY ?? sceneDraft.groundLineY ?? 0,
+      };
+    } else {
+      background = {
+        kind: 'horizon',
+        sky: sceneDraft.sky,
+        ground: sceneDraft.groundcolor,
+        horizonY: sceneDraft.horizonY ?? sceneDraft.groundLineY ?? 0,
+      };
+      if (sceneDraft.sun) background.sun = sceneDraft.sun;
+    }
     const scene = {
       name: sceneDraft.name,
       stage: { width: 1080, height: 1920 },
@@ -1556,6 +1611,7 @@ function compileStoryScript(text) {
         sceneDraft = {
           name: tokens[2], line,
           groundLineY: null, sky: '#BFE7FF', groundcolor: '#8ED081',
+          groundcolorSet: false, wall: null,
           horizonY: null, sun: null, weather: null, props: [], cast: [],
         };
         sceneLine = line;
@@ -1577,9 +1633,9 @@ function compileStoryScript(text) {
     }
 
     // --- scene block lines (SPEC-PROPS): ground / sky / groundcolor
-    // / horizon / sun / weather (Batch 25) / prop / cast — only
-    // inside a 'scene new' block, and only before the first 'at'
-    // statement. ---
+    // / horizon / sun / weather (Batch 25) / wall (Batch 27) /
+    // prop / cast — only inside a 'scene new' block, and only
+    // before the first 'at' statement. ---
     if (SCENE_BLOCK_HEADS.has(head)) {
       sawStatement = true;
       if (sawAt) {
@@ -1605,10 +1661,12 @@ function compileStoryScript(text) {
           return;
         }
         sceneDraft[head] = tokens[1];
+        if (head === 'groundcolor') sceneDraft.groundcolorSet = true;
         return;
       }
       if (head === 'sun') {
         if (sceneDraft.sun) { err(line, `duplicate 'sun' line — a scene has at most one sun`); return; }
+        if (sceneDraft.wall !== null) { err(line, `'sun' indoors — this scene has a 'wall' line, so it is a room, and a room has no sun`); return; }
         if (tokens.length !== 5) { err(line, `malformed 'sun' — expected: sun <x> <y> <r> <#hex>`); return; }
         const sx = parseNum(tokens[1], line, 'sun x');
         const sy = parseNum(tokens[2], line, 'sun y');
@@ -1629,6 +1687,21 @@ function compileStoryScript(text) {
         }
         if (sceneDraft.weather !== null) { err(line, `duplicate 'weather' line in the scene block (first value kept)`); return; }
         sceneDraft.weather = tokens[1];
+        return;
+      }
+      if (head === 'wall') {
+        // Batch 27 (SPEC-INTERIORS): 'wall <#hex>' switches the
+        // block's background to a room (see finalizeSceneDraft).
+        // At most one per block; a room has no sun, so a 'sun'
+        // line already in the block is an error here (and a
+        // later 'sun' line errors in its own branch).
+        if (tokens.length !== 2 || !HEX_RE.test(tokens[1])) {
+          err(line, `malformed 'wall' — expected: wall <#hex> (e.g. #F3E5CF)`);
+          return;
+        }
+        if (sceneDraft.wall !== null) { err(line, `duplicate 'wall' line in the scene block (first value kept)`); return; }
+        if (sceneDraft.sun) { err(line, `'wall' line in a scene that already has a 'sun' — a room has no sun (sun indoors)`); return; }
+        sceneDraft.wall = tokens[1];
         return;
       }
       if (head === 'prop') {
@@ -2977,6 +3050,12 @@ function buildScene(spec) {
   bgGroup.position.z = -10;
   if (bg.kind === 'flat') {
     bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, H), bg.colour, bg.colour));
+  } else if (bg.kind === 'room') {
+    // Batch 27 (SPEC-INTERIORS): a room is two bands like a
+    // horizon — wall above the horizon line, floor below —
+    // and never a sun.
+    bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.wall, bg.wall));
+    bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.floor, bg.floor));
   } else {
     bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.sky, bg.sky));
     bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.ground, bg.ground));

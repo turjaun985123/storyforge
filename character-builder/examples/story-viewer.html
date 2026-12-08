@@ -126,6 +126,15 @@
   member scale, facing-mirrored around the anchor, the prop's
   bottom-centre at the hand). None of the five built-in
   stories uses hold keys, so their playback is unchanged.
+
+  Interiors (SPEC-INTERIORS, Batch 27): a scene background
+  may be a room — {kind: 'room', wall, floor, horizonY} —
+  drawn as two bands exactly like a horizon (wall above
+  horizonY, floor below), but a room NEVER has a sun:
+  buildScene gives it no sun branch, even if a stray sun
+  field were present. None of the five built-in stories
+  uses a room background, so their playback is unchanged;
+  the support is for embedded/compiled stories that do.
 -->
 <html lang="en">
 <head>
@@ -1630,6 +1639,23 @@ const PROP_KINDS = {
     { type: 'poly', points: [[-22, 34], [-42, 16], [-42, 6], [-34, 6], [-34, 12], [-14, 24]], color: '#5B8DB8' },
     { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
   ],
+  // Batch 27 (SPEC-INTERIORS §2): three indoor kinds, same local box.
+  'window': [
+    { type: 'rect', x: -34, y: 18, w: 68, h: 78, color: '#8A5A2B' },
+    { type: 'rect', x: -28, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+    { type: 'rect', x: 3, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+    { type: 'rect', x: -3, y: 18, w: 6, h: 78, color: '#8A5A2B' },
+    { type: 'rect', x: -34, y: 54, w: 68, h: 6, color: '#8A5A2B' },
+  ],
+  'door': [
+    { type: 'rect', x: -26, y: 0, w: 52, h: 92, color: '#A0522D' },
+    { type: 'rect', x: -18, y: 12, w: 36, h: 68, color: '#7C3A1D' },
+    { type: 'circle', cx: 17, cy: 46, r: 3.5, color: '#FFD43B' },
+  ],
+  'rug': [
+    { type: 'poly', points: [[46, 9], [42.5, 12.44], [32.53, 15.36], [17.6, 17.31], [0, 18], [-17.6, 17.31], [-32.53, 15.36], [-42.5, 12.44], [-46, 9], [-42.5, 5.56], [-32.53, 2.64], [-17.6, 0.69], [0, 0], [17.6, 0.69], [32.53, 2.64], [42.5, 5.56]], color: '#A93226' },
+    { type: 'poly', points: [[28.52, 9], [26.35, 11.14], [20.17, 12.95], [10.91, 14.16], [0, 14.58], [-10.91, 14.16], [-20.17, 12.95], [-26.35, 11.14], [-28.52, 9], [-26.35, 6.86], [-20.17, 5.05], [-10.91, 3.84], [0, 3.42], [10.91, 3.84], [20.17, 5.05], [26.35, 6.86]], color: '#F0D9A8' },
+  ],
 };
 function buildPropGroup(placement) {
   const prims = PROP_KINDS[placement.kind] ?? [];
@@ -1686,6 +1712,11 @@ function buildScene(spec) {
   bgGroup.position.z = -10;
   if (bg.kind === 'flat') {
     bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, H), bg.colour, bg.colour));
+  } else if (bg.kind === 'room') {
+    // SPEC-INTERIORS: wall band above horizonY, floor band
+    // below — and a room never has a sun, so no sun branch.
+    bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.wall, bg.wall));
+    bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.floor, bg.floor));
   } else {
     bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.sky, bg.sky));
     bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.ground, bg.ground));

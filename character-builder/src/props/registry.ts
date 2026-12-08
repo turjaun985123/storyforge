@@ -35,7 +35,7 @@ export interface PropKindDescriptor {
  * The registry, keyed by kind. Primitive counts per kind:
  * tree 3, house 3, rock 1, bush 3, table 3, chair 4, lamp 2, box 2,
  * fence 5, kite 4, ball 2, book 2, flower 7, umbrella 3,
- * watering-can 4 — 48 primitives in total.
+ * watering-can 4, window 5, door 3, rug 2 — 58 primitives in total.
  */
 export const PROP_REGISTRY: Record<PropKind, PropKindDescriptor> = {
   /**
@@ -404,6 +404,102 @@ export const PROP_REGISTRY: Record<PropKind, PropKindDescriptor> = {
       { type: 'rect', x: -47, y: 1, w: 14, h: 6, color: '#3D6A8F' },
     ],
   },
+
+  /**
+   * Window: a brown frame (rect, x -34..34, y 18..96) holding two
+   * light-blue panes inset by 6 on every side (rects, x -28..-3 and
+   * x 3..28, y 24..90), crossed by a vertical muntin bar (rect,
+   * x -3..3, y 18..96) and a horizontal muntin bar (rect,
+   * x -34..34, y 54..60), both in the frame colour and drawn over
+   * the panes.
+   */
+  window: {
+    id: 'window',
+    label: 'Window',
+    description: 'A framed window with two glass panes and cross muntins; room walls and house fronts.',
+    primitives: [
+      { type: 'rect', x: -34, y: 18, w: 68, h: 78, color: '#8A5A2B' },
+      { type: 'rect', x: -28, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+      { type: 'rect', x: 3, y: 24, w: 25, h: 66, color: '#BFE7FF' },
+      { type: 'rect', x: -3, y: 18, w: 6, h: 78, color: '#8A5A2B' },
+      { type: 'rect', x: -34, y: 54, w: 68, h: 6, color: '#8A5A2B' },
+    ],
+  },
+
+  /**
+   * Door: a sienna slab (rect, x -26..26, y 0..92) with a darker
+   * inset panel (rect, x -18..18, y 12..80) and a small brass knob
+   * (circle, r 3.5 at (17, 46)) drawn on top at the panel's right
+   * edge.
+   */
+  door: {
+    id: 'door',
+    label: 'Door',
+    description: 'A panelled door with a brass knob; rooms and house fronts.',
+    primitives: [
+      { type: 'rect', x: -26, y: 0, w: 52, h: 92, color: '#A0522D' },
+      { type: 'rect', x: -18, y: 12, w: 36, h: 68, color: '#7C3A1D' },
+      { type: 'circle', cx: 17, cy: 46, r: 3.5, color: '#FFD43B' },
+    ],
+  },
+
+  /**
+   * Rug: a flat ellipse lying on the floor, drawn as a 16-point
+   * polygon (rx 46, ry 9, centred at (0, 9), so it spans y 0..18),
+   * with a second two-tone inner polygon scaled 0.62 about the same
+   * centre (rx 28.52, ry 5.58, spanning y 3.42..14.58).
+   */
+  rug: {
+    id: 'rug',
+    label: 'Rug',
+    description: 'A flat two-tone oval rug; room floors.',
+    primitives: [
+      {
+        type: 'poly',
+        points: [
+          [46, 9],
+          [42.5, 12.44],
+          [32.53, 15.36],
+          [17.6, 17.31],
+          [0, 18],
+          [-17.6, 17.31],
+          [-32.53, 15.36],
+          [-42.5, 12.44],
+          [-46, 9],
+          [-42.5, 5.56],
+          [-32.53, 2.64],
+          [-17.6, 0.69],
+          [0, 0],
+          [17.6, 0.69],
+          [32.53, 2.64],
+          [42.5, 5.56],
+        ],
+        color: '#A93226',
+      },
+      {
+        type: 'poly',
+        points: [
+          [28.52, 9],
+          [26.35, 11.14],
+          [20.17, 12.95],
+          [10.91, 14.16],
+          [0, 14.58],
+          [-10.91, 14.16],
+          [-20.17, 12.95],
+          [-26.35, 11.14],
+          [-28.52, 9],
+          [-26.35, 6.86],
+          [-20.17, 5.05],
+          [-10.91, 3.84],
+          [0, 3.42],
+          [10.91, 3.84],
+          [20.17, 5.05],
+          [26.35, 6.86],
+        ],
+        color: '#F0D9A8',
+      },
+    ],
+  },
 };
 
 /** Every prop kind id, in registry (spec) order. */
@@ -423,6 +519,9 @@ export const PROP_KIND_IDS: PropKind[] = [
   'flower',
   'umbrella',
   'watering-can',
+  'window',
+  'door',
+  'rug',
 ];
 
 /** True when `value` names a kind in the registry. */
