@@ -2038,21 +2038,21 @@ jobs:
       - name: Generate comparator inputs (5 story files + sampling times, verbatim from the fixture)
         run: python3 scripts/compare_agent_test_3.py --gen at3-inputs
 
-      - name: Dump TS compiles (5 stories, scripts/dump_dsl.mjs)
-        run: node scripts/dump_dsl.mjs at3-inputs/the-birthday.story at3-inputs/the-new-room.story at3-inputs/storm-dance.story at3-inputs/the-long-walk.story at3-inputs/gran-in-the-garden.story > ts-at3.json
+      - name: Dump TS compiles (5 stories, scripts/dump_dsl.mjs over the inputs dir)
+        run: node scripts/dump_dsl.mjs at3-inputs > ts-at3.json
 
       - name: Cargo check (Rust workspace incl. dump bins)
         working-directory: character-builder/rust
         run: cargo check
 
-      - name: Dump Rust compiles (5 stories, dump_dsl — run 1)
+      - name: Dump Rust compiles (5 stories, dump_dsl over the inputs dir — run 1)
         working-directory: character-builder/rust
-        run: cargo run --quiet --bin dump_dsl -- ../at3-inputs/the-birthday.story ../at3-inputs/the-new-room.story ../at3-inputs/storm-dance.story ../at3-inputs/the-long-walk.story ../at3-inputs/gran-in-the-garden.story > ../rust-at3.json
+        run: cargo run --quiet --bin dump_dsl -- ../at3-inputs > ../rust-at3.json
 
       - name: Dump Rust compiles (run 2 — determinism)
         working-directory: character-builder/rust
         run: |
-          cargo run --quiet --bin dump_dsl -- ../at3-inputs/the-birthday.story ../at3-inputs/the-new-room.story ../at3-inputs/storm-dance.story ../at3-inputs/the-long-walk.story ../at3-inputs/gran-in-the-garden.story > ../rust-at3-b.json
+          cargo run --quiet --bin dump_dsl -- ../at3-inputs > ../rust-at3-b.json
           cmp ../rust-at3.json ../rust-at3-b.json
           echo 'agent-test-3: Rust compiler determinism OK (two runs byte-identical)'
 

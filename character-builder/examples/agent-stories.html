@@ -1937,7 +1937,19 @@ function compileStoryScript(text) {
           // key carries the follow too, so the segment glides off
           // the moving member (both endpoint functions are
           // evaluated at the sample time — see sampleCameraState).
+          // Its nominal x/y are REFRESHED at the move's t (R17):
+          // x is the followed member's tracked x NOW (not the
+          // stale nominal frozen when the follow began), y the
+          // ground-based centre of the scene active at t.
+          // (Batch 29 fix: the frozen-nominal copy diverged from
+          // the canonical compilers on the-long-walk's glide-off.)
           const startFields = { ...trackedCamera };
+          if (trackedCamera.follow !== undefined) {
+            startFields.x = memberState(trackedCamera.follow).trackedX;
+            let groundScene = sceneDefs[0].scene;
+            for (const c of cuts) if (c.t <= t) groundScene = sceneByName(c.sceneName);
+            startFields.y = groundScene.groundLineY - 400;
+          }
           if (smooth) startFields.ease = 'smooth';
           addCameraKeyFields(t, startFields, line);
           addCameraKeyFields(t + dur, { x, y, zoom: z }, line);
