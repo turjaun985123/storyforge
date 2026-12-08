@@ -1711,17 +1711,70 @@
    "fadeAlpha": 0,
    "members": {
     "adult": {
-     "poseId": "bow",
-     "present": true
+     "faceStyles": {
+      "brows": "neutral",
+      "eyes": "dot",
+      "mouth": "smile"
+     },
+     "hold": null,
+     "holdPresent": true,
+     "poseAngles": {
+      "armLeft": {
+       "elbowBend": 9,
+       "shoulderAngle": 12.5
+      },
+      "armRight": {
+       "elbowBend": 9,
+       "shoulderAngle": 12.5
+      },
+      "legLeft": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "torsoBend": 0.175,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 300
     },
     "kid": {
      "faceScalars": {
       "browRaise": 0.8,
       "mouthOpenness": 1
      },
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "mouth": "grin"
+     },
      "hold": "book",
-     "poseId": "wave-left",
-     "present": true
+     "holdPresent": true,
+     "poseAngles": {
+      "armLeft": {
+       "elbowBend": -3.5,
+       "shoulderAngle": -70
+      },
+      "armRight": {
+       "elbowBend": 8,
+       "shoulderAngle": 10
+      },
+      "legLeft": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "torsoBend": 0,
+      "torsoLean": 0
+     },
+     "present": true,
+     "x": 620
     },
     "youngster": {
      "poseId": "rest",
@@ -1758,7 +1811,7 @@
    "why": "t = duration: everyone rested (keys at 44), the zoom holds, the kid still holds the book."
   }
  ],
- "samplingLaw": "Showcase only (author stories are sampled by their own story_check asserts, PARITY-AGENT-TEST-3 §3). Rows are filled by the coordinator at completion and must include: the opening (t=0, room scene, opening holds/faces), the gift moment as a before/at pair (hold step on both members), a dance-beat midpoint (lerped pose angles between a dance-a and a dance-b key), the final-zoom sample (camera with the Batch 14 clamp applied), and t = duration. Every row pins: active scene name, per-member presence, x, pose, face style ids + expression name, resolved hold where load-bearing (presence law: the field exists iff a hold key exists at or before t), the active dialogue list, and the sampled camera where load-bearing. Both samplers must reproduce every row exactly (canonical comparison).",
+ "samplingLaw": "Showcase only (author stories are sampled by their own story_check asserts, PARITY-AGENT-TEST-3 §3). Rows are filled by the coordinator at completion and must include: the opening (t=0, room scene, opening holds/faces), the gift moment as a before/at pair (hold step on both members), a dance-beat midpoint (lerped pose angles between a dance-a and a dance-b key), the final-zoom sample (camera with the Batch 14 clamp applied), and t = duration. Every row pins: active scene name, per-member presence, x, pose, face style ids + expression name, resolved hold where load-bearing (presence law: the field exists iff a hold key exists at or before t), the active dialogue list, and the sampled camera where load-bearing. Both samplers must reproduce every row exactly (canonical comparison). Fix-round-2 correction (coordinator derivation error, recorded openly): the t=43 row first pinned poseIds wave-left/bow, but t=43 is the u=0.5 linear midpoint of the closing lerps (keys at 42 -> rest at 44); both samplers agreed with each other on the midpoint angles, and the row now pins those poseAngles exactly (kid armL -70/-3.5; adult arms 12.5/9, torsoBend 0.175). No code moved.",
  "scope": "SPEC-AGENT-TEST-3 (Batch 29): agent test round 3 — four fresh guide-only author episodes stressing the Batch 23-28 surface (interiors, held give, weather + fade, camera follow, dance poses, youngster, multi-scene cuts), one guide-only showcase episode (the-birthday) pinned as an artefact, and a guide-only cold review of DSL.md (DSL-REVIEW-3). No language feature is added by this batch.",
  "script": {
   "file": "examples/showcase/the-birthday.story",
