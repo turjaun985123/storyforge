@@ -15,6 +15,13 @@
 //      compared at the fixture's 6-decimal rounding (1e-6). This is
 //      what ties the registry to the golden: a story that gains or
 //      loses a key, an ease, or a sun fails here;
+//      DIALOGUE batch (Batch 13) normalization: the registry story
+//      now carries `dialogue: []` (SPEC-DIALOGUE made the field
+//      part of the StorySpec) while story-golden predates it. Per
+//      PARITY-DIALOGUE section 7 the fix lives on the comparator
+//      side — a missing `dialogue` field in the fixture story is
+//      read as [] (the same normalization as compare_dsl.py);
+//      the fixture itself is never edited for this;
 //   3. walk subsequence (section 4.2) — the kid track's keys from
 //      t=0.5 to t=3.5 are exactly the generateWalkKeys output the
 //      fixture pins in walkGeneration.expandedKeys (compared on the
@@ -174,7 +181,11 @@ if (!kidTrack || kidTrack.keys.length !== 11) {
 }
 
 // --- 2. Registry story vs the pinned fixture story -----------------------
-const fxDiff = firstDiffTol(jsonClone(story), jsonClone(fixture.story), '', NUM_TOL);
+// Batch 13 normalization (see header): the pre-dialogue fixture
+// story has no `dialogue` field; read a missing one as [].
+const fixtureStory = jsonClone(fixture.story);
+if (!('dialogue' in fixtureStory)) fixtureStory.dialogue = [];
+const fxDiff = firstDiffTol(jsonClone(story), fixtureStory, '', NUM_TOL);
 if (fxDiff) fail(`registry story differs from fixture story at ${fxDiff}`);
 else console.log('  registry story == fixture story (annotations stripped, 1e-6)');
 
