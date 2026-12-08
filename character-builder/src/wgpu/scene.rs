@@ -447,12 +447,14 @@ pub struct SceneRig {
 /// identical inputs. Presets, however, are built from the
 /// registries (SPEC-ASSEMBLY), so preset construction must apply
 /// the registry dims on top of `::new` — for every type, not just
-/// kid. (Arm/leg/head/hand `::new` defaults already ARE the
-/// registry effective values — multiplier products and pinned
-/// absolutes — so the torso is the only part needing this table.
-/// The broad row is the one the SCENE worker gate caught:
-/// ::new's 130 / 0.42 / 0.34 vs the registry's 132 / 0.52 / 0.40
-/// moved the worker's shoulders by 8.775 and its ground by 2.)
+/// kid. (Arm/leg/hand `::new` defaults already ARE the registry
+/// effective values — multiplier products and pinned absolutes.
+/// The head was believed to be in that group until the FACES
+/// batch proved otherwise; it has its own table now —
+/// `registry_head_spec` below. The broad row is the one the
+/// SCENE worker gate caught: ::new's 130 / 0.42 / 0.34 vs the
+/// registry's 132 / 0.52 / 0.40 moved the worker's shoulders by
+/// 8.775 and its ground by 2.)
 fn registry_torso_dims(torso: TorsoType) -> (f64, f64, f64) {
     match torso {
         TorsoType::Slim => (135.0, 0.38, 0.30),
@@ -464,10 +466,93 @@ fn registry_torso_dims(torso: TorsoType) -> (f64, f64, f64) {
     }
 }
 
+/// The TS head registry's CREATION values per type —
+/// `(squash_x, squash_y)` descriptor defaults and the face hints
+/// `createDefaultHeadSpec` folds into the default face
+/// (`src/parts/head/registry.ts`: BASE_DEFAULTS squash 1/1,
+/// BASE_FACE_HINTS eyes { spacing 0.38, y -0.10 }, mouth
+/// { width 0.42, y 0.38 }, brows { y -0.38 }, with per-type
+/// overrides). These are NOT the values `HeadSpec::new` carries:
+/// `::new` mirrors the SPECIMEN defaults the HEAD batch's golden
+/// fixtures are authored on (squash 1/1 for every type, one
+/// uniform face: eyes.y -0.08, brows.y -0.34, mouth openness
+/// 0.35). Presets, however, are built from the registry
+/// (SPEC-ASSEMBLY), so preset construction must apply the
+/// registry values on top of `::new` — the exact disease the
+/// torso table above was written for, one part over. It stayed
+/// invisible until the FACES batch (Batch 17): no earlier gate
+/// consumed `head.face` or `head.squash` for a preset (the HEAD
+/// gate's specimens author squash 1/1 explicitly, and the
+/// ASSEMBLY gate's fixtured presets are both round heads, whose
+/// registry squash IS 1/1). The face dump gate caught both
+/// halves: round faces sat at the specimen y-values (eyes -1.2,
+/// brows -2.4 at radius 60, smile depth from openness 0.35 vs
+/// the registry's 0), and elder/tall-slim heads were the wrong
+/// SHAPE (squash 1/1 vs 0.9/1.1 and 0.85/1.1), which also moved
+/// their assembled placement (neck anchor = outline maxY).
+/// Anchors are recomputed after the squash is applied, as
+/// `HeadSpec::new` itself does — TS assembly derives the neck
+/// from the sampled outline, never from the spec's seeded
+/// anchors, and `character::assemble_character` reads
+/// `spec.anchors.neck`, so the recomputation is what makes the
+/// two agree.
+fn registry_head_spec(head: HeadType) -> HeadSpec {
+    let mut spec = HeadSpec::new(head);
+    let (squash_x, squash_y) = match head {
+        HeadType::Round => (1.0, 1.0),
+        HeadType::OvalTall => (0.9, 1.1),
+        HeadType::WideFlat => (1.15, 0.8),
+        HeadType::RoundSquare => (1.05, 0.95),
+        HeadType::Pear => (0.95, 1.05),
+        HeadType::Long => (0.85, 1.1),
+    };
+    spec.squash_x = squash_x;
+    spec.squash_y = squash_y;
+    // Registry face hints over BASE_FACE_HINTS (mouth openness
+    // is 0 in `createDefaultHeadSpec`; styles stay dot / smile /
+    // neutral, gaze and raise 0 — already `::new`'s values).
+    spec.face.mouth.openness = 0.0;
+    spec.face.eyes.y = -0.10;
+    spec.face.brows.y = -0.38;
+    match head {
+        HeadType::Round => {}
+        HeadType::OvalTall => {
+            spec.face.eyes.y = -0.14;
+            spec.face.mouth.y = 0.42;
+            spec.face.brows.y = -0.42;
+        }
+        HeadType::WideFlat => {
+            spec.face.eyes.spacing = 0.42;
+            spec.face.eyes.y = -0.06;
+            spec.face.mouth.y = 0.32;
+            spec.face.brows.y = -0.32;
+        }
+        HeadType::RoundSquare => {
+            spec.face.eyes.spacing = 0.40;
+            spec.face.mouth.width = 0.46;
+        }
+        HeadType::Pear => {
+            spec.face.eyes.y = -0.18;
+            spec.face.mouth.y = 0.34;
+            spec.face.brows.y = -0.44;
+        }
+        HeadType::Long => {
+            spec.face.eyes.spacing = 0.34;
+            spec.face.eyes.y = -0.18;
+            spec.face.mouth.y = 0.46;
+            spec.face.brows.y = -0.46;
+        }
+    }
+    spec.anchors = crate::head::compute_anchors(&spec);
+    spec
+}
+
 /// Build the `CharacterSpec` for one of the six built-in preset
 /// ids, mirroring the TS preset registry's part combinations.
 /// Returns `None` for an unknown id. The torso is built with the
-/// TS registry's creation dims (see `registry_torso_dims`).
+/// TS registry's creation dims (see `registry_torso_dims`) and
+/// the head with the TS registry's creation values (see
+/// `registry_head_spec`).
 pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
     fn spec(
         name: &str,
@@ -485,7 +570,7 @@ pub fn resolve_preset(id: &str) -> Option<CharacterSpec> {
         torso_spec.width_bottom = width_bottom;
         CharacterSpec {
             name: name.to_string(),
-            head: HeadSpec::new(head),
+            head: registry_head_spec(head),
             torso: torso_spec,
             arm_left: ArmSpec::new(arm, ArmSide::Left),
             arm_right: ArmSpec::new(arm, ArmSide::Right),
