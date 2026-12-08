@@ -19,9 +19,12 @@
 //       from the character pose library (only meaningful at exact
 //       key times or during holds, per SPEC-AGENT-TEST);
 //   { "t": <s>, "member": "<id>", "field": "ground" }
-//       the member's support point equals the scene's groundLineY
-//       within 1e-6 (exact ground contact, read from geometry,
-//       never from a reported groundY). The support point follows
+//       the member's support point equals the ACTIVE scene's
+//       groundLineY at t within 1e-6 (exact ground contact, read
+//       from geometry, never from a reported groundY). Active
+//       scene per SPEC-SCENES: the scene of the last cut at or
+//       before t (a single-scene story is in its opening scene
+//       throughout). The support point follows
 //       PARITY-AGENT-TEST §5.1: for a SHOD member it is the drawn
 //       sole line (max y over the placed foot outlines); for a
 //       footless member it is the support ankle — max(ankleL.y,
@@ -487,6 +490,42 @@ function sampledSceneNameAt(t) {
   return name;
 }
 
+// The ACTIVE scene's groundLineY at t (SPEC-SCENES): the
+// ground line of the scene in force at t — the scene of the
+// last cut at or before t, or the opening scene before any
+// cut. Prefer the sampled rig's own groundLineY when
+// sampleStory exposes one (the rig IS the assembled active
+// scene, so its groundLineY is the active scene's); otherwise
+// derive the same value from the compiled story's scenes list
+// (or its lone opening scene). Returns null when no source
+// names a ground line — a ground check then fails loud.
+// (Batch 22: this check previously read story.scene — the
+// OPENING scene — unconditionally, which misjudged every
+// ground check after a cut to a scene with a different
+// ground line: the showcase's t=20 home-yard check read the
+// park's 1450 against a correct 1500 support ankle.)
+function groundLineYAt(t) {
+  const rig = rigAt(t);
+  if (typeof rig.groundLineY === 'number') return rig.groundLineY;
+
+  const time = clampTime(t);
+  let groundY =
+    typeof story.scene?.groundLineY === 'number'
+      ? story.scene.groundLineY
+      : null;
+  const cuts = (Array.isArray(story.scenes) ? [...story.scenes] : []).sort(
+    (a, b) => a.t - b.t,
+  );
+  for (const cut of cuts) {
+    if (cut && typeof cut.t === 'number' && cut.t <= time) {
+      if (typeof cut.scene?.groundLineY === 'number') {
+        groundY = cut.scene.groundLineY;
+      }
+    }
+  }
+  return groundY;
+}
+
 function describeActiveLines(active) {
   if (active.length === 0) return 'no active line';
   return (
@@ -584,7 +623,11 @@ checks.forEach((check, index) => {
         supportY = soleY;
         supportKind = 'drawn sole';
       }
-      const groundY = story.scene.groundLineY;
+      const groundY = groundLineYAt(check.t);
+      if (groundY === null) {
+        report(false, 'no ground line resolvable for the active scene');
+        return;
+      }
       const diff = Math.abs(supportY - groundY);
       report(
         diff <= 1e-6,
