@@ -42,3 +42,7 @@ path = "bin/dump_assembly.rs"
 [[bin]]
 name = "dump_scene"
 path = "bin/dump_scene.rs"
+
+[[bin]]
+name = "dump_story"
+path = "bin/dump_story.rs"

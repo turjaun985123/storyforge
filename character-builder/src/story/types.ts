@@ -1,0 +1,180 @@
+/**
+ * storyforge / character-builder — story/timeline: shared data-model types.
+ *
+ * UNVERIFIED — CI pending.
+ *
+ * Source of truth: SPEC-STORY.md, "Data model" + "Sampling law".
+ * These types are the contract shared by both render backends (Three.js
+ * preview and wgpu/Rust final): TS and Rust sample the SAME StorySpec at
+ * the SAME time t into the SAME SceneRig, never separate models. A story
+ * is a scene plus time — the animation core the story agent authors.
+ *
+ * Scope law (SPEC-STORY): TIMELINE SAMPLING ONLY in the model layer.
+ * No renderer playback loop, no dialogue/subtitles, no camera, no audio.
+ * Playback (the Three.js player) is a viewer over sampled frames, never
+ * part of this data model.
+ *
+ * Sampling law (canonical, SPEC-STORY — the interpolator implements it,
+ * these types pin its inputs and outputs):
+ *
+ * - sampleStory(story, t) clamps t into [0, duration].
+ * - Per member, the segment [k_i, k_{i+1}] containing t is found in the
+ *   member's track (first key is REQUIRED at t = 0; after the last key,
+ *   the last key's state holds). Members without a track hold their
+ *   scene state for the whole story.
+ * - Segment progress u = (t - k_i.t) / (k_{i+1}.t - k_i.t); the eased
+ *   progress u' is u for 'linear' and u*u*(3-2u) for 'smooth'. The ease
+ *   is read from the segment's STARTING key (default 'linear').
+ * - Before any interpolation, every key is resolved to a FULL state
+ *   (see ResolvedKey): a field missing on a key carries forward the
+ *   previous key's resolved value, and the first key falls back to the
+ *   scene member's authored values (its pose — resolved from PoseRef to
+ *   a full CharacterPose — its x, its scale defaulting to 1, its facing
+ *   defaulting to 'right').
+ * - Numeric fields (x, scale, and EVERY numeric field of the pose)
+ *   lerp with the same u': value = a + (b - a) * u'. Angles are in
+ *   degrees and lerp PLAINLY — no shortest-path wrapping; poses are
+ *   authored within sane ranges.
+ * - facing is a STEP function: the starting key's resolved facing holds
+ *   for the whole segment; it never blends.
+ * - The sampled member states override the base scene's members
+ *   (pose / x / scale / facing) and the modified scene is assembled via
+ *   assembleScene. Sampling NEVER mutates the story.
+ */
+
+import type { CharacterPose } from '../character/types';
+import type { Facing, PoseRef, SceneSpec } from '../scene/types';
+
+export type { CharacterPose } from '../character/types';
+export type { Facing, PoseRef, SceneSpec } from '../scene/types';
+
+/**
+ * Easing of the segment STARTING at a keyframe: how segment progress u
+ * is shaped before interpolation.
+ *
+ * - 'linear': u' = u.
+ * - 'smooth': u' = u*u*(3-2u) (smoothstep — eases in and out).
+ *
+ * The ease belongs to the key the segment starts FROM, never the key
+ * it ends at; a key with no following segment has an inert ease.
+ */
+export type Ease = 'linear' | 'smooth';
+
+/**
+ * One authored keyframe on a member's track. Only `t` is required;
+ * every other field is optional and CARRIES FORWARD (see the sampling
+ * law): an omitted field means "whatever the member's resolved state
+ * already is at this key", not a reset to any default.
+ */
+export interface Keyframe {
+  /** Time in seconds, 0..story duration. Keys are authored sorted by t. */
+  t: number;
+  /**
+   * Pose reference (pose-library id or inline CharacterPose). Omitted =
+   * the pose carries forward from the previous key (or, on the first
+   * key, from the scene member's authored pose).
+   */
+  pose?: PoseRef;
+  /**
+   * Stage-space x of the member's ground point (see CastMember.x).
+   * Omitted = carries forward (first key: the scene member's x).
+   */
+  x?: number;
+  /**
+   * Uniform scale about the ground point. Omitted = carries forward
+   * (first key: the scene member's scale, default 1).
+   */
+  scale?: number;
+  /**
+   * Facing. Omitted = carries forward (first key: the scene member's
+   * facing, default 'right'). During sampling facing is a STEP: the
+   * starting key's resolved facing holds for the whole segment.
+   */
+  facing?: Facing;
+  /**
+   * Easing of the segment STARTING at this key; default 'linear'.
+   * Inert on the last key (no segment starts there).
+   */
+  ease?: Ease;
+}
+
+/**
+ * The keyframe track of ONE cast member. At most one track per member
+ * id in a story (a second track for the same member is an error, never
+ * merged). The member id must exist in the base scene's cast.
+ */
+export interface MemberTrack {
+  /** Cast member id this track animates (CastMember.id in the base scene). */
+  memberId: string;
+  /**
+   * Keyframes sorted by t. The FIRST key must be at t = 0 — this is
+   * what makes "before the first key" impossible and sampling total
+   * over [0, duration].
+   */
+  keys: Keyframe[];
+}
+
+/**
+ * A complete, authorable story: a base scene plus a duration plus
+ * per-member keyframe tracks. This is the unit the story agent writes
+ * per episode segment and the unit both backends sample identically.
+ * Members of the base scene without a track are not animated — they
+ * hold their scene state for the whole story.
+ */
+export interface StorySpec {
+  /** Story name, e.g. 'the-wave'. */
+  name: string;
+  /** The base scene (stage, background, cast) the tracks animate. */
+  scene: SceneSpec;
+  /** Total duration in seconds; must be > 0. Sample times clamp to [0, duration]. */
+  duration: number;
+  /** At most one track per cast member id; may be empty (a still scene). */
+  tracks: MemberTrack[];
+}
+
+/**
+ * A keyframe after carry-forward resolution: EVERY field present.
+ * Resolution walks a track's keys in time order, seeding the first key
+ * from the scene member's authored state (pose resolved from PoseRef
+ * to a full CharacterPose) and carrying each omitted field forward
+ * from the previous ResolvedKey. Interpolation only ever runs between
+ * two ResolvedKeys, so the interpolator never sees an absent field.
+ * Computed, never authored; resolution never mutates the story.
+ */
+export interface ResolvedKey {
+  /** Time in seconds, copied from the authored Keyframe.t. */
+  t: number;
+  /** Full pose at this key (PoseRef fully resolved to a CharacterPose). */
+  pose: CharacterPose;
+  /** Stage-space x of the member's ground point at this key. */
+  x: number;
+  /** Uniform scale about the ground point at this key. */
+  scale: number;
+  /** Facing at this key (holds, stepped, across the following segment). */
+  facing: Facing;
+  /** Easing of the segment starting at this key ('linear' when unauthored). */
+  ease: Ease;
+}
+
+/**
+ * The fully sampled state of ONE cast member at one instant: the value
+ * sampleStory applies over the base scene's member before scene
+ * assembly. Between two ResolvedKeys, pose and x/scale are the eased
+ * lerp of the segment's endpoints and facing is the starting key's
+ * (stepped); outside a track's key range — and for members with no
+ * track at all — it is the held resolved state. Computed, never
+ * authored; there is exactly one FullMemberState per cast member per
+ * sampled time.
+ */
+export interface FullMemberState {
+  /** Cast member id this state belongs to (CastMember.id). */
+  memberId: string;
+  /** Full interpolated pose at the sampled time. */
+  pose: CharacterPose;
+  /** Stage-space x of the member's ground point at the sampled time. */
+  x: number;
+  /** Uniform scale about the ground point at the sampled time. */
+  scale: number;
+  /** Facing at the sampled time (step function — never blended). */
+  facing: Facing;
+}

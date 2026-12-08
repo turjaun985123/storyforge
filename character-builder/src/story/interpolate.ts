@@ -1,0 +1,256 @@
+/**
+ * storyforge / character-builder — story: keyframe track interpolation.
+ *
+ * UNVERIFIED — CI pending.
+ *
+ * Source of truth: SPEC-STORY.md, "Sampling law"; shared shapes from
+ * story/types.ts (Keyframe, MemberTrack, ResolvedKey, FullMemberState,
+ * Ease). This module is the pure heart of the timeline: it turns one
+ * member's authored keyframes into that member's full state at any
+ * time t. No assembly, no scene mutation, no rendering — the story
+ * sampler resolves and samples every track through here, then applies
+ * the states over the base scene. TS and Rust must sample identically,
+ * so every rule below is pinned arithmetic, never a judgement call.
+ *
+ * Resolution law (SPEC-STORY): a keyframe authors only the fields it
+ * cares about; a missing field means "the member's resolved value at
+ * that key". resolveTrack therefore expands a track to ResolvedKeys
+ * first, carrying values forward key by key:
+ *
+ *   pose    missing -> previous key's pose; for the first key, the
+ *           scene member's pose (resolved exactly as scene assembly
+ *           resolves it — pose id via the pose library, inline used
+ *           as-is, absent = REST).
+ *   x       missing -> previous key's x; first key: the member's
+ *           authored x.
+ *   scale   missing -> previous key's scale; first key: the member's
+ *           authored scale, default 1.
+ *   facing  missing -> previous key's facing; first key: the member's
+ *           authored facing, default 'right'.
+ *   ease    NOT carried: ease belongs to its own key and governs the
+ *           segment STARTING at that key; absent = 'linear'.
+ *
+ * Sampling law (SPEC-STORY): for time t, find the segment
+ * [k_i, k_{i+1}] containing t (before the first key and after the
+ * last key, the end state holds). Progress
+ * u = (t - k_i.t) / (k_{i+1}.t - k_i.t), eased by the STARTING key's
+ * ease: 'linear' -> u, 'smooth' -> u*u*(3-2u). Pose fields and the
+ * numeric fields x / scale lerp with the SAME eased u'; facing is a
+ * STEP function — the starting key's facing holds for the whole
+ * segment. Pose angles lerp plainly, in degrees, with NO
+ * shortest-path wrapping (poses are authored within sane ranges).
+ *
+ * Purity law: nothing here mutates its inputs. Resolved keys hold
+ * CLONES of poses, and every sampled state is a fresh object, so a
+ * caller can never reach back into an authored story (or the frozen
+ * pose library) through a returned value.
+ */
+
+import { resolvePose } from '../scene/assembleScene';
+import type { CharacterPose } from '../character/types';
+import type { CastMember } from '../scene/types';
+import type { Ease, FullMemberState, Keyframe, MemberTrack, ResolvedKey } from './types';
+
+export type { Ease, FullMemberState, ResolvedKey } from './types';
+
+/** The easing of one segment, as authored on its starting keyframe. */
+export type KeyframeEase = Ease;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Plain linear interpolation: a at u = 0, b at u = 1. */
+function lerp(a: number, b: number, u: number): number {
+  return a + (b - a) * u;
+}
+
+/** Deep-copy a pose (poses are small, fixed-shape, and often frozen). */
+function clonePose(pose: CharacterPose): CharacterPose {
+  return {
+    armLeft: { shoulderAngle: pose.armLeft.shoulderAngle, elbowBend: pose.armLeft.elbowBend },
+    armRight: { shoulderAngle: pose.armRight.shoulderAngle, elbowBend: pose.armRight.elbowBend },
+    legLeft: { hipAngle: pose.legLeft.hipAngle, kneeBend: pose.legLeft.kneeBend },
+    legRight: { hipAngle: pose.legRight.hipAngle, kneeBend: pose.legRight.kneeBend },
+    torsoBend: pose.torsoBend,
+    torsoLean: pose.torsoLean,
+  };
+}
+
+/**
+ * Resolve one keyframe's pose reference through the scene assembler's
+ * own resolvePose (by way of a copy of the member carrying the key's
+ * pose), so a pose id in a key means exactly what the same id means
+ * on a cast member: kebab-case library ids, SPEC prose spellings
+ * accepted as aliases, unknown id throws — never a silent fallback.
+ */
+function resolveKeyPose(key: Keyframe, sceneMember: CastMember): CharacterPose {
+  return resolvePose({ ...sceneMember, pose: key.pose });
+}
+
+// ---------------------------------------------------------------------------
+// Easing
+// ---------------------------------------------------------------------------
+
+/**
+ * Apply a segment ease to raw progress u. 'linear' is the identity;
+ * 'smooth' is the classic smoothstep u*u*(3-2u) — zero slope at both
+ * ends, exactly 0 at u = 0 and exactly 1 at u = 1, so eased segments
+ * still land precisely on their keys. An absent ease is 'linear'
+ * (SPEC-STORY default). u is used as given (segment progress is in
+ * [0, 1] by construction); it is NOT clamped here.
+ */
+export function applyEase(ease: Ease | undefined, u: number): number {
+  if (ease === 'smooth') {
+    return u * u * (3 - 2 * u);
+  }
+  return u;
+}
+
+// ---------------------------------------------------------------------------
+// Pose interpolation
+// ---------------------------------------------------------------------------
+
+/**
+ * Interpolate two full poses field by field with progress u: every
+ * limb angle (shoulder / elbow / hip / knee, both sides) and the
+ * torso bend / lean lerps with the SAME u — the caller eases u once
+ * for the whole segment, so the body moves as one gesture. Angles
+ * are degrees and lerp PLAINLY: no shortest-path wrapping
+ * (SPEC-STORY). Returns a fresh pose; inputs are never mutated.
+ */
+export function lerpPose(a: CharacterPose, b: CharacterPose, u: number): CharacterPose {
+  return {
+    armLeft: {
+      shoulderAngle: lerp(a.armLeft.shoulderAngle, b.armLeft.shoulderAngle, u),
+      elbowBend: lerp(a.armLeft.elbowBend, b.armLeft.elbowBend, u),
+    },
+    armRight: {
+      shoulderAngle: lerp(a.armRight.shoulderAngle, b.armRight.shoulderAngle, u),
+      elbowBend: lerp(a.armRight.elbowBend, b.armRight.elbowBend, u),
+    },
+    legLeft: {
+      hipAngle: lerp(a.legLeft.hipAngle, b.legLeft.hipAngle, u),
+      kneeBend: lerp(a.legLeft.kneeBend, b.legLeft.kneeBend, u),
+    },
+    legRight: {
+      hipAngle: lerp(a.legRight.hipAngle, b.legRight.hipAngle, u),
+      kneeBend: lerp(a.legRight.kneeBend, b.legRight.kneeBend, u),
+    },
+    torsoBend: lerp(a.torsoBend, b.torsoBend, u),
+    torsoLean: lerp(a.torsoLean, b.torsoLean, u),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Track resolution (carry-forward)
+// ---------------------------------------------------------------------------
+
+/**
+ * Expand a member's authored track into ResolvedKeys, one per key,
+ * by the carry-forward resolution law in the header: the scene
+ * member supplies the seed values (its own resolved pose / x /
+ * scale / facing), and each key overrides only the fields it
+ * authors. Keys are consumed in authored order (the data model
+ * requires them sorted by t, first key at t = 0). Ease is per-key
+ * and never carried. A track with no keys resolves to a single
+ * ResolvedKey at t = 0 equal to the member's scene state — the
+ * member simply holds. Inputs are never mutated; resolved poses
+ * are clones.
+ */
+export function resolveTrack(track: MemberTrack, sceneMember: CastMember): ResolvedKey[] {
+  let pose: CharacterPose = resolvePose(sceneMember);
+  let x = sceneMember.x;
+  let scale = sceneMember.scale ?? 1;
+  let facing = sceneMember.facing ?? 'right';
+
+  if (track.keys.length === 0) {
+    return [{ t: 0, pose: clonePose(pose), x, scale, facing, ease: 'linear' }];
+  }
+
+  const resolved: ResolvedKey[] = [];
+  for (const key of track.keys) {
+    if (key.pose !== undefined) {
+      pose = resolveKeyPose(key, sceneMember);
+    }
+    if (key.x !== undefined) {
+      x = key.x;
+    }
+    if (key.scale !== undefined) {
+      scale = key.scale;
+    }
+    if (key.facing !== undefined) {
+      facing = key.facing;
+    }
+    resolved.push({
+      t: key.t,
+      pose: clonePose(pose),
+      x,
+      scale,
+      facing,
+      ease: key.ease ?? 'linear',
+    });
+  }
+  return resolved;
+}
+
+// ---------------------------------------------------------------------------
+// Track sampling
+// ---------------------------------------------------------------------------
+
+/**
+ * Sample a resolved track at time t (seconds) into the member's
+ * FullMemberState. Before the first key the first state holds;
+ * after the last key the last state holds; inside a segment, pose /
+ * x / scale lerp with the starting key's eased progress and facing
+ * steps from the starting key (see the header law). The returned
+ * state is a fresh object (pose cloned or freshly lerped).
+ *
+ * `memberId` is stamped onto the state (FullMemberState carries it);
+ * pass the track's memberId — it defaults to '' only so the two-
+ * argument call shape stays available for pure numeric use.
+ *
+ * Throws on an empty resolved array (resolveTrack never produces
+ * one — an empty array here is a caller bug, and it must fail loud).
+ */
+export function sampleTrack(
+  resolvedKeys: ResolvedKey[],
+  t: number,
+  memberId = '',
+): FullMemberState {
+  if (resolvedKeys.length === 0) {
+    throw new Error('interpolate: sampleTrack called with no resolved keys');
+  }
+
+  const first = resolvedKeys[0];
+  const last = resolvedKeys[resolvedKeys.length - 1];
+  if (t <= first.t) {
+    return { memberId, pose: clonePose(first.pose), x: first.x, scale: first.scale, facing: first.facing };
+  }
+  if (t >= last.t) {
+    return { memberId, pose: clonePose(last.pose), x: last.x, scale: last.scale, facing: last.facing };
+  }
+
+  // Find the segment [a, b] with a.t <= t < b.t: the last key at or
+  // before t starts it. The segment always exists here
+  // (first.t < t < last.t) and always has positive length —
+  // b.t > t >= a.t — so the division is safe even if a track
+  // authors duplicate key times (story validation rejects those,
+  // but sampling never divides by zero on their account).
+  let i = 0;
+  while (resolvedKeys[i + 1].t <= t) {
+    i += 1;
+  }
+  const a = resolvedKeys[i];
+  const b = resolvedKeys[i + 1];
+
+  const u = (t - a.t) / (b.t - a.t);
+  const eased = applyEase(a.ease, u);
+  return {
+    memberId,
+    pose: lerpPose(a.pose, b.pose, eased),
+    x: lerp(a.x, b.x, eased),
+    scale: lerp(a.scale, b.scale, eased),
+    facing: a.facing,
+  };
+}

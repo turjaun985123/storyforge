@@ -1,0 +1,554 @@
+//! UNVERIFIED — CI pending
+//!
+//! storyforge / character-builder — STORY / TIMELINE (Batch 9),
+//! wgpu (Rust) mirror.
+//!
+//! This file is the Rust half of the shared story model defined in
+//! `SPEC-STORY.md`. It contains DATA ONLY: serde structs mirroring
+//! the TypeScript `StorySpec` / `MemberTrack` / `Keyframe`, and
+//! [`sample_story`], which evaluates a story at one instant and
+//! returns the STAGE-SPACE [`SceneRig`] for that instant by
+//! delegating to `scene::assemble_scene`. There is deliberately NO
+//! playback loop, dialogue, camera, or audio work in the model
+//! layer (out of scope for the story batch — the Three.js player
+//! is a viewer, not part of the model).
+//!
+//! A STORY = a scene + time: a base [`SceneSpec`] plus, per cast
+//! member, at most one keyframe track. Sampling is DETERMINISTIC:
+//! TS and Rust produce the same frame at the same `t`.
+//!
+//! SAMPLING LAW (canonical, SPEC-STORY.md):
+//!   * `t` is clamped into `[0, duration]`.
+//!   * Each track's keys are first resolved to FULL states
+//!     (see RESOLUTION below), then the segment `[k_i, k_{i+1}]`
+//!     containing `t` is found (after the last key, the last key
+//!     holds; the first key is required to sit at `t = 0`).
+//!   * Progress `u = (t - k_i.t) / (k_{i+1}.t - k_i.t)`, eased by
+//!     the STARTING key's ease: `linear` -> `u' = u`;
+//!     `smooth` -> `u' = u*u*(3 - 2u)` (default `linear`).
+//!   * `x` and `scale` lerp with `u'`; EVERY numeric field of the
+//!     pose lerps with the same `u'` (angles in degrees, plain
+//!     lerp — NO shortest-path wrapping; poses are authored
+//!     within sane ranges).
+//!   * `facing` is a STEP function: the starting key's facing
+//!     holds for the whole segment.
+//!   * The sampled states override pose / x / scale / facing on a
+//!     CLONE of the base scene, which is then assembled by
+//!     `scene::assemble_scene`. Sampling NEVER mutates the story.
+//!     Members without a track hold their scene state throughout.
+//!
+//! RESOLUTION (carry-forward): a key that omits a field inherits
+//! the member's RESOLVED value at that key — pose, x, scale, and
+//! facing each carry forward from earlier keys, falling back for
+//! the first key to the scene member's authored values (its own
+//! pose — id-resolved or REST when absent — its `x`, its `scale`
+//! defaulting to 1, its `facing` defaulting to `right`). `ease`
+//! is NOT carried: it is a per-key property (default `linear`)
+//! naming the easing of the segment that STARTS at that key.
+//!
+//! WALK HELPER (canonical formula, SPEC-STORY.md): [`walk_pose`]
+//! maps a phase in cycles (any real number, `p = phase mod 1`)
+//! to a full pose:
+//!     s = sin(2*pi*p)
+//!     legLeft  = { hipAngle:  20*s, kneeBend: 30 * max(0, -s) }
+//!     legRight = { hipAngle: -20*s, kneeBend: 30 * max(0,  s) }
+//!     armLeft  = { shoulderAngle: 10 - 12*s, elbowBend: 8 }
+//!     armRight = { shoulderAngle: 10 + 12*s, elbowBend: 8 }
+//!     torsoBend 0.04, torsoLean 0
+//! (The spec also names `c = sin(2*pi*(p + 0.5))` — identically
+//! `-s`; it feeds no field directly and is noted only so the
+//! formula reads as authored.) [`generate_walk_keys`] emits keys
+//! at each quarter-cycle boundary (5 keys per cycle, boundaries
+//! shared between cycles) with `pose = walkPose(phase)`, `x`
+//! lerped across the whole walk, and `ease = linear`; it sets NO
+//! scale. Facing: when the params carry one, EVERY generated key
+//! carries it (INTEGRATION-STORY ruling 3 — the generated keys are
+//! pinned authored data, the fixture's
+//! `walkGeneration.expandedKeys`); when they carry none, no key
+//! does, and resolution carries the member's authored value. (In
+//! `the-wave` the kid's walk is generated with `facing: left`, so
+//! every walk key states it.)
+//!
+//! NUMERICS: interpolation is computed in f64 and only the result
+//! is stored as f32, mirroring the TS side's f64 numbers and the
+//! scene module's exactness practice; the residual backend drift
+//! sits far inside the parity gate (PARITY-STORY).
+//!
+//! RESOLUTION LIMITS (inherited from `scene.rs`): preset and pose
+//! ids are resolved by the scene module's minimal registries —
+//! the six built-in preset ids and five built-in pose ids only.
+//! An unknown pose id in a keyframe PANICS with a named error
+//! (mirroring the TS pose library, which throws), never a silent
+//! fallback. Tracks naming a member id that is not in the scene
+//! cast are ignored by [`sample_story`] (the TS validator flags
+//! them as errors at authoring time; the sampler stays total).
+//!
+//! No crates beyond `serde`. No local builds/tests were run for
+//! this file (workspace law: CI is the only judge).
+
+use std::f64::consts::TAU;
+
+use serde::{Deserialize, Serialize};
+
+use crate::character::{ArmPose, CharacterPose, LegPose};
+use crate::scene::{
+    assemble_scene, resolve_pose, CastMember, Facing, PoseRefOwned, SceneRig, SceneSpec,
+};
+
+// ---------------------------------------------------------------------------
+// Shared model (mirrors the TS interfaces in SPEC-STORY.md)
+// ---------------------------------------------------------------------------
+
+/// Easing of the segment STARTING at a keyframe (spec). Default
+/// is `linear` (an absent `ease` field means linear).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ease {
+    #[default]
+    Linear,
+    Smooth,
+}
+
+impl Ease {
+    /// Apply the easing to raw segment progress `u` in `[0, 1]`:
+    /// linear is the identity; smooth is the smoothstep
+    /// polynomial `u*u*(3 - 2u)` (spec formula, verbatim).
+    fn apply(self, u: f64) -> f64 {
+        match self {
+            Ease::Linear => u,
+            Ease::Smooth => u * u * (3.0 - 2.0 * u),
+        }
+    }
+}
+
+/// One keyframe (spec). Every field but `t` is optional; an absent
+/// field inherits the member's resolved value at this key by
+/// carry-forward (see RESOLUTION in the header). `ease` names the
+/// easing of the segment STARTING at this key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Keyframe {
+    /// Seconds, `0..=duration` (a contract concern; the model
+    /// stays permissive and resolution/sampling stay total).
+    pub t: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pose: Option<PoseRefOwned>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing: Option<Facing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease: Option<Ease>,
+}
+
+/// One member's keyframe track (spec). Keys are sorted by `t`
+/// with the first key at `t = 0` (authoring contract, enforced by
+/// the TS validator; sampling trusts the authored order).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberTrack {
+    /// Must exist in `scene.cast` (unknown ids are ignored by the
+    /// sampler and flagged by the validator).
+    pub member_id: String,
+    pub keys: Vec<Keyframe>,
+}
+
+/// StorySpec: a scene + time (spec) — the base scene, the total
+/// duration in seconds (`> 0`), and at most one track per cast
+/// member.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorySpec {
+    pub name: String,
+    pub scene: SceneSpec,
+    pub duration: f32,
+    pub tracks: Vec<MemberTrack>,
+}
+
+/// A member's fully resolved state at one instant: the output of
+/// track sampling before it is applied over the base scene.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberState {
+    pub pose: CharacterPose,
+    pub x: f32,
+    pub scale: f32,
+    pub facing: Facing,
+}
+
+// ---------------------------------------------------------------------------
+// Resolution (carry-forward) + interpolation
+// ---------------------------------------------------------------------------
+
+/// One key resolved to a FULL state (header, RESOLUTION).
+#[derive(Debug, Clone, Copy)]
+struct ResolvedKey {
+    t: f64,
+    pose: CharacterPose,
+    x: f64,
+    scale: f64,
+    facing: Facing,
+    ease: Ease,
+}
+
+/// The scene member's authored base state: pose id-resolved
+/// (REST when absent), `x`, `scale` defaulting to 1, `facing`
+/// defaulting to `right`. Panics with a named error on an
+/// unknown pose id (via `scene::resolve_pose`).
+fn member_base_state(story_name: &str, member: &CastMember) -> MemberState {
+    let pose = match &member.pose {
+        None => crate::character::rest_pose(),
+        Some(PoseRefOwned::Inline(inline)) => *inline,
+        Some(PoseRefOwned::Id(id)) => resolve_pose(id).unwrap_or_else(|| {
+            panic!("story '{story_name}': unknown pose id '{id}'")
+        }),
+    };
+    MemberState {
+        pose,
+        x: member.x,
+        scale: member.scale.unwrap_or(1.0),
+        facing: member.facing.unwrap_or_default(),
+    }
+}
+
+/// Resolve a pose reference carried by a KEYFRAME to a full pose.
+/// Panics with a named error on an unknown pose id.
+fn resolve_key_pose(story_name: &str, member_id: &str, pose_ref: &PoseRefOwned) -> CharacterPose {
+    match pose_ref {
+        PoseRefOwned::Inline(inline) => *inline,
+        PoseRefOwned::Id(id) => resolve_pose(id).unwrap_or_else(|| {
+            panic!(
+                "story '{story_name}': unknown pose id '{id}' in track '{member_id}'"
+            )
+        }),
+    }
+}
+
+/// Resolve every key of `track` to a full state by carry-forward
+/// from `base` (the scene member's authored state).
+fn resolve_track(story_name: &str, base: MemberState, track: &MemberTrack) -> Vec<ResolvedKey> {
+    let mut pose = base.pose;
+    let mut x = base.x as f64;
+    let mut scale = base.scale as f64;
+    let mut facing = base.facing;
+    track
+        .keys
+        .iter()
+        .map(|key| {
+            if let Some(pose_ref) = &key.pose {
+                pose = resolve_key_pose(story_name, &track.member_id, pose_ref);
+            }
+            if let Some(key_x) = key.x {
+                x = key_x as f64;
+            }
+            if let Some(key_scale) = key.scale {
+                scale = key_scale as f64;
+            }
+            if let Some(key_facing) = key.facing {
+                facing = key_facing;
+            }
+            ResolvedKey {
+                t: key.t as f64,
+                pose,
+                x,
+                scale,
+                facing,
+                // Per-key property, NOT carried forward.
+                ease: key.ease.unwrap_or_default(),
+            }
+        })
+        .collect()
+}
+
+fn lerp(a: f64, b: f64, u: f64) -> f64 {
+    a + (b - a) * u
+}
+
+/// Interpolate two poses field by field with progress `u`
+/// (spec: every numeric field of `CharacterPose` lerps with the
+/// same eased progress; plain lerp, no angle wrapping).
+pub fn lerp_pose(a: &CharacterPose, b: &CharacterPose, u: f32) -> CharacterPose {
+    let u = u as f64;
+    let arm = |p: &ArmPose, q: &ArmPose| ArmPose {
+        shoulder_angle: lerp(p.shoulder_angle as f64, q.shoulder_angle as f64, u) as f32,
+        elbow_bend: lerp(p.elbow_bend as f64, q.elbow_bend as f64, u) as f32,
+    };
+    let leg = |p: &LegPose, q: &LegPose| LegPose {
+        hip_angle: lerp(p.hip_angle as f64, q.hip_angle as f64, u) as f32,
+        knee_bend: lerp(p.knee_bend as f64, q.knee_bend as f64, u) as f32,
+    };
+    CharacterPose {
+        arm_left: arm(&a.arm_left, &b.arm_left),
+        arm_right: arm(&a.arm_right, &b.arm_right),
+        leg_left: leg(&a.leg_left, &b.leg_left),
+        leg_right: leg(&a.leg_right, &b.leg_right),
+        torso_bend: lerp(a.torso_bend as f64, b.torso_bend as f64, u) as f32,
+        torso_lean: lerp(a.torso_lean as f64, b.torso_lean as f64, u) as f32,
+    }
+}
+
+/// Sample a resolved track at time `t` (already clamped by the
+/// caller). Before the first key — impossible under the contract
+/// (first key at 0, `t >= 0`) — the first key holds; after the
+/// last key, the last key holds.
+fn sample_resolved(keys: &[ResolvedKey], t: f64) -> MemberState {
+    debug_assert!(!keys.is_empty());
+    let first = keys[0];
+    if t <= first.t {
+        return MemberState {
+            pose: first.pose,
+            x: first.x as f32,
+            scale: first.scale as f32,
+            facing: first.facing,
+        };
+    }
+    let last = keys[keys.len() - 1];
+    if t >= last.t {
+        return MemberState {
+            pose: last.pose,
+            x: last.x as f32,
+            scale: last.scale as f32,
+            facing: last.facing,
+        };
+    }
+    // The segment starting at the LAST key whose time is <= t.
+    let i = keys
+        .iter()
+        .rposition(|k| k.t <= t)
+        .unwrap_or(0)
+        .min(keys.len() - 2);
+    let (a, b) = (keys[i], keys[i + 1]);
+    let span = b.t - a.t;
+    let u = if span > 0.0 { (t - a.t) / span } else { 0.0 };
+    let eased = a.ease.apply(u);
+    MemberState {
+        pose: lerp_pose(&a.pose, &b.pose, eased as f32),
+        x: lerp(a.x, b.x, eased) as f32,
+        scale: lerp(a.scale, b.scale, eased) as f32,
+        // STEP function: the starting key's facing holds.
+        facing: a.facing,
+    }
+}
+
+/// Sample one cast member's state at time `t` (clamped into
+/// `[0, duration]`): its track state when it has a non-empty
+/// track, else its authored scene state. Returns `None` when no
+/// cast member carries `member_id`.
+pub fn sample_member_state(story: &StorySpec, member_id: &str, t: f32) -> Option<MemberState> {
+    let member = story.scene.cast.iter().find(|m| m.id == member_id)?;
+    let base = member_base_state(&story.name, member);
+    let t = clamp_t(story, t) as f64;
+    match story.tracks.iter().find(|tr| tr.member_id == member_id) {
+        Some(track) if !track.keys.is_empty() => {
+            Some(sample_resolved(&resolve_track(&story.name, base, track), t))
+        }
+        _ => Some(base),
+    }
+}
+
+fn clamp_t(story: &StorySpec, t: f32) -> f32 {
+    if t.is_nan() {
+        0.0
+    } else {
+        t.clamp(0.0, story.duration.max(0.0))
+    }
+}
+
+/// Segment diagnostics for one member at one instant (PARITY-STORY
+/// section 3.6 — the ease gate: the fixtured smooth samples sit at
+/// u = 0.5, where the curves coincide in value, so the ease a
+/// sampler APPLIED is compared as data). Mirrors the TS dumper's
+/// segment report exactly:
+///
+///   * `t <= first key`: the degenerate segment
+///     `{from = to = first.t, u = 0, eased_u = 0, ease = first.ease}`;
+///   * `t >= last key`: the LAST segment, at `u = 1`
+///     (`eased_u = ease.apply(1)`);
+///   * otherwise: the segment starting at the last key at or
+///     before `t`, with `u` the raw progress and `eased_u` the
+///     starting key's ease applied to it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SegmentInfo {
+    pub from_key_t: f64,
+    pub to_key_t: f64,
+    pub u: f64,
+    pub eased_u: f64,
+    pub ease: Ease,
+}
+
+/// The segment a member's track is sampled from at time `t`
+/// (clamped into `[0, duration]`), or `None` when the member does
+/// not exist or has no (non-empty) track. See [`SegmentInfo`] for
+/// the reporting convention.
+pub fn sample_segment(story: &StorySpec, member_id: &str, t: f32) -> Option<SegmentInfo> {
+    let member = story.scene.cast.iter().find(|m| m.id == member_id)?;
+    let track = story.tracks.iter().find(|tr| tr.member_id == member_id)?;
+    if track.keys.is_empty() {
+        return None;
+    }
+    let base = member_base_state(&story.name, member);
+    let keys = resolve_track(&story.name, base, track);
+    let t = clamp_t(story, t) as f64;
+
+    let first = keys[0];
+    if t <= first.t {
+        return Some(SegmentInfo {
+            from_key_t: first.t,
+            to_key_t: first.t,
+            u: 0.0,
+            eased_u: 0.0,
+            ease: first.ease,
+        });
+    }
+    let last = keys[keys.len() - 1];
+    if t >= last.t {
+        if keys.len() < 2 {
+            return Some(SegmentInfo {
+                from_key_t: first.t,
+                to_key_t: first.t,
+                u: 0.0,
+                eased_u: 0.0,
+                ease: first.ease,
+            });
+        }
+        let a = keys[keys.len() - 2];
+        return Some(SegmentInfo {
+            from_key_t: a.t,
+            to_key_t: last.t,
+            u: 1.0,
+            eased_u: a.ease.apply(1.0),
+            ease: a.ease,
+        });
+    }
+    let i = keys
+        .iter()
+        .rposition(|k| k.t <= t)
+        .unwrap_or(0)
+        .min(keys.len() - 2);
+    let (a, b) = (keys[i], keys[i + 1]);
+    let span = b.t - a.t;
+    let u = if span > 0.0 { (t - a.t) / span } else { 0.0 };
+    Some(SegmentInfo {
+        from_key_t: a.t,
+        to_key_t: b.t,
+        u,
+        eased_u: a.ease.apply(u),
+        ease: a.ease,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Walk helper (canonical formula — see the header)
+// ---------------------------------------------------------------------------
+
+/// The canonical walk pose at `phase` cycles (any real number;
+/// `p = phase mod 1` in the mathematical sense, via
+/// `rem_euclid`, so negative phases wrap like positive ones).
+pub fn walk_pose(phase: f32) -> CharacterPose {
+    let p = (phase as f64).rem_euclid(1.0);
+    let s = (TAU * p).sin();
+    CharacterPose {
+        arm_left: ArmPose {
+            shoulder_angle: (10.0 - 12.0 * s) as f32,
+            elbow_bend: 8.0,
+        },
+        arm_right: ArmPose {
+            shoulder_angle: (10.0 + 12.0 * s) as f32,
+            elbow_bend: 8.0,
+        },
+        leg_left: LegPose {
+            hip_angle: (20.0 * s) as f32,
+            knee_bend: (30.0 * (-s).max(0.0)) as f32,
+        },
+        leg_right: LegPose {
+            hip_angle: (-20.0 * s) as f32,
+            knee_bend: (30.0 * s.max(0.0)) as f32,
+        },
+        torso_bend: 0.04,
+        torso_lean: 0.0,
+    }
+}
+
+/// Parameters for [`generate_walk_keys`] (mirrors the TS
+/// helper's options object).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WalkKeyParams {
+    pub from_x: f32,
+    pub to_x: f32,
+    pub start_t: f32,
+    pub duration: f32,
+    /// Whole walk cycles across `duration` (fractional values
+    /// round to the nearest quarter-cycle boundary count).
+    pub cycles: f32,
+    /// Optional facing for the walk: when present, EVERY generated
+    /// key carries it (ruling 3); when absent, no key does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing: Option<Facing>,
+}
+
+/// Generate a walk track for `member_id`: keys at each
+/// quarter-cycle boundary (`cycles * 4 + 1` keys — 5 per cycle,
+/// boundaries shared), each with `pose = walk_pose(phase)`, `x`
+/// lerped across the whole walk from `from_x` to `to_x`, and
+/// `ease = linear`. Scale is left unset so sampling resolution
+/// carries the member's authored value; facing is set on every
+/// key when the params carry one, and on no key otherwise.
+pub fn generate_walk_keys(member_id: &str, params: WalkKeyParams) -> MemberTrack {
+    let quarters = (params.cycles as f64 * 4.0).round().max(0.0) as usize;
+    let mut keys = Vec::with_capacity(quarters + 1);
+    for i in 0..=quarters {
+        let fraction = if quarters == 0 {
+            0.0
+        } else {
+            i as f64 / quarters as f64
+        };
+        let phase = i as f64 / 4.0;
+        keys.push(Keyframe {
+            t: (params.start_t as f64 + params.duration as f64 * fraction) as f32,
+            pose: Some(PoseRefOwned::Inline(walk_pose(phase as f32))),
+            x: Some(lerp(params.from_x as f64, params.to_x as f64, fraction) as f32),
+            scale: None,
+            facing: params.facing,
+            ease: Some(Ease::Linear),
+        });
+    }
+    MemberTrack {
+        member_id: member_id.to_string(),
+        keys,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sampling (canonical — see the header)
+// ---------------------------------------------------------------------------
+
+/// Sample the story at time `t` and return the stage-space scene
+/// rig for that instant.
+///
+/// `t` is clamped into `[0, duration]`; each tracked member's
+/// sampled state (pose / x / scale / facing) overrides its base
+/// scene entry on a CLONE of the scene, and the modified scene is
+/// assembled by `scene::assemble_scene`. The story is never
+/// mutated. Panics with a named error on an unknown pose id
+/// (member or keyframe) or character preset id (via the scene
+/// module's resolution).
+pub fn sample_story(story: &StorySpec, t: f32) -> SceneRig {
+    let t = clamp_t(story, t);
+    let mut scene: SceneSpec = story.scene.clone();
+    for member in scene.cast.iter_mut() {
+        if let Some(state) = sample_member_state(story, &member.id, t) {
+            // Only tracked members override; untracked members
+            // hold their authored scene state verbatim.
+            if story.tracks.iter().any(|tr| tr.member_id == member.id) {
+                member.pose = Some(PoseRefOwned::Inline(state.pose));
+                member.x = state.x;
+                member.scale = Some(state.scale);
+                member.facing = Some(state.facing);
+            }
+        }
+    }
+    assemble_scene(&scene)
+}

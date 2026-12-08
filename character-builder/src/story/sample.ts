@@ -1,0 +1,138 @@
+// UNVERIFIED — CI pending
+// storyforge / character-builder — STORY batch, the sampler:
+// sampleStory(story, t) -> the SceneRig of one frame at time t.
+//
+// A story is a scene + time (SPEC-STORY): per cast member, a track
+// of keyframes animates pose / x / scale / facing over the story's
+// duration. Sampling is DETERMINISTIC and pure: the same (story, t)
+// yields the same frame in TS and in the Rust mirror (wgpu/story.rs),
+// and sampling NEVER mutates the story — the frame is built by
+// applying the sampled member states over a COPY of the base scene
+// and running the ordinary scene assembly on it. This module derives
+// no geometry of its own; every outline and joint in the returned rig
+// comes from scene/assembleScene, exactly as a still scene's do.
+//
+// Sampling law (canonical, SPEC-STORY "Sampling law"):
+//   - t is clamped into [0, duration].
+//   - Each key is first resolved to a FULL state: a field a key omits
+//     carries forward from the previous key; the first key falls back
+//     to the scene member's authored state.
+//   - The segment [k_i, k_{i+1}] containing t gives the raw progress
+//     u = (t - k_i.t) / (k_{i+1}.t - k_i.t); the eased progress u' is
+//     u for ease 'linear' and u*u*(3 - 2u) for ease 'smooth'. The ease
+//     is the STARTING key's (default 'linear').
+//   - Pose: every numeric field of the two resolved CharacterPoses
+//     lerps with the same u' — angles in degrees, plain lerp, no
+//     shortest-path wrapping. x and scale lerp with u' too.
+//   - facing is a STEP function: the starting key's resolved facing
+//     holds for the whole segment.
+//   - After the last key, the member holds the last key's state.
+//     Members with no track hold their scene state for the whole
+//     story.
+//
+// Module boundaries (INTEGRATION-STORY ruling 4): the resolution +
+// interpolation internals live in story/interpolate.ts — the shared
+// home of the law — and this module DELEGATES to it
+// (resolveTrack / sampleTrack). This module owns only the story
+// level: clamping, track/member bookkeeping, applying the sampled
+// states over a scene copy, and assembling the frame. The numbers
+// must not move between the two homes.
+
+import { assembleScene } from '../scene/assembleScene';
+import type { CastMember, SceneRig, SceneSpec } from '../scene/types';
+import type { CharacterPose } from '../character/types';
+import { resolveTrack, sampleTrack } from './interpolate';
+import type { StorySpec } from './types';
+
+/** A member's fully sampled state at one instant. */
+export interface SampledMemberState {
+  pose: CharacterPose;
+  x: number;
+  scale: number;
+  facing: 'left' | 'right';
+}
+
+/** The story's duration in seconds — the clamp bound for sampling. */
+export function storyDuration(story: StorySpec): number {
+  return story.duration;
+}
+
+/** Clamp a sample time into the story's [0, duration] range. */
+export function clampStoryTime(story: StorySpec, t: number): number {
+  return Math.min(Math.max(t, 0), story.duration);
+}
+
+/**
+ * Sample the story at time t and return the frame's SceneRig.
+ *
+ * t is clamped into [0, duration]. Each tracked member's state at t
+ * (pose, x, scale, facing) overrides the base scene's member; the
+ * overridden scene — a copy; the story is never mutated — is then
+ * assembled by scene/assembleScene, so a frame is realised by
+ * exactly the still-scene pipeline.
+ *
+ * Throws on a track naming a cast member the scene does not have, or
+ * on two tracks for the same member (SPEC-STORY: at most one track
+ * per member): a broken story must fail loud, never sample silently
+ * with a track dropped. Errors from pose resolution and scene
+ * assembly propagate unchanged.
+ */
+export function sampleStory(story: StorySpec, t: number): SceneRig {
+  const time = clampStoryTime(story, t);
+  const scene: SceneSpec = story.scene;
+
+  const membersById = new Map<string, CastMember>();
+  for (const member of scene.cast) {
+    membersById.set(member.id, member);
+  }
+
+  const sampledById = new Map<string, SampledMemberState>();
+  for (const track of story.tracks) {
+    const member = membersById.get(track.memberId);
+    if (member === undefined) {
+      throw new Error(
+        `sampleStory: track for unknown cast member '${track.memberId}' in story '${story.name}'`,
+      );
+    }
+    if (sampledById.has(track.memberId)) {
+      throw new Error(
+        `sampleStory: duplicate track for cast member '${track.memberId}' in story '${story.name}'`,
+      );
+    }
+    const sampled = sampleTrack(resolveTrack(track, member), time, track.memberId);
+    sampledById.set(track.memberId, {
+      pose: sampled.pose,
+      x: sampled.x,
+      scale: sampled.scale,
+      facing: sampled.facing,
+    });
+  }
+
+  const sampledScene: SceneSpec = {
+    name: scene.name,
+    stage: { ...scene.stage },
+    groundLineY: scene.groundLineY,
+    background:
+      scene.background.kind === 'horizon' && scene.background.sun !== undefined
+        ? { ...scene.background, sun: { ...scene.background.sun } }
+        : { ...scene.background },
+    cast: scene.cast.map((member) => {
+      const sampled = sampledById.get(member.id);
+      if (sampled === undefined) {
+        return { ...member };
+      }
+      return {
+        ...member,
+        pose: sampled.pose,
+        x: sampled.x,
+        scale: sampled.scale,
+        facing: sampled.facing,
+      };
+    }),
+  };
+
+  return assembleScene(sampledScene);
+}
+
+/** Alias for sampleStory — one sampled frame of the story. */
+export const sampleStoryFrame = sampleStory;

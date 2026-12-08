@@ -28,3 +28,6 @@ pub mod character;
 
 #[path = "../src/wgpu/scene.rs"]
 pub mod scene;
+
+#[path = "../src/wgpu/story.rs"]
+pub mod story;

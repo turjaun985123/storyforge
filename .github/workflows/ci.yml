@@ -419,3 +419,57 @@ jobs:
             character-builder/ts-scene.json
             character-builder/rust-scene.json
           if-no-files-found: ignore
+
+  story-parity:
+    name: STORY — typecheck, cargo check, sampled-frame parity + exact ground contact + walk expansion + serialize round-trip
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS story samples (the-wave at the 7 fixture times, registry-resolved)
+        run: node scripts/dump_story.mjs > ts-story.json
+
+      - name: Cargo check (Rust story mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust story samples
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_story > ../rust-story.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixture + segment identity + exact ground contact + walk expansion)
+        run: python3 scripts/compare_story.py --fixtures tests/fixtures/story-golden.json --ts ts-story.json --rust rust-story.json
+
+      - name: Serialize round-trip gate (the-wave, TS)
+        run: node scripts/check_story_roundtrip.mjs
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-parity
+          path: |
+            character-builder/ts-story.json
+            character-builder/rust-story.json
+          if-no-files-found: ignore

@@ -1,0 +1,1894 @@
+{
+ "fixtureVersion": "0.1",
+ "status": "UNVERIFIED — CI pending",
+ "scope": "STORY/TIMELINE batch only (SPEC-STORY.md, Shared Contract v0.1, Batch 9). One story ('the-wave' over the first-meeting scene), sampled at 7 times. Expected values were computed from the sampling law (key resolution, easing, pose lerp) composed with the assembly FK and the scene placement law — never captured from a renderer or a player.",
+ "toleranceRigUnits": 0.5,
+ "poseToleranceDeg": 0.01,
+ "xTolerance": 0.001,
+ "scaleTolerance": 0.001,
+ "groundContactTolerance": 1e-06,
+ "coordinateLaw": "Stage space as in PARITY-SCENE (origin top-left, +x right, +y DOWN, rig units, stage 1080x1920, groundLineY 1500). Pose space as in SPEC-ASSEMBLY/SPEC-STORY: angles in degrees, plain lerp, no angle wrapping. Joint names are the rig's names through every layer (PARITY-SCENE naming note).",
+ "samplingLaw": "sampleStory(story, t): clamp t to [0, duration]; per member find the segment [k_i, k_{i+1}] containing t (after the last key, hold it); u = (t - k_i.t)/(k_{i+1}.t - k_i.t); eased u' from the STARTING key's ease; pose fields and x/scale lerp with u'; facing is a step (the starting key's resolved facing). Sampled states override the base scene and the modified scene is assembled+placed. Sampling never mutates the story.",
+ "easeLaw": "ease belongs to the key the segment STARTS at (SPEC-STORY Keyframe.ease). 'linear': u' = u. 'smooth': u' = u*u*(3-2u) (smoothstep). Default is 'linear'.",
+ "easePlacementLaw": "In 'the-wave' the two smooth segments are 0->1.5 (adult rises into the wave) and 4.5->6 (adult settles back to rest). Under the starting-key ease law those eases therefore sit ON keys t=0 and t=4.5 of the adult track, exactly as authored in the tracks below. An ease recorded on the END key of a segment (t=1.5 or t=6) would govern a different (here: hold or non-existent) segment — see PARITY-STORY failure table, 'ease on the wrong key'.",
+ "carryForwardLaw": "Every key is resolved to a FULL state before any interpolation: a missing pose/x/scale/facing takes the previous key's resolved value; the first key falls back to the scene member's authored state (adult: pose wave-right, x 340, scale 1, facing right; kid: pose rest, x 700, scale 1, facing left). Interpolation only ever runs between two resolved states. The resolved tracks are pinned in resolvedTracks below.",
+ "facingLaw": "Facing never interpolates. Within a segment the starting key's resolved facing holds, including at the segment's interior sample times; it changes only AT a key that authors a different facing. No key in 'the-wave' changes facing (kid is 'left' throughout, adult 'right'), so any facing flip at any sample is a bug, not a nuance.",
+ "walkLaw": "walkPose(phase): p = phase mod 1, s = sin(2*pi*p); legLeft {hipAngle 20*s, kneeBend 30*max(0,-s)}, legRight {hipAngle -20*s, kneeBend 30*max(0,s)}, armLeft {shoulderAngle 10-12*s, elbowBend 8}, armRight {shoulderAngle 10+12*s, elbowBend 8}, torsoBend 0.04, torsoLean 0. generateWalkKeys(memberId, {fromX, toX, startT, duration, cycles}) emits cycles*4+1 keys at quarter-cycle boundaries (phases 0, 0.25, ..., cycles), t = startT + duration * phase/cycles, x lerped across the whole walk, pose = walkPose(phase), ease 'linear'. Values are stored rounded to 6 decimals: sin(pi) leaves a ~1.2e-16 residue in floating point, which is 0 at this precision (phase 0.5 and phase 0 poses are identical).",
+ "holdKeyLaw": "The data model REQUIRES a track's first key at t=0, but the kid's walk starts at t=0.5. The authored kid track therefore opens with an explicit HOLD key at t=0 (pose rest = the scene pose, x = fromX 940, facing left), which the walk keys then follow. Before t=0.5 the kid stands at x=940 in rest (the t=0 sample pins this); a sampler that starts the kid at the scene x=700, or in walkPose(0), or mid-lerp at t=0, has resolved the track wrong.",
+ "groundSnapLaw": "Placement is re-derived PER SAMPLE from the sampled pose: rigGroundY = max(ankleL.y, ankleR.y) of the assembled sampled rig (footless members), ty = groundLineY - scale * rigGroundY. A walking character's support ankle therefore stays exactly on the line at every sample (kid ankleL.y == 1500 at t = 0, 0.75, 2, 3.5, 5.25, 6), while a SWING ankle leaves it (kid ankleL.y == 1492.847033 at t=1.5, where legRight is the support). Snapping with the base scene's groundY, or with one fixed groundY for the whole story, fails these samples.",
+ "howComputed": "Python, from the laws in this file. Adult handAnchorR: body = shoulderR (27.3, 0) + 78*dir(shoulderAngle) + 76*dir(shoulderAngle + elbowBend) (upper 78, fore 70 + 6 stub), verified to reproduce assembly-golden REST handAnchorR (64.329849, 149.0953) and scene-golden WAVE handAnchorR body (-31.370247, -140.960344) exactly before being trusted at interpolated angles; placed with the adult's constant rigGroundY 295.374767 (legs at rest in every adult sample). Kid ankleL: body = hipL (-13.7275, 85) + mirror-x of (56*dir(hipAngle) + 52*dir(hipAngle - kneeBend)) (kid pinned thigh 56 / shin 52, leg sign law), verified against assembly-golden kid REST ankleL (-28.758195, 191.948951) exactly; placed facing-left (stage x = memberX - bodyX) with the per-sample rigGroundY. Torso bend/lean never move the hip/shoulder anchors in this rig (anchors sit at the spine endpoints, which depend on lean only; lean is 0 throughout), so the sampled torsoBend (walk 0.04) does not disturb these joints.",
+ "formula": {
+  "adultHandAnchorR": "body = (27.3, 0) + 78*(sin sa, cos sa) + 76*(sin(sa+eb), cos(sa+eb)); stage = (340 + body.x, (1500 - 295.374767) + body.y). At the smooth midpoints (t=0.75 and t=5.25, u=0.5, smooth(0.5)=0.5): armRight = lerp(rest, wave, 0.5) = {shoulderAngle -70, elbowBend -3.5}, body (-118.866324, 48.262737), stage (221.133676, 1252.88797).",
+  "kidAnkleL": "body = (-13.7275, 85) + (-(56*sin(ha) + 52*sin(ha-kb)), 56*cos(ha) + 52*cos(ha-kb)) for legLeft {hipAngle ha, kneeBend kb}; stage = (x - body.x, (1500 - rigGroundY) + body.y).",
+  "walkExpansion": "generateWalkKeys('kid', {fromX 940, toX 700, startT 0.5, duration 3, cycles 2}) = 9 keys at t = 0.5, 0.875, 1.25, 1.625, 2.0, 2.375, 2.75, 3.125, 3.5 (phases 0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2), x = 940, 910, 880, 850, 820, 790, 760, 730, 700, poses walkPose(phase mod 1) — expanded verbatim in the kid track below and in walkGeneration.expandedKeys."
+ },
+ "story": {
+  "name": "the-wave",
+  "duration": 6,
+  "scene": {
+   "name": "first-meeting",
+   "stage": {
+    "width": 1080,
+    "height": 1920
+   },
+   "groundLineY": 1500,
+   "background": {
+    "kind": "horizon",
+    "sky": "#BFE7FF",
+    "ground": "#8ED081",
+    "horizonY": 1500,
+    "sun": {
+     "x": 880,
+     "y": 260,
+     "r": 90,
+     "colour": "#FFD93D"
+    }
+   },
+   "cast": [
+    {
+     "id": "adult",
+     "character": "regular-adult",
+     "pose": "wave-right",
+     "x": 340,
+     "_facingNote": "facing omitted in the authored scene = 'right' (default); scale omitted = 1."
+    },
+    {
+     "id": "kid",
+     "character": "kid",
+     "pose": "rest",
+     "x": 700,
+     "facing": "left",
+     "_scaleNote": "scale omitted = 1."
+    }
+   ],
+   "resolvedCast": [
+    {
+     "id": "adult",
+     "character": {
+      "name": "regular-adult",
+      "head": {
+       "type": "round",
+       "radius": 60,
+       "squashY": 1.0,
+       "squashX": 1.0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "face": {
+        "eyes": {
+         "style": "dot",
+         "openness": 1,
+         "gazeX": 0,
+         "gazeY": 0,
+         "spacing": 0.38,
+         "y": -0.1
+        },
+        "mouth": {
+         "style": "smile",
+         "openness": 0,
+         "width": 0.42,
+         "y": 0.38
+        },
+        "brows": {
+         "style": "neutral",
+         "raise": 0,
+         "y": -0.38
+        }
+       },
+       "_anchorsNote": "anchors are computed, not authored (SPEC-HEAD.md); the registry seeds them and computeHeadAnchors recomputes them from the sampled outline. For round r=60 the neck anchor is (0, 60)."
+      },
+      "torso": {
+       "type": "regular",
+       "length": 130,
+       "widthTop": 0.42,
+       "widthBottom": 0.34,
+       "bend": 0,
+       "lean": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); computeTorsoAnchors is the source of truth."
+      },
+      "armLeft": {
+       "type": "regular",
+       "side": "left",
+       "upperLength": 78,
+       "foreLength": 70,
+       "thickness": 9,
+       "shoulderAngle": 0,
+       "elbowBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+      },
+      "armRight": {
+       "type": "regular",
+       "side": "right",
+       "upperLength": 78,
+       "foreLength": 70,
+       "thickness": 9,
+       "shoulderAngle": 0,
+       "elbowBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+      },
+      "handLeft": {
+       "type": "round",
+       "size": 13,
+       "squashX": 1.0,
+       "squashY": 1.0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5
+      },
+      "handRight": {
+       "type": "round",
+       "size": 13,
+       "squashX": 1.0,
+       "squashY": 1.0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5
+      },
+      "legLeft": {
+       "type": "regular",
+       "side": "left",
+       "thighLength": 85,
+       "shinLength": 82,
+       "thickness": 10,
+       "hipAngle": 8,
+       "kneeBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+      },
+      "legRight": {
+       "type": "regular",
+       "side": "right",
+       "thighLength": 85,
+       "shinLength": 82,
+       "thickness": 10,
+       "hipAngle": 8,
+       "kneeBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+      },
+      "_feetNote": "no footLeft/footRight: footless by default (standing law)."
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10,
+       "elbowBend": 8
+      },
+      "armRight": {
+       "shoulderAngle": -150,
+       "elbowBend": -15
+      },
+      "legLeft": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "torsoBend": 0,
+      "torsoLean": 0
+     },
+     "x": 340,
+     "scale": 1,
+     "facing": "right"
+    },
+    {
+     "id": "kid",
+     "character": {
+      "name": "kid",
+      "head": {
+       "type": "round",
+       "radius": 60,
+       "squashY": 1.0,
+       "squashX": 1.0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "face": {
+        "eyes": {
+         "style": "dot",
+         "openness": 1,
+         "gazeX": 0,
+         "gazeY": 0,
+         "spacing": 0.38,
+         "y": -0.1
+        },
+        "mouth": {
+         "style": "smile",
+         "openness": 0,
+         "width": 0.42,
+         "y": 0.38
+        },
+        "brows": {
+         "style": "neutral",
+         "raise": 0,
+         "y": -0.38
+        }
+       },
+       "_anchorsNote": "anchors are computed, not authored (SPEC-HEAD.md); the registry seeds them and computeHeadAnchors recomputes them from the sampled outline. For round r=60 the neck anchor is (0, 60)."
+      },
+      "torso": {
+       "type": "kid",
+       "length": 85,
+       "widthTop": 0.4,
+       "widthBottom": 0.34,
+       "bend": 0,
+       "lean": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_anchorsNote": "anchors are computed, not authored (SPEC-TORSO.md); computeTorsoAnchors is the source of truth."
+      },
+      "armLeft": {
+       "type": "kid",
+       "side": "left",
+       "upperLength": 54,
+       "foreLength": 46,
+       "thickness": 7.65,
+       "shoulderAngle": 0,
+       "elbowBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+      },
+      "armRight": {
+       "type": "kid",
+       "side": "right",
+       "upperLength": 54,
+       "foreLength": 46,
+       "thickness": 7.65,
+       "shoulderAngle": 0,
+       "elbowBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-ARMS.md canonical FK)."
+      },
+      "handLeft": {
+       "type": "kid-round",
+       "size": 10,
+       "squashX": 1.0,
+       "squashY": 1.0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5
+      },
+      "handRight": {
+       "type": "kid-round",
+       "size": 10,
+       "squashX": 1.0,
+       "squashY": 1.0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5
+      },
+      "legLeft": {
+       "type": "kid",
+       "side": "left",
+       "thighLength": 56,
+       "shinLength": 52,
+       "thickness": 8.5,
+       "hipAngle": 8,
+       "kneeBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+      },
+      "legRight": {
+       "type": "kid",
+       "side": "right",
+       "thighLength": 56,
+       "shinLength": 52,
+       "thickness": 8.5,
+       "hipAngle": 8,
+       "kneeBend": 0,
+       "fill": "#FFFFFF",
+       "outline": "#111111",
+       "outlineWidth": 5,
+       "_jointsNote": "joints are computed, not authored (SPEC-LEGS.md canonical FK)."
+      },
+      "_feetNote": "no footLeft/footRight: footless by default (standing law)."
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10,
+       "elbowBend": 8
+      },
+      "armRight": {
+       "shoulderAngle": 10,
+       "elbowBend": 8
+      },
+      "legLeft": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "legRight": {
+       "hipAngle": 8,
+       "kneeBend": 0
+      },
+      "torsoBend": 0,
+      "torsoLean": 0
+     },
+     "x": 700,
+     "scale": 1,
+     "facing": "left"
+    }
+   ]
+  },
+  "tracks": [
+   {
+    "memberId": "adult",
+    "keys": [
+     {
+      "t": 0,
+      "pose": "rest",
+      "x": 340,
+      "ease": "smooth"
+     },
+     {
+      "t": 1.5,
+      "pose": "wave-right"
+     },
+     {
+      "t": 4.5,
+      "pose": "wave-right",
+      "ease": "smooth"
+     },
+     {
+      "t": 6,
+      "pose": "rest"
+     }
+    ]
+   },
+   {
+    "memberId": "kid",
+    "keys": [
+     {
+      "t": 0,
+      "pose": "rest",
+      "x": 940,
+      "facing": "left",
+      "_role": "hold key (data model: first key at t=0 REQUIRED) — scene pose at fromX, held until the walk starts at t=0.5"
+     },
+     {
+      "t": 0.5,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 940.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 0.875,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": -2.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": 22.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 910.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 1.25,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 880.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 1.625,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": 22.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": -2.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 850.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 2.0,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 820.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 2.375,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": -2.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": 22.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 790.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 2.75,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 760.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 3.125,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": 22.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": -2.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": -20.0,
+        "kneeBend": 30.0
+       },
+       "legRight": {
+        "hipAngle": 20.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 730.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 3.5,
+      "pose": {
+       "armLeft": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "armRight": {
+        "shoulderAngle": 10.0,
+        "elbowBend": 8.0
+       },
+       "legLeft": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "legRight": {
+        "hipAngle": 0.0,
+        "kneeBend": 0.0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0.0
+      },
+      "x": 700.0,
+      "facing": "left",
+      "ease": "linear"
+     },
+     {
+      "t": 6,
+      "pose": "rest",
+      "facing": "left"
+     }
+    ]
+   }
+  ]
+ },
+ "walkGeneration": {
+  "memberId": "kid",
+  "call": {
+   "fromX": 940,
+   "toX": 700,
+   "startT": 0.5,
+   "duration": 3,
+   "cycles": 2
+  },
+  "expandedKeys": [
+   {
+    "t": 0.5,
+    "phase": 0.0,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 940.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 0.875,
+    "phase": 0.25,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 910.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 1.25,
+    "phase": 0.5,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 880.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 1.625,
+    "phase": 0.75,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "legRight": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 850.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 2.0,
+    "phase": 1.0,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 820.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 2.375,
+    "phase": 1.25,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 790.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 2.75,
+    "phase": 1.5,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 760.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 3.125,
+    "phase": 1.75,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "legRight": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 730.0,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 3.5,
+    "phase": 2.0,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 700.0,
+    "facing": "left",
+    "ease": "linear"
+   }
+  ]
+ },
+ "resolvedTracks": {
+  "adult": [
+   {
+    "t": 0,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.0,
+     "torsoLean": 0.0
+    },
+    "x": 340,
+    "scale": 1,
+    "facing": "right",
+    "ease": "smooth"
+   },
+   {
+    "t": 1.5,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": -150.0,
+      "elbowBend": -15.0
+     },
+     "legLeft": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.0,
+     "torsoLean": 0.0
+    },
+    "x": 340,
+    "scale": 1,
+    "facing": "right",
+    "ease": "linear"
+   },
+   {
+    "t": 4.5,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": -150.0,
+      "elbowBend": -15.0
+     },
+     "legLeft": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.0,
+     "torsoLean": 0.0
+    },
+    "x": 340,
+    "scale": 1,
+    "facing": "right",
+    "ease": "smooth"
+   },
+   {
+    "t": 6,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.0,
+     "torsoLean": 0.0
+    },
+    "x": 340,
+    "scale": 1,
+    "facing": "right",
+    "ease": "linear"
+   }
+  ],
+  "kid": [
+   {
+    "t": 0,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.0,
+     "torsoLean": 0.0
+    },
+    "x": 940,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 0.5,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 940.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 0.875,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 910.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 1.25,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 880.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 1.625,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "legRight": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 850.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 2.0,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 820.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 2.375,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 790.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 2.75,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 760.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 3.125,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 22.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": -2.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": -20.0,
+      "kneeBend": 30.0
+     },
+     "legRight": {
+      "hipAngle": 20.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 730.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 3.5,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 0.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.04,
+     "torsoLean": 0.0
+    },
+    "x": 700.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   },
+   {
+    "t": 6,
+    "pose": {
+     "armLeft": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "armRight": {
+      "shoulderAngle": 10.0,
+      "elbowBend": 8.0
+     },
+     "legLeft": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "legRight": {
+      "hipAngle": 8.0,
+      "kneeBend": 0.0
+     },
+     "torsoBend": 0.0,
+     "torsoLean": 0.0
+    },
+    "x": 700.0,
+    "scale": 1,
+    "facing": "left",
+    "ease": "linear"
+   }
+  ]
+ },
+ "samples": [
+  {
+   "t": 0,
+   "members": {
+    "adult": {
+     "segment": {
+      "fromKeyT": 0,
+      "toKeyT": 0,
+      "u": 0,
+      "easedU": 0,
+      "ease": "smooth"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 340,
+     "scale": 1,
+     "facing": "right",
+     "rigGroundY": 295.374767,
+     "placedGroundY": 1500,
+     "joints": {
+      "handAnchorR": {
+       "x": 404.329849,
+       "y": 1353.720532
+      }
+     }
+    },
+    "kid": {
+     "segment": {
+      "fromKeyT": 0,
+      "toKeyT": 0,
+      "u": 0,
+      "easedU": 0,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 940,
+     "scale": 1,
+     "facing": "left",
+     "rigGroundY": 191.948951,
+     "placedGroundY": 1500,
+     "joints": {
+      "ankleL": {
+       "x": 968.758195,
+       "y": 1500.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "t": 0.75,
+   "members": {
+    "adult": {
+     "segment": {
+      "fromKeyT": 0,
+      "toKeyT": 1.5,
+      "u": 0.5,
+      "easedU": 0.5,
+      "ease": "smooth"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": -70.0,
+       "elbowBend": -3.5
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 340.0,
+     "scale": 1.0,
+     "facing": "right",
+     "rigGroundY": 295.374767,
+     "placedGroundY": 1500,
+     "joints": {
+      "handAnchorR": {
+       "x": 221.133676,
+       "y": 1252.88797
+      }
+     }
+    },
+    "kid": {
+     "segment": {
+      "fromKeyT": 0.5,
+      "toKeyT": 0.875,
+      "u": 0.666667,
+      "easedU": 0.666667,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 2.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 18.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 13.333333,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": -13.333333,
+       "kneeBend": 20.0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0.0
+     },
+     "x": 920.0,
+     "scale": 1.0,
+     "facing": "left",
+     "rigGroundY": 190.088846,
+     "placedGroundY": 1500,
+     "joints": {
+      "ankleL": {
+       "x": 958.634013,
+       "y": 1500.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "t": 1.5,
+   "members": {
+    "adult": {
+     "segment": {
+      "fromKeyT": 1.5,
+      "toKeyT": 4.5,
+      "u": 0.0,
+      "easedU": 0.0,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": -150.0,
+       "elbowBend": -15.0
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 340.0,
+     "scale": 1.0,
+     "facing": "right",
+     "rigGroundY": 295.374767,
+     "placedGroundY": 1500,
+     "joints": {
+      "handAnchorR": {
+       "x": 308.629753,
+       "y": 1063.664888
+      }
+     }
+    },
+    "kid": {
+     "segment": {
+      "fromKeyT": 1.25,
+      "toKeyT": 1.625,
+      "u": 0.666667,
+      "easedU": 0.666667,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 18.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 2.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": -13.333333,
+       "kneeBend": 20.0
+      },
+      "legRight": {
+       "hipAngle": 13.333333,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0.0
+     },
+     "x": 860.0,
+     "scale": 1.0,
+     "facing": "left",
+     "rigGroundY": 190.088846,
+     "placedGroundY": 1500,
+     "joints": {
+      "ankleL": {
+       "x": 832.238545,
+       "y": 1492.847033
+      }
+     }
+    }
+   }
+  },
+  {
+   "t": 2,
+   "members": {
+    "adult": {
+     "segment": {
+      "fromKeyT": 1.5,
+      "toKeyT": 4.5,
+      "u": 0.166667,
+      "easedU": 0.166667,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": -150.0,
+       "elbowBend": -15.0
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 340.0,
+     "scale": 1.0,
+     "facing": "right",
+     "rigGroundY": 295.374767,
+     "placedGroundY": 1500,
+     "joints": {
+      "handAnchorR": {
+       "x": 308.629753,
+       "y": 1063.664888
+      }
+     }
+    },
+    "kid": {
+     "segment": {
+      "fromKeyT": 2.0,
+      "toKeyT": 2.375,
+      "u": 0.0,
+      "easedU": 0.0,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 0.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 0.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0.0
+     },
+     "x": 820.0,
+     "scale": 1.0,
+     "facing": "left",
+     "rigGroundY": 193.0,
+     "placedGroundY": 1500,
+     "joints": {
+      "ankleL": {
+       "x": 833.7275,
+       "y": 1500.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "t": 3.5,
+   "members": {
+    "adult": {
+     "segment": {
+      "fromKeyT": 1.5,
+      "toKeyT": 4.5,
+      "u": 0.666667,
+      "easedU": 0.666667,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": -150.0,
+       "elbowBend": -15.0
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 340.0,
+     "scale": 1.0,
+     "facing": "right",
+     "rigGroundY": 295.374767,
+     "placedGroundY": 1500,
+     "joints": {
+      "handAnchorR": {
+       "x": 308.629753,
+       "y": 1063.664888
+      }
+     }
+    },
+    "kid": {
+     "segment": {
+      "fromKeyT": 3.5,
+      "toKeyT": 6,
+      "u": 0.0,
+      "easedU": 0.0,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 0.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 0.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.04,
+      "torsoLean": 0.0
+     },
+     "x": 700.0,
+     "scale": 1.0,
+     "facing": "left",
+     "rigGroundY": 193.0,
+     "placedGroundY": 1500,
+     "joints": {
+      "ankleL": {
+       "x": 713.7275,
+       "y": 1500.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "t": 5.25,
+   "members": {
+    "adult": {
+     "segment": {
+      "fromKeyT": 4.5,
+      "toKeyT": 6,
+      "u": 0.5,
+      "easedU": 0.5,
+      "ease": "smooth"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": -70.0,
+       "elbowBend": -3.5
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 340.0,
+     "scale": 1.0,
+     "facing": "right",
+     "rigGroundY": 295.374767,
+     "placedGroundY": 1500,
+     "joints": {
+      "handAnchorR": {
+       "x": 221.133676,
+       "y": 1252.88797
+      }
+     }
+    },
+    "kid": {
+     "segment": {
+      "fromKeyT": 3.5,
+      "toKeyT": 6,
+      "u": 0.7,
+      "easedU": 0.7,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 5.6,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 5.6,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.012,
+      "torsoLean": 0.0
+     },
+     "x": 700.0,
+     "scale": 1.0,
+     "facing": "left",
+     "rigGroundY": 192.484559,
+     "placedGroundY": 1500,
+     "joints": {
+      "ankleL": {
+       "x": 724.266453,
+       "y": 1500.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "t": 6,
+   "members": {
+    "adult": {
+     "segment": {
+      "fromKeyT": 4.5,
+      "toKeyT": 6,
+      "u": 1.0,
+      "easedU": 1.0,
+      "ease": "smooth"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 340.0,
+     "scale": 1.0,
+     "facing": "right",
+     "rigGroundY": 295.374767,
+     "placedGroundY": 1500,
+     "joints": {
+      "handAnchorR": {
+       "x": 404.329849,
+       "y": 1353.720532
+      }
+     }
+    },
+    "kid": {
+     "segment": {
+      "fromKeyT": 3.5,
+      "toKeyT": 6,
+      "u": 1.0,
+      "easedU": 1.0,
+      "ease": "linear"
+     },
+     "pose": {
+      "armLeft": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "armRight": {
+       "shoulderAngle": 10.0,
+       "elbowBend": 8.0
+      },
+      "legLeft": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "legRight": {
+       "hipAngle": 8.0,
+       "kneeBend": 0.0
+      },
+      "torsoBend": 0.0,
+      "torsoLean": 0.0
+     },
+     "x": 700.0,
+     "scale": 1.0,
+     "facing": "left",
+     "rigGroundY": 191.948951,
+     "placedGroundY": 1500,
+     "joints": {
+      "ankleL": {
+       "x": 728.758195,
+       "y": 1500.0
+      }
+     }
+    }
+   }
+  }
+ ]
+}
