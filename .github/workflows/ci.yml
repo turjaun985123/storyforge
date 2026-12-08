@@ -260,3 +260,54 @@ jobs:
             character-builder/ts-leg-outlines.json
             character-builder/rust-leg-outlines.json
           if-no-files-found: ignore
+
+  feet-parity:
+    name: FEET — typecheck, cargo check, outline + sole-flatness + ground-contact parity
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS foot outlines + soleY
+        run: node scripts/dump_foot_outlines.mjs > ts-foot-outlines.json
+
+      - name: Cargo check (Rust foot mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust foot outlines + soleY
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_foot_outlines > ../rust-foot-outlines.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixtures + sole-flatness + ground-contact gates)
+        run: python3 scripts/compare_feet.py --fixtures tests/fixtures/foot-golden.json --leg-fixtures tests/fixtures/leg-golden.json --ts ts-foot-outlines.json --rust rust-foot-outlines.json
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: feet-parity
+          path: |
+            character-builder/ts-foot-outlines.json
+            character-builder/rust-foot-outlines.json
+          if-no-files-found: ignore

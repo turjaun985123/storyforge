@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — FOOT contact sheet (visual review)
+  UNVERIFIED — CI pending
+
+  Shows all 6 foot types from SPEC-FEET.md, each on a REGULAR leg at
+  pose A (hipAngle 8°, kneeBend 0°), PLUS two FULL BODY cells side by
+  side: the same complete character (round head + regular torso + both
+  regular arms + round hands + both regular legs, canonical defaults at
+  the computed anchors) WITH shoe feet on both legs, and FOOTLESS —
+  footless is the DEFAULT LAW, feet are an explicit opt-in.
+
+  Foot outline (SPEC-FEET.md, canonical): superellipse blob clamped at
+  the sole. soleY = height - 4 (the ankle point sits 4 rig units above
+  the sole inside the shoe); centre C = (0.16 * length, soleY -
+  height/2 + 4); radii rx = 0.60 * length, ry = height * typeRyFactor;
+  point at theta = 2PI * i / 48: C + (rx * sign(cos) * |cos|^(2/n),
+  ry * sign(sin) * |sin|^(2/n)), then any y > soleY is clamped to soleY
+  (flat sole). The foot is placed GROUND-ALIGNED at the leg's
+  footAnchor (FK: footAnchor = ankle + dirShin * 6, SPEC-LEGS.md): it
+  is never rotated to the shin angle, so the green ground line through
+  the soles is a single horizontal y per cell: footAnchor.y + soleY.
+  Left feet mirror with their leg (toe points outward). Feet are flat
+  2D silhouettes facing the camera — never 3D-modelled, no toes, no
+  laces (charter). The canonical sampling lives in src/parts/foot/
+  (parity contract with the wgpu backend); the inline copy here is for
+  visual review only.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>storyforge — Foot Contact Sheet (6 types + full body with/without feet)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #14171c; color: #e8ebf0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: #9aa3b2; font-size: 13px; }
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    max-width: 1080px;
+  }
+  figure {
+    margin: 0; padding: 12px;
+    background: #20242c; border: 1px solid #333a46; border-radius: 10px;
+    text-align: center;
+  }
+  figure.wide { grid-column: span 2; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+  figcaption { margin-top: 10px; font-size: 15px; font-weight: 600; }
+  figcaption small { display: block; margin-top: 2px; font-weight: 400; color: #9aa3b2; font-size: 12px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<h1>Foot contact sheet — 6 types on a regular leg (pose A) + full body: with shoes vs footless</h1>
+<p class="sub">storyforge character-builder · SPEC-FEET · regular leg pose A: hipAngle 8°, kneeBend 0° · green line = ground through the soles · footless is the default law — feet are opt-in · UNVERIFIED — CI pending</p>
+<div class="grid" id="grid"></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const INK = '#1a1d24';
+const GROUND = '#8be08b';
+const POSE_A = { hipAngle: 8, kneeBend: 0 };
+const ANKLE_DROP = 4;
+
+// --- Foot types (SPEC-FEET.md: EFFECTIVE values — type factors are
+//     consumed directly by the sampler; base length 27, height 12). ---
+const FOOT_TYPES = [
+  { id: 'round-toe', note: 'n 2.4 · ry ×0.52 — soft round toe',        length: 27, height: 12, n: 2.4, ryFactor: 0.52, fill: '#b5894a' },
+  { id: 'shoe',      note: 'n 3.0 · ry ×0.55 — plain shoe',            length: 27, height: 12, n: 3.0, ryFactor: 0.55, fill: '#7a4a3a' },
+  { id: 'sneaker',   note: 'n 2.8 · ry ×0.62 — chunkier trainer',      length: 27, height: 12, n: 2.8, ryFactor: 0.62, fill: '#4a7fb5' },
+  { id: 'boot',      note: 'n 2.6 · ry ×1.05 · height 26 — shaft above ankle', length: 27, height: 26, n: 2.6, ryFactor: 1.05, fill: '#5a4632' },
+  { id: 'kid-shoe',  note: 'n 2.6 · ry ×0.55 · length 19 — small shoe', length: 19, height: 12, n: 2.6, ryFactor: 0.55, fill: '#4ab5a5' },
+  { id: 'sandal',    note: 'n 3.4 · ry ×0.34 — flat, thin',            length: 27, height: 12, n: 3.4, ryFactor: 0.34, fill: '#c2a15a' },
+];
+const SHOE = FOOT_TYPES[1];
+
+function footSpec(type) {
+  return { type: type.id, length: type.length, height: type.height, fill: type.fill, outline: INK, outlineWidth: 5 };
+}
+
+// Canonical foot outline (SPEC-FEET.md): superellipse blob, sole clamp.
+function sampleFootOutline(type, segments = 48) {
+  const spec = footSpec(type);
+  const soleY = spec.height - ANKLE_DROP;
+  const cx = 0.16 * spec.length;
+  const cy = soleY - spec.height / 2 + ANKLE_DROP;
+  const rx = 0.60 * spec.length;
+  const ry = spec.height * type.ryFactor;
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const th = (2 * Math.PI * i) / segments;
+    const c = Math.cos(th), s = Math.sin(th);
+    let x = cx + rx * Math.sign(c) * Math.pow(Math.abs(c), 2 / type.n);
+    let y = cy + ry * Math.sign(s) * Math.pow(Math.abs(s), 2 / type.n);
+    if (y > soleY) y = soleY; // flat sole clamp
+    pts.push({ x, y });
+  }
+  return { spec, pts, soleY };
+}
+
+// --- Regular leg at a pose (SPEC-LEGS.md FK + taper + outline) ---------
+const REGULAR_LEG = { thigh: 85, shin: 82, thickness: 10, fill: '#5b8c5a' };
+const rad = (deg) => (deg * Math.PI) / 180;
+const dirFromDown = (deg) => ({ x: Math.sin(rad(deg)), y: Math.cos(rad(deg)) });
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function legJoints(thigh, shin, pose) {
+  const dirThigh = dirFromDown(pose.hipAngle);
+  const dirShin = dirFromDown(pose.hipAngle - pose.kneeBend); // sign law
+  const hip = { x: 0, y: 0 };
+  const knee = { x: hip.x + dirThigh.x * thigh, y: hip.y + dirThigh.y * thigh };
+  const ankle = { x: knee.x + dirShin.x * shin, y: knee.y + dirShin.y * shin };
+  const footAnchor = { x: ankle.x + dirShin.x * 6, y: ankle.y + dirShin.y * 6 };
+  return { hip, knee, ankle, footAnchor, dirThigh, dirShin };
+}
+function taperAt(thigh, shin, thickness, s) {
+  const sKnee = thigh / (thigh + shin);
+  return thickness * (s <= sKnee ? lerp(1.0, 0.85, s / sKnee) : lerp(0.85, 0.60, (s - sKnee) / (1 - sKnee)));
+}
+function sampleLegOutline(thigh, shin, thickness, pose, segments = 64) {
+  const joints = legJoints(thigh, shin, pose);
+  const Lt = thigh + shin, n = segments / 2, left = [], right = [];
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt;
+    let p, dir;
+    if (d <= thigh) { p = { x: joints.hip.x + joints.dirThigh.x * d, y: joints.hip.y + joints.dirThigh.y * d }; dir = joints.dirThigh; }
+    else { const r = d - thigh; p = { x: joints.knee.x + joints.dirShin.x * r, y: joints.knee.y + joints.dirShin.y * r }; dir = joints.dirShin; }
+    const hw = taperAt(thigh, shin, thickness, s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const ankleCap = { x: joints.ankle.x + joints.dirShin.x * taperAt(thigh, shin, thickness, 1), y: joints.ankle.y + joints.dirShin.y * taperAt(thigh, shin, thickness, 1) };
+  const hipCap = { x: joints.hip.x - joints.dirThigh.x * thickness, y: joints.hip.y - joints.dirThigh.y * thickness };
+  return { outline: [...left, ankleCap, ...right.reverse(), hipCap], joints };
+}
+
+// Rig point (+y down) -> Three.js Vector3 (+y up).
+const v3 = (x, yDown, z = 0) => new THREE.Vector3(x, -yDown, z);
+
+function shapeFromOutline(outline, fill, outlineColour, map = (p) => p) {
+  const group = new THREE.Group();
+  const shape = new THREE.Shape();
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y);
+    if (i === 0) shape.moveTo(v.x, v.y); else shape.lineTo(v.x, v.y);
+  });
+  shape.closePath();
+  group.add(new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(fill), side: THREE.DoubleSide }),
+  ));
+  const pos = new Float32Array(outline.length * 3);
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y, 0.2);
+    pos.set([v.x, v.y, v.z], i * 3);
+  });
+  const loopGeo = new THREE.BufferGeometry();
+  loopGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  group.add(new THREE.LineLoop(loopGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(outlineColour) })));
+  return group;
+}
+
+function line(points, colour, z = 0.4) {
+  const geo = new THREE.BufferGeometry().setFromPoints(points.map((p) => v3(p.x, p.y, z)));
+  return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(colour) }));
+}
+function dot(x, yDown, colour, r = 4) {
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(r, 16),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(colour), side: THREE.DoubleSide }),
+  );
+  m.position.copy(v3(x, yDown, 0.4));
+  return m;
+}
+
+// --- One foot type cell: regular leg at pose A + ground-aligned foot ---
+function buildFootCellGroup(type) {
+  const group = new THREE.Group();
+  const { outline, joints } = sampleLegOutline(REGULAR_LEG.thigh, REGULAR_LEG.shin, REGULAR_LEG.thickness, POSE_A);
+  group.add(shapeFromOutline(outline, REGULAR_LEG.fill, INK));
+  const { spec, pts, soleY } = sampleFootOutline(type);
+  // Ground-aligned frame: foot origin on the footAnchor, NO rotation —
+  // leg-local points are just translated by the footAnchor.
+  const fa = joints.footAnchor;
+  group.add(shapeFromOutline(pts, spec.fill, spec.outline, (p) => ({ x: fa.x + p.x, y: fa.y + p.y })));
+  group.add(dot(fa.x, fa.y, '#5cc8ff', 3)); // ankle attach point
+  // Ground line through the sole, across the whole cell.
+  const groundY = fa.y + soleY;
+  group.add(line([{ x: -110, y: groundY }, { x: 150, y: groundY }], GROUND));
+  return { group, groundY };
+}
+
+// --- Full body assembly (canonical defaults of every batch so far) -----
+// HEAD round radius 60 · TORSO regular L=130, widthTop 0.42, widthBottom
+// 0.34, bend/lean 0 · ARM regular 78/70/9 at rest · HAND round size 13 ·
+// LEG regular 85/82/10 at rest (hipAngle 0, kneeBend 0). Torso anchors
+// (bend=lean=0): shoulders (∓/±27.3, 0), hips (∓/±22.1, 130), neck (0,0).
+// Left parts mirror into torso space: body = anchor + (sign*local.x,
+// local.y), sign -1 left. At rest a leg's footAnchor in body space is
+// (hipX, 130 + 85 + 82 + 6) = (∓/±22.1, 303); a shoe's sole — and the
+// ground line in BOTH full-body cells — is at y = 303 + (12 - 4) = 311.
+const BODY_GROUND_Y = 303 + (SHOE.height - ANKLE_DROP);
+
+function spinePoint(L, bend, lean, t) {
+  const cx = bend * L + (lean * L) / 2, cy = L / 2, u = 1 - t;
+  return { x: 2 * u * t * cx + t * t * lean * L, y: 2 * u * t * cy + t * t * L };
+}
+function sampleTorsoOutline(L = 130, widthTop = 0.42, widthBottom = 0.34, segments = 64) {
+  const half = segments / 2, pts = [];
+  const hw = (t) => (lerp(widthTop, widthBottom, t) * L) / 2;
+  for (let i = 0; i < half; i++) { const t = i / (half - 1), s = spinePoint(L, 0, 0, t); pts.push({ x: s.x - hw(t), y: s.y }); }
+  for (let i = 0; i < half; i++) { const t = 1 - i / (half - 1), s = spinePoint(L, 0, 0, t); pts.push({ x: s.x + hw(t), y: s.y }); }
+  return pts;
+}
+
+const FACE = { eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11, mouthY: 0.34, mouthHalfW: 0.21, browY: -0.36, browLen: 0.30 };
+function buildHead(radius = 60) {
+  const pts = [];
+  for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2; pts.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius }); }
+  const group = shapeFromOutline(pts, '#FFFFFF', INK);
+  const r = radius, F = FACE, face = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(r * F.eyeR, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }));
+    eye.position.copy(v3((side * F.eyeSpacing * r) / 2, F.eyeY * r, 0.4));
+    face.add(eye);
+    const browGeo = new THREE.BufferGeometry().setFromPoints([
+      v3((side * F.eyeSpacing * r) / 2 - (F.browLen * r) / 2, F.browY * r, 0.4),
+      v3((side * F.eyeSpacing * r) / 2 + (F.browLen * r) / 2, F.browY * r, 0.4),
+    ]);
+    face.add(new THREE.Line(browGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(INK) })));
+  }
+  const arcPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = THREE.MathUtils.degToRad(30 + (120 * i) / 16);
+    arcPts.push(v3(Math.cos(a) * F.mouthHalfW * r, F.mouthY * r - F.mouthHalfW * r * 0.35 + Math.sin(a) * F.mouthHalfW * r, 0.4));
+  }
+  face.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),
+    new THREE.LineBasicMaterial({ color: new THREE.Color(INK) })));
+  group.add(face);
+  return group;
+}
+
+function sampleArmOutlineRest(upper, fore, thickness) {
+  const Lt = upper + fore, n = 32, left = [], right = [];
+  const taper = (s) => { const se = upper / Lt; return s <= se ? lerp(1, 0.88, s / se) : lerp(0.88, 0.62, (s - se) / (1 - se)); };
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt, hw = thickness * taper(s);
+    left.push({ x: hw, y: d });
+    right.push({ x: -hw, y: d });
+  }
+  return [...left, { x: 0, y: Lt + thickness * 0.62 }, ...right.reverse(), { x: 0, y: -thickness }];
+}
+function sampleHandOutlineRound(size, segments = 48) {
+  const pts = [], centre = { x: 0, y: size * 0.72 };
+  for (let i = 0; i < segments; i++) {
+    const a = (2 * Math.PI * i) / segments;
+    pts.push({ x: centre.x + Math.cos(a) * size, y: centre.y + Math.sin(a) * size });
+  }
+  return pts;
+}
+
+function buildFullBody(withFeet) {
+  const body = new THREE.Group();
+  const L = 130, shoulderX = (0.42 * L) / 2, hipX = (0.34 * L) / 2;
+  const REST = { hipAngle: 0, kneeBend: 0 };
+
+  // Legs first (behind the torso hem), regular at rest, at hip anchors;
+  // shoe feet (opt-in only) ground-aligned on each leg's footAnchor,
+  // mirrored with the leg so the toes point outward.
+  const shoe = sampleFootOutline(SHOE);
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const hip = { x: sign * hipX, y: L };
+    const { outline, joints } = sampleLegOutline(REGULAR_LEG.thigh, REGULAR_LEG.shin, REGULAR_LEG.thickness, REST);
+    body.add(shapeFromOutline(outline, '#3f5a80', INK,
+      (p) => ({ x: hip.x + sign * p.x, y: hip.y + p.y })));
+    if (withFeet) {
+      const fa = { x: hip.x + sign * joints.footAnchor.x, y: hip.y + joints.footAnchor.y };
+      body.add(shapeFromOutline(shoe.pts, shoe.spec.fill, shoe.spec.outline,
+        (p) => ({ x: fa.x + sign * p.x, y: fa.y + p.y })));
+    }
+  }
+
+  // Torso.
+  body.add(shapeFromOutline(sampleTorsoOutline(L), '#5b8c5a', INK));
+
+  // Arms + round hands at rest on the shoulder anchors (hand anchor is
+  // 6 past the wrist; hand local +y runs along the forearm = straight
+  // down at rest, centre (0, size*0.72)).
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const shoulder = { x: sign * shoulderX, y: 0 };
+    const toBody = (p) => ({ x: shoulder.x + sign * p.x, y: shoulder.y + p.y });
+    body.add(shapeFromOutline(sampleArmOutlineRest(78, 70, 9), '#7a9e46', INK, toBody));
+    const handAnchor = { x: 0, y: 78 + 70 + 6 };
+    body.add(shapeFromOutline(sampleHandOutlineRound(13), '#d9a066', INK,
+      (p) => toBody({ x: handAnchor.x + p.x, y: handAnchor.y + p.y })));
+  }
+
+  // Head on the neck anchor: head neck anchor (0, +60) -> torso neck (0, 0).
+  const head = buildHead(60);
+  head.position.copy(v3(0, -60));
+  body.add(head);
+
+  // The SAME ground line in both cells, so the comparison is honest:
+  // with shoes the soles rest on it; footless legs end at the ankle
+  // (y = 297) above it — footless is the default, shoes are opt-in.
+  body.add(line([{ x: -130, y: BODY_GROUND_Y }, { x: 130, y: BODY_GROUND_Y }], GROUND));
+  return body;
+}
+
+// --- Grid rendering ---------------------------------------------------------
+const grid = document.getElementById('grid');
+
+function renderCell(fig, draw, viewH, canvasW = 360, canvasH = 480) {
+  const canvas = document.createElement('canvas');
+  fig.append(canvas);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2b3038');
+  const aspect = canvasW / canvasH;
+  const camera = new THREE.OrthographicCamera(
+    (-viewH * aspect) / 2, (viewH * aspect) / 2, viewH / 2, -viewH / 2, 0.1, 1000,
+  );
+  camera.position.set(0, 0, 100);
+  camera.lookAt(0, 0, 0);
+  const content = draw();
+  content.quaternion.copy(camera.quaternion); // camera-facing law
+  scene.add(content);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(canvasW, canvasH, false);
+  renderer.setPixelRatio(1);
+  renderer.render(scene, camera);
+}
+
+for (const type of FOOT_TYPES) {
+  const fig = document.createElement('figure');
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `${type.id}<small>${type.note} · on regular leg, pose A (hip 8°, kneeBend 0°) · ground line through the sole</small>`;
+  renderCell(fig, () => {
+    const { group } = buildFootCellGroup(type);
+    group.position.copy(v3(-30, -155)); // hip near the top, sole + ground in frame
+    return group;
+  }, 360);
+  fig.append(cap);
+  grid.append(fig);
+}
+
+for (const withFeet of [true, false]) {
+  const fig = document.createElement('figure');
+  fig.className = 'wide';
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = withFeet
+    ? `full body — WITH shoe feet (opt-in)<small>shoe feet on both legs, ground-aligned at the foot anchors, toes mirrored outward · soles rest on the ground line (y = 311)</small>`
+    : `full body — FOOTLESS (the default law)<small>same character, no feet attached: legs end at the ankle (y = 297) · same ground line for comparison</small>`;
+  renderCell(fig, () => {
+    const g = buildFullBody(withFeet);
+    g.position.y = 95; // centre head-top (-120) .. ground (311) in frame
+    return g;
+  }, 470);
+  fig.append(cap);
+  grid.append(fig);
+}
+</script>
+</body>
+</html>
