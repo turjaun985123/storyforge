@@ -229,10 +229,10 @@ the batch's first push — the adopted set is the author's.
 ## Close-out addendum (Batch 29)
 
 **Verdict: AGENT-READY, ROUND 3 — CI-green on run
-`48019170417` (commit `bb6563c`), 28/28 jobs step-verified.**
-(The adopted frames are byte-gated in full mode from the
-confirming run on; its id is appended to the run history by
-the close-out docs commit.)
+`48019170417` (commit `bb6563c`), 28/28 jobs step-verified;
+confirmed on run `48019811863` (close-out commit `09db39e`),
+28/28 step-verified, with the adopted frames byte-gated in
+full mode.**
 
 **Five-compiler results (per story).** From the gated jobs in
 run `48019170417` (AGENT-TEST-3 job: TS + Rust + CLI;
@@ -297,5 +297,6 @@ from the downloaded artifact before pinning):
   step-verified**: the full gate green; the RENDER job's
   adoption branch proved TS == Rust agreement on the three
   pending birthday frames (adopted above).
-- Confirming run (frames byte-gated in full mode): appended
-  by the close-out docs commit.
+- `48019811863` (close-out commit `09db39e`) — **SUCCESS,
+  28/28 step-verified**: the confirming run; the three adopted
+  frames are byte-gated in full mode and hold.
