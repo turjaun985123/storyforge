@@ -124,6 +124,22 @@
  *   `follow` has its own AST node — it does not expand at parse
  *   time, because the key it compiles to depends on tracked state.
  *
+ * Batch 25 additions (SPEC-WEATHER, additive):
+ * - A scene-block scalar line `weather <kind>` (at most one per
+ *   block, like the other scalars; the FIRST value stands on a
+ *   duplicate). The kind word is recorded VERBATIM on
+ *   SceneBlock.weather — whether it names a real kind ('rain' /
+ *   'snow') is compilation law (compiler.ts R18,
+ *   `dsl.unknownWeather`), exactly like prop kinds. Blocks are the
+ *   only place the line can appear: the example-scene form has no
+ *   block, so there is no weather syntax for it.
+ * - `cut to <scene-name> fade <dur>`: the CutStatement gains an
+ *   optional `fade` (fade-through-black duration in seconds). The
+ *   range law (0 < fade <= 4) is diagnosed HERE with the authored
+ *   value, like the jump/hold/say durations, and re-checked by the
+ *   compiler (R18) for ASTs that did not come through this parser.
+ *   What a fade compiles to (SceneCut.fade) is compilation law.
+ *
  * Batch 14 addition (SPEC-CAMERA, additive):
  * - Camera statements have NO member: the literal word `camera` sits
  *   in the member position as the statement's SUBJECT, so `camera` is
@@ -319,6 +335,13 @@ export interface SceneBlock {
   groundColor?: string;
   horizonY?: number;
   sun?: SceneSunLine;
+  /**
+   * `weather <kind>` (Batch 25, SPEC-WEATHER): the kind word
+   * exactly as authored ('rain' / 'snow' are the legal kinds).
+   * Recorded verbatim — its validity is compilation law
+   * (compiler.ts R18), like prop kinds.
+   */
+  weather?: string;
   props: PropLine[];
   cast: CastLine[];
 }
@@ -555,6 +578,14 @@ export interface CutStatement {
   t: number;
   /** Name of the scene to cut to, as authored. */
   sceneName: string;
+  /**
+   * `fade <dur>` (Batch 25, SPEC-WEATHER): fade-through-black
+   * duration in seconds, when authored (absent = a hard cut). The
+   * parser range-checks it (0 < fade <= 4, authored value in the
+   * message); the compiler re-checks (R18) and writes it onto the
+   * compiled SceneCut.
+   */
+  fade?: number;
   /** 1-based source line, kept so compilation diagnostics can point back. */
   line: number;
 }
@@ -814,6 +845,7 @@ const SCENE_BLOCK_KEYWORDS = [
   'groundcolor',
   'horizon',
   'sun',
+  'weather',
   'prop',
   'cast',
 ] as const;
@@ -836,10 +868,10 @@ function parseSceneNewHeader(cur: LineCursor): SceneBlock | null {
 /**
  * Parse ONE scene-block line into `block`. `seenScalars` tracks the
  * at-most-one scalar keywords (ground / sky / groundcolor / horizon
- * / sun) across the block: a repeat is a diagnostic and the FIRST
- * value stands. prop / cast lines append in authored order. All
- * semantic checks (known ids, duplicate ids, ranges, defaults) are
- * compilation law and deliberately absent here.
+ * / sun / weather) across the block: a repeat is a diagnostic and
+ * the FIRST value stands. prop / cast lines append in authored
+ * order. All semantic checks (known ids, duplicate ids, ranges,
+ * defaults) are compilation law and deliberately absent here.
  */
 function parseSceneBlockLine(
   cur: LineCursor,
@@ -903,6 +935,17 @@ function parseSceneBlockLine(
       if (duplicateScalar('sun')) return;
       seenScalars.add('sun');
       block.sun = { x, y, r, color, line };
+      return;
+    }
+    case 'weather': {
+      // Batch 25 (SPEC-WEATHER): the kind word is recorded
+      // verbatim; 'rain' / 'snow' validity is compilation law
+      // (compiler.ts R18), exactly like a prop kind.
+      const kind = cur.word('a weather kind');
+      cur.endOfLine('the weather line');
+      if (!cur.ok || kind === null || duplicateScalar('weather')) return;
+      seenScalars.add('weather');
+      block.weather = kind;
       return;
     }
     case 'prop': {
@@ -1204,9 +1247,14 @@ function parseFaceStatement(cur: LineCursor, base: StatementBase): DslStatement 
 
 /**
  * Parse a cut statement after `at <t>: cut` has been consumed
- * (Batch 20, SPEC-SCENES): `to <scene-name>` and nothing else. The
+ * (Batch 20, SPEC-SCENES): `to <scene-name> [fade <dur>]`. The
  * t > 0 / known-name / same-t-conflict law is compilation law
- * (compiler.ts R16); the parser only records the target name.
+ * (compiler.ts R16); the parser records the target name and the
+ * optional Batch-25 fade. The fade range (0 < fade <= 4,
+ * SPEC-WEATHER) is diagnosed HERE with the authored value — the
+ * same parser-side treatment as the jump / hold / say durations —
+ * and re-checked by the compiler (R18) for ASTs that did not come
+ * through this parser.
  */
 function parseCutStatement(
   cur: LineCursor,
@@ -1215,9 +1263,26 @@ function parseCutStatement(
 ): DslStatement | null {
   cur.keyword('to', `'to'`);
   const sceneName = cur.word('a scene name');
+  // Optional suffix: `fade <dur>` (Batch 25), at most once.
+  let fade: number | undefined;
+  if (!cur.done && cur.peek()?.text === 'fade') {
+    cur.keyword('fade', `'fade'`);
+    const fadeTok = cur.peek();
+    const f = cur.number('a fade duration in seconds');
+    if (f !== null && !(f > 0 && f <= 4)) {
+      cur.fail(
+        `cut fade duration must be more than 0 and at most 4 seconds ` +
+          `(got ${fadeTok?.text ?? '?'})`,
+        fadeTok,
+      );
+    }
+    if (f !== null) fade = f;
+  }
   cur.endOfLine('the cut statement');
   if (!cur.ok || t === null || sceneName === null) return null;
-  return { kind: 'cut', t, sceneName, line };
+  const stmt: CutStatement = { kind: 'cut', t, sceneName, line };
+  if (fade !== undefined) stmt.fade = fade;
+  return stmt;
 }
 
 function parseStatement(cur: LineCursor): DslStatement | null {

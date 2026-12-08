@@ -62,11 +62,32 @@
 //!       circle:  `<circle cx=".." cy=".." r=".." fill=".."/>`
 //!       polygon: `<polygon points="x,y x,y .." fill=".."/>`
 //!       path:    `<path d="M x y L x y .. Z" fill=".."/>`
+//!   * Weather (SPEC-WEATHER §1, Batch 25): when the ACTIVE
+//!     scene carries a `weather` kind, its elements
+//!     (`scene::weather_elements`, a pure function of (kind, t)
+//!     shared with the TS helper) paint in SCREEN space — after
+//!     the world group closes, before the fade overlay and the
+//!     caption — one element per line, in list order:
+//!       line:   `<line x1=".." y1=".." x2=".." y2=".."
+//!               stroke="#FFFFFF" stroke-width="3" opacity="0.35"/>`
+//!       circle: `<circle cx=".." cy=".." r=".."
+//!               fill="#FFFFFF" opacity="0.85"/>`
+//!     A weather-free scene emits nothing (no group, no marker),
+//!     so pre-Batch-25 frames stay byte-identical.
 //!   * Caption: when at least one dialogue line is active, the
 //!     players' pick — the LATEST-starting active line, ties to
 //!     the later line in story order (SPEC-DIALOGUE player law) —
 //!     rendered as the pinned rounded rect + centred text, with
 //!     the caption string `memberId: text` XML-escaped.
+//!   * Fade overlay (SPEC-WEATHER, Batch 25): when the story's
+//!     fade alpha at `t` ([`fade_alpha_at`]) is greater than 0,
+//!     ONE black full-stage rect paints in screen space AFTER
+//!     the weather group and BEFORE the caption group:
+//!     `<rect x="0" y="0" width="1080" height="1920"
+//!     fill="#000000" opacity="a"/>` with `a` formatted by the
+//!     canonical number law. At alpha 0 — every hard-cut story,
+//!     and every instant outside a fade window — NO element is
+//!     emitted, so pre-Batch-25 frames stay byte-identical.
 //!
 //! NUMBER FORMATTING (the canonical law, shared with the DSL
 //! canonical JSON): a value is pinned to 6 decimal places
@@ -79,8 +100,12 @@
 //! were run for this file (workspace law: CI is the only judge).
 
 use crate::character::{CharacterOutlines, CharacterSpec, Point};
-use crate::scene::{BackgroundShape, PlacedMember, SceneRig, StagePropPrimitive};
-use crate::story::{active_dialogue, sample_camera, sample_story, StorySpec};
+use crate::scene::{
+    weather_elements, BackgroundShape, PlacedMember, SceneRig, StagePropPrimitive, WeatherElement,
+};
+use crate::story::{
+    active_dialogue, active_scene, fade_alpha_at, sample_camera, sample_story, StorySpec,
+};
 
 // ---------------------------------------------------------------------------
 // Number formatting (canonical — see the header)
@@ -152,6 +177,48 @@ fn polygon_element(points: &[(f64, f64)], fill: &str) -> String {
         .map(|&(x, y)| format!("{},{}", fmt_num(x), fmt_num(y)))
         .collect();
     format!("<polygon points=\"{}\" fill=\"{}\"/>", pts.join(" "), fill)
+}
+
+/// The weather elements of the ACTIVE scene at `t`, in screen
+/// space (SPEC-WEATHER §1): one element per weather element, in
+/// `weather_elements` list order — rain streaks as `<line>`s
+/// (stroke #FFFFFF, width 3, opacity 0.35), snow flakes as
+/// `<circle>`s (fill #FFFFFF, opacity 0.85), the paint attributes
+/// the spec pins per kind. A weather-free active scene yields no
+/// elements at all, so its frames stay byte-identical to their
+/// pre-Batch-25 form.
+fn weather_svg_elements(story: &StorySpec, t: f64, out: &mut Vec<String>) {
+    // The field is evaluated at the story's CLAMPED sample time
+    // (the same time `sample_story` clamped to, so the field
+    // matches the frame) — the TS renderer's
+    // `clampStoryTime(story, t)`, spelled out here because
+    // story.rs's `clamp_t` is module-private. The clamped time
+    // also selects the active scene, exactly as the frame's
+    // sampled scene was selected.
+    let t = if t.is_nan() {
+        0.0
+    } else {
+        t.clamp(0.0, story.duration.max(0.0))
+    };
+    let weather = active_scene(story, t).weather;
+    for element in weather_elements(weather, t) {
+        match element {
+            WeatherElement::Line { x1, y1, x2, y2 } => out.push(format!(
+                "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" \
+                 stroke=\"#FFFFFF\" stroke-width=\"3\" opacity=\"0.35\"/>",
+                fmt_num(x1),
+                fmt_num(y1),
+                fmt_num(x2),
+                fmt_num(y2),
+            )),
+            WeatherElement::Circle { cx, cy, r } => out.push(format!(
+                "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#FFFFFF\" opacity=\"0.85\"/>",
+                fmt_num(cx),
+                fmt_num(cy),
+                fmt_num(r),
+            )),
+        }
+    }
 }
 
 /// One part outline as a closed path: `M` on the first point,
@@ -408,6 +475,27 @@ pub fn render_frame_svg(story: &StorySpec, t: f64) -> String {
         }
     }
     lines.push("</g>".to_string());
+
+    // Weather (screen space, outside the world group;
+    // SPEC-WEATHER §1): the active scene's weather elements at
+    // `t`, painted after the world group and before the fade
+    // overlay and the caption.
+    weather_svg_elements(story, t, &mut lines);
+
+    // Fade overlay (screen space, outside the world group;
+    // SPEC-WEATHER): a black full-stage rect at the story's
+    // fade alpha, painted after the weather group and before
+    // the caption. Emitted ONLY when the alpha is greater than
+    // 0, so hard-cut stories (alpha 0 everywhere) serialize
+    // byte-identically to their pre-Batch-25 frames.
+    let fade_alpha = fade_alpha_at(story, t);
+    if fade_alpha > 0.0 {
+        lines.push(format!(
+            "<rect x=\"0\" y=\"0\" width=\"1080\" height=\"1920\" \
+             fill=\"#000000\" opacity=\"{}\"/>",
+            fmt_num(fade_alpha),
+        ));
+    }
 
     // Caption (screen space, outside the world group): the
     // latest-starting active line wins; ties go to the later

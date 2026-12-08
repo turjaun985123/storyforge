@@ -81,6 +81,7 @@ fn first_meeting() -> SceneSpec {
             },
         ],
         props: None,
+        weather: None,
     }
 }
 

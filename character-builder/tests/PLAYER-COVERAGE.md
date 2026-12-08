@@ -22,9 +22,10 @@ Audit basis: full read-throughs of all four surfaces in Batch 21
 (story-viewer 1,627 lines; playground 2,518; export template
 1,299; agent-stories after its Batch-21 ports), plus the
 Batch 17–20 player-wiring batches. Updated in Batch 23 (props
-registry 9 → 15 kinds, presets 6 → 7 on all surfaces) and
+registry 9 → 15 kinds, presets 6 → 7 on all surfaces),
 Batch 24 (camera-follow row; story-viewer table completion
-closing O1's table gaps; F2 prop-duplicate fix).
+closing O1's table gaps; F2 prop-duplicate fix), and Batch 25
+(weather + fade-cuts rows — PARITY-WEATHER §9).
 
 ## Coverage table
 
@@ -41,12 +42,21 @@ closing O1's table gaps; F2 prop-duplicate fix).
 | Camera follow (Batch 24) | Implemented (playback — function-evaluation law; no compiler on this surface) | Implemented + compile **gated** (Batch 24: verb port + follow sampler; `the-follow` is a pinned INLINE corpus story) | Implemented + compile **gated** (Batch 24: verb port + follow sampler; `the-follow` is a pinned INLINE corpus story) | Implemented (playback — function-evaluation law) |
 | Props (15 kinds, back + front layers) | Implemented (15/15 — registry completed in Batch 23; duplicate-key drift removed in Batch 24, see F2) | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
 | Scenes / cuts (multi-scene stories) | Implemented | Implemented + compile **gated** | Implemented + compile **gated** | Implemented |
+| Weather (Batch 25 — `weather rain\|snow`, deterministic screen-space field) | Implemented (playback — `weatherElements` formulas + active-scene rule; no compiler on this surface) | Implemented + compile **gated** (Batch 25: `weather` block line port; `the-storm` + `snow-day` are pinned INLINE corpus stories) + playback (field drawn after the world group, before the fade overlay) | Implemented + compile **gated** (Batch 25: `weather` block line port; pinned INLINE corpus stories) + playback (same draw order) | Implemented (playback — same formulas, screen space after the world, before the fade overlay) |
+| Fade cuts (Batch 25 — `cut … fade <dur>`, fade-through-black) | Implemented (playback — `fadeAlphaAt` triangle law, black rect after weather, under captions) | Implemented + compile **gated** (Batch 25: fade suffix port; the-storm's `fade: 1.2` is byte-pinned by the INLINE corpus) + playback (same overlay law) | Implemented + compile **gated** (Batch 25: fade suffix port; pinned corpus) + playback (same overlay law) | Implemented (playback — same overlay law) |
 | Expressions (sampled faces) | Implemented (playback; named-expression resolution n/a — no compiler) | Implemented + compile **gated** (Batch 21 port) | Implemented + compile **gated** (Batch 21 port: verb, face track, head-group override) | Implemented (playback) |
 | yOff / jump | Implemented — **fixed in Batch 21** (was divergent, see F1) | Implemented + compile **gated** | Implemented (verb added in Batch 21) + compile **gated** | Implemented (playback of compiled yOff keys) |
 | Face mirroring (left-facing members) | Implemented | Implemented | Implemented (note N2) | Implemented |
 
 Notes:
 
+- **N3 (Batch 25 model surfaces):** the canonical model
+  compilers (TS `src/dsl/`, Rust `src/wgpu/dsl.rs`, the CLI)
+  are not columns of this table — their weather/fade compile
+  parity, the element fields, and the fade law are gated
+  directly by PARITY-WEATHER §§3–5 (the WEATHER CI job). The
+  weather/fade rows above cover the four player surfaces
+  against the same laws.
 - **N1 (story-viewer walk):** its `generateWalkKeys` stamps
   `facing` only on the first generated key, not on every key as
   the canonical generator does. Behaviourally equivalent on this

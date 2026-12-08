@@ -260,6 +260,19 @@
 //! starts-at-0 / first-cut-equals-`scene` / within-duration
 //! laws on a present list).
 //!
+//! FADE CUTS (Batch 25, SPEC-WEATHER): a [`SceneCut`] may carry
+//! a `fade` — the duration in seconds of a fade-through-black
+//! centred on the cut (absent = hard cut, the pre-Batch-25
+//! behaviour everywhere). The overlay alpha is a pure function
+//! of `t` ([`fade_alpha_at`]): for each cut with fade `f`,
+//! `a = 1 - |t - cut.t| / (f / 2)` when `|t - cut.t| < f / 2`,
+//! else 0; the story's alpha is the MAX over its cuts. A story
+//! whose cuts carry no fade has alpha 0 at every `t`, so its
+//! frames stay byte-identical. Only the RENDERING of the
+//! overlay (a black full-stage rect at that opacity) lives in
+//! the renderers; the field is OPTIONAL exactly like `face`:
+//! absent stays absent through a serde round-trip.
+//!
 //! No crates beyond `serde`. No local builds/tests were run for
 //! this file (workspace law: CI is the only judge).
 
@@ -447,7 +460,8 @@ impl DialogueLine {
 
 /// One scene cut (Batch 20, SPEC-SCENES): from time `t` on, the
 /// story's active scene is `scene`, until the next cut. Cuts are
-/// HARD — there is no transition between scenes. The first cut
+/// HARD by default — no transition — unless the cut carries a
+/// `fade` (Batch 25, SPEC-WEATHER; see the field). The first cut
 /// sits at `t = 0` and its scene equals the story's legacy
 /// `scene` field (see [`StorySpec::scenes`]). `t` is f64, like
 /// keyframe `t`: it is an authored time on the DSL's
@@ -459,6 +473,20 @@ pub struct SceneCut {
     pub t: f64,
     /// The scene that becomes active at `t`.
     pub scene: SceneSpec,
+    /// Fade-through-black duration in seconds, centred on the
+    /// cut (Batch 25, SPEC-WEATHER): when present, the renderers
+    /// overlay a black full-stage rect whose opacity follows
+    /// [`fade_alpha_at`] — 0 at `t - fade/2`, 1 exactly at `t`,
+    /// 0 again at `t + fade/2`. The authoring contract is
+    /// `0 < fade <= 4` (the DSL compiler enforces it as a
+    /// diagnostic; the model stays total — a non-positive or
+    /// non-finite value simply never raises the alpha).
+    /// `#[serde(default)]` + `skip_serializing_if`: pre-Batch-25
+    /// stories deserialize with `None` AND serialize back
+    /// WITHOUT the field, so every hard-cut story stays
+    /// byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<f64>,
 }
 
 /// StorySpec: a scene + time (spec) — the base scene, the total
@@ -789,6 +817,34 @@ pub fn active_scene(story: &StorySpec, t: f64) -> &SceneSpec {
 /// sampled rig carries in its `name` field.
 pub fn active_scene_name(story: &StorySpec, t: f64) -> &str {
     &active_scene(story, t).name
+}
+
+/// The fade-overlay opacity of `story` at time `t` (Batch 25,
+/// SPEC-WEATHER): for each scene cut carrying a `fade` of `f`
+/// seconds, the cut contributes `1 - |t - cut.t| / (f / 2)` when
+/// `|t - cut.t| < f / 2` and 0 otherwise — a triangle peaking at
+/// exactly 1 on the cut instant, centred on it. The story's
+/// alpha is the MAX over its cuts (overlapping fades never add
+/// past black). A story with no cuts, or no fade on any cut, is
+/// 0 at every `t` (the hard-cut regression law). `t` is clamped
+/// into `[0, duration]` exactly as for track sampling. The
+/// renderers paint a black full-stage rect at this opacity
+/// after the weather group and before the caption; the function
+/// is total — a non-positive or non-finite `fade` contributes 0,
+/// because `|t - cut.t| < f / 2` is then never true.
+pub fn fade_alpha_at(story: &StorySpec, t: f64) -> f64 {
+    let t = clamp_t(story, t);
+    let mut alpha = 0.0f64;
+    for cut in scene_cuts(story) {
+        if let Some(fade) = cut.fade {
+            let half = fade / 2.0;
+            let d = (t - cut.t).abs();
+            if d < half {
+                alpha = alpha.max(1.0 - d / half);
+            }
+        }
+    }
+    alpha
 }
 
 /// Sample one cast member's state at time `t` (clamped into

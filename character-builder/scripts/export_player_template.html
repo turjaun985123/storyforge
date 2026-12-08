@@ -53,6 +53,14 @@
   absolute-time, so a tracked member's state carries across a
   cut; a member absent from the active scene is not drawn.
   Stories without `scenes` play exactly as before.
+  SPEC-WEATHER (Batch 25): a scene may carry `weather` ('rain'
+  or 'snow'); its elements are a pure function of (kind, t) —
+  weatherElements below — and draw in SCREEN space after the
+  world, before the fade overlay and the caption bar. A cut may
+  carry `fade` (seconds); fadeAlphaAt gives the fade-through-
+  black overlay alpha at t (a triangle peaking at the cut), and
+  the overlay draws after the weather, before captions. Stories
+  without weather or fades play exactly as before.
   Visual review only; the parity contract lives in src/.
 -->
 <html lang="en">
@@ -121,7 +129,7 @@
     <input id="scrubber" type="range" min="0" max="0" step="0.01" value="0">
     <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
   </div>
-  <p class="caption">A single self-contained file: the compiled story is embedded below as canonical JSON and played by the compact renderer in this page — background, props, cast, captions and camera included. No network, no dependencies.</p>
+  <p class="caption">A single self-contained file: the compiled story is embedded below as canonical JSON and played by the compact renderer in this page — background, props, cast, weather, fade cuts, captions and camera included. No network, no dependencies.</p>
 </div>
 
 <script type="application/json" id="story-data">
@@ -1143,6 +1151,52 @@ function sampleCameraState(keys, t, followTarget) {
   return clampCentre({ x: lerp(ca.x, cb.x, e), y: lerp(ca.y, cb.y, e), zoom: lerp(ca.zoom, cb.zoom, e) });
 }
 
+// WEATHER (SPEC-WEATHER): the active scene's weather elements
+// at t — a pure function of (kind, t), no RNG state. Rain: 90
+// streaks, x = (i*173 + 41) mod 1080, y = ((i*389 + 97) mod
+// 1920 + floor(t*900)) mod 1920, segment (x, y) -> (x - 12,
+// y + 54), drawn #FFFFFF at opacity 0.35, width 3. Snow: 70
+// flakes, x = (i*149 + 23) mod 1080 + round(30*sin(t*0.9 + i)),
+// y = (i*271 + 53 + floor(t*140)) mod 1920, r = 3 + (i mod 4),
+// drawn #FFFFFF at opacity 0.85. Absent weather -> no elements.
+function weatherElements(weather, t) {
+  const elements = [];
+  if (weather === 'rain') {
+    const fall = Math.floor(t * 900);
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 173 + 41) % 1080;
+      const y = ((i * 389 + 97) % 1920 + fall) % 1920;
+      elements.push({ kind: 'line', x1: x, y1: y, x2: x - 12, y2: y + 54 });
+    }
+  } else if (weather === 'snow') {
+    const fall = Math.floor(t * 140);
+    for (let i = 0; i < 70; i++) {
+      elements.push({
+        kind: 'circle',
+        cx: ((i * 149 + 23) % 1080) + Math.round(30 * Math.sin(t * 0.9 + i)),
+        cy: ((i * 271 + 53) % 1920 + fall) % 1920,
+        r: 3 + (i % 4),
+      });
+    }
+  }
+  return elements;
+}
+
+// FADE CUTS (SPEC-WEATHER): a cut may carry `fade` (seconds,
+// 0 < fade <= 4; absent = hard cut). The overlay alpha at t is
+// the max over cuts of the triangle 1 - |t - cut.t| / (fade/2),
+// taken only when |t - cut.t| < fade/2 (else 0 for that cut).
+// A story with no faded cuts is 0 everywhere.
+function fadeAlphaAt(s, t) {
+  let alpha = 0;
+  for (const cut of s.scenes ?? []) {
+    if (!(cut.fade > 0)) continue;
+    const d = Math.abs(t - cut.t);
+    if (d < cut.fade / 2) alpha = Math.max(alpha, 1 - d / (cut.fade / 2));
+  }
+  return alpha;
+}
+
 // MULTI-SCENE (SPEC-SCENES, Batch 20): the active scene at t is
 // the last cut with cut.t <= t (cuts are sorted by t and start
 // at t = 0); without a `scenes` list the story's single `scene`
@@ -1207,7 +1261,14 @@ function sampleStoryFrame(t) {
     if (!keys && !member) return undefined;
     return { x: keys ? sampleTrack(keys, tc).x : member.x, groundY: scene.groundLineY };
   };
-  return { scene, sceneName: scene.name, cast, dialogue, camera: sampleCameraState(STORY.camera, tc, followTarget) };
+  return {
+    scene, sceneName: scene.name, cast, dialogue,
+    camera: sampleCameraState(STORY.camera, tc, followTarget),
+    // SPEC-WEATHER: the ACTIVE scene's weather elements and the
+    // story's fade overlay alpha, both sampled at the clamped t.
+    weatherElements: weatherElements(scene.weather, tc),
+    fadeAlpha: fadeAlphaAt(STORY, tc),
+  };
 }
 
 // =====================================================================
@@ -1324,6 +1385,45 @@ function drawMember(scene, member) {
     }
   }
 }
+// Weather (SPEC-WEATHER): SCREEN space — drawn after the world
+// (identity transform, stage coordinates cover the screen) and
+// before the fade overlay. Rain streaks are lines (#FFFFFF,
+// opacity 0.35, width 3); snow flakes are circles (#FFFFFF,
+// opacity 0.85).
+function drawWeather(elements) {
+  if (!elements || elements.length === 0) return;
+  ctx.save();
+  for (const el of elements) {
+    if (el.kind === 'line') {
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(el.x1, el.y1);
+      ctx.lineTo(el.x2, el.y2);
+      ctx.stroke();
+    } else if (el.kind === 'circle') {
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(el.cx, el.cy, el.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+// Fade overlay (SPEC-WEATHER): a black 1080 x 1920 rect at the
+// sampled alpha, after the weather and before the caption bar
+// (a DOM overlay, so it always paints after the canvas).
+function drawFade(alpha) {
+  if (!(alpha > 0)) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+}
 function renderFrame(t) {
   const frame = sampleStoryFrame(t);
   const scene = frame.scene; // SPEC-SCENES: the ACTIVE scene at t
@@ -1340,6 +1440,10 @@ function renderFrame(t) {
   for (const member of frame.cast) drawMember(scene, member);
   for (const p of (scene.props ?? []).filter((q) => (q.layer ?? 'back') === 'front')) drawProp(p);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // SPEC-WEATHER screen-space layers, in spec order: weather,
+  // then the fade overlay; the caption bar follows (DOM).
+  drawWeather(frame.weatherElements);
+  drawFade(frame.fadeAlpha);
   readout.textContent = `t = ${t.toFixed(2)} s / ${STORY.duration.toFixed(2)} s`;
   if (document.activeElement !== scrubber) scrubber.value = String(t);
   updateCaption(frame.dialogue);

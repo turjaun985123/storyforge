@@ -956,7 +956,10 @@ jobs:
       - name: Dump TS frames — the-follow (export_frames, for the the-follow-t3 frame, Batch 24)
         run: node scripts/export_frames.mjs examples/v08/the-follow.story frames-follow
 
-      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8 + the-lost-kite gust t = 12.5 / sad t = 23 / final t = 43 + kite-day t = 10.5 + the-follow t = 3, from the fps-8 grids)
+      - name: Dump TS frames — the-storm (export_frames, for the the-storm-t2 frame, Batch 25)
+        run: node scripts/export_frames.mjs examples/v09/the-storm.story frames-storm
+
+      - name: Stage TS pinned-time frames (homecoming t = 0, 3, 4.5, 7 + wave-talk t = 2 + the-news t = 3 + the-jump t = 2.5 + the-outing t = 8 + the-lost-kite gust t = 12.5 / sad t = 23 / final t = 43 + kite-day t = 10.5 + the-follow t = 3 + the-storm t = 2, from the fps-8 grids)
         run: |
           mkdir -p ts-svg
           cp frames-a/frame-0000.svg ts-svg/homecoming-t0.svg
@@ -972,6 +975,7 @@ jobs:
           cp frames-kite/frame-0344.svg ts-svg/the-lost-kite-final.svg
           cp frames-kiteday/frame-0084.svg ts-svg/kite-day-t10.5.svg
           cp frames-follow/frame-0024.svg ts-svg/the-follow-t3.svg
+          cp frames-storm/frame-0016.svg ts-svg/the-storm-t2.svg
 
       - name: Cargo check (Rust render mirror)
         working-directory: character-builder/rust
@@ -999,6 +1003,8 @@ jobs:
           cargo run --quiet --bin dump_svg -- ../examples/v07/kite-day.story ../render-times-kiteday.txt '../rust-svg-a/kite-day-t{t}.svg'
           printf '3' > ../render-times-follow.txt
           cargo run --quiet --bin dump_svg -- ../examples/v08/the-follow.story ../render-times-follow.txt '../rust-svg-a/the-follow-t{t}.svg'
+          printf '2' > ../render-times-storm.txt
+          cargo run --quiet --bin dump_svg -- ../examples/v09/the-storm.story ../render-times-storm.txt '../rust-svg-a/the-storm-t{t}.svg'
 
       - name: Dump Rust frames (run 2 — determinism)
         working-directory: character-builder/rust
@@ -1014,6 +1020,7 @@ jobs:
           cp ../rust-svg-b/kite-t43.svg ../rust-svg-b/the-lost-kite-final.svg
           cargo run --quiet --bin dump_svg -- ../examples/v07/kite-day.story ../render-times-kiteday.txt '../rust-svg-b/kite-day-t{t}.svg'
           cargo run --quiet --bin dump_svg -- ../examples/v08/the-follow.story ../render-times-follow.txt '../rust-svg-b/the-follow-t{t}.svg'
+          cargo run --quiet --bin dump_svg -- ../examples/v09/the-storm.story ../render-times-storm.txt '../rust-svg-b/the-storm-t{t}.svg'
           diff -r ../rust-svg-a ../rust-svg-b
           echo 'render: Rust renderer determinism OK (two runs byte-identical)'
 
@@ -1085,6 +1092,7 @@ jobs:
             character-builder/frames-kite/manifest.json
             character-builder/frames-kiteday/manifest.json
             character-builder/frames-follow/manifest.json
+            character-builder/frames-storm/manifest.json
             character-builder/cli-render.json
           if-no-files-found: ignore
 
@@ -1413,10 +1421,10 @@ jobs:
       - name: Build TS modules for the canonical harness (Batch 22 — the episode corpus's DERIVE-IN-CI cells resolve their canonical expectation through scripts/compile_story.mjs, which needs .build)
         run: npx tsc -p tsconfig.build.json
 
-      - name: Generate INLINE gate inputs (5 canonical scripts + 5 episode scripts + kite-day + 2 error scripts, verbatim from fixtures)
+      - name: Generate INLINE gate inputs (7 canonical scripts + 5 episode scripts + kite-day + 2 error scripts, verbatim from fixtures)
         run: python3 scripts/compare_inline.py --gen inline-inputs
 
-      - name: Parity comparator (extraction harnesses — 2 pages x 11 stories; 5 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories + kite-day DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
+      - name: Parity comparator (extraction harnesses — 2 pages x 13 stories; 7 canonical vs fixture expectedStory, showcase vs episode expectedStory, 4 author stories + kite-day DERIVE-IN-CI vs canonical harness, determinism, 2 error verdicts per page)
         # The comparator output is captured to a file for the artifact
         # WITHOUT a pipe: a `| tee` here masked the comparator's exit
         # code in the batch's first run (failures printed, step green).
@@ -1607,4 +1615,90 @@ jobs:
             character-builder/cli-camera-follow.json
             character-builder/ts-camera-follow-samples.json
             character-builder/rust-camera-follow-samples.json
+          if-no-files-found: ignore
+
+  weather-parity:
+    name: WEATHER — compile parity (canonical JSON incl. weather + fade) + weather elements (rain 90 / snow 70, exact) + fade samples + story samples + round-trip + error cases (completion pin) + CLI gate
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the dumpers
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Generate WEATHER gate inputs (the-storm, snow-day, 3 error cases, probe spec)
+        run: python3 scripts/compare_weather.py --fixtures tests/fixtures/weather-golden.json --gen weather-inputs
+
+      - name: Dump TS DSL compilations
+        run: node scripts/dump_dsl.mjs weather-inputs > ts-weather-compile.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../weather-inputs > ../rust-weather-compile.json
+
+      - name: Dump TS weather (elements + fade + samples, run 1)
+        run: node scripts/dump_weather.mjs weather-inputs/the-storm.story weather-inputs/spec.txt > ts-weather.json
+
+      - name: Dump TS weather (run 2 — determinism)
+        run: |
+          node scripts/dump_weather.mjs weather-inputs/the-storm.story weather-inputs/spec.txt > ts-weather-2.json
+          cmp ts-weather.json ts-weather-2.json
+          echo 'weather: TS weatherElements + fadeAlphaAt determinism OK (two runs byte-identical)'
+
+      - name: Dump Rust weather (elements + fade + samples, run 1)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_weather -- ../weather-inputs/the-storm.story ../weather-inputs/spec.txt > ../rust-weather.json
+
+      - name: Dump Rust weather (run 2 — determinism)
+        working-directory: character-builder/rust
+        run: |
+          cargo run --quiet --bin dump_weather -- ../weather-inputs/the-storm.story ../weather-inputs/spec.txt > ../rust-weather-2.json
+          cmp ../rust-weather.json ../rust-weather-2.json
+          echo 'weather: Rust weather_elements + fade_alpha_at determinism OK (two runs byte-identical)'
+
+      - name: CLI gate — happy paths (the-storm + snow-day)
+        run: |
+          node scripts/compile_story.mjs weather-inputs/the-storm.story > cli-weather-storm.json
+          node scripts/compile_story.mjs weather-inputs/snow-day.story > cli-weather-snow.json
+
+      - name: Round-trip + validation gate (the-storm + snow-day validate + round-trip with weather/fade intact; the-outing round-trips weather-free and fade-free)
+        run: node scripts/check_weather_roundtrip.mjs
+
+      - name: Parity comparator (compile + elements + fade + sampling + error cases, TS vs Rust vs golden fixture)
+        run: python3 scripts/compare_weather.py --fixtures tests/fixtures/weather-golden.json --expressions-fixtures tests/fixtures/expressions-golden.json --ts ts-weather-compile.json --rust rust-weather-compile.json --cli-storm cli-weather-storm.json --cli-snow cli-weather-snow.json --ts-weather ts-weather.json --rust-weather rust-weather.json
+
+      - name: Upload weather artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weather-parity
+          path: |
+            character-builder/ts-weather-compile.json
+            character-builder/rust-weather-compile.json
+            character-builder/cli-weather-storm.json
+            character-builder/cli-weather-snow.json
+            character-builder/ts-weather.json
+            character-builder/rust-weather.json
           if-no-files-found: ignore

@@ -204,6 +204,10 @@ export function assembleScene(spec: SceneSpec): SceneRig {
       ...cast.map((member) => member.id),
       ...frontProps.map((p) => `prop:${p.id}`),
     ],
+    // Weather (SPEC-WEATHER §1) is copied through untouched: the
+    // rig carries the spec's kind (absent stays absent); the
+    // elements themselves are derived per-frame from (kind, t).
+    ...(spec.weather !== undefined ? { weather: spec.weather } : {}),
   };
 }
 

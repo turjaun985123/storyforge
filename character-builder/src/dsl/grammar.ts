@@ -31,9 +31,9 @@
  *     groundcolor <#hex>                       DSL_SCENE_BLOCK_LINES
  *     horizon <y>                              below) — mixing forms is
  *     sun <x> <y> <r> <#hex>                   an error; the first
+ *     weather <kind>                           selection opens the story
  *     prop <kind> as <id> at <x> <y> [scale <s>] [front]
  *     cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
- *                                             selection opens the story
  *   at <t>: <member> pose <pose-id> [in <dur>] [smooth] [facing <dir>]
  *   at <t>: <member> move to <x> over <dur> [smooth]
  *   at <t>: <member> walk to <x> over <dur> cycles <n> [facing <dir>]
@@ -50,7 +50,7 @@
  *   at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]
  *   at <t>: camera reset
  *   at <t>: camera follow <member> [zoom <z>] [smooth]
- *   at <t>: cut to <scene-name>
+ *   at <t>: cut to <scene-name> [fade <dur>]
  *
  * Batch 15 additions (SPEC-PROPS, additive): a story selects its scene
  * EITHER with the v0.1 `scene <example-scene-id>` line OR with a
@@ -96,6 +96,19 @@
  * The followed name is a cast member id, NOT a subject: the statement
  * still has no acting member of its own. Follow ends when any other
  * camera statement lands (set / move / reset write static keys).
+ *
+ * Batch 25 additions (SPEC-WEATHER, additive): a scene-block scalar
+ * line `weather <kind>` (at most one per block) sets the scene's
+ * weather — the legal kinds are 'rain' and 'snow' (an unknown kind
+ * is the compiler's `dsl.unknownWeather`, R18; the field is absent
+ * = no weather, and the built-in example scenes stay weather-free
+ * because the line exists only in scene blocks). And the cut
+ * statement gains an optional `fade <dur>` suffix: the compiled
+ * SceneCut carries `fade` and the drawn frame fades through black
+ * around the cut instant (triangle alpha law in the story model);
+ * 0 < fade <= 4, diagnosed by the parser with the authored value
+ * and re-checked by the compiler (R18). Scripts without either
+ * addition compile byte-identically.
  *
  * Batch 14 additions (SPEC-CAMERA, additive): camera statements have NO
  * member — the literal word `camera` sits in the member position as the
@@ -320,6 +333,19 @@ export const DSL_SCENE_BLOCK_LINES: readonly DslSceneLinePattern[] = [
       { name: 'r', kind: 'number' },
       { name: 'colour', kind: 'color' },
     ],
+  },
+  {
+    keyword: 'weather',
+    occurrence: 'at-most-one',
+    syntax: 'weather <kind>',
+    summary:
+      "The scene's weather (Batch 25, SPEC-WEATHER): 'rain' or " +
+      "'snow' — a deterministic screen-space particle field derived " +
+      'from (kind, t), drawn over the world and under the captions. ' +
+      'Absent = no weather. An unknown kind is a compile error ' +
+      "(compiler.ts R18, `dsl.unknownWeather`). Custom scenes only: " +
+      'the example-scene form has no scene block to hold the line.',
+    args: [{ name: 'kind', kind: 'name' }],
   },
   {
     keyword: 'prop',
@@ -696,7 +722,7 @@ export const DSL_AT_CUT_PREFIX: readonly DslArgPattern[] = [
 export const DSL_STORY_VERBS: readonly DslVerbPattern[] = [
   {
     verb: 'cut',
-    syntax: 'cut to <scene-name>',
+    syntax: 'cut to <scene-name> [fade <dur>]',
     summary:
       'Hard cut: at t the story switches to the named scene (one of ' +
       "the script's scene selections). t must be > 0 — the first " +
@@ -704,10 +730,18 @@ export const DSL_STORY_VERBS: readonly DslVerbPattern[] = [
       'defined scene; two cuts may not share a t. Cutting to the ' +
       'currently active scene is legal (a re-cut). Member tracks are ' +
       'global and absolute-time, so member state carries across the ' +
-      'cut unchanged.',
+      'cut unchanged. Batch 25 (SPEC-WEATHER): the optional ' +
+      '`fade <dur>` suffix writes `fade` onto the compiled SceneCut ' +
+      '— the drawn frame then fades through black around the cut ' +
+      'instant (fully black exactly at t, clear fade/2 either side), ' +
+      'while the scene switch itself stays an instant step at t. ' +
+      '0 < fade <= 4; without the suffix the cut is a plain hard cut ' +
+      'and no `fade` field is emitted.',
     args: [
       { name: 'to', kind: 'keyword', literal: 'to' },
       { name: 'scene', kind: 'name' },
+      { name: 'fade', kind: 'keyword', literal: 'fade', optional: true },
+      { name: 'seconds', kind: 'number', optional: true },
     ],
   },
 ];

@@ -24,8 +24,32 @@
  *     ...world: background, back props, cast, front props,
  *        in the frame's drawOrder, entry by entry...
  *   </g>
+ *   ...weather (screen space, SPEC-WEATHER §1)...
+ *   ...fade overlay (screen space, SPEC-WEATHER §2)...
  *   ...caption (screen space, outside the world group)...
  *   </svg>
+ *
+ * Weather law (SPEC-WEATHER §1): when the frame's scene carries
+ * weather, its elements — scene/weather's weatherElements for the
+ * frame's kind at the CLAMPED sample time (the frame is assembled
+ * from the active scene, so the frame's `weather` IS the active
+ * scene's kind) — are emitted AFTER the world group closes and
+ * BEFORE the fade overlay and the caption: weather covers the
+ * camera view, black and captions paint over it. Rain streaks
+ * serialise as <line> with the fixed paint stroke #FFFFFF,
+ * stroke-width 3, opacity 0.35; snow flakes as <circle> with
+ * fill #FFFFFF, opacity 0.85. No weather -> no elements at all,
+ * so pre-weather frames stay byte-identical.
+ *
+ * Fade law (SPEC-WEATHER §2): a scene cut may carry a fade
+ * duration; the frame then passes through black around the cut.
+ * The overlay is a single full-stage black rect whose opacity is
+ * story/sample's fadeAlphaAt(story, t) — the triangle law, max
+ * over cuts — emitted AFTER the weather group and BEFORE the
+ * caption group, so a caption stays readable over the black. When
+ * the alpha is 0 (no faded cut near t — including every hard-cut
+ * story) NO overlay element is emitted at all, so pre-fade frames
+ * stay byte-identical.
  *
  * Paint order law: the frame's SceneRig.drawOrder is iterated
  * literally — 'background' paints the rig's background shapes in
@@ -73,7 +97,17 @@ import type {
   PlacedProp,
   SceneShape,
 } from '../scene/types';
-import { sampleStory } from '../story/sample';
+import {
+  RAIN_OPACITY,
+  RAIN_STROKE,
+  RAIN_STROKE_WIDTH,
+  SNOW_FILL,
+  SNOW_OPACITY,
+  weatherElements,
+} from '../scene/weather';
+import type { WeatherElement } from '../scene/weather';
+import { clampStoryTime, fadeAlphaAt, sampleStory } from '../story/sample';
+import type { StoryFrame } from '../story/sample';
 import type { DialogueLine, StorySpec } from '../story/types';
 
 // ---------------------------------------------------------------------------
@@ -217,6 +251,59 @@ function captionElements(dialogue: DialogueLine[]): string[] {
   ];
 }
 
+/**
+ * One weather element (SPEC-WEATHER §1): a rain streak serialises
+ * as a <line> with the fixed rain paint (stroke #FFFFFF,
+ * stroke-width 3, opacity 0.35); a snow flake as a <circle> with
+ * the fixed snow paint (fill #FFFFFF, opacity 0.85). Coordinates
+ * pass through fmt() like every other number.
+ */
+function weatherElement(element: WeatherElement): string {
+  if (element.kind === 'line') {
+    return (
+      `<line x1="${fmt(element.x1)}" y1="${fmt(element.y1)}" ` +
+      `x2="${fmt(element.x2)}" y2="${fmt(element.y2)}" stroke="${RAIN_STROKE}" ` +
+      `stroke-width="${fmt(RAIN_STROKE_WIDTH)}" opacity="${fmt(RAIN_OPACITY)}"/>`
+    );
+  }
+  return (
+    `<circle cx="${fmt(element.cx)}" cy="${fmt(element.cy)}" ` +
+    `r="${fmt(element.r)}" fill="${SNOW_FILL}" opacity="${fmt(SNOW_OPACITY)}"/>`
+  );
+}
+
+/**
+ * The weather group for the frame: the elements of the frame's
+ * weather kind at the story's CLAMPED sample time (the same time
+ * sampleStory clamped to, so the field matches the frame), in
+ * field order. Screen-space: emitted after the world group,
+ * before the fade overlay and the caption group. [] when the
+ * active scene carries no weather.
+ */
+function weatherGroupElements(story: StorySpec, frame: StoryFrame, t: number): string[] {
+  return weatherElements(frame.weather, clampStoryTime(story, t)).map(weatherElement);
+}
+
+/**
+ * The fade-through-black overlay element for the frame, or []
+ * when the overlay alpha is 0 (SPEC-WEATHER §2: the element is
+ * omitted entirely at alpha 0 — never emitted with opacity="0").
+ * The rect covers the whole stage in screen space: emitted after
+ * the world group and the weather group, before the caption
+ * group. Its opacity passes through fmt() like every other
+ * number, so the SVG byte and the alpha's canonical JSON twin
+ * spell identically.
+ */
+function fadeOverlayElements(story: StorySpec, t: number): string[] {
+  const alpha = fadeAlphaAt(story, t);
+  if (alpha === 0) {
+    return [];
+  }
+  return [
+    `<rect x="0" y="0" width="1080" height="1920" fill="#000000" opacity="${fmt(alpha)}"/>`,
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // The renderer
 // ---------------------------------------------------------------------------
@@ -272,6 +359,12 @@ export function renderFrameSvg(story: StorySpec, t: number): string {
     `<g transform="translate(540 960) scale(${fmt(cam.zoom)}) translate(-${fmt(cam.x)} -${fmt(cam.y)})">`,
     ...world,
     '</g>',
+    // Screen-space paint order (SPEC-WEATHER): the weather group
+    // (§1) paints here, immediately after the world group; then
+    // the fade overlay (§2); then the caption group — captions
+    // stay on top of both weather and black.
+    ...weatherGroupElements(story, frame, t),
+    ...fadeOverlayElements(story, t),
     ...captionElements(frame.dialogue),
     '</svg>',
   ];

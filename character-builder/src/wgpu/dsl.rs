@@ -41,6 +41,7 @@
 //! groundcolor <#hex>                  default #8ED081
 //! horizon <y>                         default: the ground line
 //! sun <x> <y> <r> <#hex>              at most one
+//! weather rain|snow                   at most one
 //! prop <kind> as <id> at <x> <y> [scale <s>] [front]
 //! cast <preset-id> as <member> at <x> [pose <pose-id>] [facing <dir>]
 //!
@@ -61,7 +62,7 @@
 //! at <t>: camera reset
 //! at <t>: camera follow <member> [zoom <z>] [smooth]
 //!
-//! at <t>: cut to <scene-name>
+//! at <t>: cut to <scene-name> [fade <dur>]
 //! ```
 //!
 //! v0.2 (SPEC-DSL-V02) adds the `pose ... in <dur>` transition
@@ -118,6 +119,14 @@
 //! likewise additive: a script with no `camera follow`
 //! compiles byte-identically to before — its camera keys
 //! gain NO `follow` field.
+//!
+//! The WEATHER batch (SPEC-WEATHER, Batch 25) adds the
+//! `weather` scene-block line and the `fade` suffix on
+//! `cut` — rule 23 below. It is likewise additive: a scene
+//! block with no `weather` line builds a scene whose
+//! `weather` field stays absent, and a cut with no `fade`
+//! stays a hard cut whose `SceneCut.fade` stays absent —
+//! pre-Batch-25 scripts compile byte-identically.
 //!
 //! COMPILATION RULES AS IMPLEMENTED (numbered; the story golden
 //! fixture — `tests/fixtures/story-golden.json`, the-wave — is
@@ -347,7 +356,8 @@
 //! 18. CUSTOM SCENES (PROPS batch, SPEC-PROPS). `scene new
 //!     <name>` opens a scene block instead of naming an example
 //!     scene: the lines `ground`, `sky`, `groundcolor`,
-//!     `horizon`, `sun`, `prop`, and `cast` — in any order —
+//!     `horizon`, `sun`, `weather` (Batch 25, rule 23),
+//!     `prop`, and `cast` — in any order —
 //!     build the [`SceneSpec`] directly, and every one of them
 //!     must precede the first `at` (a block line after an `at`,
 //!     or before the `scene new` line, is a diagnostic). Block
@@ -557,6 +567,39 @@
 //!     an existing key's follow. Follow keys otherwise behave
 //!     exactly like camera keys: sorted by t at emission, and
 //!     the absent-`camera` law is unchanged.
+//! 23. WEATHER + FADE CUTS (Batch 25, SPEC-WEATHER).
+//!     WEATHER. `weather rain` / `weather snow` is a
+//!     scene-block line (the eighth, beside rule 18's seven):
+//!     it sets the built scene's `weather` field
+//!     (`scene::WeatherKind`). At most one per block — a
+//!     second is a duplicate diagnostic naming the first
+//!     line, and the first wins, exactly like the other
+//!     block slots. The parser records the value verbatim;
+//!     its existence is compilation law here — an unknown
+//!     value is a diagnostic listing the known kinds, like
+//!     an unknown prop kind (rule 18). A block with no
+//!     `weather` line builds a scene with `weather` ABSENT,
+//!     and the example scenes author none (the scene model's
+//!     law: only custom scenes carry weather in v1). Which
+//!     elements the weather draws at a given instant is the
+//!     scene model's pure function
+//!     (`scene::weather_elements`), never the compiler's
+//!     concern. FADE. `cut to <name> fade <dur>` carries the
+//!     duration onto the emitted `SceneCut.fade`; a cut
+//!     without the suffix keeps `fade` absent — a hard cut,
+//!     byte-identical to before this batch. The duration is
+//!     validated as the cut's FINAL acceptance check (after
+//!     rule 21's time-range, t == 0, unknown-scene, and
+//!     same-t conflict checks, in that order): it must
+//!     satisfy 0 < fade <= 4 (SPEC-WEATHER's authoring
+//!     contract, which the story model deliberately leaves
+//!     to this compiler), else the cut is dropped with a
+//!     diagnostic. No span check applies: the fade triangle
+//!     is centred on the cut and simply clips at the
+//!     story's edges — the overlay alpha is derived view
+//!     state (`story::fade_alpha_at`), never compiled data
+//!     beyond the duration itself. The opening entry of the
+//!     `scenes` list (t = 0) never carries a fade.
 //! NUMERICS: times and values are parsed as f64 (the story
 //! model's own precision); non-finite or unparseable numbers are
 //! diagnostics. Key-time equality for merging is exact f64
@@ -574,7 +617,7 @@ use crate::expressions::{expression_face, EXPRESSION_IDS};
 use crate::head::FaceSpec;
 use crate::scene::{
     resolve_pose, resolve_preset, BackgroundSpec, CastMember, CharacterRef, Facing, PoseRefOwned,
-    PropKind, PropLayer, PropPlacement, SceneSpec, StageSpec, SunSpec,
+    PropKind, PropLayer, PropPlacement, SceneSpec, StageSpec, SunSpec, WeatherKind,
 };
 use crate::story::{
     generate_walk_keys, CameraKey, DialogueLine, Ease, Keyframe, MemberTrack, SceneCut, StorySpec,
@@ -635,6 +678,7 @@ pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
                 },
             ],
             props: None,
+            weather: None,
         }),
         // worker-at-dawn — the broad worker mid-step in warm
         // morning light. Horizon: sky #FFE3B3 over ground
@@ -661,6 +705,7 @@ pub fn resolve_example_scene(id: &str) -> Option<SceneSpec> {
                 facing: None,
             }],
             props: None,
+            weather: None,
         }),
         _ => None,
     }
@@ -770,8 +815,13 @@ enum Action {
     /// `cut` sits in the member position as the statement's
     /// subject, like `camera` (rule 17). The target scene name
     /// is recorded verbatim; its existence is compilation law.
+    /// WEATHER batch (rule 23): the optional `fade <dur>`
+    /// suffix rides along as `fade` — the fade-through-black
+    /// duration in seconds, `None` when unauthored (a hard
+    /// cut). Its range validation is compilation law.
     Cut {
         scene_name: String,
+        fade: Option<f64>,
     },
 }
 
@@ -793,6 +843,10 @@ enum Stmt {
     BlockHorizon { line: usize, y: f64 },
     /// Scene-block lines (rule 18): `sun <x> <y> <r> <#hex>`.
     BlockSun { line: usize, x: f64, y: f64, r: f64, colour: String },
+    /// Scene-block lines (rule 23): `weather rain|snow` —
+    /// the value is recorded verbatim; its existence is
+    /// compilation law (the semantic phase, like prop kinds).
+    BlockWeather { line: usize, kind: String },
     /// Scene-block lines (rule 18):
     /// `prop <kind> as <id> at <x> <y> [scale <s>] [front]`.
     BlockProp {
@@ -829,13 +883,14 @@ fn stmt_line(stmt: &Stmt) -> usize {
         | Stmt::BlockGroundColour { line, .. }
         | Stmt::BlockHorizon { line, .. }
         | Stmt::BlockSun { line, .. }
+        | Stmt::BlockWeather { line, .. }
         | Stmt::BlockProp { line, .. }
         | Stmt::BlockCast { line, .. }
         | Stmt::At { line, .. } => *line,
     }
 }
 
-/// True for the seven scene-block line kinds (rule 18).
+/// True for the eight scene-block line kinds (rules 18 + 23).
 fn is_block_stmt(stmt: &Stmt) -> bool {
     matches!(
         stmt,
@@ -844,6 +899,7 @@ fn is_block_stmt(stmt: &Stmt) -> bool {
             | Stmt::BlockGroundColour { .. }
             | Stmt::BlockHorizon { .. }
             | Stmt::BlockSun { .. }
+            | Stmt::BlockWeather { .. }
             | Stmt::BlockProp { .. }
             | Stmt::BlockCast { .. }
     )
@@ -857,6 +913,7 @@ fn block_stmt_keyword(stmt: &Stmt) -> &'static str {
         Stmt::BlockGroundColour { .. } => "groundcolor",
         Stmt::BlockHorizon { .. } => "horizon",
         Stmt::BlockSun { .. } => "sun",
+        Stmt::BlockWeather { .. } => "weather",
         Stmt::BlockProp { .. } => "prop",
         Stmt::BlockCast { .. } => "cast",
         _ => "statement",
@@ -891,6 +948,16 @@ fn parse_prop_kind(id: &str) -> Option<PropKind> {
         "flower" => Some(PropKind::Flower),
         "umbrella" => Some(PropKind::Umbrella),
         "watering-can" => Some(PropKind::WateringCan),
+        _ => None,
+    }
+}
+
+/// Resolve a `weather` value to the scene model's
+/// [`WeatherKind`] (rule 23), or `None` when unknown.
+fn parse_weather_kind(id: &str) -> Option<WeatherKind> {
+    match id {
+        "rain" => Some(WeatherKind::Rain),
+        "snow" => Some(WeatherKind::Snow),
         _ => None,
     }
 }
@@ -1200,6 +1267,18 @@ fn parse_script(script: &str) -> (Vec<Stmt>, Vec<String>) {
                         "line {line}: malformed 'sun' statement (expected 'sun <x> <y> <r> <#hex>' with finite numbers and a #RRGGBB colour)"
                     )),
                 }
+            }
+            "weather" => {
+                if toks.len() != 2 {
+                    errors.push(format!(
+                        "line {line}: malformed 'weather' statement (expected 'weather rain' or 'weather snow')"
+                    ));
+                    continue;
+                }
+                stmts.push(Stmt::BlockWeather {
+                    line,
+                    kind: toks[1].text().to_string(),
+                });
             }
             "prop" => {
                 if let Some(stmt) = parse_block_prop(&toks, line, &mut errors) {
@@ -1630,9 +1709,11 @@ fn parse_face(
 
 /// The action of a cut statement (rule 21), parsed when the
 /// member slot holds the reserved word `cut`: exactly
-/// `to <scene-name>` — one target name and nothing else. The
-/// name's existence, the t > 0 law, and the same-t conflict
-/// law are semantic and live in the compilation phase.
+/// `to <scene-name>`, plus the WEATHER batch's optional
+/// `fade <dur>` suffix (rule 23) — a target name, then the
+/// suffix, and nothing else. The name's existence, the
+/// t > 0 law, the same-t conflict law, and the fade's
+/// range are semantic and live in the compilation phase.
 fn parse_cut_action(
     verb: &str,
     rest: &[Tok],
@@ -1641,14 +1722,34 @@ fn parse_cut_action(
 ) -> Option<Action> {
     match verb {
         "to" => {
-            if rest.len() != 1 {
+            if rest.is_empty() || rest.len() == 2 || rest.len() > 3 {
                 errors.push(format!(
-                    "line {line}: malformed 'cut' statement (expected 'cut to <scene-name>')"
+                    "line {line}: malformed 'cut' statement (expected 'cut to <scene-name> [fade <dur>]')"
                 ));
                 return None;
             }
+            let mut fade: Option<f64> = None;
+            if rest.len() == 3 {
+                if rest[1].text() != "fade" {
+                    errors.push(format!(
+                        "line {line}: malformed 'cut' statement (expected 'cut to <scene-name> [fade <dur>]')"
+                    ));
+                    return None;
+                }
+                match parse_num(rest[2].text()) {
+                    Some(dur) => fade = Some(dur),
+                    None => {
+                        errors.push(format!(
+                            "line {line}: invalid fade duration '{}' (expected a finite number)",
+                            rest[2].text()
+                        ));
+                        return None;
+                    }
+                }
+            }
             Some(Action::Cut {
                 scene_name: rest[0].text().to_string(),
+                fade,
             })
         }
         other => {
@@ -2406,10 +2507,14 @@ fn blank_camera_key(t: f64) -> CameraKey {
 /// (file order — the compiler's tracked-state doctrine), so a
 /// cut authored later in the file is not seen here even when
 /// its t is earlier.
-fn active_ground_y(opening: &SceneSpec, cuts: &[(f64, usize, SceneSpec)], t: f64) -> f64 {
+fn active_ground_y(
+    opening: &SceneSpec,
+    cuts: &[(f64, usize, SceneSpec, Option<f64>)],
+    t: f64,
+) -> f64 {
     let mut ground = opening.ground_line_y;
     let mut best_t = f64::NEG_INFINITY;
-    for (ct, _, cut_scene) in cuts {
+    for (ct, _, cut_scene, _) in cuts {
         if *ct <= t && *ct > best_t {
             best_t = *ct;
             ground = cut_scene.ground_line_y;
@@ -2426,7 +2531,7 @@ fn active_ground_y(opening: &SceneSpec, cuts: &[(f64, usize, SceneSpec)], t: f64
 fn follow_nominal(
     work: &HashMap<String, MemberWork>,
     opening: &SceneSpec,
-    cuts: &[(f64, usize, SceneSpec)],
+    cuts: &[(f64, usize, SceneSpec, Option<f64>)],
     member: &str,
     t: f64,
 ) -> (f64, f64) {
@@ -2694,6 +2799,7 @@ fn build_custom_scene(
     let mut ground_colour: Option<(usize, String)> = None;
     let mut horizon: Option<(usize, f64)> = None;
     let mut sun: Option<(usize, SunSpec)> = None;
+    let mut weather: Option<(usize, WeatherKind)> = None;
     let mut props: Vec<PropPlacement> = Vec::new();
     let mut cast: Vec<CastMember> = Vec::new();
 
@@ -2772,6 +2878,27 @@ fn build_custom_scene(
                             colour: colour.clone(),
                         },
                     ));
+                }
+            }
+            Stmt::BlockWeather { kind, .. } => {
+                if let Some((first, _)) = weather {
+                    errors.push(format!(
+                        "line {line}: duplicate 'weather' statement (already set on line {first})"
+                    ));
+                } else {
+                    match parse_weather_kind(kind) {
+                        Some(k) => weather = Some((line, k)),
+                        // Batch 25 completion pin (PARITY-WEATHER
+                        // section 3.1): the TS compiler checks the
+                        // kind in buildCustomScene and reports at
+                        // the BLOCK HEADER line with the scene
+                        // named — this mirror reports identically
+                        // (message + line), using this function's
+                        // `scene_line` / `name`.
+                        None => errors.push(format!(
+                            "line {scene_line}: unknown weather '{kind}' in scene '{name}' (known: rain, snow)"
+                        )),
+                    }
                 }
             }
             Stmt::BlockProp {
@@ -2926,6 +3053,7 @@ fn build_custom_scene(
         } else {
             Some(props)
         },
+        weather: weather.map(|(_, k)| k),
     }
 }
 
@@ -3157,6 +3285,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 },
                 cast: Vec::new(),
                 props: None,
+                weather: None,
             });
         } else if custom {
             // Orphan block lines before the first header join
@@ -3204,6 +3333,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                         },
                         cast: Vec::new(),
                         props: None,
+                        weather: None,
                     });
                 }
             }
@@ -3311,8 +3441,10 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
     let mut dialogue: Vec<(usize, DialogueLine)> = Vec::new();
 
     // Scene cuts (rule 21), collected in file order as
-    // (t, line, target scene); sorted by t at finalisation.
-    let mut cuts: Vec<(f64, usize, SceneSpec)> = Vec::new();
+    // (t, line, target scene, fade); sorted by t at
+    // finalisation. The fade (rule 23) is `None` for a
+    // hard cut.
+    let mut cuts: Vec<(f64, usize, SceneSpec, Option<f64>)> = Vec::new();
 
     // Camera track (rule 17): keys under construction, plus the
     // tracked current frame (file order), seeded at the static
@@ -3353,7 +3485,7 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 continue;
             }
             match action {
-                Action::Cut { scene_name } => {
+                Action::Cut { scene_name, fade } => {
                     if t == 0.0 {
                         errors.push(format!(
                             "line {line}: cut at t={} is not allowed: the first scene block already opens the story at t=0 — a cut must be later than 0",
@@ -3377,8 +3509,8 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                             continue;
                         }
                     };
-                    if let Some((_, first_line, first_scene)) =
-                        cuts.iter().find(|(ct, _, _)| *ct == t)
+                    if let Some((_, first_line, first_scene, _)) =
+                        cuts.iter().find(|(ct, _, _, _)| *ct == t)
                     {
                         errors.push(format!(
                             "line {line}: conflicting cut at t={}: the cut from line {first_line} already cuts to '{}' at this t — a story can cut to only one scene at a time; move one of the cuts",
@@ -3387,7 +3519,21 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                         ));
                         continue;
                     }
-                    cuts.push((t, line, target));
+                    if let Some(f) = fade {
+                        if !(f > 0.0 && f <= 4.0) {
+                            // Batch 25 completion pin (PARITY-WEATHER
+                            // section 3.1): the TS parser's sentence,
+                            // verbatim — the value formatted by
+                            // fmt_num matches the authored token text
+                            // for the pinned cases (5, 0).
+                            errors.push(format!(
+                                "line {line}: cut fade duration must be more than 0 and at most 4 seconds (got {})",
+                                fmt_num(f)
+                            ));
+                            continue;
+                        }
+                    }
+                    cuts.push((t, line, target, fade));
                 }
                 _ => {
                     // The parser only ever pairs the `cut`
@@ -4171,12 +4317,13 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
         let mut list = vec![SceneCut {
             t: 0.0,
             scene: scene.clone(),
+            fade: None,
         }];
-        list.extend(
-            sorted
-                .into_iter()
-                .map(|(t, _, target)| SceneCut { t, scene: target }),
-        );
+        list.extend(sorted.into_iter().map(|(t, _, target, fade)| SceneCut {
+            t,
+            scene: target,
+            fade,
+        }));
         Some(list)
     };
 

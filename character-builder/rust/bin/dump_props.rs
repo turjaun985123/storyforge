@@ -234,6 +234,7 @@ fn homecoming_scene() -> SceneSpec {
                 layer: Some(PropLayer::Front),
             },
         ]),
+        weather: None,
     }
 }
 
@@ -341,6 +342,7 @@ fn main() {
             scale: Some(1.0),
             layer: Some(PropLayer::Back),
         }]),
+        weather: None,
     };
     let kite_rig = assemble_scene(&kite_scene);
     let placed_plus: Vec<String> = kite_rig

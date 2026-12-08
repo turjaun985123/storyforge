@@ -4,8 +4,10 @@ Status: v0.3, plus dialogue (Batch 13), camera (Batch 14), props +
 custom scenes (Batch 15), expressions (Batch 18), poses +
 vertical motion (Batch 19), multi-scene stories (Batch 20),
 props + / casting + (Batch 23: six new prop kinds, the
-`youngster` preset, the `bored` expression) and camera follow
-(Batch 24: the `camera follow` verb).
+`youngster` preset, the `bored` expression), camera follow
+(Batch 24: the `camera follow` verb) and weather + fade cuts
+(Batch 25: the `weather` scene-block line and the `fade`
+suffix on `cut`).
 Normative
 sources: `SPEC-DSL.md`
 (v0.1 core), `SPEC-DSL-V02.md` (v0.2 additions), `SPEC-DIALOGUE.md`
@@ -17,8 +19,10 @@ sources: `SPEC-DSL.md`
 `SPEC-SCENES.md` (multiple scenes and the `cut` statement,
 §3.13 and §6.4), `SPEC-PROPS-PLUS.md` (the six new prop
 kinds, the `youngster` preset and the `bored` expression,
-Batch 23) and `SPEC-CAMERA-FOLLOW.md` (the `camera follow`
-verb, §3.10, Batch 24).
+Batch 23), `SPEC-CAMERA-FOLLOW.md` (the `camera follow`
+verb, §3.10, Batch 24) and `SPEC-WEATHER.md` (the `weather`
+scene-block line, §6.3, and the `fade` suffix on `cut`,
+§3.13, Batch 25).
 If this guide and a spec
 disagree, the spec wins. The compiled output of the canonical example in §8
 is pinned byte-for-byte by `tests/fixtures/story-golden.json`.
@@ -85,6 +89,23 @@ boundaries. The worked example is
 off to a static framing. Every script that compiled before
 compiles identically now — scripts without `follow` sample
 their camera exactly as before.
+
+**Version note (Batch 25):** **additive** — built scenes gain
+weather and cuts gain a transition. A scene block may carry
+one `weather rain` or `weather snow` line (§6.3): the scene's
+weather is a deterministic field of streaks or flakes,
+computed from the time alone, drawn over the world in screen
+space; the active scene's weather governs, so a cut changes
+the weather with the scene. And `cut` gains an optional
+`fade <dur>` suffix (§3.13): the cut happens through black —
+the picture fades out, switches scene at the cut instant
+under full black, and fades back in, over `dur` seconds in
+total (0 < dur ≤ 4). The worked example is
+`examples/v09/the-storm.story`: rain in a park, a dash for
+cover, a faded cut home. Every script that compiled before
+compiles identically now — a scene without a `weather` line
+has no weather, and a cut without `fade` is the same hard cut
+as always.
 
 ## 1. What this language is
 
@@ -835,23 +856,42 @@ pose); by t = 3 it has landed, still in the jump pose until the
 ### 3.13 `cut` — switch to another scene (Batch 20)
 
 ```
-at <t>: cut to <scene-name>
+at <t>: cut to <scene-name> [fade <dur>]
 ```
 
 Example:
 
 ```
 at 6: cut to park
+at 6: cut to home fade 1.2
 ```
 
 Note there is no member id: like `camera` (§3.10), `cut` is a
 story-level statement. It switches the story's **active scene**
-to the named scene block (§6.4) at time `t`. The switch is a
-hard cut — instant, at exactly `t` — with no transition, fade or
-travel: before `t` the previous scene is on stage, from `t` the
-new one is. Everything about *which* scene is active, and what
-state the cast carries across the switch, is §6.4; this section
-is the statement's own rules:
+to the named scene block (§6.4) at time `t`. Without the
+`fade` suffix the switch is a hard cut — instant, at exactly
+`t`, with no transition or travel: before `t` the previous
+scene is on stage, from `t` the new one is. Everything about
+*which* scene is active, and what state the cast carries
+across the switch, is §6.4; this section is the statement's
+own rules:
+
+- **The `fade` suffix (Batch 25) makes it a fade-through-
+  black.** `at 6: cut to home fade 1.2` fades the picture to
+  black over the first half of the duration, switches the
+  scene at exactly `t = 6` under full black, and fades back
+  in over the second half — the overlay is a triangle peaking
+  at the cut instant, black for one instant only, clear again
+  0.6s either side. The scene still switches at exactly `t`
+  (never at the fade's end), member state carries exactly as
+  for a hard cut, and the fade draws over the world and the
+  weather but under the caption bar, so a line spoken across
+  the cut stays readable. `dur` must satisfy **0 < dur ≤ 4**;
+  an out-of-range value is an error naming the value written
+  — it is never clamped, and `fade 0` is an error, not a hard
+  cut (omit the suffix for a hard cut). With several faded
+  cuts, overlapping fades take the strongest overlay, never a
+  sum — the picture can never go "blacker than black".
 
 - **`t` must be > 0.** A cut at `t = 0` is an error: the first
   scene block already opens the story, so there is nothing to
@@ -1163,11 +1203,32 @@ statement.
 | `groundcolor <#hex>` | Ground colour (below the horizon). | `#8ED081` |
 | `horizon <y>` | Where sky meets ground in the backdrop. Independent of `ground` — the horizon is where the colour changes, the ground line is where feet rest. | The ground line. |
 | `sun <x> <y> <r> <#hex>` | A sun disc in the sky. | None; at most one. |
+| `weather rain\|snow` | Weather over the scene (Batch 25, see below). | None; at most one. |
 | `prop <kind> as <id> at <x> <y> [scale <s>] [front]` | Places one prop (see below). | Scale 1; layer back. |
 | `cast <preset> as <member> at <x> [pose <id>] [facing left\|right]` | Adds one cast member from a preset (§7.1). | Pose `rest`; facing right. |
 
 A custom scene's background is always the horizon kind (sky band +
 ground band + optional sun) — there is no flat-background line.
+
+**Weather (Batch 25).** One `weather rain` or `weather snow`
+line gives the scene weather. The weather is a **deterministic
+field**, not an effect you choreograph: rain is 90 white
+streaks slanting down the screen, snow is 70 flakes drifting
+down, and the field at any instant is computed from the time
+alone — the same in every player and every frame export, with
+nothing to seed or tune (there are no intensity, wind or rate
+settings). It draws **in screen space, over the world** (and
+under the caption bar and any fade overlay): it covers the
+camera's view, so it does not move or scale with the camera,
+and it belongs to the scene — the **active** scene's weather
+is what falls, so cutting from a rainy park to a dry room
+stops the rain at the cut. Weather exists only in scene
+blocks; the two built-in scenes have none. An unknown kind
+(`weather hail`) is an error naming the kind, reported at the
+block's `scene new` line. To have characters react to weather,
+use the ordinary beats: a `worried` face, a `run` pose dash, a
+`say` line about the storm — the weather itself never touches
+a member.
 
 **Props.** A prop is a flat shape from the registry, placed by its
 ground contact point: `at <x> <y>` is where the prop's bottom-centre
@@ -1593,6 +1654,8 @@ the compiler prints, not the table below.)
 | Cut at t = 0 | `at 0: cut to park` | the statement's line: a cut must be after 0 — the first block already opens the story (§3.13) |
 | Cut to an undefined scene | `at 6: cut to garden` with no `garden` block | the statement's line: unknown scene, listing the scenes the story defines (§3.13) |
 | Two cuts at the same t | `at 6: cut to park` and `at 6: cut to home` | the second statement's line: two cuts at t = 6 (§3.13) |
+| Fade out of range | `at 6: cut to home fade 5`, `fade 0` | the statement's line: fade duration must be more than 0 and at most 4 seconds, naming the value written (§3.13) |
+| Unknown weather kind | `weather hail` in a scene block | the block's `scene new` line: unknown weather, listing the known kinds (`rain`, `snow`) (§6.3) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
 | Unknown verb | `at 1: adult dance` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`, `jump`, `cut`) |
@@ -1844,6 +1907,7 @@ sky <#hex>                          (default #BFE7FF)
 groundcolor <#hex>                  (default #8ED081)
 horizon <y>                         (default: the ground line)
 sun <x> <y> <r> <#hex>              (optional, at most one)
+weather rain|snow                   (optional, at most one; Batch 25, §6.3)
 prop <kind> as <id> at <x> <y> [scale <s>] [front]
 cast <preset> as <member> at <x> [pose <pose-id>] [facing left|right]
 
@@ -1862,6 +1926,7 @@ at <t>: camera move to <x> <y> zoom <z> over <dur> [smooth]             (camera)
 at <t>: camera reset                                                    (camera)
 at <t>: camera follow <member> [zoom <z>] [smooth]                      (camera, Batch 24: centre tracks the member, §3.10)
 at <t>: cut to <scene-name>                                             (Batch 20: hard cut to another scene block, §3.13; t must be > 0)
+at <t>: cut to <scene-name> fade <dur>                                  (Batch 25: fade through black over <dur>s, 0 < dur ≤ 4, §3.13)
 at <t>: <member> face <expression-id>                                   (expressions, §3.11 — a step, no transitions)
 at <t>: <member> face eyes <style> [mouth <style>] [brows <style>]     (granular: any non-empty subset, in this order)
 ```

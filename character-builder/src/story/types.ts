@@ -38,6 +38,10 @@
  * cut with cut.t <= t). The opening scene stays in the legacy
  * `scene` field (and is repeated as the first cut), so single-scene
  * stories — which carry no `scenes` field at all — are untouched.
+ * A cut may also carry a fade duration (SceneCut.fade,
+ * SPEC-WEATHER): the derived black-overlay alpha around the cut is
+ * view state computed by sample.ts fadeAlphaAt, never authored
+ * beyond the duration itself.
  *
  * Sampling law (canonical, SPEC-STORY — the interpolator implements it,
  * these types pin its inputs and outputs):
@@ -258,15 +262,33 @@ export interface CameraKey {
  * One authored scene cut (SPEC-SCENES): at time `t` the story
  * hard-cuts to `scene` — the previous scene's cast, background and
  * props stop being drawn and the new scene's take over, in the same
- * instant. There is no transition or blend: a cut is a step, like
- * facing. Member tracks, dialogue and camera are NOT cut — they are
- * global over the whole story (see StorySpec.scenes).
+ * instant. By default there is no transition or blend: a cut is a
+ * step, like facing. A cut MAY carry a `fade` (SPEC-WEATHER,
+ * Batch 25): the DRAWN frame then passes through black around the
+ * cut instant (see SceneCut.fade and sample.ts fadeAlphaAt), but
+ * the cut itself is still a step — the active scene changes exactly
+ * at `t`, mid-fade, and no two scenes are ever blended. Member
+ * tracks, dialogue and camera are NOT cut — they are global over
+ * the whole story (see StorySpec.scenes).
  */
 export interface SceneCut {
   /** Cut time in seconds, 0..story duration. Cuts are authored sorted by t, strictly increasing. */
   t: number;
   /** The scene the story cuts TO at time t. The first cut (t = 0) carries the opening scene. */
   scene: SceneSpec;
+  /**
+   * Fade-through-black duration in seconds (SPEC-WEATHER),
+   * 0 < fade <= 4. OPTIONAL — absent means a hard cut with no
+   * overlay at any time. When present, a black overlay covers the
+   * frame with alpha given by the triangle law around the cut:
+   * alpha(t) = 1 − |t − cut.t| / (fade / 2) while
+   * |t − cut.t| < fade / 2, else 0 — so the frame is fully black
+   * exactly at the cut instant and clear again fade / 2 seconds
+   * either side of it. The overlay is pure derived view state
+   * (sample.ts fadeAlphaAt); it changes no sampled rig field.
+   * Serialised only when a cut carries it (absent stays absent).
+   */
+  fade?: number;
 }
 
 /**

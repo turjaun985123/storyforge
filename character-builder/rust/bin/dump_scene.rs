@@ -69,6 +69,7 @@ fn first_meeting() -> SceneSpec {
             },
         ],
         props: None,
+        weather: None,
     }
 }
 
@@ -95,6 +96,7 @@ fn worker_at_dawn() -> SceneSpec {
             facing: None,
         }],
         props: None,
+        weather: None,
     }
 }
 

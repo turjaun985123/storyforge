@@ -183,6 +183,14 @@ export type {
 } from '../props/types';
 
 /**
+ * The weather over a scene (SPEC-WEATHER §1): 'rain' or 'snow'.
+ * Absent on SceneSpec.weather = no weather. Weather is a pure
+ * function of (kind, t) — see scene/weather.ts weatherElements for
+ * the deterministic element fields both backends compute.
+ */
+export type WeatherKind = 'rain' | 'snow';
+
+/**
  * A complete, authorable scene: stage + background + cast. This is
  * the unit the story agent writes per shot and the unit both
  * backends realise identically.
@@ -207,6 +215,14 @@ export interface SceneSpec {
    * the rig's backProps / frontProps.
    */
   props?: PropPlacement[];
+  /**
+   * Weather over the scene (SPEC-WEATHER §1): 'rain' or 'snow'.
+   * ABSENT = no weather (the built-in example scenes author none,
+   * and absence stays absent through serialisation). Weather draws
+   * in screen space over the world; its elements are derived from
+   * (kind, t) by scene/weather.ts — never authored per-frame.
+   */
+  weather?: WeatherKind;
 }
 
 /**
@@ -353,4 +369,12 @@ export interface SceneRig {
   frontProps: PlacedProp[];
   /** Back-to-front paint order: 'background', back props, cast ids, front props (see SceneDrawOrder). */
   drawOrder: SceneDrawOrder;
+  /**
+   * The scene's weather, copied from SceneSpec.weather
+   * (SPEC-WEATHER §1); absent when the scene authors none.
+   * Renderers read it from the rig (sampled frames included) and
+   * derive the screen-space elements for time t via
+   * scene/weather.ts weatherElements.
+   */
+  weather?: WeatherKind;
 }

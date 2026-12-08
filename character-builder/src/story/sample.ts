@@ -52,6 +52,17 @@
 // byte-identically to before — its active scene is story.scene at
 // every t.
 //
+// WEATHER batch addition (SPEC-WEATHER): a scene cut may carry a
+// `fade` duration (SceneCut.fade) — the story fades through black
+// around the cut. The overlay alpha is a pure function of t over
+// the cut list (the triangle law, max over cuts), so it lives here
+// with the other story-level derivations as fadeAlphaAt. It is NOT
+// added to the sampled frame: the frame's rig fields are exactly
+// as before, and renderers/players consult fadeAlphaAt themselves
+// when they paint the overlay. Pure addition: a story whose cuts
+// carry no fade has alpha 0 at every t and samples byte-identically
+// to before.
+//
 // EXPRESSIONS batch addition (SPEC-EXPRESSIONS): a keyframe may
 // carry a full `face` (Keyframe.face, a FaceSpec). Face is a STEP
 // track like facing, but it steps at its OWN keys, independent of
@@ -234,6 +245,37 @@ export function activeSceneNameAt(story: StorySpec, t: number): string {
 }
 
 /**
+ * The fade-through-black overlay alpha at time t (SPEC-WEATHER):
+ * a pure function of the story's cuts. For each cut carrying a
+ * `fade` duration f, the cut contributes
+ * a = 1 − |t − cut.t| / (f / 2) while |t − cut.t| < f / 2, and 0
+ * outside that window; the story's alpha is the MAX over all cuts
+ * (overlapping fade windows never stack past the strongest single
+ * fade, and a fully black frame — alpha 1 — occurs exactly at a
+ * faded cut's instant). Cuts without `fade` contribute nothing, so
+ * a hard-cut story's alpha is 0 at every t. t is clamped into
+ * [0, duration] first, exactly as sampleStory clamps it, so this
+ * helper and any frame rendered from it always agree. The overlay
+ * is derived view state only: it is NOT part of the sampled frame
+ * and changes no rig field — renderers draw it from this helper.
+ */
+export function fadeAlphaAt(story: StorySpec, t: number): number {
+  const time = clampStoryTime(story, t);
+  let alpha = 0;
+  for (const cut of story.scenes ?? []) {
+    if (cut.fade === undefined) {
+      continue;
+    }
+    const half = cut.fade / 2;
+    const distance = Math.abs(time - cut.t);
+    if (distance < half) {
+      alpha = Math.max(alpha, 1 - distance / half);
+    }
+  }
+  return alpha;
+}
+
+/**
  * The dialogue lines active at time t in the story, in story
  * order (SPEC-DIALOGUE): a line is active iff
  * start <= t < start + duration. t is clamped into
@@ -393,6 +435,9 @@ export function sampleStory(story: StorySpec, t: number): StoryFrame {
     ...(scene.props !== undefined
       ? { props: scene.props.map((prop) => ({ ...prop })) }
       : {}),
+    // Weather (SPEC-WEATHER §1) is copied through untouched, so
+    // the assembled frame's rig carries the ACTIVE scene's kind.
+    ...(scene.weather !== undefined ? { weather: scene.weather } : {}),
     cast: scene.cast.map((member) => {
       const sampled = sampledById.get(member.id);
       if (sampled === undefined) {

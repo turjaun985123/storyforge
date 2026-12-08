@@ -105,6 +105,17 @@
   and bush), where the kid — already happy-faced from t 3 —
   walks on to x 700. Stories without 'scenes' play exactly as
   before.
+
+  Weather + fade cuts (SPEC-WEATHER, Batch 25): a scene may
+  carry 'weather' ('rain' or 'snow'); its elements are a pure
+  function of (kind, t) — weatherElements below — and render in
+  SCREEN space after the world, before the fade overlay and
+  the caption bar. A cut may carry 'fade' (seconds);
+  fadeAlphaAt gives the fade-through-black overlay alpha at t
+  (a triangle peaking at the cut), drawn after the weather,
+  before captions. None of the five built-in stories uses
+  weather or fades, so their playback is unchanged; the support
+  is for embedded/compiled stories that do.
 -->
 <html lang="en">
 <head>
@@ -179,7 +190,7 @@
 </script>
 </head>
 <body>
-<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ / ‘the-wave-zoom’ / ‘homecoming’ / ‘the-outing’ (SPEC-STORY + SPEC-DIALOGUE + SPEC-CAMERA + SPEC-PROPS + SPEC-SCENES)</h1>
+<h1>Story viewer — ‘the-wave’ / ‘the-wave-talk’ / ‘the-wave-zoom’ / ‘homecoming’ / ‘the-outing’ (SPEC-STORY + SPEC-DIALOGUE + SPEC-CAMERA + SPEC-PROPS + SPEC-SCENES + SPEC-WEATHER)</h1>
 <p class="sub">storyforge character-builder · stage 1080 × 1920 (9:16), +y down · the adult waves while the kid walks in · ‘the-wave-talk’ adds dialogue captions (SPEC-DIALOGUE) · ‘the-wave-zoom’ adds a keyframed camera (SPEC-CAMERA) · ‘homecoming’ is a custom scene with props (SPEC-PROPS) · ‘the-outing’ cuts between two scenes (SPEC-SCENES) · UNVERIFIED — CI pending</p>
 <div class="stage-wrap" id="stageWrap">
   <canvas id="stageCanvas"></canvas>
@@ -921,6 +932,54 @@ function sampleCamera(s, t) {
     zoom: lerp(ca.zoom, cb.zoom, e),
   });
 }
+// =====================================================================
+// WEATHER (SPEC-WEATHER): the active scene's weather elements
+// at t — a pure function of (kind, t), no RNG state. Rain: 90
+// streaks, x = (i*173 + 41) mod 1080, y = ((i*389 + 97) mod
+// 1920 + floor(t*900)) mod 1920, segment (x, y) -> (x - 12,
+// y + 54), drawn #FFFFFF at opacity 0.35, width 3. Snow: 70
+// flakes, x = (i*149 + 23) mod 1080 + round(30*sin(t*0.9 + i)),
+// y = (i*271 + 53 + floor(t*140)) mod 1920, r = 3 + (i mod 4),
+// drawn #FFFFFF at opacity 0.85. Absent weather -> no elements.
+// =====================================================================
+function weatherElements(weather, t) {
+  const elements = [];
+  if (weather === 'rain') {
+    const fall = Math.floor(t * 900);
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 173 + 41) % 1080;
+      const y = ((i * 389 + 97) % 1920 + fall) % 1920;
+      elements.push({ kind: 'line', x1: x, y1: y, x2: x - 12, y2: y + 54 });
+    }
+  } else if (weather === 'snow') {
+    const fall = Math.floor(t * 140);
+    for (let i = 0; i < 70; i++) {
+      elements.push({
+        kind: 'circle',
+        cx: ((i * 149 + 23) % 1080) + Math.round(30 * Math.sin(t * 0.9 + i)),
+        cy: ((i * 271 + 53) % 1920 + fall) % 1920,
+        r: 3 + (i % 4),
+      });
+    }
+  }
+  return elements;
+}
+
+// FADE CUTS (SPEC-WEATHER): a cut may carry 'fade' (seconds,
+// 0 < fade <= 4; absent = hard cut). The overlay alpha at t is
+// the max over cuts of the triangle 1 - |t - cut.t| / (fade/2),
+// taken only when |t - cut.t| < fade/2 (else 0 for that cut).
+// A story with no faded cuts is 0 everywhere.
+function fadeAlphaAt(s, t) {
+  let alpha = 0;
+  for (const cut of s.scenes ?? []) {
+    if (!(cut.fade > 0)) continue;
+    const d = Math.abs(t - cut.t);
+    if (d < cut.fade / 2) alpha = Math.max(alpha, 1 - d / (cut.fade / 2));
+  }
+  return alpha;
+}
+
 // Stage -> screen transform (SPEC-CAMERA), screen is 1080 x 1920:
 // screen = (stage - centre) * zoom + (540, 960) per axis. Used for
 // the DOM cast labels; the canvas world goes through the same
@@ -1006,7 +1065,13 @@ function sampleStory(t) {
     if (s.face !== undefined) sampled.face = s.face;
     return sampled;
   });
-  return { ...scene, cast, dialogue: activeDialogue(story, tc), sceneName: scene.name };
+  return {
+    ...scene, cast, dialogue: activeDialogue(story, tc), sceneName: scene.name,
+    // SPEC-WEATHER: the ACTIVE scene's weather elements and the
+    // story's fade overlay alpha, both sampled at the clamped t.
+    weatherElements: weatherElements(scene.weather, tc),
+    fadeAlpha: fadeAlphaAt(story, tc),
+  };
 }
 
 // =====================================================================
@@ -1610,6 +1675,60 @@ function buildScene(spec) {
 }
 
 // =====================================================================
+// Screen-space overlay (SPEC-WEATHER): weather elements and the
+// fade overlay, built in stage coordinates and rendered AFTER
+// the world through a fixed full-stage camera (see renderFrame),
+// so neither is affected by the story camera. Order inside the
+// overlay: weather first, then the black fade rect above it;
+// the caption bar (DOM) paints after the canvas, per spec.
+// Rain streaks become thin quads (true width 3 in stage units —
+// a THREE.Line would be 1px regardless of linewidth); snow
+// flakes are discs. Materials are transparent with the spec
+// opacities (rain 0.35, snow 0.85, fade = the sampled alpha).
+// =====================================================================
+function setGroupOpacity(group, opacity) {
+  group.traverse((o) => {
+    if (o.material) {
+      o.material.transparent = true;
+      o.material.opacity = opacity;
+    }
+  });
+  return group;
+}
+function buildScreenOverlay(frame) {
+  const group = new THREE.Group();
+  for (const el of frame.weatherElements ?? []) {
+    if (el.kind === 'line') {
+      const dx = el.x2 - el.x1, dy = el.y2 - el.y1;
+      const len = Math.hypot(dx, dy);
+      const px = (-dy / len) * 1.5, py = (dx / len) * 1.5; // half of width 3
+      const quad = [
+        { x: el.x1 + px, y: el.y1 + py }, { x: el.x2 + px, y: el.y2 + py },
+        { x: el.x2 - px, y: el.y2 - py }, { x: el.x1 - px, y: el.y1 - py },
+      ];
+      group.add(setGroupOpacity(shapeFromOutline(quad, '#FFFFFF', '#FFFFFF'), 0.35));
+    } else if (el.kind === 'circle') {
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(el.r, 24),
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color('#FFFFFF'), side: THREE.DoubleSide,
+          transparent: true, opacity: 0.85,
+        }));
+      disc.position.copy(v3(el.cx, el.cy, 10));
+      group.add(disc);
+    }
+  }
+  if (frame.fadeAlpha > 0) {
+    const fade = setGroupOpacity(
+      shapeFromOutline(rectOutline(0, 0, frame.stage.width, frame.stage.height), '#000000', '#000000'),
+      frame.fadeAlpha);
+    fade.position.z = 20; // above the weather, below the DOM captions
+    group.add(fade);
+  }
+  return group;
+}
+
+// =====================================================================
 // Stage rendering + playback. ONE renderer on the true 1080 x 1920
 // stage; with no story camera the ortho camera frames stage space
 // exactly (centre (540, -960) in Three space after the v3 flip);
@@ -1621,7 +1740,10 @@ function buildScene(spec) {
 // transform screen = (stage - centre) * zoom + (540, 960) to
 // everything in the scene (background + cast). The caption bar and
 // the rest of the UI are DOM, outside the canvas, so they stay
-// fixed in screen space, per the player law.
+// fixed in screen space, per the player law. SPEC-WEATHER: the
+// weather + fade overlay is a second, screen-space pass after
+// the world (fixed full-stage camera), still inside the canvas,
+// so captions paint after it.
 // Playback: requestAnimationFrame advances the clock while playing
 // (looping at duration); the scrubber seeks (and renders one frame
 // while paused); the readout shows t to centisecond precision.
@@ -1644,8 +1766,14 @@ renderer.setPixelRatio(1);
 const camera = new THREE.OrthographicCamera(-540, 540, 960, -960, 0.1, 1000);
 camera.position.set(540, -960, 100);
 camera.lookAt(540, -960, 0);
+// SPEC-WEATHER: the fixed full-stage camera for the screen-space
+// overlay (weather + fade) — never reframed by the story camera.
+const screenCamera = new THREE.OrthographicCamera(-540, 540, 960, -960, 0.1, 1000);
+screenCamera.position.set(540, -960, 100);
+screenCamera.lookAt(540, -960, 0);
 
 let currentScene = null;
+let currentOverlay = null;
 function disposeScene(scene) {
   scene.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
@@ -1671,8 +1799,24 @@ function renderFrame(t) {
   camera.lookAt(camState.x, -camState.y, 0);
   camera.updateProjectionMatrix();
   renderer.render(next, camera);
+  // SPEC-WEATHER: the screen-space overlay (weather, then fade)
+  // renders after the world through the fixed full-stage camera,
+  // without clearing the colour buffer; the caption bar (DOM)
+  // still paints after the canvas.
+  let overlayScene = null;
+  if ((spec.weatherElements ?? []).length > 0 || spec.fadeAlpha > 0) {
+    overlayScene = new THREE.Scene();
+    overlayScene.add(buildScreenOverlay(spec));
+    const wasAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(overlayScene, screenCamera);
+    renderer.autoClear = wasAutoClear;
+  }
   if (currentScene) disposeScene(currentScene);
+  if (currentOverlay) disposeScene(currentOverlay);
   currentScene = next;
+  currentOverlay = overlayScene;
 
   // Cast id labels above each member's head, from the placed bbox.
   // The bbox is in stage space; the label is DOM, so its position

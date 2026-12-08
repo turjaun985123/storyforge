@@ -193,8 +193,17 @@ fn scene_json(s: &SceneSpec) -> String {
         }
         None => String::new(),
     };
+    // Weather (Batch 25, SPEC-WEATHER): emitted only when the
+    // scene carries the field — absent stays absent, exactly
+    // like props (a backend that drops it, or synthesizes it on
+    // weather-free scenes, fails byte equality on weather
+    // stories and the regression corpus alike).
+    let weather_json = match &s.weather {
+        Some(w) => format!(",\"weather\":{}", esc(w.id())),
+        None => String::new(),
+    };
     format!(
-        "{{\"background\":{},\"cast\":[{}],\"groundLineY\":{},\"name\":{},\"stage\":{{\"height\":{},\"width\":{}}}{}}}",
+        "{{\"background\":{},\"cast\":[{}],\"groundLineY\":{},\"name\":{},\"stage\":{{\"height\":{},\"width\":{}}}{}{}}}",
         background_json(&s.background),
         cast.join(","),
         num(s.ground_line_y),
@@ -202,6 +211,7 @@ fn scene_json(s: &SceneSpec) -> String {
         num(s.stage.height),
         num(s.stage.width),
         props_json,
+        weather_json,
     )
 }
 
@@ -363,7 +373,22 @@ fn story_json(s: &StorySpec) -> String {
         Some(cuts) => {
             let entries: Vec<String> = cuts
                 .iter()
-                .map(|c| format!("{{\"scene\":{},\"t\":{}}}", scene_json(&c.scene), num64(c.t)))
+                .map(|c| {
+                    // Fade (Batch 25, SPEC-WEATHER): emitted only
+                    // when the cut carries one — the opening t=0
+                    // entry never does, and hard-cut stories stay
+                    // byte-identical to their pre-Batch-25 form.
+                    let fade_json = match c.fade {
+                        Some(f) => format!(",\"fade\":{}", num64(f)),
+                        None => String::new(),
+                    };
+                    format!(
+                        "{{\"scene\":{},\"t\":{}{}}}",
+                        scene_json(&c.scene),
+                        num64(c.t),
+                        fade_json
+                    )
+                })
                 .collect();
             format!(",\"scenes\":[{}]", entries.join(","))
         }

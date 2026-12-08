@@ -419,6 +419,36 @@
  *     exactly like camera keys: sorted by t at emission, absent
  *     `camera` field law unchanged, zoom range and key-time range
  *     left to validateStory (R7).
+ *
+ * Weather + fade cuts (Batch 25, SPEC-WEATHER — additive; R1–R17
+ * unchanged, and scripts with no weather line and no fade compile
+ * byte-identically):
+ *
+ * R18. WEATHER + FADE — a scene block may carry ONE `weather
+ *     <kind>` line (a block scalar, like ground/sky/horizon). The
+ *     parser records the kind word verbatim; the compiler checks
+ *     it in buildCustomScene: 'rain' and 'snow' are the legal
+ *     kinds, anything else is `dsl.unknownWeather` (known kinds
+ *     listed), and the scene is still built best-effort WITHOUT a
+ *     weather field. A legal kind lands on the built SceneSpec as
+ *     `weather` (the scene model's WeatherKind); absence stays
+ *     absent — the example scenes author none, and no other scene
+ *     field changes. Weather exists only in scene blocks: the
+ *     example-scene form has no block, so there is nothing to
+ *     check for it.
+ *     `cut to <scene-name> fade <dur>` writes the fade onto the
+ *     compiled SceneCut (`fade` emitted only when authored; the
+ *     opening t=0 entry never carries one). The range law is
+ *     0 < fade <= 4 (SPEC-WEATHER): the parser diagnoses an
+ *     out-of-range value first (authored value in the message);
+ *     the compiler re-checks here — `dsl.badCutFade` — for ASTs
+ *     that did not come through the parser, and an errored cut
+ *     writes NO cut draft (it neither cuts nor occupies its t for
+ *     the R16 conflict check). The fade changes no compilation
+ *     state: tracks, dialogue, camera and the active-scene
+ *     computation (R17's validCuts) are exactly as for a hard cut
+ *     — the overlay alpha is derived view state (sample.ts
+ *     fadeAlphaAt), never compiled.
  */
 
 import { hasPose, listPoseIds } from '../character/poses';
@@ -430,7 +460,7 @@ import type { BrowStyleId, EyeStyleId, FaceSpec, MouthStyleId } from '../parts/h
 import { resolveCharacter } from '../scene/assembleScene';
 import { getExampleScene, hasExampleScene, listExampleSceneIds } from '../scene/exampleScenes';
 import type { PropKind } from '../props/types';
-import type { CastMember, Facing, PoseRef, SceneSpec } from '../scene/types';
+import type { CastMember, Facing, PoseRef, SceneSpec, WeatherKind } from '../scene/types';
 import { getExpression, hasExpression, listExpressionIds } from '../story/expressions';
 import type { ExpressionId } from '../story/expressions';
 import type {
@@ -533,8 +563,10 @@ export type DslStatement =
    * Batch 20: `cut to <scene-name>` — a story-level cut (R16).
    * NOT a member statement — `member` carries the sentinel 'cut'
    * and the compiler routes it before any member lookup.
+   * Batch 25: `fade` is the optional `fade <dur>` suffix (R18),
+   * carried through to the compiled SceneCut when authored.
    */
-  | (DslStatementBase & { verb: 'cut'; sceneName: string })
+  | (DslStatementBase & { verb: 'cut'; sceneName: string; fade?: number })
   | (DslStatementBase & { verb: 'camera-set'; x: number; y: number; zoom: number })
   | (DslStatementBase & {
       verb: 'camera-move';
@@ -624,6 +656,12 @@ export interface DslSceneBlock {
   horizonY?: number;
   /** `sun <x> <y> <r> <#hex>`; absent = no sun. */
   sun?: { x: number; y: number; r: number; colour: string };
+  /**
+   * `weather <kind>` (Batch 25, R18): the kind word exactly as
+   * authored; absent = no weather. Validity ('rain' / 'snow') is
+   * checked in buildCustomScene (`dsl.unknownWeather`).
+   */
+  weather?: string;
   /** The block's prop lines, in file order. */
   props: DslPropLine[];
   /** The block's cast lines, in file order (= draw order). */
@@ -693,6 +731,8 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
     brows?: string;
     /** Batch 20: the parser's cut target scene name. */
     sceneName?: string;
+    /** Batch 25: the parser's cut fade duration (`fade <dur>`). */
+    fade?: number;
     /** Batch 14: the parser's camera spellings (SPEC-CAMERA). The
      * camera verb rides in the member slot ('camera'), so the
      * action may arrive as the statement kind ('camera-set',
@@ -738,6 +778,7 @@ function adaptStatement(stmt: ParsedStatement): DslStatement {
       member: 'cut',
       verb: 'cut',
       sceneName: raw.sceneName ?? '',
+      ...(raw.fade !== undefined ? { fade: raw.fade } : {}),
     };
   }
   // Batch 14: camera statements (R12) — recognised by a 'camera'
@@ -977,6 +1018,8 @@ function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean }
     groundcolor?: string;
     horizonY?: number;
     horizon?: number;
+    /** Batch 25: the block's `weather <kind>` word, verbatim. */
+    weather?: string;
     sun?: RawSun;
     sunX?: number;
     sunY?: number;
@@ -1027,6 +1070,7 @@ function adaptSceneBlock(ast: DslAst): { block: DslSceneBlock; folded: boolean }
     ...((raw.horizonY ?? raw.horizon) !== undefined
       ? { horizonY: raw.horizonY ?? raw.horizon }
       : {}),
+    ...(raw.weather !== undefined ? { weather: raw.weather } : {}),
     ...(sunRaw && sunRaw.x !== undefined && sunRaw.y !== undefined
       ? {
           sun: {
@@ -1648,6 +1692,26 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
     });
   }
 
+  // -- Weather (Batch 25, R18): the authored kind word is checked
+  // here; a legal kind lands on the scene, an unknown one is an
+  // error and the scene is built WITHOUT a weather field (the
+  // story is withheld anyway — see the builder's contract above).
+  let weather: WeatherKind | undefined;
+  if (block.weather !== undefined) {
+    if (block.weather === 'rain' || block.weather === 'snow') {
+      weather = block.weather;
+    } else {
+      diagnostics.push({
+        line: block.line,
+        severity: 'error',
+        code: 'dsl.unknownWeather',
+        message:
+          `unknown weather '${block.weather}' in scene '${block.name}' ` +
+          `(known: rain, snow)`,
+      });
+    }
+  }
+
   const scene: SceneSpec = {
     name: block.name,
     stage: { width: 1080, height: 1920 },
@@ -1660,6 +1724,7 @@ function buildCustomScene(block: DslSceneBlock, diagnostics: DslDiagnostic[]): S
       ...(block.sun ? { sun: block.sun } : {}),
     },
     cast,
+    ...(weather !== undefined ? { weather } : {}),
   };
   if (placements.length > 0) {
     scene.props = placements;
@@ -1864,8 +1929,10 @@ export function compile(source: string): CompileResult {
     return active;
   };
 
-  // -- Cut drafts (R16: collected in file order, sorted at emission) -----------
-  const cutDrafts: { t: number; sceneName: string; line: number }[] = [];
+  // -- Cut drafts (R16: collected in file order, sorted at emission;
+  // Batch 25: a draft carries its authored fade through to the
+  // SceneCut, R18) ---------------------------------------------------
+  const cutDrafts: { t: number; sceneName: string; line: number; fade?: number }[] = [];
 
   // -- Statements (file order — tracked state depends on it, R4) ---------------
   for (const stmt of script.statements) {
@@ -2001,6 +2068,18 @@ export function compile(source: string): CompileResult {
             `unknown scene '${stmt.sceneName}' in cut (defined scenes: ` +
             `${[...sceneByName.keys()].join(', ')})`,
         });
+      } else if (stmt.fade !== undefined && !(stmt.fade > 0 && stmt.fade <= 4)) {
+        // R18: the fade range re-check (the parser diagnoses the
+        // same values first for scripts that come through it; this
+        // covers hand-built ASTs). An errored cut writes no draft.
+        diagnostics.push({
+          line: stmt.line,
+          severity: 'error',
+          code: 'dsl.badCutFade',
+          message:
+            `cut fade duration must be more than 0 and at most 4 seconds ` +
+            `(got ${stmt.fade})`,
+        });
       } else {
         const clash = cutDrafts.find((c) => c.t === stmt.t);
         if (clash) {
@@ -2014,7 +2093,12 @@ export function compile(source: string): CompileResult {
               `scene at a time; move one of the cuts`,
           });
         } else {
-          cutDrafts.push({ t: stmt.t, sceneName: stmt.sceneName, line: stmt.line });
+          cutDrafts.push({
+            t: stmt.t,
+            sceneName: stmt.sceneName,
+            line: stmt.line,
+            ...(stmt.fade !== undefined ? { fade: stmt.fade } : {}),
+          });
         }
       }
       continue;
@@ -2521,6 +2605,10 @@ export function compile(source: string): CompileResult {
           ...sortedCuts.map((cut) => ({
             t: cut.t,
             scene: sceneByName.get(cut.sceneName) as SceneSpec,
+            // R18: the authored fade rides on its cut; unauthored
+            // stays absent (a hard cut), exactly like the model's
+            // other optional fields.
+            ...(cut.fade !== undefined ? { fade: cut.fade } : {}),
           })),
         ]
       : undefined;

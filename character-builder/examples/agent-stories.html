@@ -45,6 +45,16 @@
   active scene's groundLineY − 400), lerping the two endpoint
   functions over each segment; static→static segments reduce
   to the Batch-14 law exactly.
+  Batch 25 (WEATHER + FADE CUTS), Agent 8/10: the inline
+  compiler gained the `weather rain|snow` scene-block line
+  (SPEC-WEATHER §1 — the compiled scene carries `weather`
+  only when the line was authored) and the
+  `cut to <scene-name> fade <dur>` suffix (§2 — the compiled
+  cut carries `fade`), and the player draws the active
+  scene's weather in screen space (the deterministic
+  streak/flake fields of weatherElements) plus the
+  fade-through-black overlay (fadeAlphaAt) after the world
+  group, before the caption bar.
   UNVERIFIED — CI pending
 
   The viewing half of SPEC-AGENT-TEST.md: plays the four stories
@@ -261,7 +271,7 @@
       <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
       <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
     </div>
-    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em> (the v0.2 fixture from <em>v02/</em>, the v0.3 custom-scene story from <em>v03/</em>), compiled by the inline compiler (DSL v0.2 + dialogue + camera + scene blocks), and played. A story with <em>say</em> lines shows them in the caption bar at the bottom of the stage while they are active. A story with <em>camera</em> statements pans/zooms the world (background + cast) through the sampled camera — including <em>camera follow &lt;member&gt;</em>, which tracks a walking member — and the caption bar stays fixed. A story may author its own scene with a <em>scene new</em> block (ground, sky, props, cast); props render behind the cast (<em>back</em>, the default) or in front of it (<em>front</em>). A story may define several scenes and cut between them with <em>at &lt;t&gt;: cut to &lt;scene-name&gt;</em>; member state (pose, position, face, facing) is tracked globally and carries across a cut, and only the active scene's cast is drawn. A custom scene may carry <em>weather</em> (<em>weather rain</em> or <em>weather snow</em> in its block), drawn over the world in screen space, and a cut may fade through black (<em>cut to &lt;scene-name&gt; fade &lt;dur&gt;</em>). If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
   </div>
 </div>
 
@@ -922,7 +932,8 @@ function sampleTrack(resolvedKeys, t) {
 //   * scene block — `scene new <name>` replaces `scene <id>`;
 //     ground (required) / sky / groundcolor (defaults #BFE7FF /
 //     #8ED081) / horizon (defaults to the ground line) / sun (at
-//     most one) set the stage (always 1080x1920); `prop <kind> as
+//     most one) / weather (rain|snow, Batch 25) set the stage
+//     (always 1080x1920); `prop <kind> as
 //     <id> at <x> <y> [scale <s>] [front]` places a prop from
 //     PROP_REGISTRY; `cast <preset> as <member> at <x> [pose <id>]
 //     [facing <dir>]` builds the cast. Block lines after the first
@@ -943,6 +954,23 @@ function sampleTrack(resolvedKeys, t) {
 //     compiled story carries `scenes` — the cut list
 //     [{t: 0, scene: <opening>}, ...] — ONLY when a cut exists;
 //     single-scene scripts compile exactly as before.
+// Batch 25 (SPEC-WEATHER) additions:
+//   * weather — a scene-block line `weather rain` / `weather
+//     snow` sets the custom scene's weather; the compiled scene
+//     carries `weather` ONLY when the line was authored (absent
+//     = none), and the two built-in example scenes stay
+//     weather-free. Unknown kinds and duplicate lines are
+//     errors. Playback draws the ACTIVE scene's weather in
+//     screen space (weatherElements below — a pure function of
+//     (kind, t), no RNG state) after the world group, before
+//     the fade overlay and the caption bar.
+//   * cut ... fade <dur> — `at <t>: cut to <scene-name> fade
+//     <dur>` (0 < dur <= 4) writes `fade` onto the compiled cut
+//     entry; playback overlays a black full-stage rect whose
+//     opacity is fadeAlphaAt(story, t) — a triangle peaking at
+//     1 exactly at the cut instant and clear again dur/2 later.
+//     Cuts without the suffix compile exactly as before (no
+//     `fade` field, alpha 0 everywhere).
 // Batch 19 (SPEC-POSES-PLUS) verb, ported to this page in Batch 21
 // (SPEC-INLINE):
 //   * jump — `at <t>: <member> jump for <dur> [height <n>]` is
@@ -1149,8 +1177,9 @@ function compileStoryScript(text) {
     }
     return ids;
   };
-  // Scene cuts (Batch 20): { t, sceneName, line } in file order;
-  // sorted into the story's `scenes` list at finalise.
+  // Scene cuts (Batch 20): { t, sceneName, line } in file order
+  // (Batch 25: a faded cut also carries `fade`); sorted into the
+  // story's `scenes` list at finalise.
   const cuts = [];
   // Custom scene block (SPEC-PROPS): `scene new <name>` opens a
   // draft that ground/sky/groundcolor/horizon/sun/prop/cast lines
@@ -1158,7 +1187,7 @@ function compileStoryScript(text) {
   // statement opens another block, at the first 'at' statement,
   // or at end of script (Batch 20: several blocks per story).
   let sceneDraft = null;
-  const SCENE_BLOCK_HEADS = new Set(['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'prop', 'cast']);
+  const SCENE_BLOCK_HEADS = new Set(['ground', 'sky', 'groundcolor', 'horizon', 'sun', 'weather', 'prop', 'cast']);
   const HEX_RE = /^#[0-9a-fA-F]{6}$/;
   function finalizeSceneDraft() {
     if (sceneDraft === null) return;
@@ -1172,17 +1201,18 @@ function compileStoryScript(text) {
       horizonY: sceneDraft.horizonY ?? sceneDraft.groundLineY ?? 0,
     };
     if (sceneDraft.sun) background.sun = sceneDraft.sun;
-    sceneDefs.push({
-      scene: {
-        name: sceneDraft.name,
-        stage: { width: 1080, height: 1920 },
-        groundLineY: sceneDraft.groundLineY ?? 0,
-        background,
-        cast: sceneDraft.cast,
-        props: sceneDraft.props,
-      },
-      line: sceneDraft.line,
-    });
+    const scene = {
+      name: sceneDraft.name,
+      stage: { width: 1080, height: 1920 },
+      groundLineY: sceneDraft.groundLineY ?? 0,
+      background,
+      cast: sceneDraft.cast,
+      props: sceneDraft.props,
+    };
+    // Batch 25 (SPEC-WEATHER): the scene carries `weather` ONLY
+    // when a weather line was authored (absent = none).
+    if (sceneDraft.weather !== null) scene.weather = sceneDraft.weather;
+    sceneDefs.push({ scene, line: sceneDraft.line });
     sceneLine = sceneDraft.line;
     sceneDraft = null;
   }
@@ -1467,7 +1497,7 @@ function compileStoryScript(text) {
         sceneDraft = {
           name: tokens[2], line,
           groundLineY: null, sky: '#BFE7FF', groundcolor: '#8ED081',
-          horizonY: null, sun: null, props: [], cast: [],
+          horizonY: null, sun: null, weather: null, props: [], cast: [],
         };
         sceneLine = line;
         return;
@@ -1488,8 +1518,9 @@ function compileStoryScript(text) {
     }
 
     // --- scene block lines (SPEC-PROPS): ground / sky / groundcolor
-    // / horizon / sun / prop / cast — only inside a 'scene new'
-    // block, and only before the first 'at' statement. ---
+    // / horizon / sun / weather (Batch 25) / prop / cast — only
+    // inside a 'scene new' block, and only before the first 'at'
+    // statement. ---
     if (SCENE_BLOCK_HEADS.has(head)) {
       sawStatement = true;
       if (sawAt) {
@@ -1526,6 +1557,19 @@ function compileStoryScript(text) {
         if (sx === null || sy === null || sr === null) return;
         if (!HEX_RE.test(tokens[4])) { err(line, `malformed sun colour '${tokens[4]}' — expected a #hex colour`); return; }
         sceneDraft.sun = { x: sx, y: sy, r: sr, colour: tokens[4] };
+        return;
+      }
+      if (head === 'weather') {
+        // Batch 25 (SPEC-WEATHER): 'weather rain' / 'weather snow'
+        // sets the scene's weather (absent = none). Custom scenes
+        // only — this branch is unreachable outside a block.
+        if (tokens.length !== 2) { err(line, `malformed 'weather' — expected: weather rain|snow`); return; }
+        if (tokens[1] !== 'rain' && tokens[1] !== 'snow') {
+          err(line, `unknown weather '${tokens[1]}' (known: rain, snow)`);
+          return;
+        }
+        if (sceneDraft.weather !== null) { err(line, `duplicate 'weather' line in the scene block (first value kept)`); return; }
+        sceneDraft.weather = tokens[1];
         return;
       }
       if (head === 'prop') {
@@ -1629,9 +1673,23 @@ function compileStoryScript(text) {
         // a t. Cutting to the currently active scene is legal (a
         // re-cut — the scene is re-entered, members keep their
         // global track state).
-        if (rest.length !== 2) {
-          err(line, `malformed 'cut' — expected: cut to <scene-name>`);
+        // Batch 25 (SPEC-WEATHER): the optional suffix 'fade <dur>'
+        // (0 < dur <= 4) makes the cut a fade-through-black: the
+        // compiled cut carries `fade: <dur>` and playback overlays
+        // a black rect peaking at the cut instant (see fadeAlphaAt).
+        if ((rest.length !== 2 && rest.length !== 4)
+          || (rest.length === 4 && rest[2] !== 'fade')) {
+          err(line, `malformed 'cut' — expected: cut to <scene-name> [fade <dur>]`);
           return;
+        }
+        let fade;
+        if (rest.length === 4) {
+          fade = parseNum(rest[3], line, 'cut fade duration');
+          if (fade === null) return;
+          if (fade <= 0 || fade > 4) {
+            err(line, `'cut' fade must be > 0 and <= 4, got ${fade}`);
+            return;
+          }
         }
         if (t <= 0) {
           err(line, `'cut' at t=${t} is not allowed — the first scene block opens the story at t=0; cuts must be at t > 0`);
@@ -1646,7 +1704,9 @@ function compileStoryScript(text) {
           err(line, `two scene cuts at t=${t} (first on line ${clash.line}) — cut conflict`);
           return;
         }
-        cuts.push({ t, sceneName: rest[1], line });
+        const cut = { t, sceneName: rest[1], line };
+        if (fade !== undefined) cut.fade = fade;
+        cuts.push(cut);
         return;
       }
       if (memberId === 'camera') {
@@ -2189,7 +2249,12 @@ function compileStoryScript(text) {
     story.scenes = [
       { t: 0, scene },
       ...cuts.slice().sort((a, b) => a.t - b.t)
-        .map((c) => ({ t: c.t, scene: sceneByName(c.sceneName) })),
+        .map((c) => {
+          const entry = { t: c.t, scene: sceneByName(c.sceneName) };
+          // Batch 25: a faded cut carries `fade`; hard cuts don't.
+          if (c.fade !== undefined) entry.fade = c.fade;
+          return entry;
+        }),
     ];
   }
   if (cameraOut.length) story.camera = cameraOut;
@@ -2243,6 +2308,58 @@ function sampleCameraState(keys, t, followCentreAt) {
   const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
   const ca = centreAt(a), cb = centreAt(b);
   return clampCentre({ x: lerp(ca.x, cb.x, e), y: lerp(ca.y, cb.y, e), zoom: lerp(a.zoom, b.zoom, e) });
+}
+
+// Weather elements (SPEC-WEATHER §1): a pure function of (kind,
+// t) — no RNG state — computed identically in TS, Rust and every
+// player. Rain: 90 streaks; streak i sits at x = (i*173 + 41) mod
+// 1080 with its top at y = ((i*389 + 97) mod 1920 + floor(t*900))
+// mod 1920, drawn to (x − 12, y + 54). Snow: 70 flakes; flake i
+// sits at x = (i*149 + 23) mod 1080 + round(30 * sin(t*0.9 + i)),
+// y = ((i*271 + 53) mod 1920 + floor(t*140)) mod 1920, with radius
+// 3 + (i mod 4). Returns [] for no weather.
+function weatherElements(weather, t) {
+  if (weather === 'rain') {
+    const out = [];
+    const fall = Math.floor(t * 900);
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 173 + 41) % 1080;
+      const y = (((i * 389 + 97) % 1920) + fall) % 1920;
+      out.push({ kind: 'line', x1: x, y1: y, x2: x - 12, y2: y + 54 });
+    }
+    return out;
+  }
+  if (weather === 'snow') {
+    const out = [];
+    const fall = Math.floor(t * 140);
+    for (let i = 0; i < 70; i++) {
+      const x = ((i * 149 + 23) % 1080) + Math.round(30 * Math.sin(t * 0.9 + i));
+      const y = (((i * 271 + 53) % 1920) + fall) % 1920;
+      out.push({ kind: 'circle', x, y, r: 3 + (i % 4) });
+    }
+    return out;
+  }
+  return [];
+}
+
+// Fade overlay alpha (SPEC-WEATHER §2): a pure function of the
+// story's cut list — for each cut with fade f, the contribution is
+// 1 − |t − cut.t| / (f/2) while |t − cut.t| < f/2, else 0; the
+// story's alpha is the MAX over cuts (windows never stack). Cuts
+// without `fade` contribute nothing, so a hard-cut story's alpha
+// is 0 at every t. t is clamped into [0, duration] first, exactly
+// as the sampler clamps it. Derived view state only — it changes
+// no sampled field; the renderer consults it per frame.
+function fadeAlphaAt(story, t) {
+  const time = Math.min(Math.max(t, 0), story.duration);
+  let alpha = 0;
+  for (const cut of story.scenes ?? []) {
+    if (cut.fade === undefined) continue;
+    const half = cut.fade / 2;
+    const distance = Math.abs(time - cut.t);
+    if (distance < half) alpha = Math.max(alpha, 1 - distance / half);
+  }
+  return alpha;
 }
 
 // sampleStory(story, t): clamp t, sample each tracked member, apply
@@ -2823,6 +2940,34 @@ function buildScene(spec) {
   return { root, members };
 }
 
+// Weather overlay (SPEC-WEATHER §1): SCREEN space — built in stage
+// coordinates OUTSIDE the camera-transformed world group, so the
+// weather covers the view whatever the camera does. Rain streaks
+// are white line segments at opacity 0.35 (the SVG width-3 has no
+// WebGL analogue — line width is 1px here; the parity contract
+// lives in src/); snow flakes are white circles at opacity 0.85.
+function buildWeatherGroup(weather, t) {
+  const group = new THREE.Group();
+  const elements = weatherElements(weather, t);
+  if (weather === 'rain') {
+    const pts = [];
+    for (const e of elements) pts.push(v3(e.x1, e.y1, 60), v3(e.x2, e.y2, 60));
+    group.add(new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })));
+  } else if (weather === 'snow') {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide,
+    });
+    for (const e of elements) {
+      const flake = new THREE.Mesh(new THREE.CircleGeometry(e.r, 20), mat);
+      flake.position.copy(v3(e.x, e.y, 60));
+      group.add(flake);
+    }
+  }
+  return group;
+}
+
 
 // =====================================================================
 // Stage rendering + playback + AGENT-TEST STORY LOADING. ONE
@@ -2910,6 +3055,24 @@ function renderFrame(t) {
   world.position.set(540 - camState.zoom * camState.x, camState.zoom * camState.y - 960, 0);
   world.add(root);
   next.add(world);
+  // Weather + fade (SPEC-WEATHER): screen-space overlays added
+  // AFTER the world group and BEFORE the caption bar (a DOM
+  // element, always on top). The weather is the ACTIVE scene's —
+  // it rides on the sampled spec — and a cut changes it with the
+  // scene. The fade overlay is a black full-stage rect whose
+  // opacity is fadeAlphaAt(currentStory, t): 0 for hard-cut
+  // stories, peaking at 1 exactly at a faded cut's instant.
+  if (spec.weather) next.add(buildWeatherGroup(spec.weather, t));
+  const fadeAlpha = fadeAlphaAt(currentStory, t);
+  if (fadeAlpha > 0) {
+    const fadeRect = new THREE.Mesh(
+      new THREE.PlaneGeometry(spec.stage.width, spec.stage.height),
+      new THREE.MeshBasicMaterial({
+        color: 0x000000, transparent: true, opacity: fadeAlpha, side: THREE.DoubleSide,
+      }));
+    fadeRect.position.copy(v3(spec.stage.width / 2, spec.stage.height / 2, 70));
+    next.add(fadeRect);
+  }
   renderer.render(next, camera);
   if (currentScene) disposeScene(currentScene);
   currentScene = next;

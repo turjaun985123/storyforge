@@ -61,6 +61,17 @@
 //! ids, scale range 0.25..=4, finite placement; kind and layer
 //! validity are enforced by the serde enums themselves).
 //!
+//! WEATHER (Batch 25, SPEC-WEATHER.md §1): a scene may carry a
+//! [`WeatherKind`] (`rain` / `snow`) in `SceneSpec.weather` —
+//! absent stays absent through serde, and the two built-in
+//! example scenes author none. The elements are a PURE function
+//! of (kind, t) with no RNG state — [`weather_elements`] is that
+//! function, integer math identical to the TS `weatherElements`
+//! helper, so every backend and player draws the same streaks /
+//! flakes at the same instant. Weather paints in SCREEN space:
+//! renderers emit it after the world group, before the fade
+//! overlay and the caption group (see `svg.rs`).
+//!
 //! ------------------------------------------------------------------
 //! PRESET RESOLUTION — LIMITS (read before relying on this file):
 //!
@@ -318,6 +329,29 @@ pub struct PropPlacement {
     pub layer: Option<PropLayer>,
 }
 
+/// The scene's weather (SPEC-WEATHER.md §1): `rain` or `snow`.
+/// Serde names are the authored ids; an unknown id fails
+/// deserialisation, which is the Rust form of the "weather value
+/// known" validation rule. The elements a kind produces at a
+/// given instant come from [`weather_elements`] — a pure
+/// function, identical in every backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WeatherKind {
+    Rain,
+    Snow,
+}
+
+impl WeatherKind {
+    /// The authored id string, e.g. `"rain"`.
+    pub fn id(self) -> &'static str {
+        match self {
+            WeatherKind::Rain => "rain",
+            WeatherKind::Snow => "snow",
+        }
+    }
+}
+
 /// SceneSpec: ONE complete scene — stage, background, cast.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -334,6 +368,12 @@ pub struct SceneSpec {
     /// author none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub props: Option<Vec<PropPlacement>>,
+    /// Weather over the scene (SPEC-WEATHER.md §1). Absent = no
+    /// weather, and absent stays absent through serde (the
+    /// example scenes author none). Only custom (DSL-built)
+    /// scenes author it in v1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<WeatherKind>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1128,6 +1168,111 @@ pub fn validate_scene_props(spec: &SceneSpec) -> Vec<String> {
         }
     }
     errors
+}
+
+/// One weather element in SCREEN space (stage-sized 1080 x 1920
+/// frame, +y down), as produced by [`weather_elements`]. `line`
+/// is one rain streak from (x1, y1) to (x2, y2); `circle` is one
+/// snow flake by centre and radius. Paint attributes are NOT
+/// carried here — they are fixed by kind in the renderers
+/// (SPEC-WEATHER.md §1: rain lines stroke #FFFFFF, opacity 0.35,
+/// width 3; snow circles fill #FFFFFF, opacity 0.85).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WeatherElement {
+    #[serde(rename_all = "camelCase")]
+    Line { x1: f64, y1: f64, x2: f64, y2: f64 },
+    #[serde(rename_all = "camelCase")]
+    Circle { cx: f64, cy: f64, r: f64 },
+}
+
+/// `Math.round` semantics for one f64: round half UP (toward
+/// +infinity on the .5 boundary) — `(v + 0.5).floor()`. This is
+/// NOT `f64::round` (round half AWAY from zero): the two differ
+/// exactly on negative half values (Math.round(-2.5) = -2,
+/// (-2.5f64).round() = -3), and the snow drift below takes
+/// negative values, so the mirror uses the JS spelling.
+fn js_round(v: f64) -> i64 {
+    (v + 0.5).floor() as i64
+}
+
+/// Mathematical modulo (non-negative result for m > 0) — the
+/// TS helper's `mod`, NOT Rust's `%` (a remainder, negative for
+/// negative dividends). The two coincide on the non-negative
+/// operands that pinned times produce; the mathematical form
+/// keeps the mirror exact for every input, as in TS.
+fn mod_i64(n: i64, m: i64) -> i64 {
+    ((n % m) + m) % m
+}
+
+/// The weather elements for `weather` at time `t` (seconds) —
+/// the Rust mirror of the TS `weatherElements(weather, t)`
+/// helper (SPEC-WEATHER.md §1). A PURE function of (kind, t):
+/// no RNG state, so every backend and player produces the same
+/// list at the same instant, and the parity gate can dump it at
+/// pinned times and compare exactly. `None` (and only `None`)
+/// yields an empty list.
+///
+/// The stage constants 1080 / 1920 in the formulas are the
+/// SPEC's pinned frame size (weather is defined over the
+/// 1080 x 1920 screen, independent of any scene's authored
+/// stage size — the renderers draw it in screen space).
+///
+/// RAIN — 90 streaks, integer math throughout. For i in 0..90:
+///   x    = (i*173 + 41) mod 1080
+///   baseY = (i*389 + 97) mod 1920
+///   y    = (baseY + floor(t*900)) mod 1920
+///   segment from (x, y) to (x - 12, y + 54)
+/// (`mod` is the mathematical modulo — see [`mod_i64`].)
+///
+/// SNOW — 70 flakes. For i in 0..70:
+///   x = (i*149 + 23) mod 1080 + js_round(30 * sin(t*0.9 + i))
+///   y = (i*271 + 53 + floor(t*140)) mod 1920
+///   r = 3 + (i mod 4)
+/// The drift term is the one float in the system: `sin` is
+/// f64 libm on both sides, and the round is `js_round` above
+/// (Math.round semantics), so a flake lands on the same pixel
+/// in both backends except for a value sitting EXACTLY on a
+/// rounding boundary under differing libm last-ulp results —
+/// the SPEC's recorded boundary-flake caveat, aligned at the
+/// formula level by the coordinator if the gate ever hits it,
+/// never tolerated silently.
+pub fn weather_elements(weather: Option<WeatherKind>, t: f64) -> Vec<WeatherElement> {
+    match weather {
+        None => Vec::new(),
+        Some(WeatherKind::Rain) => {
+            let fall = (t * 900.0).floor() as i64;
+            (0..90i64)
+                .map(|i| {
+                    let x = mod_i64(i * 173 + 41, 1080);
+                    let base_y = mod_i64(i * 389 + 97, 1920);
+                    let y = mod_i64(base_y + fall, 1920);
+                    WeatherElement::Line {
+                        x1: x as f64,
+                        y1: y as f64,
+                        x2: (x - 12) as f64,
+                        y2: (y + 54) as f64,
+                    }
+                })
+                .collect()
+        }
+        Some(WeatherKind::Snow) => {
+            let fall = (t * 140.0).floor() as i64;
+            (0..70i64)
+                .map(|i| {
+                    let drift = js_round(30.0 * (t * 0.9 + i as f64).sin());
+                    let x = mod_i64(i * 149 + 23, 1080) + drift;
+                    let y = mod_i64(i * 271 + 53 + fall, 1920);
+                    let r = 3 + mod_i64(i, 4);
+                    WeatherElement::Circle {
+                        cx: x as f64,
+                        cy: y as f64,
+                        r: r as f64,
+                    }
+                })
+                .collect()
+        }
+    }
 }
 
 /// Place one prop: map every local primitive of its kind into
