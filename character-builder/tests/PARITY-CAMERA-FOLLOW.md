@@ -35,9 +35,15 @@ and in §3.1.
    `target(t) = (memberX(t), activeSceneGroundY − 400)`. A follow key
    always carries an explicit `zoom` (authored, or the tracked zoom
    resolved by the compiler when the statement omits it) and a
-   **nominal** x/y (the member's tracked x and the ground-based y at
-   the key time) that sampling IGNORES while follow is active. The
-   nominal values are stored contract, not a sampling shortcut.
+   **nominal** x/y (the member's FILE-ORDER tracked x at the
+   statement — the tracked state after every preceding statement in
+   file order, so a preceding walk contributes its target — and the
+   ground-based y at the key time) that sampling IGNORES while
+   follow is active. The nominal values are stored contract, not a
+   sampling shortcut. (Reading pinned by the Batch-24 §3.1
+   resolution: all five compilers landed on the file-order tracked
+   state; the fixture's first derivation, the walk's first key,
+   was corrected to it.)
 2. **Function-evaluation sampling.** For a segment from key A (the
    starting key; its ease governs) to key B,
    `centre(t) = lerp(centreA(t), centreB(t), easeProgress)` — both
@@ -113,10 +119,12 @@ a DERIVE-IN-CI one):
   `camera` array: three keys, exact `t`/`x`/`y`/`zoom`, `follow`
   present on the t=1 and t=6 keys ONLY (the t=8 target is static),
   `ease` present only on the t=6 key (`"smooth"`);
-- the stored follow keys carry their **nominal** x/y (300/1100 and
-  820/1100) — a compiler that stores clamped centres (337.5, 742.5),
-  the member's x at a different time, or omits the nominal fields
-  fails here, even where a sample would coincidentally agree;
+- the stored follow keys carry their **nominal** x/y (820/1100 and
+  820/1100 — the t=1 key's nominal is the preceding walk's target
+  under the file-order tracked-state law) — a compiler that stores
+  clamped centres (337.5, 742.5), the member's x at a different
+  time, or omits the nominal fields fails here, even where a sample
+  would coincidentally agree;
 - the kid's track deep-equals the pinned track (place key + 9 walk
   keys), the adult contributes no track, and `dialogue` deep-equals
   `[]` — a camera statement leaking into member or dialogue state
@@ -298,7 +306,7 @@ here even if every model gate passes.
 | Symptom | Likely cause | Where to look |
 |---|---|---|
 | §3: `follow` missing from a compiled key | The follow statement parsed but the field never reached the model, or serialization drops it | SPEC-CAMERA-FOLLOW data model; the compiler's camera-statement handling |
-| §3: follow key's x/y are 337.5 / 742.5 or (540, 960) | Clamp applied at store time, or the nominal values taken from the static state instead of the member's tracked x / ground-based y | §1.1 — nominal = tracked x + groundLineY − 400 at the key time; clamp is sample-time only |
+| §3: follow key's x/y are 337.5 / 742.5 or (540, 960) | Clamp applied at store time, or the nominal values taken from the static state instead of the member's tracked x / ground-based y | §1.1 — nominal = file-order tracked x + groundLineY − 400 at the key time; clamp is sample-time only |
 | §3: t=6 key is static, or has no ease | The move's start key did not carry the tracked follow state, or the ease was dropped with the follow | §1.5 + §3.1 — discharge the DERIVE item before "fixing" either side |
 | §3: t=8 key carries `follow` | The move's target inherited the tracked follow instead of writing a static key | §1.5 — follow ends at the next camera statement |
 | §3: an adult track appeared, or dialogue non-empty | A camera/place statement leaked across state kinds | §1.6; the camera-pan inertness precedent |

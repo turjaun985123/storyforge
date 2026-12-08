@@ -10,6 +10,16 @@ The Batch-22 backlog's most cinematic gap. Design (canonical):
   tracked x and the scene ground-based y AT THE KEY TIME as the
   nominal values; sampling ignores them while follow is active —
   record this in the fixture so nobody "fixes" it).
+  **Nominal-x reading (pinned by the Batch-24 §3.1 resolution):**
+  "the member's tracked x" is the DSL compiler's FILE-ORDER tracked
+  state at the statement — the tracked position after every
+  preceding statement in file order. A preceding `walk` therefore
+  contributes its TARGET (the tracked state a walk leaves behind,
+  exactly as `move`/`pose in`/`hold` consume it), NOT the walk's
+  first generated key. All five compilers landed on this reading;
+  the fixture's first derivation (the walk's first key, 300) was
+  corrected to it (820) under PARITY-CAMERA-FOLLOW §3.1/§10 — see
+  INTEGRATION-CAMERA-FOLLOW.md.
 - **Sampling law (function evaluation):** every camera key resolves to
   a centre FUNCTION of t: a static key is constant (x, y); a follow
   key is `target(t) = (memberX(t), activeSceneGroundY − 400)` where
