@@ -1,6 +1,30 @@
 # ARMS Batch — Integration Report (2026-12-08)
 
-Status: **LANDED, NOT YET UNIFIED — UNVERIFIED (CI round pending)**
+Status: **CI-GREEN 2026-12-08 — fix round applied, run 47952995890 SUCCESS (all 3 jobs, step-verified)**
+
+## Fix round verdict (2026-12-08, coordinator)
+- Ruling 1 applied: in-sampler multiplier application stripped from slim.ts (thickness
+  now consumed directly; SLIM_DEFAULTS thickness 9 → 6.75), long.ts and muscular.ts
+  (`*EffectiveDims` now return the spec fields verbatim; defaults baked to long
+  92.04/80.5/8.1, muscular 76.44/66.5/13.05); elderThin.ts and kid.ts verified already
+  effective (defaults 75.66/66.5/5.85 and 54/46/7.65, samplers consume directly — header
+  notes added); regular.ts verified no-op (multipliers 1.0). Exported names/shapes kept.
+  Contact-sheet HTML aligned: type table now carries literal effective thicknesses.
+- Ruling 2 applied: SPEC-ARMS.md amended — `sampleArmOutline` returns segments + 2
+  points (66 at default); effective-values law stated in the same amendment.
+- CI: new ARMS job (mirrors TORSO) — tsc strict, TS arm dumper
+  (scripts/dump_arm_outlines.mjs), cargo check, Rust arm dumper
+  (rust/bin/dump_arm_outlines.rs; arm.rs wired into the crate), comparator
+  scripts/compare_arms.py vs arm-golden.json: 66 points ≤0.5, NaN checks, joint gate
+  (shoulder/elbow/wrist/handAnchor) + PARITY-ARMS §3 cross-checks (wrist/shoulder caps,
+  outline midpoints vs joints). HEAD + TORSO jobs untouched.
+- **CI run 47952995890 (commit 7f349c2) SUCCESS** — step-level verified: HEAD ✓,
+  TORSO ✓, ARMS ✓ (all 11 ARMS steps success incl. comparator). Comparator report:
+  worst distance across all 12 fixtures ≈ 0.00002 rig units (TS-vs-golden ≤0.000001,
+  Rust f32-vs-golden ≤0.000021, joints ≤0.000019) — "PARITY OK".
+- Open items (non-blocking): contact-sheet visual gate not in CI (same as HEAD/TORSO);
+  poses beyond A/B not fixture-proven; `side='left'` attach mirror untested (attach
+  concern, per PARITY-ARMS §8). Hands batch NOT started (per instruction).
 
 ## Landed (10 agents, 16 files, ~4,205 lines + 95 KB fixture)
 types (101) + registry (246), joints.ts FK core (254), slim (282), regular (281),
