@@ -2075,6 +2075,18 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                     },
                 ));
             }
+            Action::CameraSet { .. } | Action::CameraMove { .. } => {
+                // Unreachable: camera actions are compiled in
+                // the `member_id == "camera"` branch above, and
+                // the parser only ever pairs them with the
+                // `camera` subject. Kept as a defensive
+                // diagnostic (not a panic) so a future parser
+                // change fails as a compile error, not a crash.
+                errors.push(format!(
+                    "line {line}: camera action with member subject '{member_id}' (camera statements use the reserved 'camera' subject)"
+                ));
+                continue;
+            }
         }
     }
 
