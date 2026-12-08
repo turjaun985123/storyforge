@@ -197,6 +197,14 @@ CANONICAL = [
 # Batch 22: the episode corpus' expectations live here.
 EPISODE_FIXTURE = "episode-golden.json"
 
+# Batch 29 (PARITY-AGENT-TEST-3 section 5): the round-3 corpus —
+# the showcase the-birthday (PINNED to the fixture's hand-derived
+# expectedStory) plus the four agent-test-3 author stories
+# (DERIVE-IN-CI: three-way agreement with the canonical compile).
+# Same entry shape as the episode corpus; loaded by
+# load_agent_test_3_entries below.
+AGENT_TEST_3_FIXTURE = "agent-test-3-golden.json"
+
 # Batch 23 (PARITY-PROPS-PLUS section 6): the kite-day example joins
 # the corpus as a DERIVE-IN-CI entry — its script is the example file
 # itself (examples/v07/kite-day.story, the file the RENDER gate also
@@ -387,6 +395,60 @@ def load_episode_entries(fixtures_dir, fail):
         })
     if not entries:
         fail(f"episodes: {EPISODE_FIXTURE} yielded no episode entries")
+    return entries
+
+
+def load_agent_test_3_entries(fixtures_dir, fail):
+    """Batch 29: read agent-test-3-golden.json into episode-shaped
+    entry dicts: the showcase (top-level script + expectedStory,
+    PINNED) and the four author stories (agentStories,
+    DERIVE-IN-CI). A missing or malformed fixture is an itemised
+    failure, never a silent skip."""
+    path = os.path.join(fixtures_dir, AGENT_TEST_3_FIXTURE)
+    if not os.path.isfile(path):
+        fail(f"agent-test-3: fixture not found: {path} "
+             "(the round-3 corpus cannot be gated without it)")
+        return []
+    try:
+        with open(path) as f:
+            fixture = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        fail(f"agent-test-3: cannot read {path}: {e}")
+        return []
+    entries = []
+    script = fixture.get("script") or {}
+    text = script.get("text")
+    expected = fixture.get("expectedStory")
+    if not isinstance(text, str) or not isinstance(expected, dict):
+        fail("agent-test-3: the showcase entry is not fully pinned "
+             "(script.text + expectedStory required) — "
+             "PARITY-AGENT-TEST-3 requires the showcase pinned")
+    else:
+        entries.append({
+            "stem": "the-birthday",
+            "text": text,
+            "expected": expected,
+            "pinned": True,
+            "showcase": True,
+        })
+    for item in fixture.get("agentStories") or []:
+        if not isinstance(item, dict):
+            continue
+        stem = item.get("id")
+        itext = (item.get("script") or {}).get("text")
+        if not isinstance(stem, str) or not isinstance(itext, str):
+            fail("agent-test-3: an author entry carries no id or "
+                 "script text (in agent-test-3-golden.json)")
+            continue
+        entries.append({
+            "stem": stem,
+            "text": itext,
+            "expected": None,
+            "pinned": False,
+            "showcase": False,
+        })
+    if not entries:
+        fail("agent-test-3: agent-test-3-golden.json yielded no entries")
     return entries
 
 
@@ -588,6 +650,9 @@ def main():
 
     fixtures = load_fixtures(args.fixtures_dir)
     episode_entries = load_episode_entries(args.fixtures_dir, fail)
+    episode_entries = episode_entries + load_agent_test_3_entries(
+        args.fixtures_dir, fail
+    )
     kite_day = load_kite_day_entry(args.fixtures_dir, fail)
     if kite_day is not None:
         episode_entries = episode_entries + [kite_day]
@@ -810,8 +875,9 @@ def main():
         "the-gift / the-visit "
         "to the fixture expectedStory "
         "(canonical JSON) and reject both expression error cases; "
-        f"episode corpus ({episode_stems}): showcase pinned to "
-        "episode-golden.json, agent stories in three-way agreement "
+        f"episode corpus ({episode_stems}): showcases pinned to "
+        "their fixtures (episode-golden.json / agent-test-3-golden.json), "
+        "agent stories in three-way agreement "
         "(both pages == canonical compile)"
     )
     return 0

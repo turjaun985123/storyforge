@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — AGENT TEST ROUND 3 gallery
+  Batch 29 (AGENT TEST ROUND 3), Agent 9/10 deliverable.
+
+  The listing half of SPEC-AGENT-TEST-3.md: the five round-3
+  stories, each written by a fresh author agent who read ONLY
+  DSL.md (no specs, no source, no fixtures) — the same honesty
+  protocol as rounds 1 (Batch 11) and 2 (Batch 22). The briefs
+  stress the Batch 23–28 surface: interiors, held props and the
+  give exchange, weather + fade cuts, camera follow, the
+  17-pose library, the youngster preset and the bored
+  expression.
+
+  This page is a GALLERY only. It deliberately carries no
+  compiler and no player of its own: playback reuses the
+  agent-stories player (agent-stories.html, linked from every
+  entry) — paste the story text there, or into the DSL
+  playground, and press Compile & Play. Keeping one canonical
+  inline compiler is the Batch 21/29 law; a forked copy here
+  would drift.
+
+  STATUS: at the time this page was written, NONE of the five
+  stories had landed yet, so every entry below is marked
+  PENDING with the brief's required assertion minimum. The
+  small probe script at the bottom of this page re-checks at
+  view time: when a story's files appear (agent-test-3/ for
+  briefs A–D, showcase/ for the birthday episode, following
+  the Batch 22 layout), the entry flips to LANDED and the
+  assertion count is replaced by the real count read from
+  the landed .assert.json (`checks` array length). The probe
+  only reads files; it compiles and plays nothing.
+
+  Serve the examples/ directory over HTTP (e.g.
+  `python3 -m http.server` run in examples/) for the probe
+  and the player links to work; over file:// the probe
+  simply leaves every entry at its written status.
+  UNVERIFIED — CI pending
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StoryForge Character Builder — Agent Test Round 3</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    margin: 0; padding: 2rem 1rem 3rem;
+    line-height: 1.45;
+  }
+  main { max-width: 46rem; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
+  .sub { opacity: 0.75; margin: 0 0 1.5rem; }
+  h2 {
+    font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.06em;
+    margin: 2rem 0 0.5rem; padding-bottom: 0.3rem;
+    border-bottom: 1px solid rgba(128,128,128,0.4);
+  }
+  a { font-weight: 600; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .desc { opacity: 0.75; }
+  table { border-collapse: collapse; width: 100%; margin: 0.5rem 0 0; }
+  th, td {
+    text-align: left; vertical-align: top;
+    padding: 0.55rem 0.6rem 0.55rem 0;
+    border-bottom: 1px solid rgba(128,128,128,0.25);
+  }
+  th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7; }
+  .story-name { font-weight: 700; white-space: nowrap; }
+  .files { font-size: 0.85rem; opacity: 0.75; }
+  .files code { white-space: nowrap; }
+  .status {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em;
+    text-transform: uppercase; white-space: nowrap;
+  }
+  .status.pending { opacity: 0.65; }
+  footer { margin-top: 2.5rem; font-size: 0.85rem; opacity: 0.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Agent Test — Round 3</h1>
+  <p class="sub">Five stories written by fresh agents from the guide (<code>DSL.md</code>) alone, stressing the Batch 23–28 features. Play any landed story in the <a href="agent-stories.html">agent stories player</a> (paste the <code>.story</code> text there) or the <a href="dsl-playground.html">DSL playground</a>. The gate for the round: all five compilers agree byte-for-byte on every story, <code>story_check</code> passes every assertion, and the showcase frames adopt clean.</p>
+
+  <h2>The four briefs</h2>
+  <table>
+    <thead>
+      <tr><th>Story</th><th>Brief</th><th>Assertions</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr data-story="the-new-room" data-dir="agent-test-3">
+        <td class="story-name">the-new-room<br><span class="desc">Brief A · ~40s</span></td>
+        <td>An INTERIOR story — a room scene dressed with window/door/rug, a character holds an object and gives it to another, at least one Batch-28 pose (bow/clap/shrug), dialogue + two expression changes.
+          <div class="files"><code>agent-test-3/the-new-room.story</code> · <code>.assert.json</code> · <code>.notes.md</code></div></td>
+        <td class="asserts">≥15 required · not yet counted</td>
+        <td class="status pending">Pending — not yet landed</td>
+      </tr>
+      <tr data-story="storm-dance" data-dir="agent-test-3">
+        <td class="story-name">storm-dance<br><span class="desc">Brief B · ~40s</span></td>
+        <td>Weather (rain or snow) + a fade cut + a dance sequence (dance-a/dance-b alternation) + a camera move, dialogue in both scenes.
+          <div class="files"><code>agent-test-3/storm-dance.story</code> · <code>.assert.json</code> · <code>.notes.md</code></div></td>
+        <td class="asserts">≥15 required · not yet counted</td>
+        <td class="status pending">Pending — not yet landed</td>
+      </tr>
+      <tr data-story="the-long-walk" data-dir="agent-test-3">
+        <td class="story-name">the-long-walk<br><span class="desc">Brief C · ~40s</span></td>
+        <td>Camera FOLLOW for a long walk, a held prop carried the whole way, a second scene reached by cut, the prop given away near the end, joyful face somewhere.
+          <div class="files"><code>agent-test-3/the-long-walk.story</code> · <code>.assert.json</code> · <code>.notes.md</code></div></td>
+        <td class="asserts">≥15 required · not yet counted</td>
+        <td class="status pending">Pending — not yet landed</td>
+      </tr>
+      <tr data-story="gran-in-the-garden" data-dir="agent-test-3">
+        <td class="story-name">gran-in-the-garden<br><span class="desc">Brief D · ~45s</span></td>
+        <td>Three scenes (room → outdoors → room or evening variant), elder + kid + youngster cast variety, watering-can held outdoors, sit or kneel somewhere, dialogue spanning a cut.
+          <div class="files"><code>agent-test-3/gran-in-the-garden.story</code> · <code>.assert.json</code> · <code>.notes.md</code></div></td>
+        <td class="asserts">≥15 required · not yet counted</td>
+        <td class="status pending">Pending — not yet landed</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Showcase</h2>
+  <table>
+    <thead>
+      <tr><th>Story</th><th>Brief</th><th>Assertions</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr data-story="the-birthday" data-dir="showcase">
+        <td class="story-name">the-birthday<br><span class="desc">Showcase · ~45s</span></td>
+        <td>Room scene with rug + window, a book given as a gift, dance + clap celebration, happy/joyful faces, camera zoom at the gift moment. Three frames pinned for adoption (gift moment, dance beat, final zoom).
+          <div class="files"><code>showcase/the-birthday.story</code> · <code>.assert.json</code> · <code>.notes.md</code></div></td>
+        <td class="asserts">≥30 required · not yet counted</td>
+        <td class="status pending">Pending — not yet landed</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Also in this round</h2>
+  <p class="desc">A cold review of <code>DSL.md</code> covering only the Batch 23–28 surface (interiors, held, poses 17, weather, follow, youngster, bored) is filed as <code>agent-test-3/DSL-REVIEW-3.md</code> — pending, like the stories above.</p>
+
+  <footer>StoryForge character-builder · agent test round 3 (Batch 29) · gallery only — playback lives in the agent-stories player · UNVERIFIED — CI pending</footer>
+</main>
+
+<script>
+  // Landing probe (see the header comment): read-only. For each
+  // entry, try to fetch the story and its .assert.json; if both
+  // arrive, flip the status to LANDED and show the real check
+  // count. Any failure (file://, not landed yet) leaves the
+  // written PENDING status untouched. This script contains no
+  // compiler and no player — playback is agent-stories.html.
+  (function () {
+    document.querySelectorAll('tr[data-story]').forEach(function (row) {
+      var base = row.getAttribute('data-dir') + '/' + row.getAttribute('data-story');
+      var statusCell = row.querySelector('.status');
+      var assertCell = row.querySelector('.asserts');
+      fetch(base + '.story').then(function (r) {
+        if (!r.ok) throw new Error('story not landed');
+        return fetch(base + '.assert.json');
+      }).then(function (r) {
+        if (!r.ok) throw new Error('asserts not landed');
+        return r.json();
+      }).then(function (data) {
+        var n = data && Array.isArray(data.checks) ? data.checks.length : null;
+        statusCell.textContent = 'Landed';
+        statusCell.classList.remove('pending');
+        if (n !== null) assertCell.textContent = n + ' checks';
+      }).catch(function () { /* still pending — leave as written */ });
+    });
+  })();
+</script>
+</body>
+</html>

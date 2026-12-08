@@ -161,6 +161,33 @@ kid dances while the adult claps, then takes a bow.
 Every script that compiled before compiles identically
 now.
 
+**Version note (Batch 29):** documentation only — **no language
+change**. The third agent test round's cold review of this
+guide (18 findings) plus the round's author notes are closed
+by this fix round: the registry count is stated as eighteen
+kinds (§1), the §9 worked diagnostic lists all seventeen
+poses, the `clap` row now states the identical-keys hold law
+(§7.2), the camera `follow` ease and across-a-cut behaviour
+are stated (§3.10), weather in a room is stated as the plain
+background-independent law (§6.3), the §9 diagnostics table
+gains the prop-kind, hold-conflict, duplicate-scalar,
+missing-`ground`, prop-scale and duplicate-id rows, the §10
+assert table documents the new `weather`, `fade`, `present`
+and `background` check kinds and the numeric face aspects
+(and states plainly that there is no facing check), the
+`youngster` cast-face exception and note are added (§3.11,
+§7.1), the `hold` persistence, posed-anchor, all-kinds and
+no-distance-check laws are stated (§3.14), the scalar-only
+expression qualities are flagged (§3.11), block scalar order
+is stated as free (§6.3), the interiors paragraph gains the
+window, door-entrance, evening-room, sitting and indoor-scale
+guidance (§6.3), the re-seat remedy and cast-omission warning
+are stated (§6.4), the cast-facing / walk-keys clarification
+is added (§5.2), the `in`-after-a-walk workaround is stated
+(§3.2), and §7.2 gains a worked dance snippet and §3.10 a
+framing-recipes note. Every script that compiled before
+compiles identically now.
+
 ## 1. What this language is
 
 A `.story` file is a plain-text script that compiles to a `StorySpec` —
@@ -184,7 +211,7 @@ Hard limits (unchanged in v0.2):
   other, never a mix. Custom characters and inline poses are still not
   expressible: a scene block's `cast` lines name presets, exactly
   like the built-in scenes do.
-- Props come only from the 15-kind registry (§6.3): no custom prop
+- Props come only from the registry (§6.3), currently eighteen kinds: no custom prop
   shapes. A member can hold one registry prop in the right
   hand (`hold <kind>`, §3.14) — but what is drawn is the
   registry prop itself, rigid at the hand: a `kite` in a hand
@@ -315,7 +342,10 @@ Rules and failure cases:
 - If `t − dur` lands exactly on a key the compiler **generated** for
   a `move` or `walk`, that is an error naming the collision — v0.2
   does not rewrite generated keys. Move the statement or the
-  transition so the start time is your own key.
+  transition so the start time is your own key. After a walk,
+  the workaround is: either arrive with an `in` short enough
+  that its start lands after the walk's final key, or use a
+  plain `pose` statement for the first gesture.
 - Without `in`, `pose` behaves exactly as in v0.1.
 
 ### 3.3 `move` — glide a member to a new x
@@ -520,6 +550,7 @@ Timing rules:
   sequence, not a stack.
 - **Different members may overlap freely.** Both lines are active at
   once (see the caption rule below for what the audience reads).
+- A line may span a cut — dialogue is global (§6.4).
 
 You may write `say` statements in any file order; the compiled
 `dialogue` list is always sorted by `(start, memberId)`. Write them
@@ -596,8 +627,14 @@ The four forms:
   tracked zoom at that point in the file (tracked in file
   order exactly like `move`'s current state). `smooth` works
   as on any starting key: it shapes the segment that *starts*
-  at this key. Naming a member who is not in the cast is an
-  unknown-member error, like any member statement. (A member
+  at this key. That means `smooth` on a `follow` key shapes
+  the segment STARTING at that key — the glide OFF the member,
+  or whatever follows it — NOT the approach onto the member.
+  To ease the glide ONTO the member, put `smooth` on the
+  camera key before the follow, or reach the member with a
+  `move … smooth` first. (This is the §4 destination-key
+  trap applied to the camera.) Naming a member who is not in
+  the cast is an unknown-member error, like any member statement. (A member
   named `camera` can never be followed — the id is reserved,
   §6.3.)
 
@@ -622,6 +659,15 @@ fields — the member's tracked x and the ground-based target y
 *at the key's own time* — but sampling ignores them while the
 key's `follow` is in effect; they are bookkeeping, not a
 second target.
+
+**Follow across a cut.** A follow keeps tracking its member's
+global-track x across a cut, re-aiming at the ACTIVE scene's
+ground line, even into a scene that does not cast the member
+(the member simply is not drawn there); a member in NO scene
+at all falls back to the follow key's nominal centre. To end
+a follow at a cut, write a camera statement at the cut time
+(`move`/`reset`/`set`). Gliding off with a `move` that ends
+exactly at the cut instant is a legal, intended pattern.
 
 **Gliding on and off.** Segments between keys glide between
 *functions*, not fixed points: the centre at time `t` in a
@@ -658,6 +704,11 @@ the follow with a `move … smooth` when you want a gentle
 hand-off to a static framing (in `the-follow`, a
 `camera move to 540 1000 zoom 1 over 2 smooth` at t = 6
 glides off the kid and settles back to the full-stage view).
+
+**Framing recipes.** For a static `set`/`move` framing of a
+standing member, centre y ≈ the scene's ground line − 400
+(the follow law's offset) is the proven starting point;
+check the clamp box below for your zoom.
 
 Keys at the same `t` merge and conflict under the same law as
 member keys (§5.1): two camera statements at the same `t` setting
@@ -733,7 +784,9 @@ transitions in v1**: no `smooth`, no `in <dur>` form — a change
 of expression is a cut. Before a member's first face key it
 wears the face its scene character was cast with (in the
 built-in scenes, the registry default face: dot eyes, smile
-mouth, neutral brows). A face key touches nothing else — pose,
+mouth, neutral brows — except `youngster`, whose cast face
+is its own happy-arc / smile / raised; see §7.1). A face key
+touches nothing else — pose,
 x, facing and scale are all untouched — and a member can change
 expression mid-walk or mid-wave.
 
@@ -788,7 +841,12 @@ styles, so the granular form is how you adjust an expression
 already in play: `face mouth smile` after `face sad` leaves the
 worried brows over a smiling mouth — a brave face. The granular
 form sets styles only; the scalar settings stay whatever the
-tracked face carries.
+tracked face carries. Some expression qualities are
+scalar-only and reachable ONLY via the named form —
+`bored`'s browRaise −0.2 and `joyful`'s fully-open grin
+(mouth openness 1) cannot be produced by the granular form,
+which sets styles only and leaves the tracked face's scalars
+in place.
 
 Valid styles — eyes: `dot`, `round-open`, `happy-arc`,
 `tired-half`, `surprised-o`, `closed`; mouth: `smile`, `flat`,
@@ -1039,6 +1097,22 @@ The rules:
   prop: it needs no `prop` line, exists in every scene the
   member is in, and hold state is a global track, so it
   carries across cuts (§6.4) like face and facing.
+- **Persistence.** Nothing but a later `hold` statement
+  changes the hand: walking, moving, posing, jumping,
+  scaling and cuts all leave the held prop in it. A hold
+  statement may also be written for a member before the
+  first scene that casts them — tracks are global (§6.4).
+- **It rides the pose.** The prop is drawn at the member's
+  POSED right-hand anchor, so it rides every pose: a held
+  book goes overhead in `wave-right`, into the air in a
+  jump, and tips with a `kneel`.
+- **Every kind is holdable.** Every one of the eighteen
+  kinds is holdable, even the large ones (`house`, `door`,
+  `tree`) — the drawing is the registry shape at hand scale,
+  plausible or not; plausibility is the author's call.
+- **No distance check for a give.** The library does NOT
+  check distance for a give — stage the two members near
+  each other yourself (§7.3's half-widths help).
 - **Asserting it.** `story_check` has a `hold` check kind
   (§10): `{"t", "member", "field": "hold", "kind": "<kind>"}`
   asserts the resolved hold at `t`, and `"kind": "none"`
@@ -1209,6 +1283,13 @@ frame-identical to a programmatic one.
   suffix on the `walk` statement (§3.4) overrides all of this,
   for backing away or other deliberate mismatches; that suffix
   value is carried on every key and becomes the tracked facing.
+  A cast line's `facing` seeds the member's facing (what they
+  wear until a statement changes it) but does NOT by itself
+  make generated walk keys carry a facing field; walk keys
+  carry facing only when a statement authored one earlier
+  (`place` / `face` / pose-facing) or when the walk turns the
+  member against its tracked facing (the opposition rule
+  above). The sampled motion is identical either way.
 - **Key count:** `4·cycles + 1` keys (cycles = 2 → 9 keys), at
   quarter-cycle phases 0, 0.25, 0.5, 0.75, 1, … The final key's pose
   equals the first key's (the cycle closes on a neutral stance), so a
@@ -1327,7 +1408,7 @@ statement.
 |---|---|---|
 | `scene new <name>` | Opens the block and names the scene. | Required to open a block. |
 | `ground <y>` | The ground line: every cast member stands exactly on this y. | **REQUIRED** — a block without it is an error. |
-| `sky <#hex>` | Sky colour (above the horizon). | `#BFE7FF` |
+| `sky <#hex>` | Sky colour (above the horizon) (ignored in a `wall` block). | `#BFE7FF` |
 | `groundcolor <#hex>` | Ground colour (below the horizon). In a `wall` block this becomes the room's FLOOR colour instead. | `#8ED081` (outdoors); `#C89B6D` (in a `wall` block) |
 | `wall <#hex>` | Makes the block a ROOM (Batch 27, see below): the background becomes a wall band of this colour above the horizon and a floor band below it, and the scene can have no sun. | None; at most one. Without it the block is an outdoor horizon scene. |
 | `horizon <y>` | Where sky meets ground in the backdrop (in a room: where wall meets floor). Independent of `ground` — the horizon is where the colour changes, the ground line is where feet rest. | The ground line. |
@@ -1335,6 +1416,9 @@ statement.
 | `weather rain\|snow` | Weather over the scene (Batch 25, see below). | None; at most one. |
 | `prop <kind> as <id> at <x> <y> [scale <s>] [front]` | Places one prop (see below). | Scale 1; layer back. |
 | `cast <preset> as <member> at <x> [pose <id>] [facing left\|right]` | Adds one cast member from a preset (§7.1). | Pose `rest`; facing right. |
+
+Block scalar order is FREE: lines may come in any order
+within a block; only the at-most-one and required rules bind.
 
 A custom scene's background is the horizon kind (sky band +
 ground band + optional sun) — or, with a `wall` line, the room
@@ -1378,15 +1462,36 @@ a room, hang a `window` prop on the wall. `wall` is a block
 scalar like `ground`: at most one per block. Everything
 else about the block is unchanged — `ground` is still
 required, `horizon` still defaults to the ground line,
-weather (above) is not forbidden by the letter of the law
-in a room but no fixture pins rain indoors; do not rely on
-it. Dress a room with the indoor kinds below: a `window`
+weather is background-independent — a `weather` line in a
+wall block compiles, and the weather falls indoors exactly
+as outdoors (it is a screen-space overlay drawn over any
+scene). Dress a room with the indoor kinds below: a `window`
 placed RAISED (its `at` y is the bottom of its local box,
 so `prop window as window at 280 1200 scale 1.6` hangs the
 frame on the wall band, well above the floor), a `door`
 standing on the ground line, a `rug` laid at the ground
 line — usually `front`, so it draws over the floor in
 front of the cast's feet.
+
+More interior laws:
+
+- **Window placement.** The wall band runs from the top of
+  the stage to the horizon line; a window hangs wholly on
+  the wall when its y + 100·scale does not pass the horizon
+  line.
+- **Door entrances.** The door does not open and there is
+  no enter verb: bring a member in by casting or `place`-ing
+  them at the door's x (e.g. at a cut).
+- **Evening rooms.** An evening room is the same room with
+  darker wall/floor colours and a lamp prop; there is no
+  separate dusk vocabulary.
+- **Sitting indoors.** A flat `front` rug does not change
+  `sit` (the member still sits at the ground line, on the
+  rug); the chair caveat below stays as is.
+- **Indoor scale arithmetic.** Every prop is a 100-unit
+  box times its scale: a door at scale 3 is ~300 units tall
+  (kid-height), at scale 4 ~400; judge indoor kinds against
+  the §7.3 character heights.
 
 **Props.** A prop is a flat shape from the registry, placed by its
 ground contact point: `at <x> <y>` is where the prop's bottom-centre
@@ -1510,7 +1615,9 @@ the one named by the latest `cut` at or before `t` — or the
 opening scene before the first cut. Only the active scene is on
 stage: its background, its props, its ground line, and its cast.
 A member who is not in the active scene's cast is **not drawn**,
-even mid-gesture; if a later cut brings a scene back, the member
+even mid-gesture. A member missing from a block's cast is not
+drawn for that whole scene — forgetting a cast line silently
+removes the character. If a later cut brings a scene back, the member
 reappears exactly where its track says it should be at that
 moment (see the state law below).
 
@@ -1534,6 +1641,12 @@ the park. Cast the "same" character in two scenes
 by using the **same member id** in both blocks (as above): the
 two cast lines are one member in two places. Different ids are
 different members, even for the same preset.
+
+**Re-seating a tracked member.** A tracked member keeps its
+tracked x across every cut and later cast lines never re-seat
+it (its first key is completed with the FIRST-appearance cast
+x); to re-seat a tracked member at a cut, `place` them at
+the cut time.
 
 **Member ids are story-wide.** An `at` statement may address any
 member cast by *any* of the story's blocks — including members
@@ -1604,7 +1717,7 @@ the ids other layers of the library use.
 |---|---|
 | `regular-adult` | All regular/round defaults; the neutral reference adult. |
 | `kid` | Child proportions: kid torso, arms and legs, small round hands, round head. |
-| `youngster` | The second child (Batch 23): kid torso, arms and legs, footless, but an oval-tall head — and a different default face carried in its head spec (happy-arc eyes, smile mouth, raised brows), so the two children are distinguishable at rest. |
+| `youngster` | The second child (Batch 23): kid torso, arms and legs, footless, but an oval-tall head — and a different default face carried in its head spec (happy-arc eyes, smile mouth, raised brows), so the two children are distinguishable at rest. Its cast face is its own happy-arc / smile / raised face. *(Not cast by any v0.1 scene.)* |
 | `elder` | Frail elder: elder-thin arms and legs, slim torso, oval-tall head; footless. *(Not cast by any v0.1 scene.)* |
 | `broad-worker` | Heavy worker: broad torso, muscular arms and legs; the one preset wearing shoes. |
 | `round-belly-dad` | Round-belly torso with regular limbs and a round head. *(Not cast by any v0.1 scene.)* |
@@ -1634,11 +1747,20 @@ earlier poses' values never move.
 | `run` | A frozen running stride: legs split fore and aft (35°/10° and −30°/60°), arms counter-pumped, torso leaning in (0.12). Like `step`, a single frozen stride — it does not travel by itself. | Running in place, or under a fast `move` for a chase; use `walk` for walking. |
 | `jump` | Airborne tuck: legs tucked (−15°/35° and −5°/50°), both arms thrown up (−140°), torso tipped very slightly back. Carries **no** vertical offset by itself — pair it with the `jump` verb (§3.12) to actually leave the ground. | The peak of a leap, a startled hop, celebrating mid-air. |
 | `bow` | A deep forward bow: legs in the standing stance (8°/0°), arms hanging slightly forward (15°/10°), torso bent well forward (0.35). | Thanking an audience, a formal greeting, taking a bow after a performance. |
-| `clap` | Both arms raised and bent in front (−65°/55°), hands meeting ahead of the chest; legs at rest, torso nearly upright. A single frozen clap — repeat the key to keep applauding. | Applause, cheering someone on, keeping time to music. |
+| `clap` | Both arms raised and bent in front (−65°/55°), hands meeting ahead of the chest; legs at rest, torso nearly upright. A single frozen clap — repeating the identical key HOLDS the pose (§5.1 identical-keys law); to read as applause, alternate `clap` with `rest` (or another pose) on each beat — the lerp does the motion, as with the dance pair. | Applause, cheering someone on, keeping time to music. |
 | `shrug` | Both arms out with elbows bent hard (38°/118°), so the forearms point up beside the body; legs and torso at rest. | "I don't know", helplessness, indifference, a playful who-knows. |
 | `wave-left` | The mirror of `wave-right`: left arm raised up-inward over the head (−150°/−15°), right arm and legs at rest. | Greeting with the left hand — or when the right hand is busy (say, holding something, §3.14). |
 | `dance-a` | One half of a dance step: left leg forward (20°/10°), right leg back and bent (−15°/40°), left arm thrown up (−160°/−20°), right arm swung across (−30°/30°), torso tipped slightly (0.06). | Dancing — alternate with `dance-b` every beat (a key every ~1 s reads as a dance; the lerp between keys does the bounce). |
 | `dance-b` | The other half: the exact mirror of `dance-a` — right leg forward, left leg back, right arm thrown up, left arm swung across. | Dancing, paired with `dance-a`. |
+
+Worked dance — alternate the pair on each beat:
+
+```
+at 1: kid pose dance-a
+at 2: kid pose dance-b
+at 3: kid pose dance-a
+at 4: kid pose dance-b
+```
 
 Poses are whole-body: a `pose` key replaces **all** joint angles at
 once. There is no per-limb authoring in v0.1.
@@ -1806,7 +1928,7 @@ not assume the first error caused the rest.
 Diagnostics have the form:
 
 ```
-line 4: unknown pose 'wav' for member 'adult' (known: rest, wave-right, step, sit-prep, think, sit, kneel, crouch, point-right, run, jump)
+line 4: unknown pose 'wav' for member 'adult' (known: rest, wave-right, step, sit-prep, think, sit, kneel, crouch, point-right, run, jump, bow, clap, shrug, wave-left, dance-a, dance-b)
 ```
 
 (The exact wording comes from the compiler; the line number and the
@@ -1833,6 +1955,14 @@ the compiler prints, not the table below.)
 | Unknown weather kind | `weather hail` in a scene block | the block's `scene new` line: unknown weather, listing the known kinds (`rain`, `snow`) (§6.3) |
 | Sun indoors | a scene block with both `wall` and `sun` lines | the block's `scene new` line: the scene has both a 'wall' line and a 'sun' line — a room has no sun; remove one of them (§6.3) |
 | Duplicate `wall` line | two `wall` lines in one scene block | the second `wall` line: duplicate 'wall' line in the scene block (at most one is allowed) (§6.3) |
+| Unknown prop kind in a `prop` line | `prop castle as c1 at 300 1500` in a scene block | the `prop` line: unknown prop kind, listing the known kinds (§6.3) |
+| Unknown prop kind in a `hold` statement | `at 1: kid hold castle` | the statement's line: unknown prop kind, listing the known kinds (§3.14) |
+| Hold conflict | `at 2: kid hold book` and `at 2: kid hold ball` | the second statement's line: two different hold values for one member at t = 2 (§3.14) |
+| Duplicate block scalar | two `sun` lines (likewise `sky`, `groundcolor`, `horizon` or `weather`) in one scene block | the second line: duplicate line in the scene block — each of `sun`, `sky`, `groundcolor`, `horizon` and `weather` is at most one per block, as `wall` is (§6.3) |
+| Scene block with no `ground` line | a `scene new` block with no `ground` line | the block's `scene new` line: missing `ground` line — a block without it is an error (§6.3) |
+| Prop scale out of range | `prop tree as t1 at 300 1500 scale 5` | the `prop` line: prop scale outside 0.25–4 (§6.3) |
+| Duplicate prop id | two `prop` lines with the same id in one block | the second `prop` line: duplicate prop id in the scene block (§6.3) |
+| Duplicate member id | two `cast` lines with the same member id in one block | the second `cast` line: duplicate member id in the scene block (§6.3) |
 | Unknown member | `at 1: bob pose rest` in `first-meeting` | the statement's line: unknown member (cast ids are `adult`, `kid`) |
 | Unknown pose | `pose wav` | the statement's line: unknown pose |
 | Unknown verb | `at 1: adult dance` | the statement's line: unknown verb (verbs: `pose`, `move`, `walk`, `face`, `scale`, `place`, `hold`, `say`, `camera`, `jump`, `cut`) |
@@ -1953,10 +2083,18 @@ the remaining keys depend on the kind:
 | dialogue present | `{"t", "member", "field": "say", "text": "<line>"}` | a dialogue line is ACTIVE at `t` (on `[start, start + duration)`) whose speaker is `member` and whose text equals `text` exactly. |
 | dialogue absent | `{"t", "member", "field": "nosay"}` | NO dialogue line is active at `t` for any member. (`member` must still name a real cast member; the verdict ignores it.) |
 | camera | `{"t", "field": "camera", "x": <n>, "y": <n>, "zoom": <n>, "tol": <n>}` | the sampled camera at `t` — centre and zoom AFTER the sample-time clamp (§3.10) — matches on every component within `tol` (defaults to 0.001). Camera checks name **no member**. |
-| face | `{"t", "member", "field": "face", "eyes": "<style>", "mouth": "<style>", "brows": "<style>"}` | the member's sampled face at `t` carries the given style id on every aspect the check names. Any non-empty subset of `eyes`/`mouth`/`brows` may be asserted; unnamed aspects are not checked. Style ids, not expression names: a `happy` face is asserted as `eyes: "happy-arc", mouth: "grin", brows: "raised"`. Face is a step track — the active face is the latest face key at or before `t`, or the character's own head face before any face key (§3.11). |
+| face | `{"t", "member", "field": "face", "eyes": "<style>", "mouth": "<style>", "brows": "<style>"}` | the member's sampled face at `t` carries the given style id on every aspect the check names. Any non-empty subset of `eyes`/`mouth`/`brows` may be asserted; unnamed aspects are not checked. Style ids, not expression names: a `happy` face is asserted as `eyes: "happy-arc", mouth: "grin", brows: "raised"`. Face is a step track — the active face is the latest face key at or before `t`, or the character's own head face before any face key (§3.11). A face check may also name optional numeric aspects — `mouthOpenness`, `browRaise`, `eyesOpenness`, `gazeX`, `gazeY` (each a number, with optional `tol`) — asserted against the sampled face's scalars. Warning: style-only face checks CANNOT distinguish `happy` from `joyful` (identical style ids; they differ in mouth openness 0.5 vs 1 and brow raise 0.5 vs 0.8) or `bored`'s lowered brows from plain neutral styles — assert the numeric aspects when the distinction matters. |
 | vertical offset | `{"t", "member", "field": "yoff", "value": <n>, "tol": <n>}` | the member's sampled `yOff` at `t` is within `tol` of `value` (`tol` defaults to 1). Negative is up; a grounded member reads 0; at a jump's peak the value is exactly `-height` (§3.12). |
 | active scene | `{"t", "field": "scene", "value": "<scene-name>"}` | the active scene at `t` (§6.4) has the given name. Scene checks name **no member**. |
 | held prop | `{"t", "member", "field": "hold", "kind": "<kind-id>"}` or `"kind": "none"` | the member's resolved hold at `t` (Batch 26, §3.14) is the given registry kind — hold is a step track, so the value is the latest `hold` statement's at or before `t`. `"none"` asserts the hand is empty: it passes whether the sampled hold is an explicit `null` (a `hold none` is in effect) or absent entirely (no `hold` statement yet) — both are the same empty hand, and the checker does not distinguish them. |
+| weather | `{"t", "field": "weather", "value": "rain"\|"snow"\|"none"}` | the active scene's weather at `t` (§6.3) is the given value. Weather checks name **no member**. |
+| fade | `{"t", "field": "fade", "value": <alpha>, "tol": <n>}` | the fade overlay alpha at `t` (§3.13) is within `tol` of `value` — 1 exactly at a faded cut, 0 outside the window. Fade checks name **no member**. |
+| present | `{"t", "member", "field": "present", "value": true\|false}` | whether the member is cast in the active scene at `t` (§6.4) matches `value`. |
+| background | `{"t", "field": "background", "kind": "room"\|"horizon"\|"flat", "wall": "<colour>", "floor": "<colour>", "sky": "<colour>", "ground": "<colour>"}` | the active scene's background at `t` (§6.3) has the given kind and any named colours (`wall`/`floor` for a room, `sky`/`ground` for a horizon) match. Background checks name **no member**; unnamed colours are not checked. |
+
+There is NO facing check kind — facing cannot be asserted.
+And a pose check at an exact key time returns that key's pose
+exactly (the lerp-endpoint rule).
 
 A minimal example — the opening of a story whose kid starts at
 x = 560 in a scene named `park`, grounded, wearing the default

@@ -1,0 +1,1947 @@
+{
+ "agentStories": [
+  {
+   "author": "A",
+   "brief": "the-new-room (~40s): an INTERIOR story — a room scene with window/door/rug dressed, a character holds an object and gives it to another, at least one Batch-28 pose (bow/clap/shrug), dialogue + two expression changes.",
+   "briefCensus": {
+    "dialogueLines": ">=1 dialogue line in the compiled story",
+    "expressionChanges": ">=2 face keys across the member tracks",
+    "givePair": "a same-t pair: giver hold key null + receiver hold key with a kind",
+    "holdKey": ">=1 key carrying a hold kind",
+    "mandatedPose": ">=1 of bow / clap / shrug among the pose keys",
+    "roomProps": "window, door and rug all placed in the room scene",
+    "roomScene": ">=1 scene whose background kind is 'room'"
+   },
+   "briefCensusResults": {
+    "dialogueLines": true,
+    "expressionChanges": true,
+    "givePair": true,
+    "holdKey": true,
+    "mandatedPose": true,
+    "roomProps": true,
+    "roomScene": true
+   },
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-3/the-new-room.assert.json",
+    "notes": "examples/agent-test-3/the-new-room.notes.md",
+    "story": "examples/agent-test-3/the-new-room.story"
+   },
+   "gateMode": "Five-compiler agreement (TS + Rust + CLI + playground inline + agent-stories inline) + determinism + the author's own story_check asserts (>=15). No hand-pinned expectedStory: author A's file is agent-test EVIDENCE and stays untouched (SPEC-AGENT-TEST-3 honesty protocol) — the gate proves the five independent compilers agree on it byte-for-byte and that the author's asserts pass. Any post-hoc edit only for author error / brief violation, with the reason recorded in AGENT-TEST-3-REPORT.md. The brief census is counted from the compiled story and recorded in the report as classification evidence (PARITY-AGENT-TEST-3 §2).",
+   "id": "the-new-room",
+   "landedSha256": "cdd0e757c34b29d6d214f733a96c1facbf304ce0135917b4e3b233839bee0683",
+   "minAssertChecks": 15,
+   "script": {
+    "file": "examples/agent-test-3/the-new-room.story",
+    "lineMap": {
+     "1": "story the-new-room duration 40",
+     "10": "cast elder as gran at 300",
+     "11": "cast kid as kid at 660 facing left",
+     "12": "cast regular-adult as adult at 800 facing left",
+     "14": "at 0: gran hold book",
+     "15": "at 1: adult say \"Welcome to your new room!\" for 3",
+     "16": "at 2: kid face surprised",
+     "17": "at 4.5: kid say \"It's so big!\" for 2.5",
+     "18": "at 6: gran walk to 480 over 3 cycles 2",
+     "19": "at 10: gran say \"I brought you something.\" for 2.5",
+     "2": "scene new new-room",
+     "20": "at 12: kid face happy",
+     "21": "at 13: gran hold none",
+     "22": "at 13: kid hold book",
+     "23": "at 13.5: kid pose bow",
+     "24": "at 14: kid say \"Thank you, Gran!\" for 2.5",
+     "25": "at 16: kid pose rest",
+     "26": "at 17: kid pose clap",
+     "27": "at 17: kid face joyful",
+     "28": "at 17: gran pose clap",
+     "29": "at 19: kid pose rest",
+     "3": "ground 1560",
+     "30": "at 19: gran pose rest",
+     "31": "at 20: adult say \"Go on, sit and read it.\" for 3",
+     "32": "at 21.5: kid walk to 520 over 2.5 cycles 2",
+     "33": "at 24.5: kid pose sit",
+     "34": "at 26: gran say \"Read it well, little one.\" for 3",
+     "35": "at 30: gran pose wave-left",
+     "36": "at 31: gran walk to 150 over 4.5 cycles 3",
+     "37": "at 32: adult face happy",
+     "38": "at 36: adult pose wave-right",
+     "39": "at 39: adult pose rest",
+     "4": "groundcolor #9C6644",
+     "5": "wall #F5E6CC",
+     "6": "horizon 1400",
+     "7": "prop window as window1 at 800 1200 scale 1.6",
+     "8": "prop door as door1 at 140 1560 scale 3",
+     "9": "prop rug as rug1 at 520 1560 scale 1.5 front"
+    },
+    "status": "LANDED — copied verbatim by the coordinator (section 10 step 1).",
+    "text": "story the-new-room duration 40\nscene new new-room\nground 1560\ngroundcolor #9C6644\nwall #F5E6CC\nhorizon 1400\nprop window as window1 at 800 1200 scale 1.6\nprop door as door1 at 140 1560 scale 3\nprop rug as rug1 at 520 1560 scale 1.5 front\ncast elder as gran at 300\ncast kid as kid at 660 facing left\ncast regular-adult as adult at 800 facing left\n\nat 0: gran hold book\nat 1: adult say \"Welcome to your new room!\" for 3\nat 2: kid face surprised\nat 4.5: kid say \"It's so big!\" for 2.5\nat 6: gran walk to 480 over 3 cycles 2\nat 10: gran say \"I brought you something.\" for 2.5\nat 12: kid face happy\nat 13: gran hold none\nat 13: kid hold book\nat 13.5: kid pose bow\nat 14: kid say \"Thank you, Gran!\" for 2.5\nat 16: kid pose rest\nat 17: kid pose clap\nat 17: kid face joyful\nat 17: gran pose clap\nat 19: kid pose rest\nat 19: gran pose rest\nat 20: adult say \"Go on, sit and read it.\" for 3\nat 21.5: kid walk to 520 over 2.5 cycles 2\nat 24.5: kid pose sit\nat 26: gran say \"Read it well, little one.\" for 3\nat 30: gran pose wave-left\nat 31: gran walk to 150 over 4.5 cycles 3\nat 32: adult face happy\nat 36: adult pose wave-right\nat 39: adult pose rest\n"
+   },
+   "status": {
+    "asserts": "PENDING-CI",
+    "compile": "PENDING-CI"
+   }
+  },
+  {
+   "author": "B",
+   "brief": "storm-dance (~40s): weather (rain or snow) + a fade cut + a dance sequence (dance-a/dance-b alternation) + camera move, dialogue in both scenes.",
+   "briefCensus": {
+    "cameraMove": ">=1 camera key beyond the seed state",
+    "dancePoses": "dance-a AND dance-b both present among the pose keys (alternation proven by the author's asserts)",
+    "dialogueBothScenes": ">=1 dialogue line sampled active in each scene",
+    "fadeCut": ">=1 cut carrying a fade duration",
+    "weatherScene": ">=1 scene with weather set (rain or snow)"
+   },
+   "briefCensusResults": {
+    "cameraMove": true,
+    "dancePoses": true,
+    "dialogueBothScenes": true,
+    "fadeCut": true,
+    "weatherScene": true
+   },
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-3/storm-dance.assert.json",
+    "notes": "examples/agent-test-3/storm-dance.notes.md",
+    "story": "examples/agent-test-3/storm-dance.story"
+   },
+   "gateMode": "Five-compiler agreement (TS + Rust + CLI + playground inline + agent-stories inline) + determinism + the author's own story_check asserts (>=15). No hand-pinned expectedStory: author B's file is agent-test EVIDENCE and stays untouched (SPEC-AGENT-TEST-3 honesty protocol) — the gate proves the five independent compilers agree on it byte-for-byte and that the author's asserts pass. Any post-hoc edit only for author error / brief violation, with the reason recorded in AGENT-TEST-3-REPORT.md. The brief census is counted from the compiled story and recorded in the report as classification evidence (PARITY-AGENT-TEST-3 §2).",
+   "id": "storm-dance",
+   "landedSha256": "691b478793233be3e639caff5d73c7c2c49c240046ef575ddf886ffa7f261278",
+   "minAssertChecks": 15,
+   "script": {
+    "file": "examples/agent-test-3/storm-dance.story",
+    "lineMap": {
+     "1": "story storm-dance duration 40",
+     "10": "cast kid as kid at 580 facing left",
+     "11": "scene new clearing",
+     "12": "ground 1450",
+     "13": "sky #BFE7FF",
+     "14": "groundcolor #8ED081",
+     "15": "sun 880 260 90 #FFD93D",
+     "16": "prop tree as tree2 at 900 1450 scale 1.3",
+     "17": "prop flower as flower1 at 180 1450",
+     "18": "cast regular-adult as adult at 300",
+     "19": "cast kid as kid at 520",
+     "2": "scene new storm-park",
+     "21": "# Scene 1: the storm catches them in the park.",
+     "22": "at 0: adult pose rest",
+     "23": "at 0: kid pose rest",
+     "24": "at 1: kid face worried",
+     "25": "at 1.5: adult say \"Oh no, the storm is here!\" for 3",
+     "26": "at 2: camera move to 450 1100 zoom 1.5 over 2 smooth",
+     "27": "at 5: kid say \"I am getting soaked!\" for 2.5",
+     "28": "at 6: adult face worried",
+     "29": "at 8: adult say \"Quick, under the big tree!\" for 2.5",
+     "3": "ground 1500",
+     "30": "at 8.5: kid walk to 760 over 3 cycles 3",
+     "31": "at 8.5: adult walk to 520 over 3 cycles 2",
+     "32": "at 9: camera move to 540 960 zoom 1 over 1.5 smooth",
+     "34": "# The storm passes offstage; the cut itself fades through black.",
+     "35": "at 14: cut to clearing fade 1.6",
+     "37": "# Scene 2: sunshine in the clearing, and a celebration dance.",
+     "38": "# Tracked x carries across the cut: adult stands at 520, kid at 760,",
+     "39": "# not at this block's cast positions (300 / 520).",
+     "4": "sky #7E93A8",
+     "40": "at 14.5: adult say \"We made it - the sun is out!\" for 3",
+     "41": "at 15: kid face happy",
+     "42": "at 15: adult face happy",
+     "43": "at 18: kid say \"Let's dance in the sunshine!\" for 2.5",
+     "44": "at 20: camera move to 600 1050 zoom 1.6 over 2 smooth",
+     "45": "at 21: kid pose dance-a",
+     "46": "at 21: adult pose clap",
+     "47": "at 22: kid pose dance-b",
+     "48": "at 23: kid pose dance-a",
+     "49": "at 23: adult pose clap",
+     "5": "groundcolor #5E8C4F",
+     "50": "at 24: kid pose dance-b",
+     "51": "at 25: kid pose dance-a",
+     "52": "at 25: adult pose clap",
+     "53": "at 26: kid pose dance-b",
+     "54": "at 27: kid pose dance-a",
+     "55": "at 27: adult pose clap",
+     "56": "at 28: kid pose dance-b",
+     "57": "at 29: kid face joyful",
+     "58": "at 29.5: kid say \"Best storm ever!\" for 2.5",
+     "59": "at 30: kid pose bow",
+     "6": "weather rain",
+     "60": "at 32: adult say \"Time to head home.\" for 2.5",
+     "61": "at 34: adult pose wave-right",
+     "62": "at 36: adult pose rest",
+     "63": "at 36: kid pose rest",
+     "7": "prop tree as tree1 at 880 1500 scale 1.4",
+     "8": "prop bush as bush1 at 150 1500",
+     "9": "cast regular-adult as adult at 320"
+    },
+    "status": "LANDED — copied verbatim by the coordinator (section 10 step 1).",
+    "text": "story storm-dance duration 40\nscene new storm-park\nground 1500\nsky #7E93A8\ngroundcolor #5E8C4F\nweather rain\nprop tree as tree1 at 880 1500 scale 1.4\nprop bush as bush1 at 150 1500\ncast regular-adult as adult at 320\ncast kid as kid at 580 facing left\nscene new clearing\nground 1450\nsky #BFE7FF\ngroundcolor #8ED081\nsun 880 260 90 #FFD93D\nprop tree as tree2 at 900 1450 scale 1.3\nprop flower as flower1 at 180 1450\ncast regular-adult as adult at 300\ncast kid as kid at 520\n\n# Scene 1: the storm catches them in the park.\nat 0: adult pose rest\nat 0: kid pose rest\nat 1: kid face worried\nat 1.5: adult say \"Oh no, the storm is here!\" for 3\nat 2: camera move to 450 1100 zoom 1.5 over 2 smooth\nat 5: kid say \"I am getting soaked!\" for 2.5\nat 6: adult face worried\nat 8: adult say \"Quick, under the big tree!\" for 2.5\nat 8.5: kid walk to 760 over 3 cycles 3\nat 8.5: adult walk to 520 over 3 cycles 2\nat 9: camera move to 540 960 zoom 1 over 1.5 smooth\n\n# The storm passes offstage; the cut itself fades through black.\nat 14: cut to clearing fade 1.6\n\n# Scene 2: sunshine in the clearing, and a celebration dance.\n# Tracked x carries across the cut: adult stands at 520, kid at 760,\n# not at this block's cast positions (300 / 520).\nat 14.5: adult say \"We made it - the sun is out!\" for 3\nat 15: kid face happy\nat 15: adult face happy\nat 18: kid say \"Let's dance in the sunshine!\" for 2.5\nat 20: camera move to 600 1050 zoom 1.6 over 2 smooth\nat 21: kid pose dance-a\nat 21: adult pose clap\nat 22: kid pose dance-b\nat 23: kid pose dance-a\nat 23: adult pose clap\nat 24: kid pose dance-b\nat 25: kid pose dance-a\nat 25: adult pose clap\nat 26: kid pose dance-b\nat 27: kid pose dance-a\nat 27: adult pose clap\nat 28: kid pose dance-b\nat 29: kid face joyful\nat 29.5: kid say \"Best storm ever!\" for 2.5\nat 30: kid pose bow\nat 32: adult say \"Time to head home.\" for 2.5\nat 34: adult pose wave-right\nat 36: adult pose rest\nat 36: kid pose rest\n"
+   },
+   "status": {
+    "asserts": "PENDING-CI",
+    "compile": "PENDING-CI"
+   }
+  },
+  {
+   "author": "C",
+   "brief": "the-long-walk (~40s): camera FOLLOW for a long walk, a held prop carried the whole way, a second scene reached by cut, the prop given away near the end, joyful face somewhere.",
+   "briefCensus": {
+    "cut": ">=2 scenes (a cut after the opening scene)",
+    "followKey": ">=1 camera key with follow set",
+    "givePairAfterCut": "a same-t give pair (giver hold null + receiver hold kind) after the cut",
+    "heldThroughWalk": "a hold key whose kind stays resolved across the walk segment",
+    "joyfulFace": ">=1 face key resolving to the joyful expression"
+   },
+   "briefCensusResults": {
+    "cut": true,
+    "followKey": true,
+    "givePairAfterCut": true,
+    "heldThroughWalk": true,
+    "joyfulFace": true
+   },
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-3/the-long-walk.assert.json",
+    "notes": "examples/agent-test-3/the-long-walk.notes.md",
+    "story": "examples/agent-test-3/the-long-walk.story"
+   },
+   "gateMode": "Five-compiler agreement (TS + Rust + CLI + playground inline + agent-stories inline) + determinism + the author's own story_check asserts (>=15). No hand-pinned expectedStory: author C's file is agent-test EVIDENCE and stays untouched (SPEC-AGENT-TEST-3 honesty protocol) — the gate proves the five independent compilers agree on it byte-for-byte and that the author's asserts pass. Any post-hoc edit only for author error / brief violation, with the reason recorded in AGENT-TEST-3-REPORT.md. The brief census is counted from the compiled story and recorded in the report as classification evidence (PARITY-AGENT-TEST-3 §2).",
+   "id": "the-long-walk",
+   "landedSha256": "d6e7a64b128a3d0ac318864aaa209aed3c2223dba7aac8ffa5cd3c59cb4065b6",
+   "minAssertChecks": 15,
+   "script": {
+    "file": "examples/agent-test-3/the-long-walk.story",
+    "lineMap": {
+     "1": "story the-long-walk duration 40",
+     "10": "ground 1500",
+     "11": "prop house as house1 at 280 1500 scale 2.2",
+     "12": "prop lamp as lamp1 at 950 1500",
+     "13": "cast regular-adult as adult at 420 pose rest",
+     "14": "cast kid as kid at 900 pose rest",
+     "16": "at 0: kid pose rest",
+     "17": "at 1: adult say \"Take this book to our new home.\" for 3",
+     "18": "at 1: kid hold book",
+     "19": "at 2: kid face happy",
+     "2": "scene new meadow",
+     "20": "at 4: camera follow kid zoom 1.6",
+     "21": "at 4: kid walk to 900 over 15 cycles 10",
+     "22": "at 8: kid say \"I will carry it all the way!\" for 3",
+     "23": "at 13: kid say \"Almost there now.\" for 2.5",
+     "24": "at 20: kid pose rest facing right",
+     "25": "at 21: camera move to 540 960 zoom 1 over 2 smooth",
+     "26": "at 23: cut to home",
+     "27": "at 24: adult say \"You made it! You are here!\" for 2.5",
+     "28": "at 25: kid walk to 700 over 3.5 cycles 3",
+     "29": "at 29: kid pose rest facing left",
+     "3": "ground 1500",
+     "30": "at 31: kid hold none",
+     "31": "at 31: adult hold book",
+     "32": "at 31.5: adult face happy",
+     "33": "at 32: kid face joyful",
+     "34": "at 33: adult say \"Thank you! You carried it all the way!\" for 3",
+     "35": "at 34: adult pose wave-left",
+     "36": "at 36.5: kid say \"It was a long walk, but I did it!\" for 3",
+     "37": "at 37: kid pose bow",
+     "38": "at 39: adult pose rest",
+     "39": "at 39: kid pose rest",
+     "4": "sun 880 260 90 #FFD93D",
+     "5": "prop tree as tree1 at 950 1500",
+     "6": "prop bush as bush1 at 80 1500",
+     "7": "cast regular-adult as adult at 420 pose rest",
+     "8": "cast kid as kid at 180 pose rest",
+     "9": "scene new home"
+    },
+    "status": "LANDED — copied verbatim by the coordinator (section 10 step 1).",
+    "text": "story the-long-walk duration 40\nscene new meadow\nground 1500\nsun 880 260 90 #FFD93D\nprop tree as tree1 at 950 1500\nprop bush as bush1 at 80 1500\ncast regular-adult as adult at 420 pose rest\ncast kid as kid at 180 pose rest\nscene new home\nground 1500\nprop house as house1 at 280 1500 scale 2.2\nprop lamp as lamp1 at 950 1500\ncast regular-adult as adult at 420 pose rest\ncast kid as kid at 900 pose rest\n\nat 0: kid pose rest\nat 1: adult say \"Take this book to our new home.\" for 3\nat 1: kid hold book\nat 2: kid face happy\nat 4: camera follow kid zoom 1.6\nat 4: kid walk to 900 over 15 cycles 10\nat 8: kid say \"I will carry it all the way!\" for 3\nat 13: kid say \"Almost there now.\" for 2.5\nat 20: kid pose rest facing right\nat 21: camera move to 540 960 zoom 1 over 2 smooth\nat 23: cut to home\nat 24: adult say \"You made it! You are here!\" for 2.5\nat 25: kid walk to 700 over 3.5 cycles 3\nat 29: kid pose rest facing left\nat 31: kid hold none\nat 31: adult hold book\nat 31.5: adult face happy\nat 32: kid face joyful\nat 33: adult say \"Thank you! You carried it all the way!\" for 3\nat 34: adult pose wave-left\nat 36.5: kid say \"It was a long walk, but I did it!\" for 3\nat 37: kid pose bow\nat 39: adult pose rest\nat 39: kid pose rest\n"
+   },
+   "status": {
+    "asserts": "PENDING-CI",
+    "compile": "PENDING-CI"
+   }
+  },
+  {
+   "author": "D",
+   "brief": "gran-in-the-garden (~45s): three scenes (room -> outdoors -> room or evening variant), elder + kid + youngster cast variety, watering-can held outdoors, sit or kneel somewhere, dialogue spanning a cut.",
+   "briefCensus": {
+    "castVariety": "elder, kid and youngster all present in the union of the scenes' casts",
+    "dialogueSpanningCut": ">=1 dialogue line whose [start, start+duration) window contains a cut t",
+    "scenes": "3 scenes: >=1 room background and >=1 outdoor (horizon/flat) background",
+    "sitOrKneel": ">=1 sit or kneel pose key",
+    "wateringCanOutdoors": "a hold key with kind 'watering-can' resolved during an outdoor scene"
+   },
+   "briefCensusResults": {
+    "castVariety": true,
+    "dialogueSpanningCut": true,
+    "sitOrKneel": true,
+    "threeScenes": true,
+    "wateringCanOutdoors": true
+   },
+   "expectedStory": "DERIVE-IN-CI",
+   "files": {
+    "assert": "examples/agent-test-3/gran-in-the-garden.assert.json",
+    "notes": "examples/agent-test-3/gran-in-the-garden.notes.md",
+    "story": "examples/agent-test-3/gran-in-the-garden.story"
+   },
+   "gateMode": "Five-compiler agreement (TS + Rust + CLI + playground inline + agent-stories inline) + determinism + the author's own story_check asserts (>=15). No hand-pinned expectedStory: author D's file is agent-test EVIDENCE and stays untouched (SPEC-AGENT-TEST-3 honesty protocol) — the gate proves the five independent compilers agree on it byte-for-byte and that the author's asserts pass. Any post-hoc edit only for author error / brief violation, with the reason recorded in AGENT-TEST-3-REPORT.md. The brief census is counted from the compiled story and recorded in the report as classification evidence (PARITY-AGENT-TEST-3 §2).",
+   "id": "gran-in-the-garden",
+   "landedSha256": "55f33c78f969f400b0c95e655e033f32570464046b9d4450d013fcff0d184152",
+   "minAssertChecks": 15,
+   "script": {
+    "file": "examples/agent-test-3/gran-in-the-garden.story",
+    "lineMap": {
+     "1": "# gran-in-the-garden — Agent Test Round 3, Author D",
+     "10": "scene new kitchen",
+     "11": "ground 1500",
+     "12": "wall #F3E5CF",
+     "13": "groundcolor #B08968",
+     "14": "prop door as door1 at 120 1500",
+     "15": "prop chair as chair1 at 400 1500",
+     "16": "prop table as table1 at 540 1500",
+     "17": "prop window as window1 at 760 1180 scale 1.6",
+     "18": "prop rug as rug1 at 640 1500 front",
+     "19": "cast elder as gran at 420",
+     "2": "# Three scenes: kitchen (room) -> garden (outdoors) -> parlour (evening room).",
+     "20": "cast kid as kid at 640",
+     "21": "cast youngster as young at 830 facing left",
+     "23": "scene new garden",
+     "24": "ground 1450",
+     "25": "sky #CDEAC0",
+     "26": "groundcolor #74C365",
+     "27": "sun 900 240 80 #FFD93D",
+     "28": "prop bush as bush1 at 150 1450",
+     "29": "prop fence as fence1 at 300 1450 scale 1.5",
+     "3": "# Gran (elder), kid and young (youngster) start in the kitchen; the garden",
+     "30": "prop flower as flower1 at 720 1450",
+     "31": "prop flower as flower2 at 790 1450",
+     "32": "prop flower as flower3 at 850 1450 scale 0.8",
+     "33": "prop tree as tree1 at 950 1450 scale 1.8",
+     "34": "cast elder as gran at 300",
+     "35": "cast kid as kid at 480",
+     "37": "scene new parlour",
+     "38": "ground 1500",
+     "39": "wall #CDB4DB",
+     "4": "# casts only gran and kid; the parlour brings all three back together.",
+     "40": "groundcolor #8A5A2B",
+     "41": "prop chair as chair2 at 400 1500",
+     "42": "prop rug as rug2 at 580 1500 front",
+     "43": "prop window as window2 at 820 1180 scale 1.6",
+     "44": "prop lamp as lamp1 at 950 1500 scale 1.4",
+     "45": "cast elder as gran at 380",
+     "46": "cast kid as kid at 560",
+     "47": "cast youngster as young at 800 facing left",
+     "49": "# --- Kitchen: breakfast, then plans -------------------------------------",
+     "5": "# The kid holds the watering-can outdoors, kneels to water the flowers,",
+     "50": "at 1: gran pose sit in 1 smooth",
+     "51": "at 1.5: gran say \"Breakfast first, then the garden.\" for 3",
+     "52": "at 5: kid say \"Can I water the flowers?\" for 2.5",
+     "53": "at 6: kid face happy",
+     "54": "at 8: gran say \"You may. The can is by the door.\" for 3",
+     "55": "at 9: young pose wave-left",
+     "56": "at 11: gran pose rest in 1 smooth",
+     "57": "# This line runs [13, 16) — it is still on the caption bar when the",
+     "58": "# story cuts to the garden at t=14 (dialogue is global, section 6.4).",
+     "59": "at 13: gran say \"Come along, the roses are thirsty.\" for 3",
+     "6": "# and gran's line at t=13 is still running when the story cuts at t=14.",
+     "61": "# --- Garden: watering the flowers ---------------------------------------",
+     "62": "at 14: cut to garden",
+     "63": "at 15: kid hold watering-can",
+     "64": "at 16: kid walk to 760 over 3 cycles 2",
+     "65": "at 20: kid pose kneel in 0.5 smooth",
+     "66": "at 21: gran say \"Gently, love. Not too much.\" for 3",
+     "67": "at 24: kid pose rest in 1 smooth",
+     "68": "at 25: gran pose point-right",
+     "69": "at 25.5: gran say \"Look, a butterfly!\" for 2.5",
+     "70": "at 26: kid face surprised",
+     "71": "at 27: kid pose jump",
+     "72": "at 27: kid jump for 1 height 60",
+     "73": "at 28: gran pose rest in 1 smooth",
+     "74": "at 29: kid pose rest",
+     "75": "at 29: kid hold none",
+     "77": "# --- Parlour: the evening story ------------------------------------------",
+     "78": "at 30: cut to parlour",
+     "79": "at 31: young pose wave-right",
+     "8": "story gran-in-the-garden duration 45",
+     "80": "at 31.5: young say \"Did the roses drink?\" for 2.5",
+     "81": "at 34.5: kid say \"Every drop!\" for 2",
+     "82": "at 35: gran pose sit in 1.5 smooth",
+     "83": "at 37: kid pose sit in 1 smooth",
+     "84": "at 38: gran face happy",
+     "85": "at 38: gran say \"Then I shall tell you a story.\" for 3",
+     "86": "at 39: kid face sleepy",
+     "87": "at 40: young face sleepy",
+     "88": "at 42: camera move to 540 1100 zoom 1.4 over 3 smooth"
+    },
+    "status": "LANDED — copied verbatim by the coordinator (section 10 step 1).",
+    "text": "# gran-in-the-garden — Agent Test Round 3, Author D\n# Three scenes: kitchen (room) -> garden (outdoors) -> parlour (evening room).\n# Gran (elder), kid and young (youngster) start in the kitchen; the garden\n# casts only gran and kid; the parlour brings all three back together.\n# The kid holds the watering-can outdoors, kneels to water the flowers,\n# and gran's line at t=13 is still running when the story cuts at t=14.\n\nstory gran-in-the-garden duration 45\n\nscene new kitchen\nground 1500\nwall #F3E5CF\ngroundcolor #B08968\nprop door as door1 at 120 1500\nprop chair as chair1 at 400 1500\nprop table as table1 at 540 1500\nprop window as window1 at 760 1180 scale 1.6\nprop rug as rug1 at 640 1500 front\ncast elder as gran at 420\ncast kid as kid at 640\ncast youngster as young at 830 facing left\n\nscene new garden\nground 1450\nsky #CDEAC0\ngroundcolor #74C365\nsun 900 240 80 #FFD93D\nprop bush as bush1 at 150 1450\nprop fence as fence1 at 300 1450 scale 1.5\nprop flower as flower1 at 720 1450\nprop flower as flower2 at 790 1450\nprop flower as flower3 at 850 1450 scale 0.8\nprop tree as tree1 at 950 1450 scale 1.8\ncast elder as gran at 300\ncast kid as kid at 480\n\nscene new parlour\nground 1500\nwall #CDB4DB\ngroundcolor #8A5A2B\nprop chair as chair2 at 400 1500\nprop rug as rug2 at 580 1500 front\nprop window as window2 at 820 1180 scale 1.6\nprop lamp as lamp1 at 950 1500 scale 1.4\ncast elder as gran at 380\ncast kid as kid at 560\ncast youngster as young at 800 facing left\n\n# --- Kitchen: breakfast, then plans -------------------------------------\nat 1: gran pose sit in 1 smooth\nat 1.5: gran say \"Breakfast first, then the garden.\" for 3\nat 5: kid say \"Can I water the flowers?\" for 2.5\nat 6: kid face happy\nat 8: gran say \"You may. The can is by the door.\" for 3\nat 9: young pose wave-left\nat 11: gran pose rest in 1 smooth\n# This line runs [13, 16) — it is still on the caption bar when the\n# story cuts to the garden at t=14 (dialogue is global, section 6.4).\nat 13: gran say \"Come along, the roses are thirsty.\" for 3\n\n# --- Garden: watering the flowers ---------------------------------------\nat 14: cut to garden\nat 15: kid hold watering-can\nat 16: kid walk to 760 over 3 cycles 2\nat 20: kid pose kneel in 0.5 smooth\nat 21: gran say \"Gently, love. Not too much.\" for 3\nat 24: kid pose rest in 1 smooth\nat 25: gran pose point-right\nat 25.5: gran say \"Look, a butterfly!\" for 2.5\nat 26: kid face surprised\nat 27: kid pose jump\nat 27: kid jump for 1 height 60\nat 28: gran pose rest in 1 smooth\nat 29: kid pose rest\nat 29: kid hold none\n\n# --- Parlour: the evening story ------------------------------------------\nat 30: cut to parlour\nat 31: young pose wave-right\nat 31.5: young say \"Did the roses drink?\" for 2.5\nat 34.5: kid say \"Every drop!\" for 2\nat 35: gran pose sit in 1.5 smooth\nat 37: kid pose sit in 1 smooth\nat 38: gran face happy\nat 38: gran say \"Then I shall tell you a story.\" for 3\nat 39: kid face sleepy\nat 40: young face sleepy\nat 42: camera move to 540 1100 zoom 1.4 over 3 smooth\n"
+   },
+   "status": {
+    "asserts": "PENDING-CI",
+    "compile": "PENDING-CI"
+   }
+  }
+ ],
+ "canonicalJsonLaw": "Applies by reference from dsl-golden.json (sorted keys, no whitespace, integral numbers without decimal point, shortest round-trip decimals), with the CI canonicalization pinning numbers to 6 decimals before comparison as established in the DSL batch. Applies to every compile comparison in this gate, in all five compilers.",
+ "coldReview": {
+  "file": "examples/agent-test-3/DSL-REVIEW-3.md",
+  "landedSha256": "8d30c68298d9528025c04c1008b3abda232692509afddcbe9408952fd216c0ba",
+  "scope": "A fresh reader reviews DSL.md ONLY for the Batch 23-28 surface (interiors, held props, poses 17, weather + fade, camera follow, youngster, bored): unclear laws, missing examples, contradictions. No code reading. Findings enter the classification table in AGENT-TEST-3-REPORT.md (PARITY-AGENT-TEST-3 §7); the review is evidence and is not edited after landing.",
+  "status": "LANDED — evidence, not edited after landing; findings classified in AGENT-TEST-3-REPORT.md."
+ },
+ "episodeLaw": [
+  "Author stories are EVIDENCE, the showcase is an ARTEFACT: author stories gate on five-compiler agreement + their own asserts and are never hand-pinned; the showcase is hand-pinned in this fixture and reproduced byte-for-byte by every compiler (PARITY-AGENT-TEST-3 §1 law 1).",
+  "Honesty protocol: an author story is edited after landing ONLY for author error or brief violation, never to dodge a compiler bug; guide edits happen only in the fix round, after classification in AGENT-TEST-3-REPORT.md (compiler bug / author error / brief violation / guide gap / language gap).",
+  "Brief compliance is compiled, not read: showcase requirements and author brief censuses are counted from the compiled stories, never from script prose (PARITY-AGENT-TEST-3 §1 law 4).",
+  "Round 3 tests the Batch 23-28 surface: a story that avoids its brief's mandated features is a brief violation even if it compiles clean; an inexpressible feature is a language-gap finding, never a reason to extend the language inside this batch."
+ ],
+ "expectedStory": {
+  "camera": [
+   {
+    "ease": "smooth",
+    "t": 5.5,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   {
+    "t": 7,
+    "x": 480,
+    "y": 1160,
+    "zoom": 1.8
+   },
+   {
+    "ease": "smooth",
+    "t": 11,
+    "x": 480,
+    "y": 1160,
+    "zoom": 1.8
+   },
+   {
+    "t": 13,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   {
+    "ease": "smooth",
+    "t": 30,
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   {
+    "t": 32,
+    "x": 620,
+    "y": 1160,
+    "zoom": 2
+   }
+  ],
+  "dialogue": [
+   {
+    "duration": 2.5,
+    "memberId": "adult",
+    "start": 1,
+    "text": "Happy birthday!"
+   },
+   {
+    "duration": 2.5,
+    "memberId": "kid",
+    "start": 8,
+    "text": "A book! Thank you!"
+   },
+   {
+    "duration": 2,
+    "memberId": "youngster",
+    "start": 16.5,
+    "text": "Best party ever!"
+   },
+   {
+    "duration": 2,
+    "memberId": "adult",
+    "start": 24,
+    "text": "Make a wish!"
+   },
+   {
+    "duration": 3,
+    "memberId": "kid",
+    "start": 38,
+    "text": "Best birthday ever!"
+   }
+  ],
+  "duration": 45,
+  "name": "the-birthday",
+  "scene": {
+   "background": {
+    "floor": "#C89B6D",
+    "horizonY": 1560,
+    "kind": "room",
+    "wall": "#F3D9C8"
+   },
+   "cast": [
+    {
+     "character": "regular-adult",
+     "id": "adult",
+     "pose": "rest",
+     "x": 300
+    },
+    {
+     "character": "kid",
+     "facing": "left",
+     "id": "kid",
+     "pose": "rest",
+     "x": 620
+    },
+    {
+     "character": "youngster",
+     "facing": "left",
+     "id": "youngster",
+     "pose": "rest",
+     "x": 850
+    }
+   ],
+   "groundLineY": 1560,
+   "name": "party-room",
+   "props": [
+    {
+     "id": "window1",
+     "kind": "window",
+     "layer": "back",
+     "scale": 1.6,
+     "x": 540,
+     "y": 1150
+    },
+    {
+     "id": "door1",
+     "kind": "door",
+     "layer": "back",
+     "scale": 1.4,
+     "x": 130,
+     "y": 1560
+    },
+    {
+     "id": "chair1",
+     "kind": "chair",
+     "layer": "back",
+     "x": 990,
+     "y": 1560
+    },
+    {
+     "id": "rug1",
+     "kind": "rug",
+     "layer": "front",
+     "scale": 2,
+     "x": 540,
+     "y": 1560
+    }
+   ],
+   "stage": {
+    "height": 1920,
+    "width": 1080
+   }
+  },
+  "tracks": [
+   {
+    "keys": [
+     {
+      "hold": "book",
+      "t": 0,
+      "x": 300
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 4.0,
+      "x": 300.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "legLeft": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 4.25,
+      "x": 322.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 4.5,
+      "x": 345.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "legLeft": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "legRight": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 4.75,
+      "x": 367.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 5.0,
+      "x": 390.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "legLeft": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 5.25,
+      "x": 412.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 5.5,
+      "x": 435.0
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "legLeft": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "legRight": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 5.75,
+      "x": 457.5
+     },
+     {
+      "ease": "linear",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 6.0,
+      "x": 480.0
+     },
+     {
+      "hold": null,
+      "t": 7
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 9
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 10.5,
+      "x": 480.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "legLeft": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 10.75,
+      "x": 457.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 11.0,
+      "x": 435.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "legLeft": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "legRight": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 11.25,
+      "x": 412.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 11.5,
+      "x": 390.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "legLeft": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 11.75,
+      "x": 367.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 12.0,
+      "x": 345.0
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 22
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": -2
+       },
+       "legLeft": {
+        "hipAngle": -20,
+        "kneeBend": 30
+       },
+       "legRight": {
+        "hipAngle": 20,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 12.25,
+      "x": 322.5
+     },
+     {
+      "ease": "linear",
+      "facing": "left",
+      "pose": {
+       "armLeft": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "armRight": {
+        "elbowBend": 8,
+        "shoulderAngle": 10
+       },
+       "legLeft": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "legRight": {
+        "hipAngle": 0,
+        "kneeBend": 0
+       },
+       "torsoBend": 0.04,
+       "torsoLean": 0
+      },
+      "t": 12.5,
+      "x": 300.0
+     },
+     {
+      "pose": "clap",
+      "t": 14
+     },
+     {
+      "pose": "clap",
+      "t": 16
+     },
+     {
+      "pose": "clap",
+      "t": 18
+     },
+     {
+      "pose": "rest",
+      "t": 20
+     },
+     {
+      "pose": "wave-right",
+      "t": 33
+     },
+     {
+      "pose": "rest",
+      "t": 35
+     },
+     {
+      "pose": "bow",
+      "t": 42
+     },
+     {
+      "pose": "rest",
+      "t": 44
+     }
+    ],
+    "memberId": "adult"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 1,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "surprised-o",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.8,
+        "style": "open-o",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 2,
+      "x": 620
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 6.5
+     },
+     {
+      "hold": "book",
+      "t": 7
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.8,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 1,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 7.5
+     },
+     {
+      "pose": "dance-a",
+      "t": 14
+     },
+     {
+      "pose": "dance-b",
+      "t": 15
+     },
+     {
+      "pose": "dance-a",
+      "t": 16
+     },
+     {
+      "pose": "dance-b",
+      "t": 17
+     },
+     {
+      "pose": "dance-a",
+      "t": 18
+     },
+     {
+      "pose": "dance-b",
+      "t": 19
+     },
+     {
+      "pose": "rest",
+      "t": 20
+     },
+     {
+      "ease": "smooth",
+      "pose": "jump",
+      "t": 21,
+      "yOff": 0
+     },
+     {
+      "ease": "smooth",
+      "t": 21.5,
+      "yOff": -90
+     },
+     {
+      "t": 22,
+      "yOff": 0
+     },
+     {
+      "pose": "rest",
+      "t": 23
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0,
+        "style": "neutral",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0.6,
+        "gazeY": -0.4,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "dot",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0,
+        "style": "flat",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "pose": "think",
+      "t": 26
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.5,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 0.5,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "pose": "rest",
+      "t": 28
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.8,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 1,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "t": 40
+     },
+     {
+      "pose": "wave-left",
+      "t": 42
+     },
+     {
+      "pose": "rest",
+      "t": 44
+     }
+    ],
+    "memberId": "kid"
+   },
+   {
+    "keys": [
+     {
+      "t": 0
+     },
+     {
+      "pose": "dance-b",
+      "t": 14,
+      "x": 850
+     },
+     {
+      "face": {
+       "brows": {
+        "raise": 0.8,
+        "style": "raised",
+        "y": -0.38
+       },
+       "eyes": {
+        "gazeX": 0,
+        "gazeY": 0,
+        "openness": 1,
+        "spacing": 0.38,
+        "style": "happy-arc",
+        "y": -0.1
+       },
+       "mouth": {
+        "openness": 1,
+        "style": "grin",
+        "width": 0.42,
+        "y": 0.38
+       }
+      },
+      "pose": "dance-a",
+      "t": 15
+     },
+     {
+      "pose": "dance-b",
+      "t": 16
+     },
+     {
+      "pose": "dance-a",
+      "t": 17
+     },
+     {
+      "pose": "dance-b",
+      "t": 18
+     },
+     {
+      "pose": "dance-a",
+      "t": 19
+     },
+     {
+      "pose": "rest",
+      "t": 20
+     },
+     {
+      "pose": "wave-left",
+      "t": 33
+     },
+     {
+      "pose": "rest",
+      "t": 35
+     }
+    ],
+    "memberId": "youngster"
+   }
+  ]
+ },
+ "expectedStoryDerivation": "HAND-DERIVED by the coordinator from the landed script under the pinned compiler laws (src/dsl/compiler.ts rules R1-R17: R2 first-key x completion on the adult's t=0 hold key, the kid's t=2 face key and the youngster's t=14 pose key; R5 plain {t:0} hold keys for kid and youngster, whose first statements are not walks; R10 opposition-only auto-facing on the adult's return walk (every key carries facing 'left'); R12 camera move start/target keys; R14 full registry FaceSpecs; R15 jump keys merged onto the t=21 pose key; generateWalkKeys quarter-phase poses from src/story/walk.ts; R13 room background with the indoor floor default replaced by the authored groundcolor). Cross-checked field-by-field against the pinned key shapes in expressions-golden.json (face keys), held-golden.json (hold keys, move keys) and interiors-golden.json (room scene, walk keys). Blind capture was not used; the five compilers must reproduce this object byte-for-byte under the canonical JSON comparison, and any disagreement is a derivation error or a compiler bug, resolved with the reason recorded in AGENT-TEST-3-REPORT.md.",
+ "fixtureVersion": 1,
+ "frames": [
+  {
+   "beat": "THE GIFT MOMENT — room scene: the book changes hands; the receiver holds the book, the giver is empty-handed; the camera zoom at the gift moment is in force or mid-move per the compiled camera track.",
+   "byteLength": null,
+   "file": "the-birthday-gift.svg",
+   "path": "tests/fixtures/render/the-birthday-gift.svg",
+   "pins": [
+    "Active scene is the room scene; background is the room's wall/floor bands with NO sun element.",
+    "The receiver's render list carries a held:book entry immediately after its hand entries; the giver carries NO held entry (its hold resolved to null at the give t).",
+    "Caption state read against the compiled dialogue windows at this t and verified explicitly (present with the pinned text, or absent because no window covers t — whichever the landed script says; the read-through records which).",
+    "Canonical number formatting, world-group transform per the sampled camera at this t, final newline."
+   ],
+   "sha256": null,
+   "status": "PENDING ADOPTION — t pinned by the coordinator from the showcase author's notes; adopted only under PARITY-AGENT-TEST-3 section 6.",
+   "t": 7.5
+  },
+  {
+   "beat": "THE DANCE BEAT — the celebration: a member in a dance pose (dance-a/dance-b or the lerp between them) with another clapping; happy/joyful faces per the compiled face track.",
+   "byteLength": null,
+   "file": "the-birthday-dance.svg",
+   "path": "tests/fixtures/render/the-birthday-dance.svg",
+   "pins": [
+    "Active scene is the room scene; wall/floor bands, NO sun; the rug prop drawn in its authored layer.",
+    "The dancing member's joints match the sampled pose at this t (pure dance pose at a key time, or the pinned lerp midpoint if the author chose one — the read-through records which).",
+    "Face entries after each head match the compiled face track at this t (happy/joyful where keyed).",
+    "Caption state read against the compiled dialogue windows at this t and verified explicitly.",
+    "Canonical number formatting, world-group transform per the sampled camera at this t, final newline."
+   ],
+   "sha256": null,
+   "status": "PENDING ADOPTION — t pinned by the coordinator from the showcase author's notes; adopted only under PARITY-AGENT-TEST-3 section 6.",
+   "t": 16
+  },
+  {
+   "beat": "THE FINAL ZOOM — the closing beat under the story's final camera state (zoomed), cast in their closing poses/faces.",
+   "byteLength": null,
+   "file": "the-birthday-finale.svg",
+   "path": "tests/fixtures/render/the-birthday-finale.svg",
+   "pins": [
+    "World-group transform is NON-identity with the clamped zoomed camera at this t (Batch 14 clamp applied).",
+    "Active scene and cast match the compiled story at this t; closing dialogue line, if a window covers t, is the caption shown.",
+    "Canonical number formatting, final newline."
+   ],
+   "sha256": null,
+   "status": "PENDING ADOPTION — t pinned by the coordinator from the showcase author's notes; adopted only under PARITY-AGENT-TEST-3 section 6.",
+   "t": 43
+  }
+ ],
+ "languageGaps": [],
+ "languageGapsNote": "Empty in the skeleton by design: gaps are FINDINGS of this round (author notes + DSL-REVIEW-3), classified in AGENT-TEST-3-REPORT.md and recorded here at completion — never pre-populated from speculation and never closed by extending the language inside this batch.",
+ "pendingCoordinator": [
+  "DONE (coordinator): fixture completed — all five script texts verbatim with line maps; showcase expectedStory HAND-DERIVED (derivation in expectedStoryDerivation); ten sampling rows pinned from the derivation laws (samplingDerivation); ten load-bearing storyCheckPins copied verbatim from the shipped assert file; brief censuses pinned as expected-true booleans counted from the compiled stories by the comparator at CI time.",
+  "DONE (coordinator): checker completion landed in scripts/story_check.mjs (weather/fade/present/background kinds, face numeric aspects, follow-aware camera fallback) and documented in DSL.md section 10; the DSL.md fix round from DSL-REVIEW-3 + author notes landed (dispositions recorded in AGENT-TEST-3-REPORT.md).",
+  "DONE (coordinator): CI wiring — the agent-test-3-parity job (28th) gates five-compiler agreement (with the INLINE corpus extended by the same five stories), all five story_check assert files, the brief censuses and the showcase sampling rows; the RENDER job stages the three the-birthday frames (gift t=7.5, dance t=16, finale t=43) for adoption.",
+  "OWED (CI + coordinator): the adoption run's three frames are read-verified against render-golden.json's pins and pinned (bytes + sha256/byteLength) only after TS == Rust byte agreement; the confirming run must then byte-gate them in full mode.",
+  "OWED (coordinator, at close-out): AGENT-TEST-3-REPORT.md completed with the headline verdict and the classification counts; languageGaps below filled from the classified round-3 friction; this fixture's status and tests/PARITY-AGENT-TEST-3.md flipped to the CI-green wording with the run ids."
+ ],
+ "sampling": [
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "faceStyles": {
+      "brows": "neutral",
+      "eyes": "dot",
+      "mouth": "smile"
+     },
+     "hold": "book",
+     "holdPresent": true,
+     "poseId": "rest",
+     "present": true,
+     "x": 300
+    },
+    "kid": {
+     "faceStyles": {
+      "brows": "neutral",
+      "eyes": "dot",
+      "mouth": "smile"
+     },
+     "facing": "left",
+     "holdPresent": false,
+     "poseId": "rest",
+     "present": true,
+     "x": 620
+    },
+    "youngster": {
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "mouth": "smile"
+     },
+     "facing": "left",
+     "holdPresent": false,
+     "poseId": "rest",
+     "present": true,
+     "x": 850
+    }
+   },
+   "scene": "party-room",
+   "t": 0,
+   "weather": null,
+   "why": "Opening: room scene, adult already holding the gift (hold key at t=0), kid/youngster hold-free (presence law: no hold field), youngster wears its own cast face, camera is the static frame."
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "hold": "book",
+     "present": true,
+     "x": 390
+    },
+    "kid": {
+     "faceScalars": {
+      "browRaise": 1,
+      "mouthOpenness": 0.8
+     },
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "surprised-o",
+      "mouth": "open-o"
+     },
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 5,
+   "weather": null,
+   "why": "Mid-walk (x lerps at constant speed: 300 + 180*0.5 = 390); the camera move has not started (first key at 5.5 holds); kid wears surprised since t=2."
+  },
+  {
+   "camera": {
+    "x": 495.555556,
+    "y": 1108.148148,
+    "zoom": 1.592593
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "hold": "book",
+     "present": true,
+     "x": 480
+    },
+    "kid": {
+     "faceScalars": {
+      "browRaise": 0.5,
+      "mouthOpenness": 0.5
+     },
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "mouth": "grin"
+     },
+     "holdPresent": false,
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 6.5,
+   "weather": null,
+   "why": "Gift BEFORE: adult arrived (x 480) still holding the book; kid hold-free and happy (key at 6.5). Camera mid-glide: segment [5.5, 7] starting key ease smooth, u = 2/3, smooth(2/3) = 20/27; centre inside the clamp box."
+  },
+  {
+   "camera": {
+    "x": 480,
+    "y": 1160,
+    "zoom": 1.8
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "hold": null,
+     "holdPresent": true,
+     "present": true
+    },
+    "kid": {
+     "hold": "book",
+     "holdPresent": true,
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 7,
+   "weather": null,
+   "why": "Gift AT: the give pair resolves at absolute t=7 on both members in the same sample (adult null, kid 'book'); the camera move's target key lands exactly at the gift t."
+  },
+  {
+   "camera": {
+    "x": 480,
+    "y": 1160,
+    "zoom": 1.8
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "hold": null,
+     "present": true
+    },
+    "kid": {
+     "faceScalars": {
+      "browRaise": 0.8,
+      "mouthOpenness": 1
+     },
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "mouth": "grin"
+     },
+     "hold": "book",
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 7.5,
+   "weather": null,
+   "why": "The gift FRAME time (t=7.5): kid joyful (scalars separate joyful from happy), book in hand, no caption yet (the thank-you line starts at t=8)."
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "faceScalars": {
+      "browRaise": 0.5,
+      "mouthOpenness": 0.5
+     },
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "mouth": "grin"
+     },
+     "poseId": "clap",
+     "present": true
+    },
+    "kid": {
+     "faceScalars": {
+      "browRaise": 0.8,
+      "mouthOpenness": 1
+     },
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "mouth": "grin"
+     },
+     "hold": "book",
+     "poseId": "dance-a",
+     "present": true
+    },
+    "youngster": {
+     "faceScalars": {
+      "browRaise": 0.8,
+      "mouthOpenness": 1
+     },
+     "poseId": "dance-b",
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 16,
+   "weather": null,
+   "why": "The dance FRAME time (t=16): all three on exact pose keys (kid dance-a, youngster dance-b, adult clap), kid dancing still holding the book, camera back at the full stage, no caption (youngster's line starts 16.5)."
+  },
+  {
+   "camera": {
+    "x": 540,
+    "y": 960,
+    "zoom": 1
+   },
+   "dialogue": [
+    {
+     "memberId": "youngster",
+     "text": "Best party ever!"
+    }
+   ],
+   "fadeAlpha": 0,
+   "members": {
+    "kid": {
+     "poseAngles": {
+      "armLeft": {
+       "elbowBend": 5,
+       "shoulderAngle": -95
+      },
+      "armRight": {
+       "elbowBend": 5,
+       "shoulderAngle": -95
+      },
+      "legLeft": {
+       "hipAngle": 2.5,
+       "kneeBend": 25
+      },
+      "legRight": {
+       "hipAngle": 2.5,
+       "kneeBend": 25
+      },
+      "torsoBend": 0.06,
+      "torsoLean": 0
+     },
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 16.5,
+   "weather": null,
+   "why": "Dance midpoint: segment [16, 17] dance-a -> dance-b at u = 0.5 (linear) is the symmetric midpoint (poses are side-swaps); youngster's line is active from 16.5."
+  },
+  {
+   "camera": {
+    "x": 620,
+    "y": 1160,
+    "zoom": 2
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "kid": {
+     "faceScalars": {
+      "browRaise": 0.5,
+      "mouthOpenness": 0.5
+     },
+     "faceStyles": {
+      "brows": "raised",
+      "eyes": "happy-arc",
+      "mouth": "grin"
+     },
+     "poseId": "rest",
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 32,
+   "weather": null,
+   "why": "Final zoom arrived (target key at t=32, inside the zoom-2 clamp box); kid rested and happy since t=28."
+  },
+  {
+   "camera": {
+    "x": 620,
+    "y": 1160,
+    "zoom": 2
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "poseId": "bow",
+     "present": true
+    },
+    "kid": {
+     "faceScalars": {
+      "browRaise": 0.8,
+      "mouthOpenness": 1
+     },
+     "hold": "book",
+     "poseId": "wave-left",
+     "present": true
+    },
+    "youngster": {
+     "poseId": "rest",
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 43,
+   "weather": null,
+   "why": "The finale FRAME time (t=43): kid mid wave-left under the held zoom-2 camera, book still in the right hand, adult bowing; the closing line ended at t=41 (no caption)."
+  },
+  {
+   "camera": {
+    "x": 620,
+    "y": 1160,
+    "zoom": 2
+   },
+   "dialogue": [],
+   "fadeAlpha": 0,
+   "members": {
+    "adult": {
+     "poseId": "rest",
+     "present": true
+    },
+    "kid": {
+     "hold": "book",
+     "poseId": "rest",
+     "present": true
+    }
+   },
+   "scene": "party-room",
+   "t": 45,
+   "weather": null,
+   "why": "t = duration: everyone rested (keys at 44), the zoom holds, the kid still holds the book."
+  }
+ ],
+ "samplingLaw": "Showcase only (author stories are sampled by their own story_check asserts, PARITY-AGENT-TEST-3 §3). Rows are filled by the coordinator at completion and must include: the opening (t=0, room scene, opening holds/faces), the gift moment as a before/at pair (hold step on both members), a dance-beat midpoint (lerped pose angles between a dance-a and a dance-b key), the final-zoom sample (camera with the Batch 14 clamp applied), and t = duration. Every row pins: active scene name, per-member presence, x, pose, face style ids + expression name, resolved hold where load-bearing (presence law: the field exists iff a hold key exists at or before t), the active dialogue list, and the sampled camera where load-bearing. Both samplers must reproduce every row exactly (canonical comparison).",
+ "scope": "SPEC-AGENT-TEST-3 (Batch 29): agent test round 3 — four fresh guide-only author episodes stressing the Batch 23-28 surface (interiors, held give, weather + fade, camera follow, dance poses, youngster, multi-scene cuts), one guide-only showcase episode (the-birthday) pinned as an artefact, and a guide-only cold review of DSL.md (DSL-REVIEW-3). No language feature is added by this batch.",
+ "script": {
+  "file": "examples/showcase/the-birthday.story",
+  "fileNote": "examples/showcase/the-birthday.story",
+  "lineMap": {
+   "1": "story the-birthday duration 45",
+   "10": "cast regular-adult as adult at 300",
+   "11": "cast kid as kid at 620 facing left",
+   "12": "cast youngster as youngster at 850 facing left",
+   "14": "# Opening: the adult holds the wrapped-up gift (a book) behind the greeting.",
+   "15": "at 0: adult hold book",
+   "16": "at 1: adult say \"Happy birthday!\" for 2.5",
+   "17": "at 2: kid face surprised",
+   "19": "# The adult walks over to the birthday kid (180 units; adult stride",
+   "2": "scene new party-room",
+   "20": "# 114.235 -> round up to 2 cycles), while the camera glides in so the",
+   "21": "# gift moment at t = 7 is framed close: centre (480, 1160) at zoom 1.8",
+   "22": "# is inside the clamp range x [300, 780], y [533.3, 1386.7].",
+   "23": "at 4: adult walk to 480 over 2 cycles 2",
+   "24": "at 5.5: camera move to 480 1160 zoom 1.8 over 1.5 smooth",
+   "25": "at 6.5: kid face happy",
+   "27": "# THE GIFT MOMENT (t = 7): the hand-over is two statements at one t.",
+   "28": "at 7: adult hold none",
+   "29": "at 7: kid hold book",
+   "3": "ground 1560",
+   "30": "at 7.5: kid face joyful",
+   "31": "at 8: kid say \"A book! Thank you!\" for 2.5",
+   "32": "at 9: adult face happy",
+   "34": "# The adult walks back to its spot; the camera settles back to the",
+   "35": "# full stage for the celebration.",
+   "36": "at 10.5: adult walk to 300 over 2 cycles 2",
+   "37": "at 11: camera move to 540 960 zoom 1 over 2 smooth",
+   "39": "# Celebration: the kid dances still holding the book, the youngster",
+   "4": "wall #F3D9C8",
+   "40": "# dances in opposite phase, the adult claps along (repeat the clap",
+   "41": "# key to keep applauding). All three land on exact pose keys at",
+   "42": "# t = 16: kid dance-a, youngster dance-b, adult clap.",
+   "43": "at 14: kid pose dance-a",
+   "44": "at 14: youngster pose dance-b",
+   "45": "at 14: adult pose clap",
+   "46": "at 15: kid pose dance-b",
+   "47": "at 15: youngster pose dance-a",
+   "48": "at 15: youngster face joyful",
+   "49": "at 16: kid pose dance-a",
+   "5": "groundcolor #C89B6D",
+   "50": "at 16: youngster pose dance-b",
+   "51": "at 16: adult pose clap",
+   "52": "at 16.5: youngster say \"Best party ever!\" for 2",
+   "53": "at 17: kid pose dance-b",
+   "54": "at 17: youngster pose dance-a",
+   "55": "at 18: kid pose dance-a",
+   "56": "at 18: youngster pose dance-b",
+   "57": "at 18: adult pose clap",
+   "58": "at 19: kid pose dance-b",
+   "59": "at 19: youngster pose dance-a",
+   "6": "prop window as window1 at 540 1150 scale 1.6",
+   "60": "at 20: kid pose rest",
+   "61": "at 20: youngster pose rest",
+   "62": "at 20: adult pose rest",
+   "64": "# A happy hop, then the wish: think pose + thinking face together.",
+   "65": "at 21: kid pose jump",
+   "66": "at 21: kid jump for 1 height 90",
+   "67": "at 23: kid pose rest",
+   "68": "at 24: adult say \"Make a wish!\" for 2",
+   "69": "at 26: kid pose think",
+   "7": "prop door as door1 at 130 1560 scale 1.4",
+   "70": "at 26: kid face thinking",
+   "71": "at 28: kid pose rest",
+   "72": "at 28: kid face happy",
+   "74": "# Final zoom: the camera moves in on the kid and holds there.",
+   "75": "at 30: camera move to 620 1160 zoom 2 over 2 smooth",
+   "76": "at 33: adult pose wave-right",
+   "77": "at 33: youngster pose wave-left",
+   "78": "at 35: adult pose rest",
+   "79": "at 35: youngster pose rest",
+   "8": "prop chair as chair1 at 990 1560",
+   "80": "at 38: kid say \"Best birthday ever!\" for 3",
+   "81": "at 40: kid face joyful",
+   "83": "# Closing beat inside the final zoom: the kid waves with the free",
+   "84": "# (left) hand — the right still holds the book — and the adult bows.",
+   "85": "at 42: kid pose wave-left",
+   "86": "at 42: adult pose bow",
+   "87": "at 44: kid pose rest",
+   "88": "at 44: adult pose rest",
+   "9": "prop rug as rug1 at 540 1560 scale 2 front"
+  },
+  "status": "LANDED — copied verbatim from examples/showcase/the-birthday.story by the coordinator (PARITY-AGENT-TEST-3 section 10 step 1).",
+  "text": "story the-birthday duration 45\nscene new party-room\nground 1560\nwall #F3D9C8\ngroundcolor #C89B6D\nprop window as window1 at 540 1150 scale 1.6\nprop door as door1 at 130 1560 scale 1.4\nprop chair as chair1 at 990 1560\nprop rug as rug1 at 540 1560 scale 2 front\ncast regular-adult as adult at 300\ncast kid as kid at 620 facing left\ncast youngster as youngster at 850 facing left\n\n# Opening: the adult holds the wrapped-up gift (a book) behind the greeting.\nat 0: adult hold book\nat 1: adult say \"Happy birthday!\" for 2.5\nat 2: kid face surprised\n\n# The adult walks over to the birthday kid (180 units; adult stride\n# 114.235 -> round up to 2 cycles), while the camera glides in so the\n# gift moment at t = 7 is framed close: centre (480, 1160) at zoom 1.8\n# is inside the clamp range x [300, 780], y [533.3, 1386.7].\nat 4: adult walk to 480 over 2 cycles 2\nat 5.5: camera move to 480 1160 zoom 1.8 over 1.5 smooth\nat 6.5: kid face happy\n\n# THE GIFT MOMENT (t = 7): the hand-over is two statements at one t.\nat 7: adult hold none\nat 7: kid hold book\nat 7.5: kid face joyful\nat 8: kid say \"A book! Thank you!\" for 2.5\nat 9: adult face happy\n\n# The adult walks back to its spot; the camera settles back to the\n# full stage for the celebration.\nat 10.5: adult walk to 300 over 2 cycles 2\nat 11: camera move to 540 960 zoom 1 over 2 smooth\n\n# Celebration: the kid dances still holding the book, the youngster\n# dances in opposite phase, the adult claps along (repeat the clap\n# key to keep applauding). All three land on exact pose keys at\n# t = 16: kid dance-a, youngster dance-b, adult clap.\nat 14: kid pose dance-a\nat 14: youngster pose dance-b\nat 14: adult pose clap\nat 15: kid pose dance-b\nat 15: youngster pose dance-a\nat 15: youngster face joyful\nat 16: kid pose dance-a\nat 16: youngster pose dance-b\nat 16: adult pose clap\nat 16.5: youngster say \"Best party ever!\" for 2\nat 17: kid pose dance-b\nat 17: youngster pose dance-a\nat 18: kid pose dance-a\nat 18: youngster pose dance-b\nat 18: adult pose clap\nat 19: kid pose dance-b\nat 19: youngster pose dance-a\nat 20: kid pose rest\nat 20: youngster pose rest\nat 20: adult pose rest\n\n# A happy hop, then the wish: think pose + thinking face together.\nat 21: kid pose jump\nat 21: kid jump for 1 height 90\nat 23: kid pose rest\nat 24: adult say \"Make a wish!\" for 2\nat 26: kid pose think\nat 26: kid face thinking\nat 28: kid pose rest\nat 28: kid face happy\n\n# Final zoom: the camera moves in on the kid and holds there.\nat 30: camera move to 620 1160 zoom 2 over 2 smooth\nat 33: adult pose wave-right\nat 33: youngster pose wave-left\nat 35: adult pose rest\nat 35: youngster pose rest\nat 38: kid say \"Best birthday ever!\" for 3\nat 40: kid face joyful\n\n# Closing beat inside the final zoom: the kid waves with the free\n# (left) hand — the right still holds the book — and the adult bows.\nat 42: kid pose wave-left\nat 42: adult pose bow\nat 44: kid pose rest\nat 44: adult pose rest\n"
+ },
+ "showcaseCensus": {
+  "cameraZoomAtGift": true,
+  "castAtLeast2": true,
+  "celebration": true,
+  "dialogueAtLeast4": true,
+  "duration45": true,
+  "giftPair": true,
+  "happyAndJoyful": true,
+  "roomScene": true,
+  "rugAndWindow": true
+ },
+ "showcaseRequirements": {
+  "cameraZoomAtGift": "the camera track carries a zoom change at (or moving across) the gift moment — counted from the compiled camera keys",
+  "celebration": "dance-a and dance-b pose keys AND clap pose keys all present in the member tracks",
+  "characters": ">=2 members in the room scene cast (giver + receiver)",
+  "dialogueLines": ">=4 dialogue lines in the compiled story",
+  "durationSeconds": 45,
+  "expressionChanges": "happy and joyful face keys both present across the member tracks",
+  "gift": "a same-t give pair: one member's hold key null + another member's hold key 'book', with the receiver's earlier track hold-free and the giver holding 'book' before the give",
+  "note": "Counted from the COMPILED story (PARITY-AGENT-TEST-3 §1 law 4), never from reading the script. Duration is approximate in the brief (~45s); the compiled duration is whatever the landed script declares and is recorded here at completion. The check floor (>=30) comes from SPEC-AGENT-TEST-3's showcase brief.",
+  "props": "registered kinds only; the room is dressed with rug + window props placed in the room scene",
+  "roomScene": ">=1 scene whose background kind is 'room' (the opening scene)",
+  "scenes": ">=1 scene; the brief is single-room-led — additional scenes are the author's choice and are counted as landed"
+ },
+ "sourceSpec": "SPEC-AGENT-TEST-3.md",
+ "status": "UNVERIFIED — CI pending. Fixture COMPLETED by the Batch 29 coordinator (script texts verbatim, showcase expectedStory hand-derived, sampling rows + storyCheckPins + brief censuses pinned); the batch is green only when the AGENT-TEST-3 job and all 27 previous jobs pass in CI on the pushed commit.",
+ "storyCheckFile": {
+  "_note": "Skeleton state: the showcase assert file is a sibling deliverable; its check count is recorded here at completion. The brief floor is >=30 checks (SPEC-AGENT-TEST-3).",
+  "checks": 43,
+  "story": "the-birthday"
+ },
+ "storyCheckLaw": "Showcase: scripts/story_check.mjs against examples/showcase/the-birthday.story + its assert file must pass >=30 checks covering the key beats; the load-bearing subset is pinned in storyCheckPins at completion so the shipped assert file and the gate cannot drift apart. Authors: each examples/agent-test-3/*.assert.json carries >=15 checks (the SPEC-AGENT-TEST-3 brief floor), all passing against its own story; a failing check is classified in AGENT-TEST-3-REPORT.md before anything is edited.",
+ "storyCheckPins": [
+  {
+   "field": "scene",
+   "t": 0,
+   "value": "party-room"
+  },
+  {
+   "field": "hold",
+   "kind": "book",
+   "member": "adult",
+   "t": 0
+  },
+  {
+   "field": "camera",
+   "t": 7,
+   "x": 480,
+   "y": 1160,
+   "zoom": 1.8
+  },
+  {
+   "field": "hold",
+   "kind": "none",
+   "member": "adult",
+   "t": 7.5
+  },
+  {
+   "field": "hold",
+   "kind": "book",
+   "member": "kid",
+   "t": 7.5
+  },
+  {
+   "field": "pose",
+   "member": "adult",
+   "poseId": "clap",
+   "t": 16
+  },
+  {
+   "field": "pose",
+   "member": "kid",
+   "poseId": "dance-a",
+   "t": 16
+  },
+  {
+   "field": "pose",
+   "member": "youngster",
+   "poseId": "dance-b",
+   "t": 16
+  },
+  {
+   "field": "yoff",
+   "member": "kid",
+   "t": 21.5,
+   "tol": 1,
+   "value": -90
+  },
+  {
+   "field": "camera",
+   "t": 40,
+   "x": 620,
+   "y": 1160,
+   "zoom": 2
+  }
+ ]
+}

@@ -276,6 +276,56 @@
       "sha256": "e5340990929cb7b7899b94912de6ceedef41e931432dace7ee0b414deb25f392",
       "story": "the-talent-show",
       "t": 4.5
+    },
+    {
+      "byteLength": null,
+      "file": "the-birthday-gift.svg",
+      "path": "tests/fixtures/render/the-birthday-gift.svg",
+      "pins": [
+        "PENDING ADOPTION (Batch 29): adopted only under PARITY-AGENT-TEST-3 section 6 / PARITY-RENDER section 2 — TS == Rust byte-for-byte first, then the coordinator reads the frame in full against these pins before pinning bytes + sha256.",
+        "Beat: THE GIFT MOMENT at t=7.5 — the give happened at t=7 (adult 'hold none' + kid 'hold book' at one t). The KID's render list carries a held:book entry immediately after its hand entries; the ADULT carries NO held entry (its hold resolved to null at t=7).",
+        "Active scene is the room scene party-room: wall rect (0, 0, 1080, 1560) fill #F3D9C8 above floor rect (0, 1560, 1080, 360) fill #C89B6D, NO sun element (a room never draws one); window/door/chair drawn as back props, the rug as a front prop after the cast.",
+        "The camera move authored at 5.5 'over 1.5 smooth' completed at t=7, so the sampled camera is exactly (480, 1160, zoom 1.8), inside the clamp range: world-group transform translate(540 960) scale(1.8) translate(-480 -1160).",
+        "Kid at x 620 in the walk-closing state (no dance yet — the celebration starts at t=14) wearing the JOYFUL face (key at t=7.5: happy-arc eyes, grin mouth openness 1, raised brows 0.8); the adult at x 480 in the walk's closing pose (walkPose(0)) wearing its default face (its happy key lands at t=9); the youngster at x 850 facing left in its carried default face.",
+        "Caption: NONE at t=7.5 — the kid's thank-you line starts at t=8, the adult's greeting ended at t=3.5; no caption group is drawn.",
+        "Canonical number formatting and the final newline per the manifest laws."
+      ],
+      "sha256": null,
+      "story": "the-birthday",
+      "t": 7.5
+    },
+    {
+      "byteLength": null,
+      "file": "the-birthday-dance.svg",
+      "path": "tests/fixtures/render/the-birthday-dance.svg",
+      "pins": [
+        "PENDING ADOPTION (Batch 29): adopted only under PARITY-AGENT-TEST-3 section 6 / PARITY-RENDER section 2 — TS == Rust byte-for-byte first, then the coordinator reads the frame in full against these pins before pinning bytes + sha256.",
+        "Beat: THE DANCE BEAT at t=16 — all three members sit on exact pose keys: kid dance-a, youngster dance-b, adult clap. The kid dances STILL HOLDING THE BOOK (held:book entry after its hand entries).",
+        "Active scene is the room scene party-room: wall rect (0, 0, 1080, 1560) fill #F3D9C8 above floor rect (0, 1560, 1080, 360) fill #C89B6D, NO sun element; the rug (front layer) is drawn after the cast.",
+        "Faces per the compiled face track at t=16: kid JOYFUL (since 7.5), youngster JOYFUL (since 15), adult HAPPY (since 9) — face entries immediately after each head path.",
+        "Camera back at the full stage (the reset move completed at t=13): identity world-group transform translate(540 960) scale(1) translate(-540 -960).",
+        "Caption: NONE at t=16 — the youngster's line starts at t=16.5.",
+        "Canonical number formatting and the final newline per the manifest laws."
+      ],
+      "sha256": null,
+      "story": "the-birthday",
+      "t": 16
+    },
+    {
+      "byteLength": null,
+      "file": "the-birthday-finale.svg",
+      "path": "tests/fixtures/render/the-birthday-finale.svg",
+      "pins": [
+        "PENDING ADOPTION (Batch 29): adopted only under PARITY-AGENT-TEST-3 section 6 / PARITY-RENDER section 2 — TS == Rust byte-for-byte first, then the coordinator reads the frame in full against these pins before pinning bytes + sha256.",
+        "Beat: THE FINAL ZOOM at t=43 — the closing beat under the story's final camera state (the move authored at 30 'over 2 smooth' completed at t=32 and holds to the end): world-group transform translate(540 960) scale(2) translate(-620 -1160) — the target (620, 1160) at zoom 2 sits inside the clamp box, so no clamping bites.",
+        "Kid mid wave-left (key at t=42) with the book still in its right hand (held:book entry present), wearing the JOYFUL face (key at t=40); the adult mid bow (key at t=42); the youngster at rest (since t=35).",
+        "Active scene is the room scene party-room: wall/floor bands (#F3D9C8 / #C89B6D), NO sun element.",
+        "Caption: NONE at t=43 — the kid's closing line spans [38, 41) and has ended.",
+        "Canonical number formatting and the final newline per the manifest laws."
+      ],
+      "sha256": null,
+      "story": "the-birthday",
+      "t": 43
     }
   ],
   "hashLaw": "sha256 is the lowercase hex SHA-256 of the pinned file's exact bytes (UTF-8, including the final newline). byteLength is the byte count of the file, not the character count. Both are null until the adoption run fills them (see adoptionProtocol); a null hash in a CI run that is NOT the adoption run is a gate failure, not a skip.",
@@ -299,7 +349,12 @@
   "statusNoteBatch26": "Batch 26 (HELD): the-gift-t6.5.svg ADOPTED from run 48006196410 (TS == Rust byte-identical, 28832 bytes, sha256 4cc4f6435f6ef317d32ba0d3e75a1e36d5083516ac6a72657f3887492c3a4f53; coordinator full read-through recorded in the frame's pins). theGiftScript carries the landed script verbatim. It is the programme's first frame with a HELD prop (the kid's held:book entry); the fourteen earlier frames stay byte-identical — no earlier story has hold keys, so no earlier frame gains a held entry.",
   "statusNoteBatch27": "Batch 27 (INTERIORS): the-visit-t8.5.svg ADOPTED — pinned from CI run 48011655527 (26/26 jobs green) after TS == Rust byte-agreement and the coordinator's full read-through against PARITY-INTERIORS section 7: room bands wall #F3E5CF (y 0..1560) / floor #C89B6D (1560..1920), NO sun element, the raised window (frame stage span x 225.6..334.4, y 1046.4..1171.2), the flower at 760, the front rug after the cast, the elder at rest x330 empty-handed with its default face, the kid at x690 in the section-4 lerped pose (6/7 crouch->rest) holding the watering-can (held entry immediately after its hand entries, body at the forward hand), the kid's DEFAULT face (the happy key at t=9.5 is after the frame), and the caption 'elder: It is growing nicely.'. ONE recorded adoption note: the can's spout/rose sit at local -x in the canonical Batch-23 registry, so in this frame the spout trails toward -x (away from the flower) — section 7's prose assumed a +x spout; the registry data is canonical and unchanged, the gate text is corrected in PARITY-INTERIORS, and the orientation question is logged as an open item in INTEGRATION-INTERIORS.md. The fifteen earlier frames stay byte-identical.",
   "statusNoteBatch28": "Batch 28 (POSES-2): the-talent-show-t4.5.svg ADOPTED — pinned from CI run 48014388500 (27/27 jobs green) after TS == Rust byte-agreement and the coordinator's full read-through against PARITY-POSES2.md section 6: identity world-group transform translate(540 960) scale(1) translate(-540 -960); horizon sky #BFE7FF (0..1500) / ground #8ED081 (1500..1920) rects and the sun circle (880, 260) r 90 #FFD93D; 26 paths total (16 body + 10 face entries — both members wear their DEFAULT faces at t=4.5, the joyful key being at t=8.5); NO caption group (the 'Bravo!' window [9.2, 11) is inactive); trailing newline present. The kid's symmetric dance-midpoint pose and the adult's exact clap at this t are additionally pinned numerically by the POSES-2 sampling gate (worst angle diff 0). The sixteen earlier frames stay byte-identical.",
+  "statusNoteBatch29": "Batch 29 (AGENT-TEST-3): three the-birthday frames (gift t=7.5, dance t=16, finale t=43 — the showcase author's pinned times) added with sha256/byteLength null — PENDING ADOPTION under PARITY-AGENT-TEST-3 section 6: the RENDER job's adoption branch checks TS == Rust byte agreement for them; the coordinator reads each frame in full against its pins before pinning the bytes into tests/fixtures/render/ and the hashes here.",
   "storySource": "tests/fixtures/props-golden.json — script.text and expectedStory are reused verbatim; this fixture authors no story content of its own. If props-golden's homecoming changes, this fixture must be re-derived (and the golden SVGs re-adopted under the adoption protocol).",
+  "theBirthdayScript": {
+    "file": "examples/showcase/the-birthday.story",
+    "note": "Showcase story source, added by the AGENT-TEST-3 batch (Batch 29) for the three the-birthday frames. Per SPEC-AGENT-TEST-3.md: a single built room scene (party-room, wall #F3D9C8, floor #C89B6D, ground 1560; window/door/chair back, rug front), duration 45; the adult holds a book from t=0, walks to the kid, and gives it at t=7 (adult hold none + kid hold book at one t) under a camera that glides to (480, 1160) zoom 1.8 arriving exactly at the gift; a dance + clap celebration follows (kid dance-a/dance-b alternating 14-19 still holding the book, youngster in opposite phase, adult clap at 14/16/18), a jump + wish beat, and a final camera move to (620, 1160) zoom 2 over [30, 32] that holds to the end. Frame times are the showcase author's (the-birthday.notes.md): gift t=7.5, dance t=16, finale t=43. The compiled story is pinned as expectedStory in tests/fixtures/agent-test-3-golden.json (hand-derived by the coordinator)."
+  },
   "theFollowScript": {
     "file": "examples/v08/the-follow.story",
     "note": "Eighth story source, added by the CAMERA-FOLLOW batch (Batch 24) for the the-follow-t3 frame. Per SPEC-CAMERA-FOLLOW.md Part 1: scene first-meeting, duration 8; the kid is placed at x 300 facing right and walks to 820 over 4s (cycles 2) from t=1; at t=1 the camera follows the kid at zoom 1.6; at t=6 a smooth 2s camera move glides off the member to the static (540, 1000, zoom 1). Its compile/sample surface (camera track with two follow keys, samples at t = 0/1/2/3/5/6/7/8) is gated by the CAMERA-FOLLOW batch (tests/fixtures/camera-follow-golden.json, tests/PARITY-CAMERA-FOLLOW.md); this fixture pins only its t=3 SVG frame.",

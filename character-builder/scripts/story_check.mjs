@@ -49,13 +49,26 @@
 //       whole stage, not a cast member's state, so the "member"
 //       field is neither required nor validated for this kind.
 //   { "t": <s>, "member": "<id>", "field": "face",
-//     "eyes": "<style-id>", "mouth": "<style-id>", "brows": "<style-id>" }
-//       (Batch 18, SPEC-EXPRESSIONS) the member's SAMPLED face
-//       at t carries the given style id on every aspect the
-//       check names. Any non-empty subset of eyes / mouth /
-//       brows may be asserted; unnamed aspects are not checked.
-//       Face is a STEP track (SPEC-EXPRESSIONS sampling law):
-//       the active face at t is the one written by the latest
+//     "eyes": "<style-id>", "mouth": "<style-id>", "brows": "<style-id>",
+//     "mouthOpenness": <n>, "browRaise": <n>, "eyesOpenness": <n>,
+//     "gazeX": <n>, "gazeY": <n>, "tol": <n> }
+//       (Batch 18, SPEC-EXPRESSIONS; numeric aspects Batch 29)
+//       the member's SAMPLED face at t carries the given style
+//       id on every aspect the check names. Any non-empty
+//       subset of eyes / mouth / brows may be asserted; unnamed
+//       aspects are not checked. A face check may ADDITIONALLY
+//       name any of the numeric aspects mouthOpenness
+//       (face.mouth.openness), browRaise (face.brows.raise),
+//       eyesOpenness (face.eyes.openness), gazeX
+//       (face.eyes.gazeX) and gazeY (face.eyes.gazeY), each
+//       compared within tol (default 0.001) — the scalars are
+//       what tell e.g. happy (mouth openness 0.5, brow raise
+//       0.5) from joyful (1 / 0.8), whose style ids are
+//       identical. The style aspects are optional AS A GROUP:
+//       a face check must name at least one style aspect OR at
+//       least one numeric aspect, else it is malformed. Face
+//       is a STEP track (SPEC-EXPRESSIONS sampling law): the
+//       active face at t is the one written by the latest
 //       keyframe (t_key <= t) carrying a face, and before any
 //       such key it is the character's own head face — style
 //       ids are compared exactly (dot, happy-arc, surprised-o,
@@ -88,6 +101,43 @@
 //       (SPEC-HELD): the latest hold key (t_key <= t) wins and
 //       never blends, so a "give" reads the giver empty and
 //       the receiver holding the kind from the exchange's t on.
+//   { "t": <s>, "field": "weather", "value": "rain" | "snow" | "none" }
+//       (Batch 29, SPEC-WEATHER) the ACTIVE scene's weather
+//       at t is exactly the given kind; "none" asserts NO
+//       weather (the active scene authors none). Weather
+//       checks name NO member: the weather belongs to the
+//       active scene, not to one cast member, so the "member"
+//       field is neither required nor validated for this kind
+//       (same treatment as the camera / scene kinds). Any
+//       other expected value is a malformed check.
+//   { "t": <s>, "field": "fade", "value": <alpha 0..1>, "tol": <n> }
+//       (Batch 29, SPEC-WEATHER) the fade-through-black
+//       overlay alpha at t — fadeAlphaAt over the story's
+//       cuts — is within tol of value (tol defaults to 0.001
+//       when omitted). Fade checks name NO member, like the
+//       camera / scene / weather kinds.
+//   { "t": <s>, "member": "<id>", "field": "present", "value": true | false }
+//       (Batch 29, SPEC-SCENES) whether the member is PRESENT
+//       in the sampled frame at t: sampleStory only places
+//       members of the ACTIVE scene in the frame's cast, so
+//       presence is exactly "the sampled rig's cast contains
+//       an entry with this member's id". The member is
+//       validated as usual; "value" must be a boolean.
+//   { "t": <s>, "field": "background", "kind": "room" | "horizon" | "flat",
+//     "wall": "<colour>", "floor": "<colour>", "sky": "<colour>",
+//     "ground": "<colour>", "color": "<colour>" }
+//       (Batch 29, SPEC-SCENES / SPEC-INTERIORS) the ACTIVE
+//       scene's background at t has the given kind, exactly,
+//       plus — for each of the optional colour fields the
+//       check names among wall / floor / sky / ground /
+//       color — the same-named field of the background object
+//       equals the given colour string ('color' and 'colour'
+//       both name the flat background's colour field — the
+//       model spells it 'colour'). A colour field named
+//       by the check but missing on the actual background
+//       FAILS. A check naming no kind is malformed.
+//       Background checks name NO member, like the camera /
+//       scene / weather / fade kinds.
 //
 // Active dialogue is read from sampleStory's output when it
 // carries a dialogue array (the SPEC-DIALOGUE sampling law);
@@ -99,7 +149,14 @@
 // camera keys under SPEC-CAMERA's sampling law (keys sorted by
 // t, hold before the first / after the last, lerp between keys
 // with the STARTING key's ease, centre clamp applied at sample
-// time; no keys = the static { x: 540, y: 960, zoom: 1 }).
+// time; no keys = the static { x: 540, y: 960, zoom: 1 }). The
+// derivation follows SPEC-CAMERA-FOLLOW's function law for
+// follow keys (Batch 29): every key resolves to a centre
+// FUNCTION of t — a static key's stored (x, y), a follow key's
+// (memberX(t), activeSceneGroundLineY(t) − 400) — both segment
+// endpoints are evaluated AT t and lerped, and a follow
+// endpoint's function holds before the first / after the last
+// key just as a static centre does.
 //
 // Sampled member states (x / pose) come from the model layer
 // itself: story/interpolate's resolveTrack + sampleTrack over the
@@ -149,6 +206,21 @@
 // before t means the member holds nothing). Both shapes
 // collapse to one reading: a kind id, or null for nothing
 // held — which is what a "kind": "none" check asserts.
+//
+// The weather (Batch 29) is read with the same prefer-the-
+// sampler, derive-if-absent pattern: the sampled frame's
+// weather when it carries one as a string (frame.weather, or
+// frame.rig.weather when the frame nests a rig), otherwise the
+// compiled story's ACTIVE scene's weather field (the scene of
+// the last cut at or before t, or the opening scene). The fade
+// alpha (Batch 29) is a pure function of the story's cuts, so
+// it is read straight from story/sample's fadeAlphaAt — there
+// is no sampled-frame field to prefer. Presence (Batch 29) is
+// read off the sampled rig's cast: sampleStory only places
+// members of the active scene, so cast membership IS presence.
+// The background (Batch 29) is the compiled story's ACTIVE
+// scene's background object — the same active-scene derivation
+// the scene kind's fallback uses (activeSceneAt below).
 //
 // One PASS/FAIL line is printed per check, then a summary. The
 // exit code is 0 only when compilation is clean and every check
@@ -274,7 +346,7 @@ function loadModule(relPath, names) {
   return mod;
 }
 
-const sampleMod = loadModule('.build/story/sample.js', ['sampleStory']);
+const sampleMod = loadModule('.build/story/sample.js', ['sampleStory', 'fadeAlphaAt']);
 const interpolateMod = loadModule('.build/story/interpolate.js', [
   'resolveTrack',
   'sampleTrack',
@@ -378,6 +450,28 @@ function activeDialogueAt(t) {
   );
 }
 
+// The ACTIVE scene at t (SPEC-SCENES): the scene of the last
+// cut at or before t, or the opening scene (story.scene)
+// before any cut / when the story has no scenes list. The
+// compiled-story derivation the scene kind's fallback spells
+// out inline, factored here for the readers that need the
+// scene OBJECT (weather, background, the camera follow law's
+// ground line). Returns null only when the story names no
+// scene at all.
+function activeSceneAt(t) {
+  const time = clampTime(t);
+  let scene = story.scene ?? null;
+  const cuts = (Array.isArray(story.scenes) ? [...story.scenes] : []).sort(
+    (a, b) => a.t - b.t,
+  );
+  for (const cut of cuts) {
+    if (cut && typeof cut.t === 'number' && cut.t <= time && cut.scene) {
+      scene = cut.scene;
+    }
+  }
+  return scene;
+}
+
 // The camera state at t (SPEC-CAMERA): the sampled, centre-
 // clamped { x, y, zoom }. Prefer the sampled rig's camera field
 // when sampleStory provides one; otherwise derive the same state
@@ -395,28 +489,64 @@ function clampCameraCentre(state) {
   };
 }
 
+// A camera key's centre FUNCTION evaluated at time
+// (SPEC-CAMERA-FOLLOW): a static key's function is its stored
+// (x, y); a follow key's function is the moving target
+// (memberX(time), activeSceneGroundLineY(time) − 400), where
+// memberX is the followed member's sampled x via memberStateAt.
+// A follow naming a member no scene contains THROWS — the check
+// loop's try/catch turns it into a fail-loud FAIL line, never a
+// silent nominal centre.
+function cameraKeyCentreAt(key, time) {
+  if (typeof key.follow !== 'string') {
+    return { x: key.x, y: key.y };
+  }
+  const followed = membersById.get(key.follow);
+  if (!followed) {
+    throw new Error(`camera follow names unknown member '${key.follow}'`);
+  }
+  const groundY = activeSceneAt(time)?.groundLineY;
+  if (typeof groundY !== 'number') {
+    throw new Error(`no ground line resolvable for the active scene at t=${time}`);
+  }
+  return { x: memberStateAt(followed, time).x, y: groundY - 400 };
+}
+
 function deriveCameraAt(time) {
   const keys = (Array.isArray(story.camera) ? [...story.camera] : []).sort(
     (a, b) => a.t - b.t,
   );
   if (keys.length === 0) return { ...STATIC_CAMERA };
-  if (time <= keys[0].t) return clampCameraCentre(keys[0]);
+  const first = keys[0];
+  if (time <= first.t) {
+    const centre = cameraKeyCentreAt(first, time);
+    return clampCameraCentre({ x: centre.x, y: centre.y, zoom: first.zoom });
+  }
   const last = keys[keys.length - 1];
-  if (time >= last.t) return clampCameraCentre(last);
+  if (time >= last.t) {
+    const centre = cameraKeyCentreAt(last, time);
+    return clampCameraCentre({ x: centre.x, y: centre.y, zoom: last.zoom });
+  }
   for (let i = 0; i + 1 < keys.length; i += 1) {
     const a = keys[i];
     const b = keys[i + 1];
     if (time >= a.t && time < b.t) {
       let u = (time - a.t) / (b.t - a.t);
       if (a.ease === 'smooth') u = u * u * (3 - 2 * u);
+      // BOTH endpoint functions are evaluated AT time: a follow
+      // endpoint contributes the member's position NOW, so a
+      // segment glides onto (or off) the moving member.
+      const aCentre = cameraKeyCentreAt(a, time);
+      const bCentre = cameraKeyCentreAt(b, time);
       return clampCameraCentre({
-        x: a.x + (b.x - a.x) * u,
-        y: a.y + (b.y - a.y) * u,
+        x: aCentre.x + (bCentre.x - aCentre.x) * u,
+        y: aCentre.y + (bCentre.y - aCentre.y) * u,
         zoom: a.zoom + (b.zoom - a.zoom) * u,
       });
     }
   }
-  return clampCameraCentre(last);
+  const centre = cameraKeyCentreAt(last, time);
+  return clampCameraCentre({ x: centre.x, y: centre.y, zoom: last.zoom });
 }
 
 function sampledCameraAt(t) {
@@ -448,18 +578,22 @@ function faceStyleIds(face) {
   return null;
 }
 
-// The member's sampled face style ids at t (SPEC-EXPRESSIONS):
-// the active face is a STEP — the latest keyframe (t_key <= t)
-// carrying a full face, or the character's own head face before
-// any such key. Sources, in preference order (see the header):
-// the sampler's member state, the compiled track keys, and the
-// sampled rig's placed character (whose head face sampleStory
-// sets to the active face, and which carries the character's
-// own face when no face key has landed yet). Returns null when
-// no source yields a face — a face check then fails loud.
-function sampledFaceAt(member, t) {
-  const fromState = faceStyleIds(memberStateAt(member, t).face);
-  if (fromState) return fromState;
+// The member's sampled FULL face at t (SPEC-EXPRESSIONS): the
+// complete FaceSpec of the active face — a STEP, the latest
+// keyframe (t_key <= t) carrying a full face, or the
+// character's own head face before any such key. Sources, in
+// preference order (see the header): the sampler's member
+// state, the compiled track keys, and the sampled rig's placed
+// character (whose head face sampleStory sets to the active
+// face, and which carries the character's own face when no
+// face key has landed yet). A source counts only when it
+// yields a style-complete face (faceStyleIds non-null) — the
+// same acceptance the style reader always applied. Returns
+// null when no source yields a face — a face check then fails
+// loud.
+function sampledFaceFull(member, t) {
+  const fromState = memberStateAt(member, t).face;
+  if (faceStyleIds(fromState)) return fromState;
 
   const time = clampTime(t);
   const track = story.tracks.find((tr) => tr.memberId === member.id);
@@ -468,12 +602,20 @@ function sampledFaceAt(member, t) {
     for (const key of track.keys) {
       if (key.t <= time && key.face) active = key.face;
     }
-    const fromTrack = faceStyleIds(active);
-    if (fromTrack) return fromTrack;
+    if (faceStyleIds(active)) return active;
   }
 
   const placed = rigAt(t).cast.find((m) => m.id === member.id);
-  return faceStyleIds(placed?.character?.head?.face);
+  const fromRig = placed?.character?.head?.face;
+  return faceStyleIds(fromRig) ? fromRig : null;
+}
+
+// The member's sampled face style ids at t: the style-id
+// reading of the full face (sampledFaceFull), kept for the
+// style aspects of a face check.
+function sampledFaceAt(member, t) {
+  const full = sampledFaceFull(member, t);
+  return full ? faceStyleIds(full) : null;
 }
 
 // The member's sampled yOff at t (SPEC-POSES-PLUS): stage
@@ -503,6 +645,30 @@ function sampledYOffAt(member, t) {
     }
   }
   return yOffOf(last);
+}
+
+// The ACTIVE scene's weather at t (SPEC-WEATHER, Batch 29):
+// a weather kind string ('rain' / 'snow'), or undefined when
+// the active scene authors no weather. Prefer the sampled
+// frame when it carries a weather string (frame.weather, or
+// frame.rig.weather when the frame nests a rig); otherwise
+// derive from the compiled story's active scene (activeSceneAt).
+function sampledWeatherAt(t) {
+  const rig = rigAt(t);
+  if (typeof rig?.weather === 'string') return rig.weather;
+  if (typeof rig?.rig?.weather === 'string') return rig.rig.weather;
+  const scene = activeSceneAt(t);
+  return typeof scene?.weather === 'string' ? scene.weather : undefined;
+}
+
+// The ACTIVE scene's background object at t (Batch 29): the
+// background of the compiled story's active scene
+// (activeSceneAt — the same derivation the scene kind's
+// fallback uses). Returns null when no scene / background
+// resolves — a background check then fails loud.
+function sampledBackgroundAt(t) {
+  const background = activeSceneAt(t)?.background;
+  return background && typeof background === 'object' ? background : null;
 }
 
 // The active scene's name at t (SPEC-SCENES): the scene of
@@ -624,13 +790,17 @@ function poseMismatch(a, b, path) {
 
 // --- Evaluate the checks ---
 
+// Check kinds that name NO member: the property belongs to
+// the whole story / active scene at t, not to one cast member,
+// so the member field is neither required nor validated.
+const MEMBERLESS_FIELDS = new Set(['camera', 'scene', 'weather', 'fade', 'background']);
+
 let failures = 0;
 checks.forEach((check, index) => {
   const label = `check ${index + 1}`;
-  const describe =
-    check.field === 'camera' || check.field === 'scene'
-      ? `t=${check.t} field '${check.field}'`
-      : `t=${check.t} member '${check.member}' field '${check.field}'`;
+  const describe = MEMBERLESS_FIELDS.has(check.field)
+    ? `t=${check.t} field '${check.field}'`
+    : `t=${check.t} member '${check.member}' field '${check.field}'`;
   const report = (ok, detail) => {
     if (!ok) failures += 1;
     process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${label}: ${describe} — ${detail}\n`);
@@ -644,8 +814,10 @@ checks.forEach((check, index) => {
   // view over the whole stage, not a cast member's state, so the
   // member lookup/validation is skipped for that kind entirely.
   // Scene checks are member-less the same way (SPEC-SCENES): the
-  // active scene belongs to the whole story at t.
-  const memberless = check.field === 'camera' || check.field === 'scene';
+  // active scene belongs to the whole story at t. Weather, fade
+  // and background checks (Batch 29) are member-less for the
+  // same reason — see MEMBERLESS_FIELDS above.
+  const memberless = MEMBERLESS_FIELDS.has(check.field);
   const member = memberless ? null : membersById.get(check.member);
   if (!memberless && !member) {
     report(false, `unknown cast member '${check.member}'`);
@@ -750,10 +922,21 @@ checks.forEach((check, index) => {
       const aspects = ['eyes', 'mouth', 'brows'].filter(
         (aspect) => check[aspect] !== undefined,
       );
-      if (aspects.length === 0) {
+      // Numeric aspects (Batch 29): [check field, FaceSpec path,
+      // reader] — the scalars that tell happy from joyful.
+      const numericAspects = [
+        ['mouthOpenness', 'mouth.openness', (face) => face.mouth?.openness],
+        ['browRaise', 'brows.raise', (face) => face.brows?.raise],
+        ['eyesOpenness', 'eyes.openness', (face) => face.eyes?.openness],
+        ['gazeX', 'eyes.gazeX', (face) => face.eyes?.gazeX],
+        ['gazeY', 'eyes.gazeY', (face) => face.eyes?.gazeY],
+      ].filter(([name]) => check[name] !== undefined);
+      if (aspects.length === 0 && numericAspects.length === 0) {
         report(
           false,
-          'malformed face check (needs at least one of "eyes", "mouth", "brows")',
+          'malformed face check (needs at least one of "eyes", "mouth", "brows" ' +
+            'or a numeric aspect: "mouthOpenness", "browRaise", "eyesOpenness", ' +
+            '"gazeX", "gazeY")',
         );
         return;
       }
@@ -762,22 +945,46 @@ checks.forEach((check, index) => {
         report(false, `malformed face check ("${badAspect}" must be a style id string)`);
         return;
       }
-      const actual = sampledFaceAt(member, check.t);
+      const badNumeric = numericAspects.find(
+        ([name]) => typeof check[name] !== 'number',
+      );
+      if (badNumeric) {
+        report(false, `malformed face check ("${badNumeric[0]}" must be a number)`);
+        return;
+      }
+      const full = sampledFaceFull(member, check.t);
+      const actual = full ? faceStyleIds(full) : null;
       if (!actual) {
         report(false, `no sampled face available for '${check.member}' at t=${check.t}`);
         return;
       }
-      const mismatches = aspects.filter((aspect) => actual[aspect] !== check[aspect]);
+      const tol = typeof check.tol === 'number' ? check.tol : 0.001;
+      const mismatches = [];
+      for (const aspect of aspects) {
+        if (actual[aspect] !== check[aspect]) {
+          mismatches.push(`${aspect}: expected '${check[aspect]}', got '${actual[aspect]}'`);
+        }
+      }
+      for (const [name, path, read] of numericAspects) {
+        const value = read(full);
+        if (typeof value !== 'number' || Math.abs(value - check[name]) > tol) {
+          mismatches.push(
+            `${name} (${path}): expected ${check[name]} ± ${tol}, got ${value}`,
+          );
+        }
+      }
+      const checkedNames = [
+        ...aspects,
+        ...numericAspects.map(([name]) => name),
+      ];
       const sampledDesc =
         `sampled face = eyes '${actual.eyes}', mouth '${actual.mouth}', ` +
         `brows '${actual.brows}'`;
       report(
         mismatches.length === 0,
         mismatches.length === 0
-          ? `${sampledDesc} — matches on ${aspects.join(', ')}`
-          : `${sampledDesc} — differs on ${mismatches
-              .map((aspect) => `${aspect}: expected '${check[aspect]}'`)
-              .join(', ')}`,
+          ? `${sampledDesc} — matches on ${checkedNames.join(', ')}`
+          : `${sampledDesc} — differs on ${mismatches.join(', ')}`,
       );
     } else if (check.field === 'yoff') {
       if (typeof check.value !== 'number') {
@@ -825,10 +1032,134 @@ checks.forEach((check, index) => {
           : `member '${check.member}' holds ${heldDesc(actual)} at t=${check.t}, ` +
               `expected ${heldDesc(expected)}`,
       );
+    } else if (check.field === 'weather') {
+      if (!['rain', 'snow', 'none'].includes(check.value)) {
+        report(
+          false,
+          'malformed weather check (needs "value": "rain", "snow" or "none")',
+        );
+        return;
+      }
+      const actual = sampledWeatherAt(check.t);
+      const actualDesc = actual === undefined ? 'none' : `'${actual}'`;
+      const ok =
+        check.value === 'none'
+          ? actual === undefined || actual === null
+          : actual === check.value;
+      report(
+        ok,
+        ok
+          ? `active scene weather at t=${check.t} is ${actualDesc}`
+          : `active scene weather at t=${check.t} is ${actualDesc}, ` +
+              `expected '${check.value}'`,
+      );
+    } else if (check.field === 'fade') {
+      if (
+        typeof check.value !== 'number' ||
+        check.value < 0 ||
+        check.value > 1
+      ) {
+        report(false, 'malformed fade check (needs a numeric "value" alpha in 0..1)');
+        return;
+      }
+      const tol = typeof check.tol === 'number' ? check.tol : 0.001;
+      const actual = sampleMod.fadeAlphaAt(story, check.t);
+      const diff = Math.abs(actual - check.value);
+      report(
+        diff <= tol,
+        `sampled fade alpha = ${actual}, expected ${check.value} ± ${tol} (diff ${diff})`,
+      );
+    } else if (check.field === 'present') {
+      if (typeof check.value !== 'boolean') {
+        report(false, 'malformed present check (needs a boolean "value")');
+        return;
+      }
+      const rig = rigAt(check.t);
+      const actual = Array.isArray(rig.cast)
+        ? rig.cast.some((m) => m.id === check.member)
+        : false;
+      report(
+        actual === check.value,
+        actual === check.value
+          ? `member '${check.member}' is ${actual ? 'present' : 'absent'} at t=${check.t}`
+          : `member '${check.member}' is ${actual ? 'present' : 'absent'} at t=${check.t}, ` +
+              `expected ${check.value ? 'present' : 'absent'}`,
+      );
+    } else if (check.field === 'background') {
+      if (typeof check.kind !== 'string') {
+        report(
+          false,
+          'malformed background check (needs a string "kind": "room", "horizon" or "flat")',
+        );
+        return;
+      }
+      if (!['room', 'horizon', 'flat'].includes(check.kind)) {
+        report(
+          false,
+          `malformed background check (unknown kind '${check.kind}': ` +
+            '"room", "horizon" or "flat")',
+        );
+        return;
+      }
+      const colourFields = ['wall', 'floor', 'sky', 'ground', 'color', 'colour'].filter(
+        (field) => check[field] !== undefined,
+      );
+      // Coordinator ruling (Batch 29): the model's flat background
+      // spells its field 'colour' (src/scene/types.ts); a check may
+      // name it 'color' or 'colour' — both read the same field.
+      const actualColourOf = (bg, field) =>
+        field === 'color' || field === 'colour'
+          ? bg.color ?? bg.colour
+          : bg[field];
+      const badColour = colourFields.find(
+        (field) => typeof check[field] !== 'string',
+      );
+      if (badColour) {
+        report(
+          false,
+          `malformed background check ("${badColour}" must be a colour string)`,
+        );
+        return;
+      }
+      const actualBg = sampledBackgroundAt(check.t);
+      if (!actualBg || typeof actualBg.kind !== 'string') {
+        report(false, `no background resolvable for the active scene at t=${check.t}`);
+        return;
+      }
+      const mismatches = [];
+      if (actualBg.kind !== check.kind) {
+        mismatches.push(`kind: expected '${check.kind}', got '${actualBg.kind}'`);
+      }
+      for (const field of colourFields) {
+        const actualValue = actualColourOf(actualBg, field);
+        if (actualValue === undefined) {
+          mismatches.push(
+            `${field}: expected '${check[field]}', but the active background ` +
+              `has no '${field}' field`,
+          );
+        } else if (actualValue !== check[field]) {
+          mismatches.push(
+            `${field}: expected '${check[field]}', got '${actualValue}'`,
+          );
+        }
+      }
+      const actualDesc =
+        `active background at t=${check.t} is kind '${actualBg.kind}'` +
+        (colourFields.length > 0
+          ? ` (${colourFields
+              .map((field) => `${field} '${actualColourOf(actualBg, field)}'`)
+              .join(', ')})`
+          : '');
+      report(
+        mismatches.length === 0,
+        mismatches.length === 0
+          ? actualDesc
+          : `${actualDesc} — differs on ${mismatches.join(', ')}`,
+      );
     } else {
       report(
         false,
-        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff, scene, hold)`,
+        `unknown field '${check.field}' (known: x, pose, ground, say, nosay, camera, face, yoff, scene, hold, weather, fade, present, background)`,
       );
     }
   } catch (err) {
