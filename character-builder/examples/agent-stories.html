@@ -670,7 +670,7 @@ const EXAMPLE_SCENES = {
     background: { kind: 'horizon', sky: '#BFE7FF', ground: '#8ED081', horizonY: 1500,
       sun: { x: 880, y: 260, r: 90, colour: '#FFD93D' } },
     cast: [
-      { id: 'adult', character: 'regular-adult', pose: 'rest', x: 340 },
+      { id: 'adult', character: 'regular-adult', pose: 'wave-right', x: 340 },
       { id: 'kid', character: 'kid', pose: 'rest', x: 700, facing: 'left' },
     ],
   },
@@ -1152,6 +1152,9 @@ function compileStoryScript(text) {
         // sceneFaceSeed); undefined until then, so scripts
         // without face statements never touch it.
         trackedFace: undefined,
+        // firstWalk (R5): the member's first walk statement
+        // { fromX, facing, startT }, for the walk-first hold key.
+        firstWalk: undefined,
         generated: [],
       });
     }
@@ -1772,6 +1775,12 @@ function compileStoryScript(text) {
           fromX: st.trackedX, toX, startT: t, duration: dur, cycles,
           facing: walkFacing,
         });
+        // R5: remember the FIRST walk statement — if the member's
+        // earliest key turns out to be this walk's start, the
+        // inserted t=0 hold key carries the walk's start state.
+        if (st.firstWalk === undefined) {
+          st.firstWalk = { fromX: st.trackedX, facing: keys[0]?.facing, startT: t };
+        }
         for (const k of keys) {
           const fields = { pose: k.pose, x: k.x, ease: k.ease, facing: k.facing };
           addKeyFields(memberId, k.t, fields, line);
@@ -1943,8 +1952,13 @@ function compileStoryScript(text) {
   const scene = sceneDefs[0].scene; // the opening scene (legacy field)
 
   // Finalise tracks: sort keys by t; a member with keys but none at
-  // t = 0 gets an inserted hold key (carrying the scene pose id when
-  // it is a plain id, per the SPEC-DSL pin). Batch 20: tracks are
+  // t = 0 gets an inserted hold key — plain { t: 0 } normally (R5);
+  // only when the member's earliest key is its first walk's start
+  // does the hold additionally carry the scene pose id (when a
+  // plain id), the walk's fromX, and the walk's facing when one
+  // was used. (Batch 21: this finalise previously stamped the
+  // scene pose on EVERY inserted hold — the canonical R5 law is
+  // the conditional form implemented here.) Batch 20: tracks are
   // finalised over the UNION of all scenes' casts (first
   // occurrence wins) — a member who only appears after a cut still
   // gets its track.
@@ -1963,7 +1977,12 @@ function compileStoryScript(text) {
       .sort((a, b) => a.t - b.t);
     if (Math.abs(keys[0].t) > 1e-9) {
       const hold = { t: 0 };
-      if (typeof member.pose === 'string') hold.pose = member.pose;
+      const walk = st.firstWalk;
+      if (walk !== undefined && Math.abs(keys[0].t - walk.startT) < 1e-9) {
+        if (typeof member.pose === 'string') hold.pose = member.pose;
+        hold.x = walk.fromX;
+        if (walk.facing !== undefined) hold.facing = walk.facing;
+      }
       keys.unshift(hold);
     }
     tracks.push({ memberId: member.id, keys });

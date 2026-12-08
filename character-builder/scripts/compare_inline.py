@@ -308,6 +308,13 @@ def main():
                 fail(f"{label}: canonical script produced no story")
                 continue
             expected = fixtures[stem]["expectedStory"]
+            # SPEC-DIALOGUE normalisation (the compare_dsl.py law,
+            # mirrored verbatim): a fixture whose expectedStory
+            # predates the dialogue batch carries no `dialogue`
+            # key; the field defaults to [] — normalisation lives
+            # in comparators, never in compilers or fixtures.
+            if "dialogue" not in expected:
+                expected = {**expected, "dialogue": []}
             try:
                 got_canon = canon(story)
                 want_canon = canon(expected)
