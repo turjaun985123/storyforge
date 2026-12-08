@@ -1,0 +1,1 @@
+{"checks":[{"field":"x","member":"worker","t":0,"tol":1,"value":120},{"field":"ground","member":"worker","t":2.5},{"field":"x","member":"worker","t":4.5,"tol":1,"value":540},{"field":"pose","member":"worker","poseId":"think","t":7.5},{"field":"x","member":"worker","t":7.5,"tol":1,"value":540},{"field":"x","member":"worker","t":12,"tol":1,"value":950}],"story":"morning-shift"}

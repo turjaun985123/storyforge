@@ -1,0 +1,297 @@
+// storyforge / character-builder — AGENT-TEST story checker (CI harness).
+// UNVERIFIED — CI pending
+//
+// Usage:
+//   node scripts/story_check.mjs <story.story> <assert.json>
+//
+// The acceptance harness for Batch 11 (SPEC-AGENT-TEST.md). It
+// compiles a .story script with the TS DSL compiler (built output,
+// same createRequire pattern as scripts/compile_story.mjs) and
+// FAILS the whole run on any error diagnostic — a story that does
+// not compile clean has no checks to run. It then evaluates every
+// check declared in the assert file against the sampled story:
+//
+//   { "t": <s>, "member": "<id>", "field": "x", "value": <n>, "tol": <n> }
+//       the member's sampled x at t is within tol of value
+//       (tol defaults to 1 when the check omits it);
+//   { "t": <s>, "member": "<id>", "field": "pose", "poseId": "<id>" }
+//       the member's sampled pose at t deep-equals the named pose
+//       from the character pose library (only meaningful at exact
+//       key times or during holds, per SPEC-AGENT-TEST);
+//   { "t": <s>, "member": "<id>", "field": "ground" }
+//       the member's support ankle — max(ankleL.y, ankleR.y) of the
+//       placed joints in the sampled SceneRig — equals the scene's
+//       groundLineY within 1e-6 (exact ground contact, read from
+//       geometry, never from a reported groundY).
+//
+// Sampled member states (x / pose) come from the model layer
+// itself: story/interpolate's resolveTrack + sampleTrack over the
+// member's own track — the same code story/sample's sampleStory
+// delegates to (the pattern scripts/dump_story.mjs established).
+// Untracked members hold their scene state: x is the authored
+// scene x, pose is the authored scene pose.
+//
+// One PASS/FAIL line is printed per check, then a summary. The
+// exit code is 0 only when compilation is clean and every check
+// passes; usage errors, unreadable files, and compile errors exit
+// 1 before any check runs.
+
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+
+function fail(message) {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
+const args = process.argv.slice(2);
+if (args.length !== 2) {
+  fail('usage: node scripts/story_check.mjs <story.story> <assert.json>');
+}
+const [scriptPath, assertPath] = args;
+
+let source;
+try {
+  source = readFileSync(scriptPath, 'utf8');
+} catch (err) {
+  fail(`${scriptPath}: error: cannot read file: ${err.message}`);
+}
+
+let assertDoc;
+try {
+  assertDoc = JSON.parse(readFileSync(assertPath, 'utf8'));
+} catch (err) {
+  fail(`${assertPath}: error: cannot read/parse assert file: ${err.message}`);
+}
+if (!assertDoc || typeof assertDoc !== 'object' || !Array.isArray(assertDoc.checks)) {
+  fail(`${assertPath}: error: assert file must be an object with a "checks" array`);
+}
+const checks = assertDoc.checks;
+
+// --- Compile (same probing + result-shape handling as compile_story.mjs) ---
+
+let compilerMod;
+try {
+  compilerMod = require(join(root, '.build', 'dsl', 'compiler.js'));
+} catch (err) {
+  fail(`story_check: cannot load .build/dsl/compiler.js: ${err.message}`);
+}
+const compileFn = ['compileStory', 'compile', 'compileDsl', 'compileScript']
+  .map((name) => compilerMod[name])
+  .find((fn) => typeof fn === 'function');
+if (typeof compileFn !== 'function') {
+  fail(
+    'story_check: .build/dsl/compiler.js exports none of ' +
+      'compileStory / compile / compileDsl / compileScript',
+  );
+}
+
+let story = null;
+let diagnostics = [];
+try {
+  const result = compileFn(source, scriptPath);
+  if (result && typeof result === 'object' && 'diagnostics' in result) {
+    diagnostics = result.diagnostics ?? [];
+    story = result.story ?? result.spec ?? null;
+  } else if (result && typeof result === 'object' && 'scene' in result) {
+    story = result;
+  } else {
+    fail('story_check: compiler returned an unrecognised result shape');
+  }
+} catch (err) {
+  if (err && Array.isArray(err.diagnostics)) {
+    diagnostics = err.diagnostics;
+    story = null;
+  } else {
+    fail(`${scriptPath}: error: compiler threw: ${err.message}`);
+  }
+}
+
+function formatDiagnostic(d) {
+  if (typeof d === 'string') return `${scriptPath}: error: ${d}`;
+  const where =
+    typeof d.line === 'number'
+      ? `${scriptPath}:${d.line}${typeof d.column === 'number' ? `:${d.column}` : ''}`
+      : scriptPath;
+  const severity = d.severity ?? 'error';
+  const code = d.code ? ` [${d.code}]` : '';
+  const message = d.message ?? String(d);
+  return `${where}: ${severity}${code}: ${message}`;
+}
+
+for (const d of diagnostics) {
+  process.stderr.write(`${formatDiagnostic(d)}\n`);
+}
+const compileErrors = diagnostics.filter(
+  (d) => typeof d !== 'object' || d.severity !== 'warning',
+);
+if (compileErrors.length > 0 || !story) {
+  process.stdout.write(
+    `FAIL compile: ${compileErrors.length} error diagnostic(s), no story produced\n`,
+  );
+  process.exit(1);
+}
+
+// --- Load the sampling + pose modules (fail loud on naming drift) ---
+
+function loadModule(relPath, names) {
+  let mod;
+  try {
+    mod = require(join(root, relPath));
+  } catch (err) {
+    fail(`story_check: cannot load ${relPath}: ${err.message}`);
+  }
+  for (const name of names) {
+    if (typeof mod[name] !== 'function') {
+      fail(`story_check: '${name}' not exported by ${relPath}`);
+    }
+  }
+  return mod;
+}
+
+const sampleMod = loadModule('.build/story/sample.js', ['sampleStory']);
+const interpolateMod = loadModule('.build/story/interpolate.js', [
+  'resolveTrack',
+  'sampleTrack',
+]);
+const posesMod = loadModule('.build/character/poses.js', ['getPose', 'hasPose']);
+
+// Resolve each tracked member's keys ONCE (resolution is pure),
+// exactly as scripts/dump_story.mjs does.
+const membersById = new Map(story.scene.cast.map((m) => [m.id, m]));
+const resolvedByMember = new Map();
+for (const track of story.tracks) {
+  const member = membersById.get(track.memberId);
+  if (!member) {
+    fail(`story_check: track for unknown member '${track.memberId}' in compiled story`);
+  }
+  resolvedByMember.set(track.memberId, interpolateMod.resolveTrack(track, member));
+}
+
+function clampTime(t) {
+  return Math.min(Math.max(t, 0), story.duration);
+}
+
+// A member's sampled state at t. Tracked members go through the
+// interpolation law; untracked members hold their scene state.
+function memberStateAt(member, t) {
+  const keys = resolvedByMember.get(member.id);
+  if (keys) {
+    return interpolateMod.sampleTrack(keys, clampTime(t), member.id);
+  }
+  return {
+    pose: typeof member.pose === 'string' ? posesMod.getPose(member.pose) : member.pose,
+    x: member.x,
+    scale: member.scale ?? 1,
+    facing: member.facing ?? 'right',
+  };
+}
+
+// Sampled rigs are cached per time — several checks may share a t.
+const rigCache = new Map();
+function rigAt(t) {
+  const time = clampTime(t);
+  if (!rigCache.has(time)) {
+    rigCache.set(time, sampleMod.sampleStory(story, time));
+  }
+  return rigCache.get(time);
+}
+
+// First structural mismatch between two pose-shaped values, or
+// null when deep-equal (numbers compared within 1e-9 — sampled
+// poses at key times/holds are exact copies of library poses, so
+// anything larger is a real difference, not float noise).
+function poseMismatch(a, b, path) {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Math.abs(a - b) <= 1e-9 ? null : { path, a, b };
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+      const mismatch = poseMismatch(a[key], b[key], path ? `${path}.${key}` : key);
+      if (mismatch) return mismatch;
+    }
+    return null;
+  }
+  return a === b ? null : { path, a, b };
+}
+
+// --- Evaluate the checks ---
+
+let failures = 0;
+checks.forEach((check, index) => {
+  const label = `check ${index + 1}`;
+  const describe = `t=${check.t} member '${check.member}' field '${check.field}'`;
+  const report = (ok, detail) => {
+    if (!ok) failures += 1;
+    process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${label}: ${describe} — ${detail}\n`);
+  };
+
+  if (!check || typeof check !== 'object' || typeof check.t !== 'number') {
+    report(false, 'malformed check (needs a numeric t)');
+    return;
+  }
+  const member = membersById.get(check.member);
+  if (!member) {
+    report(false, `unknown cast member '${check.member}'`);
+    return;
+  }
+
+  try {
+    if (check.field === 'x') {
+      const tol = typeof check.tol === 'number' ? check.tol : 1;
+      const actual = memberStateAt(member, check.t).x;
+      const diff = Math.abs(actual - check.value);
+      report(
+        diff <= tol,
+        `sampled x = ${actual}, expected ${check.value} ± ${tol} (diff ${diff})`,
+      );
+    } else if (check.field === 'pose') {
+      if (!posesMod.hasPose(check.poseId)) {
+        report(false, `unknown pose id '${check.poseId}'`);
+        return;
+      }
+      const expected = posesMod.getPose(check.poseId);
+      const actual = memberStateAt(member, check.t).pose;
+      const mismatch = poseMismatch(actual, expected, '');
+      report(
+        mismatch === null,
+        mismatch === null
+          ? `sampled pose deep-equals '${check.poseId}'`
+          : `sampled pose differs from '${check.poseId}' at ${mismatch.path}: ` +
+              `${mismatch.a} !== ${mismatch.b}`,
+      );
+    } else if (check.field === 'ground') {
+      const rig = rigAt(check.t);
+      const placed = rig.cast.find((m) => m.id === check.member);
+      if (!placed) {
+        report(false, `member '${check.member}' missing from sampled rig`);
+        return;
+      }
+      const supportY = Math.max(placed.joints.ankleL.y, placed.joints.ankleR.y);
+      const groundY = story.scene.groundLineY;
+      const diff = Math.abs(supportY - groundY);
+      report(
+        diff <= 1e-6,
+        `support ankle y = ${supportY}, groundLineY = ${groundY} (diff ${diff})`,
+      );
+    } else {
+      report(false, `unknown field '${check.field}' (known: x, pose, ground)`);
+    }
+  } catch (err) {
+    report(false, `sampling threw: ${err.message}`);
+  }
+});
+
+process.stdout.write(
+  failures === 0
+    ? `PASS all ${checks.length} check(s) for story '${assertDoc.story ?? story.name}'\n`
+    : `FAIL ${failures} of ${checks.length} check(s) failed\n`,
+);
+process.exit(failures === 0 ? 0 : 1);

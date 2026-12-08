@@ -543,3 +543,66 @@ jobs:
             character-builder/cli-story.json
             character-builder/cli-error.txt
           if-no-files-found: ignore
+
+  agent-test:
+    name: AGENT-TEST — fresh-author stories compile in TS + Rust, canonical parity, author assertions + exact ground
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS modules for the harness
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Cargo check (Rust DSL mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust DSL compilations (agent-test stories)
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_dsl -- ../examples/agent-test > ../rust-agent-test.json
+
+      - name: Produce agent-test bundle (TS compile + samples + Rust canonical)
+        run: node scripts/dump_agent_stories.mjs --rust rust-agent-test.json > agent-test-bundle.json
+
+      - name: Comparator (compile clean both backends + canonical byte parity + all author assertions + exact ground)
+        run: python3 scripts/compare_agent_stories.py --bundle agent-test-bundle.json
+
+      - name: Story checker — morning-shift
+        run: node scripts/story_check.mjs examples/agent-test/morning-shift.story examples/agent-test/morning-shift.assert.json
+
+      - name: Story checker — the-approach
+        run: node scripts/story_check.mjs examples/agent-test/the-approach.story examples/agent-test/the-approach.assert.json
+
+      - name: Story checker — hide-and-seek
+        run: node scripts/story_check.mjs examples/agent-test/hide-and-seek.story examples/agent-test/hide-and-seek.assert.json
+
+      - name: Story checker — the-farewell
+        run: node scripts/story_check.mjs examples/agent-test/the-farewell.story examples/agent-test/the-farewell.assert.json
+
+      - name: Upload agent-test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-test
+          path: |
+            character-builder/rust-agent-test.json
+            character-builder/agent-test-bundle.json
+          if-no-files-found: ignore

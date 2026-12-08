@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — AGENT STORIES player
+  Batch 11 (THE AGENT TEST), Agent 7/10 deliverable.
+  UNVERIFIED — CI pending
+
+  The viewing half of SPEC-AGENT-TEST.md: plays the four stories
+  written by fresh author agents who read ONLY DSL.md —
+
+    morning-shift   (scene worker-at-dawn)
+    the-approach    (scene first-meeting)
+    hide-and-seek   (scene first-meeting)
+    the-farewell    (scene first-meeting)
+
+  STORY LOADING: this page is static, so at runtime it fetches each
+  story's source from agent-test/<name>.story, relative to this
+  page (the page lives in examples/, the stories in
+  examples/agent-test/). That works when the examples/ directory is
+  served over HTTP, e.g. `python3 -m http.server` run in examples/.
+  If a fetch fails — the page was opened via file://, or an author
+  file has not landed yet — the diagnostics panel says so and the
+  script box becomes a PASTE FALLBACK: paste the .story text there
+  and press Compile & Play. The fetched source is shown in the same
+  box, so what plays is always exactly what is visible.
+
+  ENGINE: the inline DSL v0.1 compiler, timeline sampling
+  (SPEC-STORY) and scene rendering are the dsl-playground.html
+  inline approach, copied from examples/dsl-playground.html (see
+  its header for the full compilation law): canonical part formulas
+  inline, keys resolved by carry-forward, pose/x/scale lerp with
+  the starting key's ease, facing steps, ground point snapped onto
+  groundLineY every frame, true 9:16 stage (1080 x 1920).
+  Visual review only — the parity contract lives in src/.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>storyforge — Agent Stories (the agent test)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #14171c; color: #e8ebf0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }
+  p.sub { margin: 0 0 16px; color: #9aa3b2; font-size: 13px; text-align: center; max-width: 760px; }
+  .layout {
+    display: flex; gap: 20px; align-items: flex-start; justify-content: center;
+    flex-wrap: wrap; width: 100%;
+  }
+  .editor-pane { width: min(92vw, 460px); display: flex; flex-direction: column; gap: 10px; }
+  .editor-pane label { font-size: 13px; font-weight: 600; color: #9aa3b2; }
+  .story-list { display: flex; flex-direction: column; gap: 8px; }
+  .story-item { display: flex; align-items: baseline; gap: 10px; }
+  button.story-btn {
+    padding: 7px 14px; font-size: 13.5px; font-weight: 600;
+    background: #20242c; color: #e8ebf0;
+    border: 1px solid #333a46; border-radius: 8px; cursor: pointer;
+    min-width: 150px; text-align: left;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  button.story-btn:hover { background: #2a2f38; }
+  button.story-btn.active { background: #3f5a80; border-color: #8be08b; }
+  .story-brief { font-size: 12px; color: #9aa3b2; }
+  textarea {
+    width: 100%; height: 300px; resize: vertical;
+    background: #20242c; color: #e8ebf0;
+    border: 1px solid #333a46; border-radius: 10px;
+    padding: 12px; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    tab-size: 2;
+  }
+  textarea:focus { outline: 2px solid #3f5a80; outline-offset: 1px; }
+  .editor-actions { display: flex; align-items: center; gap: 12px; }
+  button.compile {
+    padding: 9px 20px; font-size: 14px; font-weight: 600;
+    background: #3f5a80; color: #e8ebf0;
+    border: 1px solid #5b8c5a; border-radius: 8px; cursor: pointer;
+    white-space: nowrap;
+  }
+  button.compile:hover { background: #4a6892; }
+  span.compile-note { font-size: 12px; color: #9aa3b2; }
+  .diagnostics {
+    border: 1px solid #333a46; border-radius: 10px; background: #1b1f26;
+    padding: 10px 12px; min-height: 64px; max-height: 220px; overflow-y: auto;
+    font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .diagnostics .ok { color: #8be08b; }
+  .diagnostics .err { color: #ff9d8a; }
+  .diagnostics .dim { color: #9aa3b2; }
+  .stage-pane { display: flex; flex-direction: column; align-items: center; }
+  .stage-wrap {
+    position: relative;
+    height: min(78vh, 860px);
+    aspect-ratio: 9 / 16;
+    border: 1px solid #333a46; border-radius: 10px; overflow: hidden;
+    background: #20242c;
+  }
+  .stage-wrap canvas { width: 100%; height: 100%; display: block; }
+  .cast-label {
+    position: absolute; transform: translate(-50%, -100%);
+    padding: 2px 10px; border-radius: 999px;
+    background: rgba(20, 23, 28, 0.78); color: #e8ebf0;
+    font-size: 13px; font-weight: 600; white-space: nowrap;
+    pointer-events: none;
+  }
+  .controls {
+    display: flex; align-items: center; gap: 12px;
+    margin-top: 14px; width: min(92vw, 460px);
+  }
+  .controls button {
+    padding: 8px 18px; font-size: 14px; font-weight: 600;
+    background: #3f5a80; color: #e8ebf0;
+    border: 1px solid #5b8c5a; border-radius: 8px; cursor: pointer;
+    min-width: 96px;
+  }
+  .controls input[type="range"] { flex: 1; accent-color: #5b8c5a; }
+  .time-readout {
+    font-variant-numeric: tabular-nums; font-size: 14px;
+    color: #e8ebf0; white-space: nowrap; min-width: 118px; text-align: right;
+  }
+  p.caption { margin: 12px 0 0; color: #9aa3b2; font-size: 13px; text-align: center; max-width: 640px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<h1>Agent stories — the agent test, playing</h1>
+<p class="sub">storyforge character-builder · Batch 11 (SPEC-AGENT-TEST) · four stories written by fresh agents from DSL.md alone · stage 1080 × 1920 (9:16), +y down · UNVERIFIED — CI pending</p>
+
+<div class="layout">
+  <div class="editor-pane">
+    <label>Agent-test stories (examples/agent-test/)</label>
+    <div class="story-list">
+      <div class="story-item">
+        <button class="story-btn" type="button" data-story="morning-shift">morning-shift</button>
+        <span class="story-brief">worker-at-dawn — walks in, thinks, walks out</span>
+      </div>
+      <div class="story-item">
+        <button class="story-btn" type="button" data-story="the-approach">the-approach</button>
+        <span class="story-brief">first-meeting — adult walks over, kid steps closer, waves exchanged</span>
+      </div>
+      <div class="story-item">
+        <button class="story-btn" type="button" data-story="hide-and-seek">hide-and-seek</button>
+        <span class="story-brief">first-meeting — kid slips off right, adult follows, both rest together</span>
+      </div>
+      <div class="story-item">
+        <button class="story-btn" type="button" data-story="the-farewell">the-farewell</button>
+        <span class="story-brief">first-meeting — adult leaves left, turns back, waves; kid waves and stays</span>
+      </div>
+    </div>
+    <label for="scriptBox">Story script (.story) — fetched source, or paste fallback</label>
+    <textarea id="scriptBox" spellcheck="false" placeholder="Loading the selected story…"></textarea>
+    <div class="editor-actions">
+      <button class="compile" id="compileBtn" type="button">Compile &amp; Play</button>
+      <span class="compile-note" id="sourceNote">no story loaded yet</span>
+    </div>
+    <label>Diagnostics</label>
+    <div class="diagnostics" id="diagnostics"><span class="dim">Not compiled yet.</span></div>
+  </div>
+
+  <div class="stage-pane">
+    <div class="stage-wrap" id="stageWrap">
+      <canvas id="stageCanvas"></canvas>
+    </div>
+    <div class="controls">
+      <button id="playBtn" type="button">Pause</button>
+      <input id="scrubber" type="range" min="0" max="6" step="0.01" value="0">
+      <span class="time-readout" id="timeReadout">t = 0.00 s / 0.00 s</span>
+    </div>
+    <p class="caption">Pick a story: its .story source is fetched from <em>agent-test/</em>, compiled by the inline DSL v0.1 compiler, and played. If the fetch fails (page opened via file://, or an author file has not landed yet), paste the script into the box and press Compile &amp; Play. Serving hint: run a static server in the <em>examples/</em> directory, e.g. <em>python3 -m http.server</em>.</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const INK = '#1a1d24';
+const GROUND = '#8be08b';
+const SKIN = '#d9a066';
+const rad = (deg) => (deg * Math.PI) / 180;
+const dirFromDown = (deg) => ({ x: Math.sin(rad(deg)), y: Math.cos(rad(deg)) });
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// =====================================================================
+// Part type tables (EFFECTIVE values — registry defaults, consumed
+// directly by the samplers; multipliers were applied at creation).
+// Inline copies of the canonical formulas, as in the contact sheets
+// and story-viewer.html.
+// =====================================================================
+
+// HEAD (SPEC-HEAD, fix-round canonical factors; radius 60 default).
+const HEAD_BASE = {
+  'round':        (c, s) => [c, s],
+  'oval-tall':    (c, s) => [c * 0.85, s * 1.20],
+  'wide-flat':    (c, s) => [c * 1.20, s * 0.80],
+  'round-square': (c, s) => {
+    const e = 2 / 3.5;
+    return [Math.sign(c) * Math.pow(Math.abs(c), e), Math.sign(s) * Math.pow(Math.abs(s), e)];
+  },
+  'pear':         (c, s) => [c * 0.95 * (1 + 0.22 * s), s * 1.10],
+  'long':         (c, s) => [c * 0.70, s * 1.35],
+};
+function sampleHeadOutline(typeId, radius = 60, segments = 64) {
+  const base = HEAD_BASE[typeId];
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const [bx, by] = base(Math.cos(a), Math.sin(a));
+    pts.push({ x: bx * radius, y: by * radius });
+  }
+  return pts;
+}
+
+// TORSO (SPEC-TORSO + INTEGRATION-TORSO rulings): spine is the
+// quadratic Bezier P0 (0,0), P1 (bend*L + lean*L/2, L/2), P2 (lean*L, L);
+// halfWidth(t) = L/2 * lerp(widthTop, widthBottom, t) * m(t), m piecewise
+// top -> waist (t=0.55) -> bottom; round-belly adds its gaussian.
+const TORSO_TYPES = {
+  'slim':        { length: 135, widthTop: 0.38, widthBottom: 0.30, mult: [0.85, 0.80, 0.85] },
+  'regular':     { length: 130, widthTop: 0.42, widthBottom: 0.34, mult: [1.00, 0.92, 0.95] },
+  'broad':       { length: 132, widthTop: 0.52, widthBottom: 0.40, mult: [1.25, 1.05, 1.05] },
+  'round-belly': { length: 130, widthTop: 0.40, widthBottom: 0.36, mult: [0.95, 1.35, 1.00], belly: true },
+  'athletic':    { length: 138, widthTop: 0.50, widthBottom: 0.32, mult: [1.20, 0.78, 0.90] },
+  'kid':         { length: 85,  widthTop: 0.40, widthBottom: 0.34, mult: [0.95, 0.95, 0.95] },
+};
+function spinePoint(torso, bend, lean, t) {
+  const L = torso.length;
+  const cx = bend * L + (lean * L) / 2, cy = L / 2, u = 1 - t;
+  return { x: 2 * u * t * cx + t * t * lean * L, y: 2 * u * t * cy + t * t * L };
+}
+function profileMult(torso, t) {
+  const [top, waist, bottom] = torso.mult;
+  if (torso.belly) {
+    const base = lerp(top, bottom, t);
+    const amplitude = 1.35 - lerp(top, bottom, 0.62);
+    return base + amplitude * Math.exp(-(((t - 0.62) ** 2) / (2 * 0.13 ** 2)));
+  }
+  return t <= 0.55 ? lerp(top, waist, t / 0.55) : lerp(waist, bottom, (t - 0.55) / 0.45);
+}
+function torsoHalfWidth(torso, t) {
+  return (lerp(torso.widthTop, torso.widthBottom, t) * profileMult(torso, t) * torso.length) / 2;
+}
+function sampleTorsoOutline(torso, bend, lean, segments = 64) {
+  const half = segments / 2, pts = [];
+  for (let i = 0; i < half; i++) {
+    const t = i / (half - 1), s = spinePoint(torso, bend, lean, t);
+    pts.push({ x: s.x - torsoHalfWidth(torso, t), y: s.y });
+  }
+  for (let i = 0; i < half; i++) {
+    const t = 1 - i / (half - 1), s = spinePoint(torso, bend, lean, t);
+    pts.push({ x: s.x + torsoHalfWidth(torso, t), y: s.y });
+  }
+  return pts;
+}
+function torsoAnchors(torso, bend, lean) {
+  const top = spinePoint(torso, bend, lean, 0);
+  const bot = spinePoint(torso, bend, lean, 1);
+  return {
+    neck: top,
+    shoulderL: { x: top.x - torsoHalfWidth(torso, 0), y: top.y },
+    shoulderR: { x: top.x + torsoHalfWidth(torso, 0), y: top.y },
+    hipL: { x: bot.x - torsoHalfWidth(torso, 1), y: bot.y },
+    hipR: { x: bot.x + torsoHalfWidth(torso, 1), y: bot.y },
+  };
+}
+
+// ARM (SPEC-ARMS): FK dirUpper = angle A, dirFore = A + B (both from
+// +y down); taper 1.0 -> 0.88 (elbow) -> 0.62 (wrist); outline =
+// segments + 2 points with wrist/shoulder caps; handAnchor = wrist +
+// dirFore * 6. Local +x outward; the LEFT arm mirrors at attach.
+const ARM_TYPES = {
+  'slim':       { upper: 78,    fore: 70,   thickness: 6.75 },
+  'regular':    { upper: 78,    fore: 70,   thickness: 9 },
+  'long':       { upper: 92.04, fore: 80.5, thickness: 8.1 },
+  'muscular':   { upper: 76.44, fore: 66.5, thickness: 13.05 },
+  'kid':        { upper: 54,    fore: 46,   thickness: 7.65 },
+  'elder-thin': { upper: 75.66, fore: 66.5, thickness: 5.85 },
+};
+function armJoints(type, pose) {
+  const dirUpper = dirFromDown(pose.shoulderAngle);
+  const dirFore = dirFromDown(pose.shoulderAngle + pose.elbowBend);
+  const shoulder = { x: 0, y: 0 };
+  const elbow = { x: dirUpper.x * type.upper, y: dirUpper.y * type.upper };
+  const wrist = { x: elbow.x + dirFore.x * type.fore, y: elbow.y + dirFore.y * type.fore };
+  const handAnchor = { x: wrist.x + dirFore.x * 6, y: wrist.y + dirFore.y * 6 };
+  return { shoulder, elbow, wrist, handAnchor, dirUpper, dirFore };
+}
+function sampleArmOutline(type, pose, segments = 64) {
+  const j = armJoints(type, pose);
+  const Lt = type.upper + type.fore, n = segments / 2, left = [], right = [];
+  const sElbow = type.upper / Lt;
+  const taper = (s) => (s <= sElbow ? lerp(1, 0.88, s / sElbow) : lerp(0.88, 0.62, (s - sElbow) / (1 - sElbow)));
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt;
+    let p, dir;
+    if (d <= type.upper) { p = { x: j.dirUpper.x * d, y: j.dirUpper.y * d }; dir = j.dirUpper; }
+    else { const r = d - type.upper; p = { x: j.elbow.x + j.dirFore.x * r, y: j.elbow.y + j.dirFore.y * r }; dir = j.dirFore; }
+    const hw = type.thickness * taper(s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwW = type.thickness * 0.62;
+  const wristCap = { x: j.wrist.x + j.dirFore.x * hwW, y: j.wrist.y + j.dirFore.y * hwW };
+  const shoulderCap = { x: -j.dirUpper.x * type.thickness, y: -j.dirUpper.y * type.thickness };
+  return { outline: [...left, wristCap, ...right.reverse(), shoulderCap], joints: j };
+}
+
+// HAND (SPEC-HANDS): grown along the forearm — hand-local origin at
+// the hand anchor, +y along dirFore, centre (0, size * 0.72) so the
+// hand overlaps the wrist; outline point mapped into arm space as
+// anchor + perpLeft(dirFore) * p.x + dirFore * p.y.
+const HAND_TYPES = {
+  'round':     { size: 13, fx: 1.00, fy: 1.00 },
+  'kid-round': { size: 10, fx: 1.00, fy: 1.00 },
+  'long':      { size: 13, fx: 0.80, fy: 1.30 },
+};
+function sampleHandOutline(type, segments = 48) {
+  const pts = [], centre = { x: 0, y: type.size * 0.72 };
+  for (let i = 0; i < segments; i++) {
+    const a = (2 * Math.PI * i) / segments;
+    pts.push({ x: centre.x + Math.cos(a) * type.size * type.fx, y: centre.y + Math.sin(a) * type.size * type.fy });
+  }
+  return pts;
+}
+
+// LEG (SPEC-LEGS): FK dirThigh = hipAngle, dirShin = hipAngle -
+// kneeBend (SIGN LAW); taper 1.0 -> 0.85 (knee) -> 0.60 (ankle);
+// outline = segments + 2 with ankle/hip caps; footAnchor = ankle +
+// dirShin * 6. Characters are FOOTLESS by default (SPEC-LEGS law).
+const LEG_TYPES = {
+  'slim':       { thigh: 85,    shin: 82,    thickness: 7.8 },
+  'regular':    { thigh: 85,    shin: 82,    thickness: 10 },
+  'long':       { thigh: 98.6,  shin: 96.76, thickness: 9.2 },
+  'muscular':   { thigh: 83.3,  shin: 78.72, thickness: 14.2 },
+  'kid':        { thigh: 56,    shin: 52,    thickness: 8.5 },
+  'elder-thin': { thigh: 82.45, shin: 78.72, thickness: 6.8 },
+};
+function legJoints(type, pose) {
+  const dirThigh = dirFromDown(pose.hipAngle);
+  const dirShin = dirFromDown(pose.hipAngle - pose.kneeBend); // sign law
+  const hip = { x: 0, y: 0 };
+  const knee = { x: dirThigh.x * type.thigh, y: dirThigh.y * type.thigh };
+  const ankle = { x: knee.x + dirShin.x * type.shin, y: knee.y + dirShin.y * type.shin };
+  const footAnchor = { x: ankle.x + dirShin.x * 6, y: ankle.y + dirShin.y * 6 };
+  return { hip, knee, ankle, footAnchor, dirThigh, dirShin };
+}
+function sampleLegOutline(type, pose, segments = 64) {
+  const j = legJoints(type, pose);
+  const Lt = type.thigh + type.shin, n = segments / 2, left = [], right = [];
+  const sKnee = type.thigh / Lt;
+  const taper = (s) => (s <= sKnee ? lerp(1, 0.85, s / sKnee) : lerp(0.85, 0.60, (s - sKnee) / (1 - sKnee)));
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), d = s * Lt;
+    let p, dir;
+    if (d <= type.thigh) { p = { x: j.dirThigh.x * d, y: j.dirThigh.y * d }; dir = j.dirThigh; }
+    else { const r = d - type.thigh; p = { x: j.knee.x + j.dirShin.x * r, y: j.knee.y + j.dirShin.y * r }; dir = j.dirShin; }
+    const hw = type.thickness * taper(s);
+    const perp = { x: dir.y, y: -dir.x }; // perpLeft
+    left.push({ x: p.x + perp.x * hw, y: p.y + perp.y * hw });
+    right.push({ x: p.x - perp.x * hw, y: p.y - perp.y * hw });
+  }
+  const hwA = type.thickness * 0.60;
+  const ankleCap = { x: j.ankle.x + j.dirShin.x * hwA, y: j.ankle.y + j.dirShin.y * hwA };
+  const hipCap = { x: -j.dirThigh.x * type.thickness, y: -j.dirThigh.y * type.thickness };
+  return { outline: [...left, ankleCap, ...right.reverse(), hipCap], joints: j };
+}
+
+// FOOT (SPEC-FEET): superellipse blob clamped at the sole;
+// soleY = height - 4; centre (0.16 * length, soleY - height/2 + 4);
+// rx = 0.60 * length, ry = height * ryFactor. Ground-aligned attach.
+const FOOT_TYPES = {
+  'shoe': { length: 27, height: 12, n: 3.0, ryFactor: 0.55 },
+};
+const ANKLE_DROP = 4;
+function sampleFootOutline(type, segments = 48) {
+  const soleY = type.height - ANKLE_DROP;
+  const cx = 0.16 * type.length, cy = soleY - type.height / 2 + ANKLE_DROP;
+  const rx = 0.60 * type.length, ry = type.height * type.ryFactor;
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const th = (2 * Math.PI * i) / segments;
+    const c = Math.cos(th), s = Math.sin(th);
+    const x = cx + rx * Math.sign(c) * Math.pow(Math.abs(c), 2 / type.n);
+    let y = cy + ry * Math.sign(s) * Math.pow(Math.abs(s), 2 / type.n);
+    if (y > soleY) y = soleY;
+    pts.push({ x, y });
+  }
+  return { pts, soleY };
+}
+
+// =====================================================================
+// Presets (SPEC-ASSEMBLY registry — full CharacterSpecs from the part
+// registries; feet absent = footless, the default law).
+// =====================================================================
+const PRESETS = {
+  'regular-adult': {
+    head: 'round', torso: 'regular', arm: 'regular', hand: 'round', leg: 'regular', foot: null,
+    fills: { torso: '#5b8c5a', arm: '#7a9e46', leg: '#3f5a80' } },
+  'kid': {
+    head: 'round', torso: 'kid', arm: 'kid', hand: 'kid-round', leg: 'kid', foot: null,
+    fills: { torso: '#4ab5a5', arm: '#4ab5a5', leg: '#3f6a80' } },
+  'elder': {
+    head: 'oval-tall', torso: 'slim', arm: 'elder-thin', hand: 'round', leg: 'elder-thin', foot: null,
+    fills: { torso: '#7d7461', arm: '#968a72', leg: '#5a5348' } },
+  'broad-worker': {
+    head: 'round', torso: 'broad', arm: 'muscular', hand: 'round', leg: 'muscular', foot: 'shoe',
+    fills: { torso: '#8c5a4a', arm: '#b5894a', leg: '#4a4a55' } },
+  'round-belly-dad': {
+    head: 'round', torso: 'round-belly', arm: 'regular', hand: 'round', leg: 'regular', foot: null,
+    fills: { torso: '#a5654d', arm: '#c08b5e', leg: '#44586e' } },
+  'tall-slim': {
+    head: 'long', torso: 'slim', arm: 'long', hand: 'long', leg: 'long', foot: null,
+    fills: { torso: '#6a5a8c', arm: '#8474ad', leg: '#463d5e' } },
+};
+
+// Poses (SPEC-ASSEMBLY CharacterPose; degrees). Kebab-case ids are
+// the pose library's canonical ids.
+const POSES = {
+  'rest': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: 10, elbowBend: 8 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'wave-right': {
+    armLeft: { shoulderAngle: 10, elbowBend: 8 }, armRight: { shoulderAngle: -150, elbowBend: -15 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0, torsoLean: 0,
+  },
+  'step': {
+    armLeft: { shoulderAngle: 2, elbowBend: 6 }, armRight: { shoulderAngle: 26, elbowBend: 14 },
+    legLeft: { hipAngle: 18, kneeBend: 25 }, legRight: { hipAngle: -6, kneeBend: 10 },
+    torsoBend: 0.04, torsoLean: 0,
+  },
+  'sit-prep': {
+    armLeft: { shoulderAngle: 18, elbowBend: 12 }, armRight: { shoulderAngle: 18, elbowBend: 12 },
+    legLeft: { hipAngle: 80, kneeBend: 85 }, legRight: { hipAngle: 80, kneeBend: 85 },
+    torsoBend: 0.1, torsoLean: 0,
+  },
+  'think': {
+    armLeft: { shoulderAngle: 12, elbowBend: 30 }, armRight: { shoulderAngle: 40, elbowBend: 105 },
+    legLeft: { hipAngle: 8, kneeBend: 0 }, legRight: { hipAngle: 8, kneeBend: 0 },
+    torsoBend: 0.05, torsoLean: 0,
+  },
+};
+
+// =====================================================================
+// Example scenes (SPEC-SCENE, inlined — the DSL's 'scene' statement
+// references these by id; v0.1 has exactly these two). The adult in
+// first-meeting carries pose 'rest' here, matching the STORY batch's
+// base scene for 'the-wave'.
+// =====================================================================
+const EXAMPLE_SCENES = {
+  'first-meeting': {
+    name: 'first-meeting',
+    stage: { width: 1080, height: 1920 },
+    groundLineY: 1500,
+    background: { kind: 'horizon', sky: '#BFE7FF', ground: '#8ED081', horizonY: 1500,
+      sun: { x: 880, y: 260, r: 90, colour: '#FFD93D' } },
+    cast: [
+      { id: 'adult', character: 'regular-adult', pose: 'rest', x: 340 },
+      { id: 'kid', character: 'kid', pose: 'rest', x: 700, facing: 'left' },
+    ],
+  },
+  'worker-at-dawn': {
+    name: 'worker-at-dawn',
+    stage: { width: 1080, height: 1920 },
+    groundLineY: 1450,
+    background: { kind: 'horizon', sky: '#FFE3B3', ground: '#B08968', horizonY: 1450 },
+    cast: [
+      { id: 'worker', character: 'broad-worker', pose: 'step', x: 540 },
+    ],
+  },
+};
+
+// =====================================================================
+// TIMELINE (SPEC-STORY): walk helper, keyframe resolution, sampling.
+// =====================================================================
+
+// walkPose(phase) — canonical formula; phase in cycles, p = phase
+// mod 1, s = sin(2*pi*p). Returns a full CharacterPose.
+function walkPose(phase) {
+  const p = ((phase % 1) + 1) % 1;
+  const s = Math.sin(2 * Math.PI * p);
+  return {
+    armLeft:  { shoulderAngle: 10 - 12 * s, elbowBend: 8 },
+    armRight: { shoulderAngle: 10 + 12 * s, elbowBend: 8 },
+    legLeft:  { hipAngle: 20 * s,  kneeBend: 30 * Math.max(0, -s) },
+    legRight: { hipAngle: -20 * s, kneeBend: 30 * Math.max(0, s) },
+    torsoBend: 0.04, torsoLean: 0,
+  };
+}
+
+// generateWalkKeys({fromX, toX, startT, duration, cycles, facing}):
+// one key per quarter-cycle boundary (5 keys per cycle), pose =
+// walkPose(phase), x lerped across the whole walk, ease 'linear';
+// facing is emitted on EVERY key when given (STORY CI ruling).
+function generateWalkKeys({ fromX, toX, startT, duration, cycles, facing }) {
+  const steps = cycles * 4;
+  const keys = [];
+  for (let i = 0; i <= steps; i++) {
+    const f = i / steps;
+    const key = {
+      t: startT + f * duration,
+      pose: walkPose(f * cycles),
+      x: lerp(fromX, toX, f),
+      ease: 'linear',
+    };
+    if (facing !== undefined) key.facing = facing;
+    keys.push(key);
+  }
+  return keys;
+}
+
+const clonePose = (pose) => ({
+  armLeft: { ...pose.armLeft }, armRight: { ...pose.armRight },
+  legLeft: { ...pose.legLeft }, legRight: { ...pose.legRight },
+  torsoBend: pose.torsoBend, torsoLean: pose.torsoLean,
+});
+const resolvePoseRef = (ref) => (typeof ref === 'string' ? clonePose(POSES[ref]) : clonePose(ref));
+
+// Resolve a track's keys to FULL states against the scene member's
+// authored state: missing fields carry forward; the first key falls
+// back to the member's scene state. Ease stays on its own key.
+function resolveTrack(track, member) {
+  let state = {
+    pose: resolvePoseRef(member.pose ?? 'rest'),
+    x: member.x,
+    scale: member.scale ?? 1,
+    facing: member.facing ?? 'right',
+  };
+  return track.keys.map((key) => {
+    state = {
+      pose: key.pose !== undefined ? resolvePoseRef(key.pose) : state.pose,
+      x: key.x !== undefined ? key.x : state.x,
+      scale: key.scale !== undefined ? key.scale : state.scale,
+      facing: key.facing !== undefined ? key.facing : state.facing,
+    };
+    return { t: key.t, ease: key.ease ?? 'linear', ...state };
+  });
+}
+
+function lerpPose(a, b, u) {
+  return {
+    armLeft: { shoulderAngle: lerp(a.armLeft.shoulderAngle, b.armLeft.shoulderAngle, u),
+               elbowBend: lerp(a.armLeft.elbowBend, b.armLeft.elbowBend, u) },
+    armRight: { shoulderAngle: lerp(a.armRight.shoulderAngle, b.armRight.shoulderAngle, u),
+                elbowBend: lerp(a.armRight.elbowBend, b.armRight.elbowBend, u) },
+    legLeft: { hipAngle: lerp(a.legLeft.hipAngle, b.legLeft.hipAngle, u),
+               kneeBend: lerp(a.legLeft.kneeBend, b.legLeft.kneeBend, u) },
+    legRight: { hipAngle: lerp(a.legRight.hipAngle, b.legRight.hipAngle, u),
+                kneeBend: lerp(a.legRight.kneeBend, b.legRight.kneeBend, u) },
+    torsoBend: lerp(a.torsoBend, b.torsoBend, u),
+    torsoLean: lerp(a.torsoLean, b.torsoLean, u),
+  };
+}
+
+// Sample one resolved track at time t -> full member state. Before
+// the first key the first key's resolved state holds (as in the
+// story viewer); after the last key the state holds.
+function sampleTrack(resolvedKeys, t) {
+  if (t <= resolvedKeys[0].t) return resolvedKeys[0];
+  const last = resolvedKeys[resolvedKeys.length - 1];
+  if (t >= last.t) return last;
+  let i = 0;
+  while (i < resolvedKeys.length - 2 && resolvedKeys[i + 1].t <= t) i++;
+  const a = resolvedKeys[i], b = resolvedKeys[i + 1];
+  const u = (t - a.t) / (b.t - a.t);
+  const e = a.ease === 'smooth' ? u * u * (3 - 2 * u) : u; // starting key's ease
+  return {
+    t,
+    pose: lerpPose(a.pose, b.pose, e),
+    x: lerp(a.x, b.x, e),
+    scale: lerp(a.scale, b.scale, e),
+    facing: a.facing, // STEP function: starting key holds the segment
+  };
+}
+
+// =====================================================================
+// DSL COMPILER (SPEC-DSL v0.1, inline). compileStoryScript(text)
+// returns { story, errors } — errors is a list of { line, message }
+// diagnostics collected across the WHOLE script (never fail-fast,
+// never a stack trace); story is null whenever errors is non-empty
+// (no partial StorySpec). See the header comment for the full law.
+// =====================================================================
+const KEY_FIELDS = ['pose', 'x', 'scale', 'facing', 'ease'];
+const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+
+function compileStoryScript(text) {
+  const errors = [];
+  const err = (line, message) => errors.push({ line, message });
+  const lines = text.split(/\r?\n/);
+
+  let storyName = null, storyLine = 0, duration = null;
+  let scene = null, sceneLine = 0;
+  let sawStatement = false;
+
+  // Per-member compilation state: keys (with the line each field came
+  // from, for merge-conflict diagnostics) + tracked x/facing, which
+  // update in FILE order and feed walk's fromX/facing defaults.
+  const members = new Map(); // id -> { keys: [], trackedX, trackedFacing }
+  const memberState = (id) => {
+    if (!members.has(id)) {
+      const m = scene.cast.find((c) => c.id === id);
+      members.set(id, { keys: [], trackedX: m.x, trackedFacing: m.facing ?? 'right' });
+    }
+    return members.get(id);
+  };
+
+  // Add a key's fields at time t, merging with an existing key at the
+  // same t when the fields are disjoint; a field set twice at one t
+  // (from two statements) is an error naming both lines.
+  function addKeyFields(id, t, fields, line) {
+    const st = memberState(id);
+    let key = st.keys.find((k) => Math.abs(k.t - t) < 1e-9);
+    if (!key) {
+      key = { t, _lines: {} };
+      st.keys.push(key);
+    }
+    for (const f of KEY_FIELDS) {
+      if (fields[f] === undefined) continue;
+      if (key[f] !== undefined) {
+        err(line, `member '${id}': field '${f}' is set twice at t=${t} (first on line ${key._lines[f]}, again here) — merge conflict`);
+      } else {
+        key[f] = fields[f];
+        key._lines[f] = line;
+      }
+    }
+  }
+
+  const parseNum = (tok, line, what) => {
+    if (tok === undefined || !NUM_RE.test(tok)) {
+      err(line, `expected a number for ${what}, got '${tok ?? ''}'`);
+      return null;
+    }
+    return Number(tok);
+  };
+  const parseFacing = (tok, line) => {
+    if (tok !== 'left' && tok !== 'right') {
+      err(line, `expected 'left' or 'right', got '${tok ?? ''}'`);
+      return null;
+    }
+    return tok;
+  };
+
+  lines.forEach((raw, idx) => {
+    const line = idx + 1;
+    const hash = raw.indexOf('#');
+    const code = (hash >= 0 ? raw.slice(0, hash) : raw).trim();
+    if (!code) return;
+    const tokens = code.split(/\s+/);
+    const head = tokens[0];
+
+    // --- header: story <name> duration <seconds> ---
+    if (head === 'story') {
+      if (storyName !== null) { err(line, `duplicate 'story' header (first on line ${storyLine})`); return; }
+      if (sawStatement) { err(line, `'story' header must be the first statement`); return; }
+      sawStatement = true;
+      if (tokens.length !== 4 || tokens[2] !== 'duration') {
+        err(line, `malformed header — expected: story <name> duration <seconds>`);
+        storyName = tokens[1] ?? '(unnamed)'; storyLine = line; duration = 0;
+        return;
+      }
+      storyName = tokens[1]; storyLine = line;
+      duration = parseNum(tokens[3], line, 'duration');
+      if (duration !== null && duration <= 0) err(line, `duration must be > 0, got ${duration}`);
+      return;
+    }
+
+    // --- header: scene <example-scene-id> ---
+    if (head === 'scene') {
+      if (scene !== null) { err(line, `duplicate 'scene' statement (first on line ${sceneLine})`); return; }
+      sawStatement = true;
+      if (tokens.length !== 2) { err(line, `malformed scene statement — expected: scene <example-scene-id>`); return; }
+      const found = EXAMPLE_SCENES[tokens[1]];
+      if (!found) {
+        err(line, `unknown scene '${tokens[1]}' (known: ${Object.keys(EXAMPLE_SCENES).join(', ')})`);
+        return;
+      }
+      scene = JSON.parse(JSON.stringify(found)); // the story owns its scene
+      sceneLine = line;
+      return;
+    }
+
+    // --- at <t>: <member> <verb> ... ---
+    if (head === 'at') {
+      sawStatement = true;
+      const m = code.match(/^at\s+(\S+?)\s*:\s*(\S+)\s*(.*)$/);
+      if (!m) { err(line, `malformed statement — expected: at <t>: <member> <verb> ...`); return; }
+      const t = parseNum(m[1], line, 'time');
+      const memberId = m[2];
+      const rest = m[3] ? m[3].split(/\s+/) : [];
+      if (t === null) return;
+      if (scene === null) { err(line, `'at' statement before any 'scene' — the members are not known yet`); return; }
+      if (duration !== null && (t < 0 || t > duration)) {
+        err(line, `time ${t} is outside the story duration 0..${duration}`);
+        return;
+      }
+      const member = scene.cast.find((c) => c.id === memberId);
+      if (!member) {
+        err(line, `unknown member '${memberId}' (scene '${scene.name}' cast: ${scene.cast.map((c) => c.id).join(', ')})`);
+        return;
+      }
+      const st = memberState(memberId);
+      const verb = rest[0];
+      const args = rest.slice(1);
+      // Optional suffixes shared by pose/place: [smooth] [facing <dir>]
+      const takeSuffixes = (list) => {
+        let smooth = false, facing;
+        const rem = [...list];
+        while (rem.length) {
+          if (rem[0] === 'smooth') { smooth = true; rem.shift(); }
+          else if (rem[0] === 'facing' && rem.length >= 2) {
+            const f = parseFacing(rem[1], line);
+            if (f) facing = f;
+            rem.splice(0, 2);
+          } else break;
+        }
+        return { smooth, facing, leftover: rem };
+      };
+
+      if (verb === 'pose') {
+        const poseId = args[0];
+        if (poseId === undefined) { err(line, `'pose' needs a pose id (known: ${Object.keys(POSES).join(', ')})`); return; }
+        if (!POSES[poseId]) { err(line, `unknown pose '${poseId}' (known: ${Object.keys(POSES).join(', ')})`); return; }
+        const { smooth, facing, leftover } = takeSuffixes(args.slice(1));
+        if (leftover.length) { err(line, `unexpected token(s) after pose statement: ${leftover.join(' ')}`); return; }
+        const fields = { pose: poseId };
+        if (smooth) fields.ease = 'smooth';
+        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
+        addKeyFields(memberId, t, fields, line);
+        return;
+      }
+
+      if (verb === 'place') {
+        const x = parseNum(args[0], line, 'place x');
+        if (x === null) return;
+        const { smooth, facing, leftover } = takeSuffixes(args.slice(1));
+        if (leftover.length) { err(line, `unexpected token(s) after place statement: ${leftover.join(' ')}`); return; }
+        if (smooth) err(line, `'place' is instant — 'smooth' has no segment to ease here (it would land on this key; use 'move' for eased travel)`);
+        const fields = { x };
+        // Pin: place keys carry the member's scene pose id (plain id).
+        if (typeof member.pose === 'string') fields.pose = member.pose;
+        else if (member.pose !== undefined) fields.pose = member.pose;
+        if (facing !== undefined) { fields.facing = facing; st.trackedFacing = facing; }
+        addKeyFields(memberId, t, fields, line);
+        st.trackedX = x;
+        return;
+      }
+
+      if (verb === 'move' || verb === 'walk') {
+        // at <t>: <member> move to <x> over <dur> [smooth]
+        // at <t>: <member> walk to <x> over <dur> cycles <n>
+        if (args[0] !== 'to' || args[2] !== 'over') {
+          err(line, `malformed '${verb}' — expected: ${verb} to <x> over <dur>${verb === 'walk' ? ' cycles <n>' : ' [smooth]'}`);
+          return;
+        }
+        const toX = parseNum(args[1], line, `${verb} target x`);
+        const dur = parseNum(args[3], line, `${verb} duration`);
+        if (toX === null || dur === null) return;
+        if (dur <= 0) { err(line, `'${verb}' duration must be > 0, got ${dur}`); return; }
+        if (duration !== null && t + dur > duration + 1e-9) {
+          err(line, `'${verb}' ends at t=${t + dur}, past the story duration ${duration}`);
+          return;
+        }
+        if (verb === 'move') {
+          const { smooth, leftover } = takeSuffixes(args.slice(4));
+          if (leftover.length) { err(line, `unexpected token(s) after move statement: ${leftover.join(' ')}`); return; }
+          const startFields = { x: st.trackedX };
+          if (smooth) startFields.ease = 'smooth'; // ease on the move's START key
+          addKeyFields(memberId, t, startFields, line);
+          addKeyFields(memberId, t + dur, { x: toX }, line);
+          st.trackedX = toX;
+          return;
+        }
+        // walk
+        if (args[4] !== 'cycles') { err(line, `malformed 'walk' — expected 'cycles <n>' after the duration`); return; }
+        const cycles = parseNum(args[5], line, 'walk cycles');
+        if (cycles === null) return;
+        if (!Number.isInteger(cycles) || cycles <= 0) { err(line, `walk cycles must be a positive integer, got ${args[5]}`); return; }
+        if (args.length > 6) { err(line, `unexpected token(s) after walk statement: ${args.slice(6).join(' ')}`); return; }
+        const keys = generateWalkKeys({
+          fromX: st.trackedX, toX, startT: t, duration: dur, cycles,
+          facing: st.trackedFacing,
+        });
+        for (const k of keys) {
+          const fields = { pose: k.pose, x: k.x, ease: k.ease, facing: k.facing };
+          addKeyFields(memberId, k.t, fields, line);
+        }
+        st.trackedX = toX;
+        return;
+      }
+
+      if (verb === 'face') {
+        const f = parseFacing(args[0], line);
+        if (f === null) return;
+        if (args.length > 1) { err(line, `unexpected token(s) after face statement: ${args.slice(1).join(' ')}`); return; }
+        addKeyFields(memberId, t, { facing: f }, line);
+        st.trackedFacing = f;
+        return;
+      }
+
+      if (verb === 'scale') {
+        const s = parseNum(args[0], line, 'scale');
+        if (s === null) return;
+        if (args.length > 1) { err(line, `unexpected token(s) after scale statement: ${args.slice(1).join(' ')}`); return; }
+        if (s < 0.3 || s > 3) { err(line, `scale ${s} is outside the allowed range 0.3..3`); return; }
+        addKeyFields(memberId, t, { scale: s }, line);
+        return;
+      }
+
+      err(line, verb === undefined
+        ? `missing verb after member '${memberId}' (verbs: pose, place, move, walk, face, scale)`
+        : `unknown verb '${verb}' (verbs: pose, place, move, walk, face, scale)`);
+      return;
+    }
+
+    err(line, `unrecognised statement starting with '${head}' — expected 'story', 'scene' or 'at'`);
+  });
+
+  if (storyName === null) err(1, `missing 'story <name> duration <seconds>' header`);
+  if (scene === null && storyName !== null) err(1, `missing 'scene <example-scene-id>' statement`);
+  if (errors.length) return { story: null, errors };
+
+  // Finalise tracks: sort keys by t; a member with keys but none at
+  // t = 0 gets an inserted hold key (carrying the scene pose id when
+  // it is a plain id, per the SPEC-DSL pin).
+  const tracks = [];
+  for (const member of scene.cast) {
+    const st = members.get(member.id);
+    if (!st || st.keys.length === 0) continue;
+    const keys = st.keys
+      .map(({ _lines, ...k }) => k)
+      .sort((a, b) => a.t - b.t);
+    if (Math.abs(keys[0].t) > 1e-9) {
+      const hold = { t: 0 };
+      if (typeof member.pose === 'string') hold.pose = member.pose;
+      keys.unshift(hold);
+    }
+    tracks.push({ memberId: member.id, keys });
+  }
+
+  return {
+    story: { name: storyName, duration, scene, tracks },
+    errors,
+  };
+}
+
+// sampleStory(story, t): clamp t, sample each tracked member, apply
+// the states over the base scene (untracked members hold scene
+// state). Tracks are resolved once per compiled story.
+function makeSampler(story) {
+  const resolved = new Map(
+    story.tracks.map((track) => [
+      track.memberId,
+      resolveTrack(track, story.scene.cast.find((m) => m.id === track.memberId)),
+    ]),
+  );
+  return (t) => {
+    const tc = Math.min(Math.max(t, 0), story.duration);
+    const cast = story.scene.cast.map((member) => {
+      const keys = resolved.get(member.id);
+      if (!keys) return member;
+      const s = sampleTrack(keys, tc);
+      return { ...member, pose: s.pose, x: s.x, scale: s.scale, facing: s.facing };
+    });
+    return { ...story.scene, cast };
+  };
+}
+
+// =====================================================================
+// Rendering helpers. SINGLE y-flip boundary: rig/stage space is +y
+// DOWN; v3() is the only place y is negated into Three space.
+// =====================================================================
+const v3 = (x, yDown, z = 0) => new THREE.Vector3(x, -yDown, z);
+
+function shapeFromOutline(outline, fill, outlineColour, map = (p) => p) {
+  const group = new THREE.Group();
+  const shape = new THREE.Shape();
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y);
+    if (i === 0) shape.moveTo(v.x, v.y); else shape.lineTo(v.x, v.y);
+  });
+  shape.closePath();
+  group.add(new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(fill), side: THREE.DoubleSide }),
+  ));
+  const pos = new Float32Array(outline.length * 3);
+  outline.forEach((p0, i) => {
+    const p = map(p0);
+    const v = v3(p.x, p.y, 0.2);
+    pos.set([v.x, v.y, v.z], i * 3);
+  });
+  const loopGeo = new THREE.BufferGeometry();
+  loopGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  group.add(new THREE.LineLoop(loopGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(outlineColour) })));
+  return group;
+}
+function line(points, colour, z = 0.4) {
+  const geo = new THREE.BufferGeometry().setFromPoints(points.map((p) => v3(p.x, p.y, z)));
+  return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(colour) }));
+}
+function rectOutline(x0, y0, x1, y1) {
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
+
+// Default face (SPEC-HEAD fractions of radius, +y down), scaled by
+// the head outline's own half-extents so it sits on every head type.
+const FACE = { eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11, mouthY: 0.34, mouthHalfW: 0.21, browY: -0.36, browLen: 0.30 };
+function buildHeadGroup(preset, anchors) {
+  const outline = sampleHeadOutline(preset.head, 60);
+  const maxY = Math.max(...outline.map((p) => p.y));
+  const rx = Math.max(...outline.map((p) => Math.abs(p.x)));
+  const centre = { x: anchors.neck.x, y: anchors.neck.y - maxY };
+  const group = shapeFromOutline(outline, '#FFFFFF', INK, (p) => ({ x: centre.x + p.x, y: centre.y + p.y }));
+  const F = FACE, face = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(rx * F.eyeR, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }));
+    eye.position.copy(v3(centre.x + (side * F.eyeSpacing * rx) / 2, centre.y + F.eyeY * maxY, 0.4));
+    face.add(eye);
+    face.add(line([
+      { x: centre.x + (side * F.eyeSpacing * rx) / 2 - (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
+      { x: centre.x + (side * F.eyeSpacing * rx) / 2 + (F.browLen * rx) / 2, y: centre.y + F.browY * maxY },
+    ], INK));
+  }
+  const arcPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = rad(30 + (120 * i) / 16);
+    arcPts.push({
+      x: centre.x + Math.cos(a) * F.mouthHalfW * rx,
+      y: centre.y + F.mouthY * maxY - F.mouthHalfW * rx * 0.35 + Math.sin(a) * F.mouthHalfW * rx,
+    });
+  }
+  face.add(line(arcPts, INK));
+  group.add(face);
+  return group;
+}
+
+// =====================================================================
+// Assembly (SPEC-ASSEMBLY): one preset + one pose -> body-space rig.
+// Body space = torso local space (origin at the neck, +y down).
+// Draw order: legs, feet, torso, arms, hands, head. Returns the
+// group plus the rig's DERIVED groundY (drawn sole line when shod,
+// else the lower ankle) — the scene placement law snaps exactly
+// this onto the scene groundLineY.
+// =====================================================================
+function buildCharacterRig(preset, pose) {
+  const body = new THREE.Group();
+  const torso = TORSO_TYPES[preset.torso];
+  const anchors = torsoAnchors(torso, pose.torsoBend, pose.torsoLean);
+  const legType = LEG_TYPES[preset.leg];
+  const armType = ARM_TYPES[preset.arm];
+  const handType = HAND_TYPES[preset.hand];
+  const footType = preset.foot ? FOOT_TYPES[preset.foot] : null;
+
+  const legBody = {};
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const hip = side === 'left' ? anchors.hipL : anchors.hipR;
+    const legPose = side === 'left' ? pose.legLeft : pose.legRight;
+    const { outline, joints } = sampleLegOutline(legType, legPose);
+    body.add(shapeFromOutline(outline, preset.fills.leg, INK,
+      (p) => ({ x: hip.x + sign * p.x, y: hip.y + p.y })));
+    legBody[side] = {
+      ankle: { x: hip.x + sign * joints.ankle.x, y: hip.y + joints.ankle.y },
+      footAnchor: { x: hip.x + sign * joints.footAnchor.x, y: hip.y + joints.footAnchor.y },
+    };
+  }
+
+  let soleGroundY = -Infinity;
+  if (footType) {
+    const foot = sampleFootOutline(footType);
+    for (const side of ['left', 'right']) {
+      const sign = side === 'left' ? -1 : 1;
+      const fa = legBody[side].footAnchor;
+      body.add(shapeFromOutline(foot.pts, '#7a4a3a', INK,
+        (p) => ({ x: fa.x + sign * p.x, y: fa.y + p.y })));
+      soleGroundY = Math.max(soleGroundY, fa.y + foot.soleY);
+    }
+  }
+
+  body.add(shapeFromOutline(
+    sampleTorsoOutline(torso, pose.torsoBend, pose.torsoLean), preset.fills.torso, INK));
+
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const shoulder = side === 'left' ? anchors.shoulderL : anchors.shoulderR;
+    const armPose = side === 'left' ? pose.armLeft : pose.armRight;
+    const { outline, joints } = sampleArmOutline(armType, armPose);
+    const toBody = (p) => ({ x: shoulder.x + sign * p.x, y: shoulder.y + p.y });
+    body.add(shapeFromOutline(outline, preset.fills.arm, INK, toBody));
+    const perp = { x: joints.dirFore.y, y: -joints.dirFore.x }; // perpLeft(dirFore)
+    const handArmSpace = sampleHandOutline(handType).map((p) => ({
+      x: joints.handAnchor.x + perp.x * p.x + joints.dirFore.x * p.y,
+      y: joints.handAnchor.y + perp.y * p.x + joints.dirFore.y * p.y,
+    }));
+    body.add(shapeFromOutline(handArmSpace, SKIN, INK, toBody));
+  }
+
+  body.add(buildHeadGroup(preset, anchors));
+
+  const groundY = footType
+    ? soleGroundY
+    : Math.max(legBody.left.ankle.y, legBody.right.ankle.y);
+  return { group: body, groundY };
+}
+
+// =====================================================================
+// Scene assembly (SPEC-SCENE placement law), per sampled frame.
+// The character group is built in body space through v3(), so its
+// Three-space coords are (p.x, -p.y). Wrapping it in a member group
+// with scale (m*s, s, 1) and position (x, s*rig.groundY -
+// groundLineY) applies the law exactly.
+// =====================================================================
+function buildScene(spec) {
+  const root = new THREE.Group();
+  const { width: W, height: H } = spec.stage;
+  const bg = spec.background;
+
+  const bgGroup = new THREE.Group();
+  bgGroup.position.z = -10;
+  if (bg.kind === 'flat') {
+    bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, H), bg.colour, bg.colour));
+  } else {
+    bgGroup.add(shapeFromOutline(rectOutline(0, 0, W, bg.horizonY), bg.sky, bg.sky));
+    bgGroup.add(shapeFromOutline(rectOutline(0, bg.horizonY, W, H), bg.ground, bg.ground));
+    if (bg.sun) {
+      const sun = new THREE.Mesh(
+        new THREE.CircleGeometry(bg.sun.r, 48),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(bg.sun.colour), side: THREE.DoubleSide }));
+      sun.position.copy(v3(bg.sun.x, bg.sun.y, 1));
+      bgGroup.add(sun);
+    }
+  }
+  root.add(bgGroup);
+
+  root.add(line([{ x: 0, y: spec.groundLineY }, { x: W, y: spec.groundLineY }], GROUND, 0.5));
+
+  const members = [];
+  spec.cast.forEach((member, i) => {
+    const preset = PRESETS[member.character];
+    const pose = typeof member.pose === 'string' || member.pose === undefined
+      ? resolvePoseRef(member.pose ?? 'rest')
+      : member.pose;
+    const rig = buildCharacterRig(preset, pose);
+    const s = member.scale ?? 1;
+    const m = member.facing === 'left' ? -1 : 1;
+    const holder = new THREE.Group();
+    holder.scale.set(m * s, s, 1);
+    holder.position.set(member.x, s * rig.groundY - spec.groundLineY, (i + 1) * 2);
+    holder.add(rig.group);
+    root.add(holder);
+    members.push({ id: member.id, holder });
+  });
+  return { root, members };
+}
+
+
+// =====================================================================
+// Stage rendering + playback + AGENT-TEST STORY LOADING. ONE
+// renderer on the true 1080 x 1920 stage; the ortho camera frames
+// stage space exactly; the canvas backing store is 540 x 960 and
+// CSS scales it. Every frame rebuilds the scene from the sampled
+// story and disposes the previous frame's geometries/materials.
+//
+// Loading: selectStory(name) fetches `agent-test/<name>.story`
+// relative to this page, drops the source into the script box and
+// compiles it. A failed fetch (file:// open, or the author file
+// has not landed yet) reports itself in the diagnostics panel and
+// leaves the box empty as a PASTE FALLBACK — paste the .story
+// text and press Compile & Play. The previously compiled story
+// (if any) keeps playing in both failure modes.
+// =====================================================================
+const wrap = document.getElementById('stageWrap');
+const canvas = document.getElementById('stageCanvas');
+const playBtn = document.getElementById('playBtn');
+const scrubber = document.getElementById('scrubber');
+const readout = document.getElementById('timeReadout');
+const scriptBox = document.getElementById('scriptBox');
+const compileBtn = document.getElementById('compileBtn');
+const diagBox = document.getElementById('diagnostics');
+const sourceNote = document.getElementById('sourceNote');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(540, 960, false);
+renderer.setPixelRatio(1);
+const camera = new THREE.OrthographicCamera(-540, 540, 960, -960, 0.1, 1000);
+camera.position.set(540, -960, 100);
+camera.lookAt(540, -960, 0);
+
+let currentStory = null;   // the compiled StorySpec being played
+let sampleCurrent = null;  // its sampler (tracks resolved once)
+let currentScene = null;
+let playing = true;
+let currentT = 0;
+let lastStamp = null;
+
+function disposeScene(scene) {
+  scene.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+}
+function renderFrame(t) {
+  if (!currentStory || !sampleCurrent) return;
+  const spec = sampleCurrent(t);
+  const { root, members } = buildScene(spec);
+  const next = new THREE.Scene();
+  next.add(root);
+  renderer.render(next, camera);
+  if (currentScene) disposeScene(currentScene);
+  currentScene = next;
+
+  wrap.querySelectorAll('.cast-label').forEach((el) => el.remove());
+  root.updateMatrixWorld(true);
+  for (const { id, holder } of members) {
+    const box = new THREE.Box3().setFromObject(holder);
+    const centreX = (box.min.x + box.max.x) / 2;
+    const topStageY = -box.max.y;
+    const el = document.createElement('div');
+    el.className = 'cast-label';
+    el.textContent = id;
+    el.style.left = `${(centreX / spec.stage.width) * 100}%`;
+    el.style.top = `${(topStageY / spec.stage.height) * 100}%`;
+    wrap.append(el);
+  }
+  readout.textContent = `t = ${t.toFixed(2)} s / ${currentStory.duration.toFixed(2)} s`;
+  if (document.activeElement !== scrubber) scrubber.value = String(t);
+}
+
+function tick(stamp) {
+  if (lastStamp === null) lastStamp = stamp;
+  const dt = (stamp - lastStamp) / 1000;
+  lastStamp = stamp;
+  if (playing && currentStory) {
+    currentT += dt;
+    if (currentT > currentStory.duration) currentT %= currentStory.duration; // loop
+    renderFrame(currentT);
+  }
+  requestAnimationFrame(tick);
+}
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playBtn.textContent = playing ? 'Pause' : 'Play';
+  if (playing) lastStamp = null;
+});
+scrubber.addEventListener('input', () => {
+  if (!currentStory) return;
+  currentT = Number(scrubber.value);
+  renderFrame(currentT);
+});
+
+// Compile whatever is in the script box; on success swap the
+// playing story and restart from t = 0; on failure show every
+// diagnostic and keep the previously compiled story untouched.
+function compileAndPlay() {
+  const { story, errors } = compileStoryScript(scriptBox.value);
+  if (errors.length) {
+    diagBox.innerHTML = errors
+      .map((e) => `<span class="err">line ${e.line}: ${e.message}</span>`)
+      .join('\n') + `\n<span class="dim">${errors.length} error(s) — no story compiled; the previous story (if any) keeps playing.</span>`;
+    return;
+  }
+  currentStory = story;
+  sampleCurrent = makeSampler(story);
+  currentT = 0;
+  scrubber.max = String(story.duration);
+  scrubber.value = '0';
+  playing = true;
+  playBtn.textContent = 'Pause';
+  lastStamp = null;
+  const trackSummary = story.tracks
+    .map((tr) => `${tr.memberId} (${tr.keys.length} keys)`)
+    .join(', ') || 'no tracks (static scene)';
+  diagBox.innerHTML =
+    `<span class="ok">✓ compiled ‘${story.name}’ — duration ${story.duration}s, scene ‘${story.scene.name}’, tracks: ${trackSummary}.</span>`;
+  renderFrame(0);
+}
+compileBtn.addEventListener('click', compileAndPlay);
+
+// --- Agent-test story selection + runtime loading -----------------
+let selectedStory = null;
+
+async function selectStory(name) {
+  selectedStory = name;
+  document.querySelectorAll('.story-btn').forEach((b) =>
+    b.classList.toggle('active', b.dataset.story === name));
+  sourceNote.textContent = `loading agent-test/${name}.story …`;
+  let text = null;
+  try {
+    const res = await fetch(`agent-test/${name}.story`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    text = await res.text();
+  } catch (fetchErr) {
+    text = null; // file:// open, missing file, or offline — fallback below
+  }
+  if (selectedStory !== name) return; // a newer click superseded this load
+  if (text === null) {
+    scriptBox.value = '';
+    scriptBox.placeholder =
+      `Could not fetch agent-test/${name}.story — paste the .story script for ‘${name}’ here, then press Compile & Play.`;
+    sourceNote.textContent =
+      `fetch failed for agent-test/${name}.story — paste fallback ready`;
+    diagBox.innerHTML =
+      `<span class="err">Could not load agent-test/${name}.story.</span>\n` +
+      `<span class="dim">Serve this page from the examples/ directory (e.g. ‘python3 -m http.server’ there) so the fetch can reach agent-test/, or paste the script into the box and press Compile &amp; Play. The previously compiled story (if any) keeps playing.</span>`;
+    scriptBox.focus();
+    return;
+  }
+  scriptBox.value = text;
+  sourceNote.textContent =
+    `source: agent-test/${name}.story (fetched at runtime) — edit + recompile if you like`;
+  compileAndPlay();
+}
+document.querySelectorAll('.story-btn').forEach((b) =>
+  b.addEventListener('click', () => selectStory(b.dataset.story)));
+
+// Load the first story on page load; the paste fallback covers
+// file:// opens and not-yet-landed author files.
+selectStory('morning-shift');
+requestAnimationFrame(tick);
+
+</script>
+</body>
+</html>
