@@ -66,6 +66,13 @@ exactly (160.409 / 120.000), cross-validating the method.
 | `broad-worker` | 419.185 | 188.904 | 94.452 |
 | `round-belly-dad` | 408.175 | 155.209 | 77.604 |
 | `tall-slim` | 499.459 | 157.169 | 78.584 |
+| `youngster` | 343.149 | 107.614 | 53.807 |
+
+Batch 23 measured `youngster` the same way (CI run 47998190014,
+EPISODE job; TS/Rust agreed to 0.000001): bbox minX −53.807103 /
+maxX 53.807103 (x-symmetric at REST, like the fixtured two), height
+343.149 — between kid (304.749) and regular-adult (408.175), as a
+second, slightly older child should be.
 
 Note the elder is the second-tallest preset (445.802) despite its
 name — that is what the model measures (its head/torso dims), not

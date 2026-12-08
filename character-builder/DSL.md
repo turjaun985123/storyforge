@@ -1348,10 +1348,9 @@ assembly bounding boxes in `tests/fixtures/assembly-golden.json`;
 Batch 22** (the assembly dumpers in TS and Rust, agreeing within
 0.5 units; the two fixture widths match the measured ones
 exactly). Full table and method: `examples/v02/guide-data.md`.
-`youngster`'s row is measured the same way in Batch 23 CI and
-lands in `examples/v02/guide-data.md` with that batch; until
-then its numbers are a placeholder, not a measurement — do not
-quote them.
+`youngster`'s row was measured the same way in Batch 23 CI
+(run 47998190014; TS/Rust agreed to 0.000001) and is in
+`examples/v02/guide-data.md` with that batch.
 
 | Preset id | Full width | Half-width | Height |
 |---|---|---|---|
@@ -1361,7 +1360,7 @@ quote them.
 | `broad-worker` | 188.904 | 94.452 | 419.185 |
 | `round-belly-dad` | 155.209 | 77.604 | 408.175 |
 | `tall-slim` | 157.169 | 78.584 | 499.459 |
-| `youngster` | *(measured in Batch 23 CI)* | *(measured in Batch 23 CI)* | *(measured in Batch 23 CI)* |
+| `youngster` | 107.614 | 53.807 | 343.149 |
 
 Height is the full painted height at REST (ground point to the
 top of the head) — use it when judging whether a member fits

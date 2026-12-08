@@ -13,8 +13,11 @@ PARITY-PROPS / PARITY-EXPRESSIONS / PARITY-ASSEMBLY keep their shape
 and simply widen — this document pins the widened expectations and
 the few places where a coordinator ruling is still owed.
 
-Status of this document: **UNVERIFIED — CI pending** (written with the
-batch; no local builds/tests were run). Derivation status is stated
+Status of this document: **CI-GREEN** (Batch 23: run 47997897166
+carried the batch at 19/22 with this gate's comparator sections
+passing; fix round 1 — the TS compiler's stale PROP_KINDS list —
+closed in run **47998190014, SUCCESS 22/22 step-verified**, which
+also produced the adopted kite-day frame). Derivation status is stated
 per surface below and nowhere hidden: the six new kinds and
 `bored`'s one judgement scalar were pinned DERIVE-FROM-REGISTRY and
 have since been **resolved by the coordinator reconciliation** —
