@@ -72,13 +72,13 @@ export function softSquareCentre(spec: Pick<HandSpec, 'size'>): OutlinePoint {
 export const handCentre = softSquareCentre;
 
 /** Horizontal outline radius (rig units) implied by a spec: size * squashX (factor 1.0). */
-export function softSquareRadiusX(spec: Pick<HandSpec, 'size' | 'squashX'>): number {
+export function softSquareRadiusX(spec: Pick<HandSpec, 'size' | 'squashX' | 'squashY'>): number {
   assertUsableSpec(spec);
   return spec.size * spec.squashX;
 }
 
 /** Vertical outline radius (rig units) implied by a spec: size * squashY (factor 1.0). */
-export function softSquareRadiusY(spec: Pick<HandSpec, 'size' | 'squashY'>): number {
+export function softSquareRadiusY(spec: Pick<HandSpec, 'size' | 'squashX' | 'squashY'>): number {
   assertUsableSpec(spec);
   return spec.size * spec.squashY;
 }
