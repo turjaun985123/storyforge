@@ -2861,9 +2861,9 @@ export function compile(source: string): CompileResult {
         }
         state.stateAuthored = true; // R9
         const end = stmt.t + stmt.duration;
-        let lastPose: string | undefined;
+        let lastPose: PoseRef | undefined;
         for (let k = 0; stmt.t + k < end; k += 1) {
-          const pose = k % 2 === 0 ? 'dance-a' : 'dance-b';
+          const pose = (k % 2 === 0 ? 'dance-a' : 'dance-b') as PoseRef;
           insertKey(state, { t: stmt.t + k, pose }, stmt.line, diagnostics);
           lastPose = pose;
         }
