@@ -1,6 +1,15 @@
 # LEGS Batch — Integration Report (2026-12-08)
 
-Status: **LANDED — UNVERIFIED (CI round pending)**
+Status: **CI-GREEN 2026-12-08** — run **47955120867** SUCCESS on main 5d51ac3,
+verified at job/step level twice (watch --exit-status + run view: 5/5 jobs
+success, LEGS comparator step log read directly). Parity over 12 fixtures:
+TS-vs-golden worst **0.000001**, Rust-vs-golden worst **0.000035** (long/A),
+TS-vs-Rust worst **0.000035**, joints worst **0.000018** (Rust), ground-line
+gate worst diff **0.000010** (long/A Rust ankle.y) — all ≤0.5 tolerance,
+joint + ground-line gates passed, "PARITY OK" printed. No fix round needed:
+green on the first CI push. Open (non-blocking, as before): contact-sheet
+visual gate not in CI (PARITY-LEGS §4 is release-blocking only); pose-A-only
+ground line, left-side attach mirror exercised only in the assembly batch.
 
 ## Landed (10 agents, ~4,436 lines + 75 KB fixture)
 types (110) + registry (252), joints (258), slim (285), regular (286), long (296),
@@ -23,8 +32,10 @@ Rust, HTML and fixtures. No formula fix round expected.
   **hipAngle 8, kneeBend 0** (pose A standing stance). Fixtures carry their
   own inputs so parity is unaffected.
 
-## CI round scope
-- Wire leg.rs into the rust crate; LEGS job mirroring ARMS/HANDS: tsc strict,
-  TS + Rust leg dumpers (fixture inputs verbatim), comparator vs leg-golden.json
-  (66 points, ≤0.5), joint gate + ground-line gate per PARITY-LEGS.md §3.
-  Previous 4 jobs untouched.
+## CI round scope — DONE
+- leg.rs wired into the rust crate (`pub mod leg` + `dump_leg_outlines` bin);
+  LEGS job added mirroring ARMS/HANDS: tsc strict, TS + Rust leg dumpers
+  (fixture inputs verbatim from leg-golden.json), comparator vs leg-golden.json
+  (66 points, ≤0.5, NaN checks, TS-vs-Rust) + joint gate + ground-line gate
+  per PARITY-LEGS.md §3.5/§3.6 (scripts/compare_legs.py). tsconfig.build.json
+  extended with src/parts/leg/**. Previous 4 jobs untouched and all green.
