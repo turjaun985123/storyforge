@@ -4499,9 +4499,9 @@ pub fn compile(script: &str) -> Result<StorySpec, Vec<String>> {
                 w.state_authored = true; // rule 14
                 let end = t + dur;
                 let mut i = 0usize;
-                while t + i as f64 < end {
+                while t + (i as f64) < end {
                     let pose_id = if i % 2 == 0 { "dance-a" } else { "dance-b" };
-                    let mut key = blank_key(t + i as f64);
+                    let mut key = blank_key(t + (i as f64));
                     key.pose = Some(PoseRefOwned::Id(pose_id.to_string()));
                     push_key(w, key, line, &member_id, false, false, &mut errors);
                     w.tracked_pose = Some(PoseRefOwned::Id(pose_id.to_string()));
