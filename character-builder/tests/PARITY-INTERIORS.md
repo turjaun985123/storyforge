@@ -272,9 +272,20 @@ bend; elder at rest at x 330; caption active):
   the ground line;
 - the kid at the flower (x 690, the §4 lerped pose) with a
   `held:watering-can` entry immediately after its hand
-  entries (the can is the mirror-sensitive kind — the
-  kid faces right, so the spout reaches toward the
-  flower at +x); the elder at rest with NO held entry;
+  entries (the can is the mirror-sensitive kind.
+  ADOPTION NOTE, Batch 27 close-out: this text originally
+  expected the spout to reach toward the flower at +x —
+  but in the canonical Batch-23 registry the can's spout
+  and rose sit at local −x, so under the Batch-26 held
+  transform the right-facing kid carries the can at the
+  forward hand with the spout trailing toward −x. The
+  registry data is canonical and was NOT changed to fit
+  the prose; the adopted frame (run 48011655527) was
+  verified against the corrected reading — can body at
+  the forward (right) hand anchor, entry immediately
+  after the hand entries — and the orientation question
+  is logged as an open item in INTEGRATION-INTERIORS.md);
+  the elder at rest with NO held entry;
 - face entries after each head path: default faces
   (the kid's happy key is at t=9.5, AFTER this frame —
   a happy kid here is a reject);

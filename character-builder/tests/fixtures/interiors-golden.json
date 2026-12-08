@@ -759,13 +759,7 @@
       "status": "OPEN — confirmation at the compile gate's first run"
     }
   ],
-  "pendingCoordinator": [
-    "Wire the INTERIORS gate into CI (a dedicated 26th job, or an extension of the PROPS / SCENES jobs — the coordinator's wiring choice, recorded in the batch report): five-compiler compile agreement on the-visit + the 2 error cases, the sampling rows, the registry agreement for window/door/rug (TS registry vs Rust mirror vs the four page/template tables vs this fixture's newKinds), and the story_check run of examples/v11/the-visit.assert.json (14 checks).",
-    "Discharge openDerivationRisks 1-3 in the open at the gate's first run (see their status fields).",
-    "Adopt the-visit-t8.5.svg under the PARITY-RENDER section 2 protocol (entry prepared in render-golden.json with null sha256/byteLength); fill the hashes and flip that fixture's statusNoteBatch27.",
-    "Update tests/PLAYER-COVERAGE.md with the interiors rows (room background + window/door/rug per surface).",
-    "At CI green: flip this fixture's status and PARITY-INTERIORS.md's status; write INTEGRATION-INTERIORS.md."
-  ],
+  "pendingCoordinator": "DISCHARGED at integration: props-golden extended to 18 kinds / 58 primitives; INTERIORS CI job (26th) landed; the-visit joined the INLINE corpus; the-visit-t8.5 adopted and pinned; PLAYER-COVERAGE updated. See INTEGRATION-INTERIORS.md.",
   "roomBackground": {
     "background": {
       "floor": "#C89B6D",
@@ -956,7 +950,7 @@
     "text": "story the-visit duration 14\nscene new room\nground 1560\nwall #F3E5CF\nprop window as window at 280 1200 scale 1.6\nprop flower as flower at 760 1560\nprop rug as rug at 540 1560 scale 1.5 front\ncast elder as elder at 330\ncast kid as kid at 450\n\nat 1: kid hold watering-can\nat 2: kid walk to 690 over 3 cycles 3\nat 5.5: kid pose crouch\nat 8: elder say \"It is growing nicely.\" for 3\nat 9: kid pose rest\nat 9.5: kid face happy\n"
   },
   "sourceSpec": "SPEC-INTERIORS.md",
-  "status": "UNVERIFIED — CI pending (Batch 27). Hand-derived per SPEC-INTERIORS.md; registry entries copied verbatim from the landed TS registry (src/props/registry.ts). No CI run has seen this fixture yet.",
+  "status": "CI-GREEN (Batch 27) — verified in run 48011655527 (26/26 jobs) after five recorded fix rounds; the-visit-t8.5 frame adopted from that run's render artifacts (sha256 8049a14e77a2812628e644fa40a6c498082489a3e106e7a1a9ed6959c4066cf6). All three openDerivationRisks DISCHARGED in the implementations' favour (they agreed with the fixture on the first full comparator run): (1) the raised window placement y=1200 is honoured verbatim by both backends (frame stage y 1046.4 in the adopted frame); (2) the 13 walk keys carry NO facing (R4 + R10 opposition-only reading) in all five compilers; (3) the room background's field set is exactly {floor, horizonY, kind, wall}. Corrections during integration are recorded in coordinatorCorrections; the batch report is INTEGRATION-INTERIORS.md.",
   "storyCheck": {
     "checks": 14,
     "file": "examples/v11/the-visit.assert.json",
