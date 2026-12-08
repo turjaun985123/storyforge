@@ -1,0 +1,9 @@
+//! storyforge / character-builder — Rust crate root.
+//! UNVERIFIED — CI pending
+//!
+//! The head model lives in `../src/wgpu/head.rs` (the wgpu-side mirror of
+//! the shared TS model); it is included here unchanged so CI can
+//! cargo-check it and run the outline dumper against the golden fixtures.
+
+#[path = "../src/wgpu/head.rs"]
+pub mod head;

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<!--
+  storyforge / character-builder — HEAD contact sheet (visual review)
+  UNVERIFIED — CI pending
+
+  Shows all 6 head types from SPEC-HEAD.md in a grid, rendered with Three.js
+  from the SAME sampled-outline contract the wgpu backend uses: each type is
+  a pure function (radius, squashX, squashY) -> outline points (64 segments),
+  head centre = (0,0), +x right, +y DOWN (converted to Three.js +y-up here).
+  Heads are flat 2D vector shapes facing the camera — never 3D-modelled.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>storyforge — Head Contact Sheet (6 types)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #14171c; color: #e8ebf0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: #9aa3b2; font-size: 13px; }
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    max-width: 1080px;
+  }
+  figure {
+    margin: 0; padding: 12px;
+    background: #20242c; border: 1px solid #333a46; border-radius: 10px;
+    text-align: center;
+  }
+  canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+  figcaption { margin-top: 10px; font-size: 15px; font-weight: 600; }
+  figcaption small { display: block; margin-top: 2px; font-weight: 400; color: #9aa3b2; font-size: 12px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<h1>Head contact sheet — 6 types</h1>
+<p class="sub">storyforge character-builder · radius 60 · default face · UNVERIFIED — CI pending</p>
+<div class="grid" id="grid"></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// --- Outline sampling: one pure function per head type (SPEC-HEAD.md) ------
+// Angle a: x = cos(a), y = sin(a) in rig space (+y DOWN). Squash applied last.
+const TYPES = [
+  { id: 'round',       note: 'base circle',            base: (c, s) => [c, s] },
+  // Canonical factors per tests/fixtures/head-golden.json (fix round 2026-12-08).
+  { id: 'oval-tall',   note: 'narrower, taller',       base: (c, s) => [c * 0.85, s * 1.20] },
+  { id: 'wide-flat',   note: 'wider, flatter',         base: (c, s) => [c * 1.20, s * 0.80] },
+  { id: 'round-square', note: 'superellipse, soft corners',
+    base: (c, s) => {
+      const n = 3.5, e = 2 / n;
+      return [Math.sign(c) * Math.pow(Math.abs(c), e), Math.sign(s) * Math.pow(Math.abs(s), e)];
+    } },
+  { id: 'pear',        note: 'narrow top, wide chin',
+    base: (c, s) => [c * 0.95 * (1 + 0.22 * s), s * 1.10] },
+  { id: 'long',        note: 'narrow, long',           base: (c, s) => [c * 0.70, s * 1.35] },
+];
+
+function sampleOutline(type, radius = 60, squashX = 1.0, squashY = 1.0, segments = 64) {
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const [bx, by] = type.base(Math.cos(a), Math.sin(a));
+    pts.push({ x: bx * radius * squashX, y: by * radius * squashY });
+  }
+  return pts;
+}
+
+// --- Default face (radius fractions, +y down) -------------------------------
+const FACE = {
+  eyeSpacing: 0.34, eyeY: -0.08, eyeR: 0.11,
+  mouthY: 0.34, mouthHalfW: 0.21,
+  browY: -0.36, browLen: 0.30,
+};
+const INK = '#1a1d24';
+
+// Rig point (+y down) -> Three.js Vector3 (+y up).
+const v3 = (x, yDown, z = 0) => new THREE.Vector3(x, -yDown, z);
+
+function buildHead(spec, outline) {
+  const group = new THREE.Group();
+
+  // Fill: THREE.Shape from the sampled outline.
+  const shape = new THREE.Shape();
+  outline.forEach((p, i) => {
+    const v = v3(p.x, p.y);
+    if (i === 0) shape.moveTo(v.x, v.y); else shape.lineTo(v.x, v.y);
+  });
+  shape.closePath();
+  group.add(new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(spec.fill), side: THREE.DoubleSide }),
+  ));
+
+  // Outline: closed line loop over the same points.
+  const pos = new Float32Array(outline.length * 3);
+  outline.forEach((p, i) => {
+    const v = v3(p.x, p.y, 0.2);
+    pos.set([v.x, v.y, v.z], i * 3);
+  });
+  const loopGeo = new THREE.BufferGeometry();
+  loopGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  group.add(new THREE.LineLoop(loopGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(spec.outline) })));
+
+  // Face: eye discs, brow strokes, smile arc — simple primitives only.
+  const r = spec.radius, F = FACE, face = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(
+      new THREE.CircleGeometry(r * F.eyeR, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(INK), side: THREE.DoubleSide }),
+    );
+    eye.position.copy(v3(side * F.eyeSpacing * r, F.eyeY * r, 0.4));
+    face.add(eye);
+
+    const browGeo = new THREE.BufferGeometry().setFromPoints([
+      v3(side * F.eyeSpacing * r - (F.browLen * r) / 2, F.browY * r, 0.4),
+      v3(side * F.eyeSpacing * r + (F.browLen * r) / 2, F.browY * r, 0.4),
+    ]);
+    face.add(new THREE.Line(browGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(INK) })));
+  }
+  const arcPts = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = THREE.MathUtils.degToRad(30 + (120 * i) / 16);
+    arcPts.push(v3(Math.cos(a) * F.mouthHalfW * r, F.mouthY * r - F.mouthHalfW * r * 0.35 + Math.sin(a) * F.mouthHalfW * r, 0.4));
+  }
+  face.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(arcPts),
+    new THREE.LineBasicMaterial({ color: new THREE.Color(INK) }),
+  ));
+  group.add(face);
+  return group;
+}
+
+// --- Grid: one small portrait renderer per type ----------------------------
+const grid = document.getElementById('grid');
+const CELL_W = 360, CELL_H = 420, VIEW_H = 210; // rig units visible vertically
+
+for (const type of TYPES) {
+  const fig = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `${type.id}<small>${type.note}</small>`;
+  fig.append(canvas, cap);
+  grid.append(fig);
+
+  const spec = { type: type.id, radius: 60, fill: '#FFFFFF', outline: INK };
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2b3038');
+  const aspect = CELL_W / CELL_H;
+  const camera = new THREE.OrthographicCamera(
+    (-VIEW_H * aspect) / 2, (VIEW_H * aspect) / 2, VIEW_H / 2, -VIEW_H / 2, 0.1, 1000,
+  );
+  camera.position.set(0, 0, 100);
+  camera.lookAt(0, 0, 0);
+
+  const head = buildHead(spec, sampleOutline(type));
+  head.quaternion.copy(camera.quaternion); // camera-facing law
+  scene.add(head);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(CELL_W, CELL_H, false);
+  renderer.setPixelRatio(1);
+  renderer.render(scene, camera);
+}
+</script>
+</body>
+</html>

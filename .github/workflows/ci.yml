@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  head-parity:
+    name: HEAD — typecheck, cargo check, outline parity
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: character-builder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict, noEmit)
+        run: npx tsc -p tsconfig.json
+
+      - name: Build TS geometry for the dumper
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Dump TS outlines
+        run: node scripts/dump_outlines.mjs > ts-outlines.json
+
+      - name: Cargo check (Rust head mirror)
+        working-directory: character-builder/rust
+        run: cargo check
+
+      - name: Dump Rust outlines
+        working-directory: character-builder/rust
+        run: cargo run --quiet --bin dump_outlines > ../rust-outlines.json
+
+      - name: Parity comparator (TS vs Rust vs golden fixtures)
+        run: python3 scripts/compare_outlines.py --fixtures tests/fixtures/head-golden.json --ts ts-outlines.json --rust rust-outlines.json
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: head-parity
+          path: |
+            character-builder/ts-outlines.json
+            character-builder/rust-outlines.json
+          if-no-files-found: ignore

@@ -1,0 +1,16 @@
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[lib]
+name = "storyforge_head"
+path = "lib.rs"
+
+[package]
+description = "StoryForge character-builder — Rust/wgpu-side head model mirror (parity-checked against the TS model in CI)."
+edition = "2021"
+name = "storyforge-character-builder"
+version = "0.1.0"
+
+[[bin]]
+name = "dump_outlines"
+path = "bin/dump_outlines.rs"

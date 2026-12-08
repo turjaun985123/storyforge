@@ -1,0 +1,7 @@
+node_modules/
+.build/
+target/
+ts-outlines.json
+rust-outlines.json
+*.log
+.DS_Store
